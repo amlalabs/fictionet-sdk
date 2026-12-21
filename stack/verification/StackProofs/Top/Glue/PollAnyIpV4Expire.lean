@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollAnyIpNextHop4
 import StackProofs.Top.Glue.PollNativeTimeExceeded4
 import StackProofs.Top.Glue.PollNativeRoutedEndOwes4
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! # The Time Exceeded about a fragment whose destination the host only takes in
 
@@ -126,7 +127,7 @@ theorem taken_no_expire4_reply (inv : IpNativeRoutedInv (times := times) c e4 e6
       (ipAdmissionView s.host).nextHop4 s.host.now from_ srcU 0#u8 = none) :
     ¬ ∃ fs, TakenExpire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) q.paths (takenFor4 s.host z.invoking)
       (selectRoute4 r4 srcU s.host.now) z fs := by
-  rintro ⟨fs, some_, out, x, response, carries, each⟩
+  rintro ⟨fs, some_, _, out, x, response, carries, each⟩
   obtain ⟨f, inside⟩ := List.exists_mem_of_ne_nil fs some_
   obtain ⟨_, tos, first⟩ := each f inside
   let from_ : U32 := ⟨out.header.src⟩
@@ -162,8 +163,7 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     (sourceIs : source4 z.invoking = natBytes 4 srcU.val) (destinationIs : destination4 z.invoking = natBytes 4 dstU.val)
     (srcWord : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (dstWord : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (named_ : srcU.val / 2 ^ 24 ≠ 0)
-    (noError : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (noError : ¬ zeroNoErrorAbout4 z)
     (quoted : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (which : from_ = dstU ∨ IsLocal4 e4 from_)
     (found : (ipAdmissionView s.host).nextHop4 s.host.now from_ srcU 0#u8 = some next)
@@ -203,7 +203,8 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     · rw [(local4_hostOf_iff c e4 e6 g4 g6 from_).mpr held]; rfl
   have response := timeExceeded4_response (cfg := wide) (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) own (which.elim (fun same => same ▸ takenSingle) heldSingle)
-    takenSingle sourceFacts trusted first more single kept destinationIs srcWord dstWord named_ noError
+    takenSingle sourceFacts trusted first more single kept destinationIs srcWord dstWord named_
+    (notError_of_not_zeroNoErrorAbout4 noError)
     quoted carries.1 whole (by rw [ttl]; have := inv.cfgOk.hop_limit_pos; omega) icmp from__ to_ payload
   have fits : Carries4Reply (min wide.mtu4 (q.paths.sendLimit wide (key4Datagram out))) out [f] := by
     show Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4
@@ -220,7 +221,7 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     rw [keyIs, hop]
     exact (takenFor4_firstHop inv noStale named
       (UScalar.eq_of_val_eq (congrArg BitVec.toNat srcWord).symm) which).mpr ⟨next, found, rfl⟩
-  refine ⟨⟨by simp, out, _, response, fits, fun f' inside => ?_⟩, first⟩
+  refine ⟨⟨by simp, noError, out, _, response, fits, fun f' inside => ?_⟩, first⟩
   obtain rfl := List.mem_singleton.mp inside
   exact ⟨by rw [← mtu]; exact short, by rw [carries.2, tos], first⟩
 

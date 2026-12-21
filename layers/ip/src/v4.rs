@@ -1124,9 +1124,13 @@ fn report<M: Memory>(
     send(host, (h.destination, h.source), error, &d[..quoted]);
 }
 
-/// Whether the `ICMPv4` message `message` has an ICMP error type (types 3, 4,
-/// 5, 11, or 12, RFC 1122 section 3.2.2), about which no ICMP error may be
-/// sent.
+/// Whether the `ICMPv4` message `message` is one no ICMP error may be sent
+/// about: an ICMP error (types 3, 4, 5, 11 and 12, RFC 1122 section
+/// 3.2.2), or a type Linux counts as one. RFC 1122 says nothing of the
+/// rest; Linux's `__icmp_send` sends no error about types 1, 2, 6, 7, 9
+/// and 10 (`icmp_pointers[].error`), any type above 18 ("Assume any
+/// unknown ICMP type is an error"), or a message too short to hold its
+/// type.
 const fn is_icmp_error(message: &[u8]) -> bool {
-    !message.is_empty() && matches!(message[0], 3 | 4 | 5 | 11 | 12)
+    message.is_empty() || matches!(message[0], 1..=7 | 9..=12 | 19..)
 }

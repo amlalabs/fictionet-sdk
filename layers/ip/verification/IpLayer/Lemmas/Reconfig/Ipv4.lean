@@ -179,10 +179,11 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
     · exact Or.inl hz
     · exact Or.inr (Or.inl ha)
     · refine Or.inr (Or.inr ⟨z, hz, ?_⟩)
-      rcases hq with h1 | h2 | h3
+      rcases hq with h1 | h2 | h3 | h4
       · exact Or.inl h1
       · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr fun out x resp ⟨hop, fh⟩ => h3 out x resp ⟨hop, back _ hop rfl fh⟩)
+      · exact Or.inr (Or.inr (Or.inl h3))
+      · exact Or.inr (Or.inr (Or.inr fun out x resp ⟨hop, fh⟩ => h4 out x resp ⟨hop, back _ hop rfl fh⟩))
   · right
     obtain ⟨rep⟩ := hne
     have hlim : (strip6 st).sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram rep.out) =
@@ -199,6 +200,7 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
           (carries4Reply_not_ipv6 rep.carries f hf) (rep.owe_ok f hf)
         zero_eq := rep.zero_eq
         not_abandoned := rep.not_abandoned
+        owed_about := rep.owed_about
         carries := by rw [← hlim]; exact rep.carries
         response := rep.response }⟩
 

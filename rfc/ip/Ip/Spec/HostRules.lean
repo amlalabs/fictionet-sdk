@@ -1,4 +1,5 @@
 import Ip.Spec.ProtoSpec
+import Ip.Spec.IcmpErrorKinds
 
 section
 
@@ -1996,25 +1997,6 @@ def ValidChecksum (c : Control) : Prop := ChecksumVerifies c.checksumBytes
 
 /- RFC text (verbatim):
 RFC 1122 3.2.2:
-  An ICMP error message MUST NOT be sent as the result of
-  receiving:
-
-RFC 792 Message Formats:
-  ICMP messages are sent using the basic IP header.  The first octet of
-  the data portion of the datagram is a ICMP type field; the value of
-  this field determines the format of the remaining data.  Any field
-  labeled "unused" is reserved for later extensions and must be zero
-  when sent, but receivers should not use these fields (except to
-  include them in the checksum).  Unless otherwise noted under the
-  individual format descriptions, the values of the internet header
-  fields are as follows:
--/
-/-- RFC 1122 3.2.2: the ICMP error messages. -/
-def icmpError4 (kind : Nat) : Bool :=
-  kind == 3 || kind == 4 || kind == 5 || kind == 11 || kind == 12
-
-/- RFC text (verbatim):
-RFC 1122 3.2.2:
   If an ICMP message of unknown type is received, it MUST be
   silently discarded.
 
@@ -2153,9 +2135,14 @@ not define a single host. RFC 1122 names only the link-layer broadcast; the
 link-layer multicast follows Linux (`__icmp_send` sends no error when
 `pkt_type != PACKET_HOST`), and RFC 1812 4.3.2.7 asks the same of a router: no
 ICMP error about a packet sent as a link-layer broadcast or multicast. `link` is
-the actual link classification. -/
+the actual link classification.
+
+`d` is the datagram trimmed to its total length, so `d.length ≤ v4Ihl d * 4`
+is an ICMP message with no octets (native `message.is_empty()`). No error goes
+about such a message, nor about one whose type `linuxIcmpError4` holds of, as
+in Linux; see `linuxIcmpError4`. -/
 def mayReport4 (cfg : HostConfig) (d : List UInt8) (link : LinkCast) : Bool :=
-  !(v4Protocol d == 1 && icmpError4 (byteAt d (v4Ihl d * 4))) &&
+  !(v4Protocol d == 1 && (d.length ≤ v4Ihl d * 4 || linuxIcmpError4 (byteAt d (v4Ihl d * 4)))) &&
   !broadcastTo4 cfg (destination4 d) &&
   !multicast4 (destination4 d) && link == .unicast && v4FragmentOffset d == 0 &&
   singleHost4 cfg (source4 d)

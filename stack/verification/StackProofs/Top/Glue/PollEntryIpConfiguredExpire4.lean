@@ -363,10 +363,7 @@ theorem ipConfiguredSendInv_end_slot4
         · obtain ⟨s6, hs6, _, _⟩ := ok_of_spec
             (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := sl.head } quote
               (by show sl.head.val ≤ quote.length; rw [hquote_l, htot_val]; omega))
-          let b2 : Bool := decide (0 < s6.length ∧
-            (byteAt (wire s6.val) 0 = 3 ∨ byteAt (wire s6.val) 0 = 4 ∨
-             byteAt (wire s6.val) 0 = 5 ∨ byteAt (wire s6.val) 0 = 11 ∨
-             byteAt (wire s6.val) 0 = 12))
+          let b2 : Bool := icmp4NoErrorAbout (wire s6.val)
           have hb2 : v4.is_icmp_error s6 = ok b2 := v4_is_icmp_error_spec s6
           cases hb2_eq : b2 with
           | true =>

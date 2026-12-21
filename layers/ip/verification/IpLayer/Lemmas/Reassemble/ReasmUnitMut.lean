@@ -810,6 +810,7 @@ structure V4ExpireReply (cfg : HostConfig) (paths : HostPaths)
   owe_ok : ∀ f ∈ owe, P f
   zero_eq : r.zero = some z
   not_abandoned : r.abandoned = false
+  owed_about : ¬ Whole.zeroNoErrorAbout4 z
   carries : Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe
   response : FictionetSpec.Ip.Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
     ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,

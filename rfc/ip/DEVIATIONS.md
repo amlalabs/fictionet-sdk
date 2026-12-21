@@ -37,6 +37,26 @@
 - **Why** The host uses the Linux default that rejects IPv4 source routes.
 - **Goes away** No.
 
+## No Time Exceeded goes about an ICMP message Linux counts as an error
+
+- **Does** When an IPv4 reassembly times out and its first fragment carries an
+  ICMP message of type 1 to 7, 9 to 12, or 19 and up, or an ICMP message with
+  no octets at all, the host discards the fragments and sends no Time
+  Exceeded. About an Echo, Echo Reply, Timestamp, Information or Address Mask
+  message (types 0, 8 and 13 to 18) it sends one.
+- **RFC 1122 section 3.3.2** "If this timeout expires, the
+  partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded
+  message sent to the source host (if fragment zero has been received)."
+  Section 3.2.2 forbids an error about "an ICMP error message" (types 3, 4, 5,
+  11 and 12) and says nothing of the other types.
+- **Kind** Departs (for types 1, 2, 6, 7, 9, 10, and 19 and up, and for a
+  message with no octets; types 3, 4, 5, 11 and 12 follow section 3.2.2).
+- **Why** Linux does the same: `__icmp_send` sends no error about types 1, 2,
+  6, 7, 9 and 10 (`icmp_pointers[].error`), about any type above 18 (its
+  comment: assume any unknown ICMP type is an error), or about a message too
+  short to hold its type.
+- **Goes away** No.
+
 ## A partial IPv4 fragment overlap discards the datagram
 
 - **Does** A fragment that overlaps stored octets and also supplies new

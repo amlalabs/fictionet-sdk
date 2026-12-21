@@ -450,7 +450,7 @@ private theorem drain_routed_reasm :
                 hz hab taken reply, ⟨rfl, rfl⟩, congrArg some isD, rfl, by simp [hheld], fun f inside => ?_⟩
               rcases List.mem_append.mp inside with old | new
               · exact howed f old
-              · obtain ⟨_, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+              · obtain ⟨_, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
             · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl ⟨at_, isD, taken, reply⟩))⟩)))
           · have free : ∀ at_ : U64, at_.val = d → (st.takenFor4 c₀ at_ z.invoking).v4 = none := fun at_ isD =>
               Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isD, some_⟩
@@ -465,7 +465,7 @@ private theorem drain_routed_reasm :
                   ⟨rfl, rfl⟩, rfl, rfl, by simp [hheld], fun f inside => ?_⟩
                 rcases List.mem_append.mp inside with old | new
                 · exact howed f old
-                · obtain ⟨_, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+                · obtain ⟨_, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
               · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr ⟨free, Or.inr reply⟩))⟩)))
       obtain ⟨ev, st1, hst1, hown1, htm1, hre1, hhe1, how1⟩ := hstepEx
       have hrun1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st1 := .snoc hrun hst1

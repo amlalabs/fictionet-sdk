@@ -290,24 +290,14 @@ private theorem end_slot4_native_exec
             unfold v4.is_icmp_error
             obtain ⟨be, hbe_ok, hbe_iff⟩ := ok_of_spec (core.slice.Slice.is_empty_spec s6)
             cases hbe : be with
-            | true => exact ⟨false, v6_low_bind (hbe ▸ hbe_ok) rfl⟩
+            | true => exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) rfl⟩
             | false =>
               have hpos : 0 < s6.length := by
                 have hne : s6.length ≠ 0 := by intro h0; rw [hbe] at hbe_iff; exact absurd (hbe_iff.mpr h0) (by decide)
                 omega
               obtain ⟨x, hx, _⟩ := ok_of_spec (Slice.index_usize_spec s6 0#usize hpos)
-              cases x with | mk bv =>
-                by_cases h3 : bv = 3#8
-                · subst h3; exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx rfl)⟩
-                by_cases h4 : bv = 4#8
-                · subst h4; exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx rfl)⟩
-                by_cases h5 : bv = 5#8
-                · subst h5; exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx rfl)⟩
-                by_cases h11 : bv = 11#8
-                · subst h11; exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx rfl)⟩
-                by_cases h12 : bv = 12#8
-                · subst h12; exact ⟨true, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx rfl)⟩
-                exact ⟨false, v6_low_bind (hbe ▸ hbe_ok) (by simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_low_bind hx (by simp [h3, h4, h5, h11, h12]))⟩
+              simp only [hbe ▸ hbe_ok, hx, bind_ok, Bool.false_eq_true, ↓reduceIte]
+              split_ifs <;> exact ⟨_, rfl⟩
           cases b2 with
           | true =>
             have hto : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } := by

@@ -342,10 +342,7 @@ theorem v4_timed_out_configured
             (by show sl.head.val ≤ quote.length; rw [hquote_l, htot_val]; omega))
         have hs6' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) quote { start := sl.head } = ok s6 := hs6
         have hberr := v4_is_icmp_error_spec s6
-        generalize hb2 : decide (0 < s6.length ∧
-          (byteAt (wire s6.val) 0 = 3 ∨ byteAt (wire s6.val) 0 = 4 ∨
-           byteAt (wire s6.val) 0 = 5 ∨ byteAt (wire s6.val) 0 = 11 ∨
-           byteAt (wire s6.val) 0 = 12)) = berr at hberr
+        generalize hb2 : icmp4NoErrorAbout (wire s6.val) = berr at hberr
         cases berr with
         | true =>
           refine ⟨s.host, [], {

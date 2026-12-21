@@ -393,7 +393,7 @@ private theorem drain_native_evolved_reasm :
               ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], fun f hf => ?_⟩
             rcases List.mem_append.mp hf with h1 | h2
             · exact howed f h1
-            · obtain ⟨_, _, _, _, _, hfw⟩ := hok; exact ⟨(hfw f h2).1, (hfw f h2).2.1⟩
+            · obtain ⟨_, _, _, _, _, _, hfw⟩ := hok; exact ⟨(hfw f h2).1, (hfw f h2).2.1⟩
           · have hSil : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
                 ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
                   Expire4NativeSilence c₀ z ∨

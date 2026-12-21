@@ -116,6 +116,19 @@ def OldestUnfinished (q : State) (old : Key) : Prop :=
   ∃ r, (old, r) ∈ q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧
     ∀ e ∈ q.reasm, (¬ ∃ n z, Finished e.2 n z) → r.first ≤ e.2.first
 
+/-- An ICMP message `m` Linux sends no error about: too short to hold its type,
+or of a type `linuxIcmpError4` holds of (types 1 to 7, 9 to 12, or 19 and up;
+`__icmp_send`, native `is_icmp_error`). RFC 1122 3.2.2 names only types 3, 4,
+5, 11 and 12 (`icmp4IsErrorType`); the rest is DEVIATIONS, No Time Exceeded
+goes about an ICMP message Linux counts as an error. -/
+def icmp4NoErrorAbout (m : List UInt8) : Bool :=
+  decide (m.length = 0) || linuxIcmpError4 (byteAt m 0)
+
+/-- The first fragment `z` carries an ICMP message `icmp4NoErrorAbout` holds of. -/
+def zeroNoErrorAbout4 (z : Zero) : Prop :=
+  FictionetSpec.Ip.v4Protocol z.invoking = 1 ∧
+    icmp4NoErrorAbout (z.invoking.drop (v4HeaderLen z.invoking)) = true
+
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
   The IP layer MUST implement reassembly of IP datagrams.
@@ -171,7 +184,9 @@ RFC 8201 5.4:
   Discovery (this probe packet must not be fragmented to the PMTU).
 -/
 /-- A saved offset-zero fragment whose source was filtered or whose reply
-cannot be sent needs no reassembly timeout error. -/
+cannot be sent needs no reassembly timeout error. Besides RFC 1122 3.2.2's
+cases and a directed broadcast, Linux's: an ICMP message `icmp4NoErrorAbout`
+holds of (native `timed_out`: protocol ICMP and `is_icmp_error`). -/
 def expireReasm4QuoteSilent (cfg : HostConfig) (paths : HostPaths) (z : Zero) : Prop :=
   (FictionetSpec.Ip.Icmp4ErrorSuppressed false
       (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
@@ -179,6 +194,7 @@ def expireReasm4QuoteSilent (cfg : HostConfig) (paths : HostPaths) (z : Zero) : 
         broadcastTo4 cfg (destination4 z.header)⟩ ∨
     (cfg.rejectOwnSource4 = true ∧ cfg.local4 (source4 z.invoking) = true)) ∨
   (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
+  zeroNoErrorAbout4 z ∨
   (∀ out x, Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 cfg (destination4 z.header)⟩
@@ -407,7 +423,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
             ∃ z, r.zero = some z ∧
               expireReasm4QuoteSilent cfg q.paths z)) ∨
-         (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
+         (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
             Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
             Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,

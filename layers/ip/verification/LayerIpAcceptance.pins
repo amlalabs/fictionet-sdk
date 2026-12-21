@@ -620,7 +620,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.headersIncluded 2256509295083247506
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.hostAddresses 8569445051580292880
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmp4Message 3208027826045808929
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmp6Message 17355884589765004350
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmpError4 9458988349312885839
+spec Ip.Spec.IcmpErrorKinds FictionetSpec.Ip.Host.icmpError4 9458988349312885839
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmpErrorPacket 9006358950520706868
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.instDecidableEqKey 353862870024066767
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.instDecidableEqPathEntry 16395994041766342927
@@ -635,9 +635,10 @@ spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.linkBroadcastHop 126520116741006357
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.linkBroadcastLegal 627058235097882706
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkLocal4 8374739494446877303
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkMtuAfter 16778337382092246510
+spec Ip.Spec.IcmpErrorKinds FictionetSpec.Ip.Host.linuxIcmpError4 16990905523547079477
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.loopback4 6888912797244460677
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.loopback6 7065943252373268921
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport4 4563437538625425392
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport4 7660929374808845741
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport6 14727991409602273152
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.multicast4 3941584214012520039
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.multicast6 16824584450773028537
@@ -1247,15 +1248,16 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.SixEntry 5906527140235
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.SourceHeld6 18172453793202662527
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.SourceRouteAllowed4 11619145600953182669
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State 12495665120030328902
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 16767695808173827636
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 7430522959136419303
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 7973170601809717021
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.cachedTooBig6 7039288344681681259
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.controlOnly 15055706470589226058
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.discardPaths6 7289706774293552808
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.emtu4Of 11742670655966922509
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.errorContext4 11342802390805674389
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.expireReasm4QuoteSilent 7383175441475603283
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.expireReasm4QuoteSilent 16130991334484378042
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.frameKey 15653898611948880246
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.icmp4NoErrorAbout 16654646847450539290
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.instDecidableEqHandBack 1771410891854013152
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.instDecidableUnicast4 7985343415334770840
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.key4 9459306877717498948
@@ -1267,6 +1269,7 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.reportKey6 15870299755
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.sendLimit4 4419549648613520769
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.unicast4 11634842628257780669
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.whole 11031952115990860161
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.zeroNoErrorAbout4 5443450676910978521
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Zero.header 12397352482749266634
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Zero.invoking 12837100932835961372
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Zero.linkGroup 9499304542002515858

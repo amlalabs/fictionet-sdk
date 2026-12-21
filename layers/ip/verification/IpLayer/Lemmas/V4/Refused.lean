@@ -602,6 +602,8 @@ theorem v4_expirable_of_zero
       · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inr own)⟩))
       by_cases hdir_d : (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (addr4 (destination4 z.header))
       · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl hdir_d)⟩))
+      by_cases habout : zeroNoErrorAbout4 z
+      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl habout))⟩))
       have hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = src.bv := by
         have := congrArg addr4 hsrc4; rw [addr4_natBytes] at this
         unfold addr4 source4 at this; rw [beNat_slice4] at this; exact this
@@ -716,9 +718,9 @@ theorem v4_expirable_of_zero
           simp only [show (Whole.key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
           dsimp only [f]; omega
         exact Or.inr ⟨[f], z, out, .timeExceeded 1 quote, by simp, fun f' hf' => by simp at hf'; subst hf'; exact hok_f,
-          hz, hab, hcar, herr_resp⟩
+          hz, hab, habout, hcar, herr_resp⟩
       · -- No `e ∈ e4` has `hop4For c e4 redir e.address src 0 = some nh` → NO `FirstHop` for ANY `out`!
-        refine Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr fun out x herr => ?_)⟩))
+        refine Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr fun out x herr => ?_))⟩))
         have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := (herr.fields).src_own
         let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat (by have := out.header.src.isLt; change out.header.src.toNat ≤ 4294967295; omega)
         have hloc_u : IsLocal4 e4 hsrc_u := (local4_hostOf_iff c e4 e6 g4 g6 hsrc_u).mp (by simpa [hsrc_u] using hown)

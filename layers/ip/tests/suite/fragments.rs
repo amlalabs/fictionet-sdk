@@ -1176,3 +1176,36 @@ fn four_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
         "all four timed-out IPv4 reassemblies must emit ICMP Time Exceeded code 1"
     );
 }
+
+/// No Time Exceeded goes about an ICMP message Linux counts as an error:
+/// types 3, 4, 5, 11 and 12 (RFC 1122 section 3.2.2), and also 1, 2, 6, 7,
+/// 9, 10 and every type above 18, or a message too short to hold its type
+/// (Linux `__icmp_send`: `icmp_pointers[].error`, and "Assume any unknown
+/// ICMP type is an error"). An Echo Request, a Timestamp and the like still
+/// get one. Here the error is the Time Exceeded a reassembly that times out
+/// with fragment zero in hand draws (RFC 1122 section 3.3.2).
+#[test]
+fn no_time_exceeded_goes_about_a_message_linux_counts_as_an_error() {
+    let mut cases: Vec<(Vec<u8>, bool)> = Vec::new();
+    for kind in [1u8, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 19, 40, 255] {
+        cases.push((vec![kind, 0, 0, 0, 0, 0, 0, 0], false));
+    }
+    cases.push((Vec::new(), false));
+    for kind in [0u8, 8, 13, 14, 15, 16, 17, 18] {
+        cases.push((vec![kind, 0, 0, 0, 0, 0, 0, 0], true));
+    }
+    for (message, answered) in cases {
+        let mut l = ip();
+        assert!(done(l.arrive(0, v4in(&frag4(1, 51, 0, true, 0, &message)))));
+        let out = drain(&mut l, 60_000);
+        let time_exceeded = out
+            .iter()
+            .filter(|p| p.len() >= 28 && p[9] == 1 && p[20] == 11 && p[21] == 1)
+            .count();
+        assert_eq!(time_exceeded, usize::from(answered), "{message:?}");
+        assert!(
+            l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
+            "{message:?}"
+        );
+    }
+}

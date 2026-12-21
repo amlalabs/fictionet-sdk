@@ -188,7 +188,7 @@ under live IPv4 static routes `r4` at time `now`. -/
 def Expire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
     (r6 : List routes.Route6) (paths : HostPaths) (now : Nat) (z : Zero)
     (owe : List StackBoundary.Frame) : Prop :=
-  owe ≠ [] ∧ ∃ out x,
+  owe ≠ [] ∧ ¬ Whole.zeroNoErrorAbout4 z ∧ ∃ out x,
     Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 cfg (destination4 z.header)⟩

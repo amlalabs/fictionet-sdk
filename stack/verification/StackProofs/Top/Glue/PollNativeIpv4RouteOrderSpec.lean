@@ -395,7 +395,7 @@ inductive OrderedFirstHopWithStatic (cfg : HostConfig) (r4 : List routes.Route4)
 def OrderedExpire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
     (r6 : List routes.Route6) (paths : HostPaths) (now : Nat) (z : Zero)
     (owe : List StackBoundary.Frame) : Prop :=
-  owe ≠ [] ∧ ∃ out x,
+  owe ≠ [] ∧ ¬ Whole.zeroNoErrorAbout4 z ∧ ∃ out x,
     Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 cfg (destination4 z.header)⟩
@@ -432,8 +432,8 @@ theorem OrderedExpire4ReplyOk.toExpire4ReplyOk {c₀ : Config} {cfg : HostConfig
     {now : Nat} {z : Zero} {owe : List StackBoundary.Frame}
     (h : OrderedExpire4ReplyOk c₀ cfg r4 r6 paths now z owe) :
     Expire4ReplyOk c₀ cfg r4 r6 paths now z owe := by
-  obtain ⟨hne, out, x, herr, hcar, hfw⟩ := h
-  exact ⟨hne, out, x, herr, hcar, fun f hf =>
+  obtain ⟨hne, owed, out, x, herr, hcar, hfw⟩ := h
+  exact ⟨hne, owed, out, x, herr, hcar, fun f hf =>
     ⟨(hfw f hf).1, (hfw f hf).2.1, (hfw f hf).2.2.toFirstHopWithStatic⟩⟩
 
 /-- Empty-route projection: when `r4 = []`, `OrderedFirstHopWithStatic` coincides
@@ -464,8 +464,8 @@ theorem orderedExpire4ReplyOk_nil_iff (c₀ : Config) (cfg : HostConfig)
       Expire4ReplyOk c₀ cfg [] r6 paths now z owe := by
   constructor
   · exact OrderedExpire4ReplyOk.toExpire4ReplyOk
-  · rintro ⟨hne, out, x, herr, hcar, hfw⟩
-    refine ⟨hne, out, x, herr, hcar, fun f hf =>
+  · rintro ⟨hne, owed, out, x, herr, hcar, hfw⟩
+    refine ⟨hne, owed, out, x, herr, hcar, fun f hf =>
       ⟨(hfw f hf).1, (hfw f hf).2.1, ?_⟩⟩
     exact (orderedFirstHopWithStatic_v4_nil_iff cfg r6 paths now (Whole.key4 f.bytes) rfl f.nextHop).mpr
       (hfw f hf).2.2
@@ -537,7 +537,7 @@ theorem exists_orderedExpire4ReplyOk_iff_of_noBcastTie
       (∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 paths now z fs) := by
   constructor
   · rintro ⟨fs, h⟩; exact ⟨fs, h.toExpire4ReplyOk⟩
-  · rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  · rintro ⟨fs, hne, owed, out, x, herr, hcar, hfw⟩
     have hrew : ∀ f ∈ fs, ∃ hop, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now
         (Whole.key4 f.bytes) hop := fun f hf =>
       (exists_orderedFirstHopWithStatic_iff_of_noBcastTie (c := c) (e4 := e4) (e6 := e6)
@@ -568,7 +568,7 @@ theorem exists_orderedExpire4ReplyOk_iff_of_noBcastTie
           rw [← hget, List.getElem_zip]; simp [fs', hmem_f]
         rw [hp_eq]
         exact ⟨⟨hzp.1.1, hzp.1.2⟩, hzp.2⟩
-    refine ⟨fs', by simp [fs', hne], out, x, herr, hcar', ?_⟩
+    refine ⟨fs', by simp [fs', hne], owed, out, x, herr, hcar', ?_⟩
     intro f' hf'
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
     simp only [hf, ↓reduceDIte]

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.EndSlot
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeEvolvedInv` across the full `68..65535` device MTU range, emitting
@@ -507,8 +508,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
             let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
             v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 := by
           rw [hfrom, bind_ok, hsp.run]
-        have mkSent : (v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-              icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
+        have mkSent : ¬ zeroNoErrorAbout4 z →
             v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
             ∃ h1' r1' owe' ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' := by
           intro hno_icmp_err hto
@@ -562,54 +562,29 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
             (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := sl.head } quote
               (by show sl.head.val ≤ quote.length; rw [hquote_l, htot_val]; omega))
           dsimp only at hs6v hs6l
-          let b2 : Bool := decide (0 < s6.length ∧
-            (byteAt (wire s6.val) 0 = 3 ∨ byteAt (wire s6.val) 0 = 4 ∨
-             byteAt (wire s6.val) 0 = 5 ∨ byteAt (wire s6.val) 0 = 11 ∨
-             byteAt (wire s6.val) 0 = 12))
+          let b2 : Bool := icmp4NoErrorAbout (wire s6.val)
           have hb2 : v4.is_icmp_error s6 = ok b2 := v4_is_icmp_error_spec s6
-          have hb2_iff : b2 = true ↔ 0 < s6.length ∧ icmp4IsErrorType (byteAt (wire s6.val) 0) = true := by
-            simp only [b2, decide_eq_true_eq, icmp4IsErrorType]
           have hs6_w : wire s6.val = (z.invoking.drop sl.head.val).take (min sl.zero.val 8) := by
             rw [hs6v, wire_drop, hquote_w, List.drop_take]; congr 1; omega
+          have hiff := zeroNoErrorAbout4_iff_quote (by rw [hpr_inv, hicmp]; rfl) hhl_sl.symm hinv_len' rfl hs6_w
           cases hb2_eq : b2 with
           | true =>
             rw [hb2_eq] at hb2
-            obtain ⟨hs6_pos, hs6_err⟩ := hb2_iff.mp hb2_eq
-            have hlen_gt : z.invoking.length > v4HeaderLen z.invoking := by
-              have : (wire s6.val).length = s6.length := wire_length s6.val
-              rw [hs6_w, List.length_take, List.length_drop, hinv_len'] at this; omega
-            have hb_at : byteAt z.invoking (v4HeaderLen z.invoking) = byteAt (wire s6.val) 0 := by
-              rw [hs6_w, ← hhl_sl]; unfold byteAt
-              rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop, Nat.add_zero]
-            have hsupp : Icmp4ErrorSuppressed false
-                (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-                ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-                  broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-              left; left; exact ⟨by rw [hpr_inv, hicmp]; rfl, hlen_gt, by rw [hb_at]; exact hs6_err⟩
+            have hzn : zeroNoErrorAbout4 z := hiff.mpr hb2_eq
             exact mkSilent (.normal (.expireReasm4 eff.val k []))
               (by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hicmp, hs6, hb2, bind_ok])
               (mkNormalStep (StepExpireReasm4Facts.step {
                 mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
-                reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))⟩
+                reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl hzn))⟩))⟩
                 state_eq := by simp [q, qr', hheld_eq] })) ⟨rfl, rfl, rfl, rfl, rfl⟩
           | false =>
             rw [hb2_eq] at hb2
-            have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-                icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
-              intro _ hgt
-              have hs6_pos : 0 < s6.length := by
-                rw [hs6l, hquote_l, htot_val]; rw [← hhl_sl, hinv_len'] at hgt; omega
-              have hb_at : byteAt z.invoking (v4HeaderLen z.invoking) = byteAt (wire s6.val) 0 := by
-                rw [hs6_w, ← hhl_sl]; unfold byteAt
-                rw [List.getElem?_take_of_lt (by rw [← hhl_sl, hinv_len'] at hgt; omega), List.getElem?_drop, Nat.add_zero]
-              rw [hb_at]; by_contra he
-              have hbt := hb2_iff.mpr ⟨hs6_pos, Bool.eq_true_of_not_eq_false he⟩
-              rw [hb2_eq] at hbt; cases hbt
+            have hno_err : ¬ zeroNoErrorAbout4 z := fun hzn => by
+              have hbt : b2 = true := hiff.mp hzn; rw [hb2_eq] at hbt; cases hbt
             exact mkSent hno_err
               (by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hicmp, hs6, hb2, Bool.false_eq_true, bind_ok, htail_run])
-        · have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-              icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
-            intro hp1v _; exfalso; apply hicmp; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1v]; rfl)
+        · have hno_err : ¬ zeroNoErrorAbout4 z := fun hzn => by
+            apply hicmp; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hzn.1]; rfl)
           exact mkSent hno_err (by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hicmp, htail_run])
   · have hcond_f : (b1 && (sl.head > 0#usize)) = false := Bool.eq_false_iff.mpr hsend
     have hab_or_z0 : r_ent.zero = none ∨ r_ent.abandoned = true := by

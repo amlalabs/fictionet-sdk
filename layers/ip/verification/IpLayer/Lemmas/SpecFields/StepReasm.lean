@@ -47,6 +47,7 @@ structure ExpireReasm4Reply (cfg : HostConfig) (q : State) (r : Reassembly)
     (owe : List StackBoundary.Frame) (z : Zero) (out : Ipv4Datagram) (x : Icmp4Message) : Prop where
   zero_eq : r.zero = some z
   not_abandoned : r.abandoned = false
+  owed_about : ¬ zeroNoErrorAbout4 z
   carries : Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe
   response : Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
     ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
@@ -57,14 +58,14 @@ structure ExpireReasm4Reply (cfg : HostConfig) (q : State) (r : Reassembly)
 theorem ExpireReasm4Reply.reply {cfg : HostConfig} {q : State} {r : Reassembly}
     {owe : List StackBoundary.Frame} {z : Zero} {out : Ipv4Datagram} {x : Icmp4Message}
     (hne : owe ≠ []) (hview : ExpireReasm4Reply cfg q r owe z out x) :
-    owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
+    owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
       Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
       Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
         ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
           broadcastTo4 cfg (destination4 z.header)⟩
         .reassemblyTimeout out x := by
-  obtain ⟨x_zero_eq, x_not_abandoned, x_carries, x_response⟩ := hview
-  exact ⟨hne, z, out, x, x_zero_eq, x_not_abandoned, x_carries, x_response⟩
+  obtain ⟨x_zero_eq, x_not_abandoned, x_owed_about, x_carries, x_response⟩ := hview
+  exact ⟨hne, z, out, x, x_zero_eq, x_not_abandoned, x_owed_about, x_carries, x_response⟩
 
 /-- The datagram `full` a finished reassembly `r` (`n` octets, offset-zero fragment `z`) rebuilds:
 its octets `body` and ECN code `code`, by name (the first clause of `HeldReleasedCache4` on IPv4). -/

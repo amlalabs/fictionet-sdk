@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeTimeExceeded4
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! Exact silence and queued-reply witnesses for ordered routed IPv4 expiry. -/
 
@@ -32,7 +33,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none {times : IpTimes}
       hop4WithStatic c e4 (redirOf s.host) sel e.address srcU 0#u8 = none) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths s.host.now.val z fs := by
   rw [hHost, hR4Eq, hR6Eq]
-  rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -87,8 +88,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
     (hsrc_inv_u : source4 z.invoking = natBytes 4 srcU.val) (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
-    (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hord : OrderedRoute4Match r4 srcU.bv s.host.now.val sel)
     (hhop : hop4WithStatic c e4 (redirOf s.host) sel from_ srcU 0#u8 = some nh)
@@ -113,7 +113,8 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
     exact ⟨narrow, low, notZero, notLoop⟩
   have herr_resp := timeExceeded4_response (cfg := hostOf c e4 e6 g4 g6) (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) ((local4_hostOf_iff c e4 e6 g4 g6 from_).mpr hloc_f) (single hloc_f)
-    (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz hno_icmp_err
+    (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz
+    (notError_of_not_zeroNoErrorAbout4 hno_icmp_err)
     hquote_w_8 hcar.1 hwh (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega) hpr_o hsrc_o hdst_o hx_o
   have hcar_rep : Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4
       (st.q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out))) out [f] := by
@@ -129,7 +130,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
       (Whole.key4 f.bytes) f.nextHop := by
     rw [hkey_f, hfnh]
     exact (routed_orderedFirstHopWithStatic_iff_orderedHop4 hinv.paths hinv.redirUsable hns hord).mpr ⟨nh, hhop, rfl⟩
-  refine ⟨by simp, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
+  refine ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
     by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
   simp only [List.mem_singleton] at hg; subst hg
   exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hofh⟩

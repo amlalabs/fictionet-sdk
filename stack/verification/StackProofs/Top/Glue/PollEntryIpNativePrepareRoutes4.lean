@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! IPv4 static-route alignment (`IpNativeStaticRoutes4Clean`, `ConfiguredHop4` ↔
 `FirstHopWithStatic`) and `Expire4ReplyOk` bridge lemmas over the full `68..65535`
@@ -433,7 +434,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
     ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
-  rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -506,8 +507,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
-    (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
     (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
@@ -536,7 +536,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     rcases hs with hforb | ⟨hrot, _⟩
     · rcases hforb with ⟨hp1z, hlenz, herrz⟩ | hbc_d | hmc_d | hlim_d | h0_d | hlb | hfo_ne |
         h0_s | h127_s | hbc_s | hlim_s | hmc_s | hce_s
-      · rw [hno_icmp_err hp1z hlenz] at herrz; cases herrz
+      · rw [notError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1z hlenz] at herrz; cases herrz
       · rw [hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff] at hbc_d; exact hnb_d hbc_d
       · unfold v4IsMulticast at hmc_d; rw [hdst_bv] at hmc_d; change dstU.val / 2 ^ 28 = 14 at hmc_d; omega
       · unfold v4IsLimitedBroadcast at hlim_d; rw [hdst_bv] at hlim_d; exact hnb_d (Or.inl (by simpa using hlim_d))
@@ -598,7 +598,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
       (Whole.key4 f.bytes) f.nextHop := by
     rw [hkey_f, hfnh]
     exact firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4 hinv.paths noStale hConf
-  refine ⟨by simp, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
+  refine ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
     by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
   simp only [List.mem_singleton] at hg; subst hg
   exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hfh_f⟩
@@ -626,8 +626,7 @@ theorem expire4ReplyOk_of_queued_te
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
-    (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
     (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)

@@ -327,7 +327,7 @@ structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : 
   reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
               ∃ z, r.zero = some z ∧
                 expireReasm4QuoteSilent cfg q.paths z)) ∨
-           (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
+           (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
               Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
               Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
                 ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,

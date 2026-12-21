@@ -226,7 +226,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
     (hord : OrderedRoute4Match r4 srcU.bv eff.val selected)
     (hall_none : ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address srcU 0#u8 = none) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
-  rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1

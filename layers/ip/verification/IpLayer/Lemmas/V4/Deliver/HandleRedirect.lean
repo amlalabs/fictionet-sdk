@@ -923,11 +923,10 @@ theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig) (now : 
     cache.observeIcmp cfg now w link = cache := by
   simp [Pmtu4Cache.observeIcmp, h]
 
+/-- `v4::is_icmp_error`: whether no ICMP error goes about the ICMPv4 message `m`, as
+`icmp4NoErrorAbout` (an empty message, or a type `linuxIcmpError4` holds of). -/
 theorem v4_is_icmp_error_spec (m : Slice U8) :
-    v4.is_icmp_error m =
-      ok (decide (0 < m.length ∧
-        (byteAt (wire m.val) 0 = 3 ∨ byteAt (wire m.val) 0 = 4 ∨
-         byteAt (wire m.val) 0 = 5 ∨ byteAt (wire m.val) 0 = 11 ∨ byteAt (wire m.val) 0 = 12))) := by
+    v4.is_icmp_error m = ok (icmp4NoErrorAbout (wire m.val)) := by
   unfold v4.is_icmp_error
   obtain ⟨emp, hemp, hemp_iff⟩ := ok_of_spec (show core.slice.Slice.is_empty m ⦃ b => b = true ↔ m.length = 0 ⦄ by
     unfold core.slice.Slice.is_empty; simp [Slice.length, WP.spec_ok])
@@ -935,7 +934,8 @@ theorem v4_is_icmp_error_spec (m : Slice U8) :
   cases emp with
   | true =>
     have h0 : m.length = 0 := hemp_iff.mp rfl
-    simp [h0]
+    have hw : (wire m.val).length = 0 := by rw [wire_length]; exact h0
+    simp [icmp4NoErrorAbout, hw]
   | false =>
     have hpos : 0 < m.length := by
       have : m.length ≠ 0 := fun e => by have := hemp_iff.mpr e; cases this
@@ -945,30 +945,16 @@ theorem v4_is_icmp_error_spec (m : Slice U8) :
     have hba0 : byteAt (wire m.val) 0 = b0.val := by
       rw [hb0v]; unfold byteAt wire
       simp [List.getElem?_eq_getElem (show 0 < m.val.length by simpa [Slice.length] using hpos)]
-    simp only [Bool.false_eq_true, ↓reduceIte, hb0, bind_ok, hpos, true_and, hba0]
-    cases hb : b0 with
-    | mk bv =>
-      have hbv : b0.val = bv.toNat := by rw [hb]; rfl
-      by_cases h3 : bv = 3#8
-      · subst h3; simp [show (3#8#uscalar : U8).val = 3 from rfl]
-      by_cases h4 : bv = 4#8
-      · subst h4; simp [show (4#8#uscalar : U8).val = 4 from rfl]
-      by_cases h5 : bv = 5#8
-      · subst h5; simp [show (5#8#uscalar : U8).val = 5 from rfl]
-      by_cases h11 : bv = 11#8
-      · subst h11; simp [show (11#8#uscalar : U8).val = 11 from rfl]
-      by_cases h12 : bv = 12#8
-      · subst h12; simp [show (12#8#uscalar : U8).val = 12 from rfl]
-      have hne3 : bv.toNat ≠ 3 := fun e => h3 (BitVec.eq_of_toNat_eq e)
-      have hne4 : bv.toNat ≠ 4 := fun e => h4 (BitVec.eq_of_toNat_eq e)
-      have hne5 : bv.toNat ≠ 5 := fun e => h5 (BitVec.eq_of_toNat_eq e)
-      have hne11 : bv.toNat ≠ 11 := fun e => h11 (BitVec.eq_of_toNat_eq e)
-      have hne12 : bv.toNat ≠ 12 := fun e => h12 (BitVec.eq_of_toNat_eq e)
-      have hbv_eq : (bv#uscalar : U8).val = bv.toNat := rfl
-      rw [hbv_eq, show decide (bv.toNat = 3 ∨ bv.toNat = 4 ∨ bv.toNat = 5 ∨ bv.toNat = 11 ∨ bv.toNat = 12) = false by
-        simp [hne3, hne4, hne5, hne11, hne12]]
-      split <;> (try rfl) <;>
-        (rename_i heq; have hbv := congrArg UScalar.bv heq;
-         first | exact absurd hbv h3 | exact absurd hbv h4 | exact absurd hbv h5 | exact absurd hbv h11 | exact absurd hbv h12)
+    have hne : (wire m.val).length ≠ 0 := by rw [wire_length]; simpa [Slice.length] using hpos.ne'
+    have hkey : icmp4NoErrorAbout (wire m.val) =
+        decide ((1 ≤ b0.val ∧ b0.val ≤ 7) ∨ (9 ≤ b0.val ∧ b0.val ≤ 12) ∨ 19 ≤ b0.val) := by
+      unfold icmp4NoErrorAbout
+      rw [decide_eq_false hne, Bool.false_or, hba0]
+      unfold linuxIcmpError4 icmpError4
+      apply Bool.eq_iff_iff.mpr; simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
+      constructor <;> intro h <;> omega
+    rw [hkey]
+    simp only [Bool.false_eq_true, ↓reduceIte, hb0, bind_ok]
+    split_ifs <;> simp only [ok.injEq] <;> scalar_tac
 
 end IpLayerV4

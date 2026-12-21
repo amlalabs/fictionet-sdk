@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! Native IPv4 reassembly timeout (`v4_timed_out_native`) across the full
 `68..65535` device MTU range directly on `IpNativeEvolvedInv`, emitting the
@@ -56,7 +57,7 @@ private theorem no_expire4ReplyOk_of_suppressed_native
     (hsupp : Icmp4ErrorSuppressed false (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 cfg (destination4 z.header)⟩) :
     ¬ ∃ fs, Expire4ReplyOk c₀ cfg r4 r6 paths now z fs := by
-  rintro ⟨fs, _, out, x, herr, _, _⟩
+  rintro ⟨fs, _, _, out, x, herr, _, _⟩
   exact herr.fields.not_suppressed hsupp
 
 /-- Native `v4.timed_out` across all `68..65535` device MTUs directly on
@@ -326,8 +327,7 @@ theorem v4_timed_out_native
           by unfold v4Ihl; rw [hb0]; exact htrust.2.2.1,
           by unfold v4HeaderLen v4Ihl; rw [hb0, hlen_q]; have : v4Ihl z.invoking * 4 = sl.head.val := hhl_inv; unfold v4Ihl at this; omega⟩
       have hsend_branch :
-          (v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-            icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
+          ¬ zeroNoErrorAbout4 z →
           ∃ h' owe,
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
@@ -362,7 +362,7 @@ theorem v4_timed_out_native
               Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl hsil))⟩))⟩⟩
           · have hno_all := hnone_all hnh_none
             have hno_exp : ¬ ∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z fs := by
-              rintro ⟨fs, hne_fs, out, x, herr, hcar_r, hfs_ok⟩
+              rintro ⟨fs, hne_fs, _, out, x, herr, hcar_r, hfs_ok⟩
               cases fs with
               | nil => exact hne_fs rfl
               | cons f0 rest =>
@@ -407,7 +407,7 @@ theorem v4_timed_out_native
             unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
             simp only [Bool.false_eq_true, false_and, or_false, hlg_f, hdst_b_f, hfo0, hsrc_bv, hdst_bv]
             rintro (⟨hp1, hlen_gt, herr_t⟩ | hbc | hmc | hlim | h0d | hlb | hfnz | h0s | h127s | hdir_s | hlims | hmcs | hces)
-            · rw [hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
+            · rw [notError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
             · cases hbc
             · unfold v4IsMulticast at hmc; simp only [UScalar.bv_toNat] at hmc; omega
             · unfold v4IsLimitedBroadcast at hlim; exact hnb_d (Or.inl (by simpa using hlim))
@@ -466,7 +466,7 @@ theorem v4_timed_out_native
             exact firstHopWithStatic_of_configuredHop4_native hinv hns hconf_nh
           exact ⟨h', [f], hrun_t, hsendp.now_eq, by rw [hsendp.limit_eq], hsendp.config_eq, hsendp.redir_eq, hsendp.inv,
             Or.inr ⟨z, hz, hr_nab, hlt_ring, hloc_hdr,
-              ⟨by simp, out, .timeExceeded 1 (wire quote.val),
+              ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val),
                 Icmp4ErrorResponseFields.spec {
                   trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
                   not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
@@ -486,40 +486,23 @@ theorem v4_timed_out_native
         have hberr := v4_is_icmp_error_spec s6
         have hs6_w : wire s6.val = (z.invoking.drop sl.head.val).take qlenU.val := by
           rw [hs6v, wire_drop, hquote_prefix, List.drop_take, htot_val]; simp
-        generalize hb2 : decide (0 < s6.length ∧
-          (byteAt (wire s6.val) 0 = 3 ∨ byteAt (wire s6.val) 0 = 4 ∨
-           byteAt (wire s6.val) 0 = 5 ∨ byteAt (wire s6.val) 0 = 11 ∨
-           byteAt (wire s6.val) 0 = 12)) = berr at hberr
+        have hp1z : v4Protocol z.invoking = 1 := by rw [hpr_inv, hproto]; unfold v4.ICMP; rfl
+        have hiff := zeroNoErrorAbout4_iff_quote hp1z hhl_inv hinv_len hqlen_val hs6_w
+        generalize hb2 : icmp4NoErrorAbout (wire s6.val) = berr at hberr
         cases berr with
         | true =>
-          have hsupp_ic : Icmp4ErrorSuppressed false (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-              ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-            have ⟨hpos6, hty⟩ := of_decide_eq_true hb2
-            have hqpos : 0 < qlenU.val := by rw [hs6l', hquote_l, htot_val] at hpos6; omega
-            have hb_eq : byteAt (wire s6.val) 0 = byteAt z.invoking (v4HeaderLen z.invoking) := by
-              rw [hs6_w, hhl_inv]; unfold byteAt; rw [List.getElem?_take_of_lt hqpos, List.getElem?_drop, Nat.add_zero]
-            unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden; left; left
-            refine ⟨by rw [hpr_inv, hproto]; unfold v4.ICMP; rfl, by rw [hhl_inv, hinv_len]; omega, ?_⟩
-            unfold icmp4IsErrorType; rw [← hb_eq]; rcases hty with h | h | h | h | h <;> simp [h]
+          have hzn : zeroNoErrorAbout4 z := hiff.mpr hb2
           exact ⟨s.host, [], {
             run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte, hs6', bind_ok, hberr]
             now_eq := rfl, limit_last := rfl, config_eq := rfl, redir_eq := rfl, inv := hinv_nil
-            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp_ic)))⟩))⟩ }⟩
+            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (by rintro ⟨_, _, hn, _⟩; exact hn hzn)))⟩))⟩ }⟩
         | false =>
-          obtain ⟨h', owe, hrun_t, hnow', hlim', hcfg', hred', hinv', hrep⟩ := hsend_branch (fun _ hgt => by
-            have hqpos : 0 < qlenU.val := by rw [hqlen_val]; rw [hhl_inv, hinv_len] at hgt; omega
-            have hpos6 : 0 < s6.length := by rw [hs6l', hquote_l, htot_val]; omega
-            have hb_eq : byteAt (wire s6.val) 0 = byteAt z.invoking (v4HeaderLen z.invoking) := by
-              rw [hs6_w, hhl_inv]; unfold byteAt; rw [List.getElem?_take_of_lt hqpos, List.getElem?_drop, Nat.add_zero]
-            have hnf := of_decide_eq_false hb2
-            unfold icmp4IsErrorType; rw [← hb_eq]
-            by_contra hc; apply hnf; refine ⟨hpos6, ?_⟩
-            exact of_decide_eq_true (Bool.not_eq_false _ |>.mp hc))
+          obtain ⟨h', owe, hrun_t, hnow', hlim', hcfg', hred', hinv', hrep⟩ := hsend_branch (fun hzn => by have := hiff.mp hzn; rw [hb2] at this; cases this)
           exact ⟨h', owe, {
             run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte, hs6', bind_ok, hberr, Bool.false_eq_true]; exact hrun_t
             now_eq := hnow', limit_last := hlim', config_eq := hcfg', redir_eq := hred', inv := hinv', reply := hrep }⟩
-      · obtain ⟨h', owe, hrun_t, hnow', hlim', hcfg', hred', hinv', hrep⟩ := hsend_branch (fun hp1 _ => by
-          exfalso; apply hproto; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1]; unfold v4.ICMP; rfl))
+      · obtain ⟨h', owe, hrun_t, hnow', hlim', hcfg', hred', hinv', hrep⟩ := hsend_branch (fun hzn => by
+          apply hproto; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hzn.1]; unfold v4.ICMP; rfl))
         exact ⟨h', owe, {
           run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte]; exact hrun_t
           now_eq := hnow', limit_last := hlim', config_eq := hcfg', redir_eq := hred', inv := hinv', reply := hrep }⟩

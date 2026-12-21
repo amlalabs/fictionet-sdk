@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeOrderedExpireSpec
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
+import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 
 /-! Shared native `v4.timed_out` ordered witness across all `68..65535` device
 MTUs (`native_v4_timed_out_ordered`) and its `≥ 576` evolved specialization
@@ -35,7 +36,7 @@ private theorem no_orderedExpire4ReplyOk_of_suppressed
     (hsupp : Icmp4ErrorSuppressed false (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 cfg (destination4 z.header)⟩) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg r4 r6 paths now z fs := by
-  rintro ⟨fs, _, out, x, herr, _, _⟩
+  rintro ⟨fs, _, _, out, x, herr, _, _⟩
   exact herr.fields.not_suppressed hsupp
 
 private theorem key4_of_carries4_ord {dg : Ipv4Datagram} {f : StackBoundary.Frame}
@@ -55,7 +56,7 @@ private theorem no_orderedExpire4ReplyOk_of_all_none_direct
     (hord : OrderedRoute4Match r4 srcU.bv eff.val selected)
     (hall_none : ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address srcU 0#u8 = none) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths eff.val z fs := by
-  rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -381,8 +382,7 @@ theorem native_v4_timed_out_ordered
           by unfold v4Ihl; rw [hb0]; exact htrust.2.2.1,
           by unfold v4HeaderLen v4Ihl; rw [hb0, hlen_q]; have : v4Ihl z.invoking * 4 = sl.head.val := hhl_inv; unfold v4Ihl at this; omega⟩
       have hsend_branch :
-          (v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-            icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
+          ¬ zeroNoErrorAbout4 z →
           ∃ h' owe,
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
@@ -473,7 +473,7 @@ theorem native_v4_timed_out_ordered
             unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
             simp only [Bool.false_eq_true, false_and, or_false, hlg_f, hdst_b_f, hfo0, hsrc_bv, hdst_bv]
             rintro (⟨hp1, hlen_gt, herr_t⟩ | hbc | hmc | hlim | h0d | hlb | hfnz | h0s | h127s | hdir_s | hlims | hmcs | hces)
-            · rw [hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
+            · rw [notError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
             · cases hbc
             · unfold v4IsMulticast at hmc; simp only [UScalar.bv_toNat] at hmc; omega
             · unfold v4IsLimitedBroadcast at hlim; exact hnb_d (Or.inl (by simpa using hlim))
@@ -534,7 +534,7 @@ theorem native_v4_timed_out_ordered
             hsendp.has_pmtu6_eq, hsendp.path_mtu_entries_eq, hsendp.payload_max_eq, hsendp.config_eq,
             hsendp.redir_eq, hsendp.icmp_count_eq, hsendp.icmp_len_le, howe1280, hsendp.inv,
             Or.inr ⟨z, hz, hr_nab, hlt_ring, hloc_hdr,
-              ⟨by simp, out, .timeExceeded 1 (wire quote.val),
+              ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val),
                 Icmp4ErrorResponseFields.spec {
                   trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
                   not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
@@ -554,38 +554,17 @@ theorem native_v4_timed_out_ordered
         have hberr := v4_is_icmp_error_spec s6
         have hs6_w : wire s6.val = (z.invoking.drop sl.head.val).take qlenU.val := by
           rw [hs6v, wire_drop, hquote_prefix, List.drop_take, htot_val]; simp
-        generalize hb2 : decide (0 < s6.length ∧
-          (byteAt (wire s6.val) 0 = 3 ∨ byteAt (wire s6.val) 0 = 4 ∨
-           byteAt (wire s6.val) 0 = 5 ∨ byteAt (wire s6.val) 0 = 11 ∨
-           byteAt (wire s6.val) 0 = 12)) = berr at hberr
+        have hp1z : v4Protocol z.invoking = 1 := by rw [hpr_inv, hproto]; unfold v4.ICMP; rfl
+        have hiff := zeroNoErrorAbout4_iff_quote hp1z hhl_inv hinv_len hqlen_val hs6_w
+        generalize hb2 : icmp4NoErrorAbout (wire s6.val) = berr at hberr
         cases berr with
         | true =>
-          have hsupp_ic : Icmp4ErrorSuppressed false (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-              ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-            have ⟨hpos6, hty⟩ := of_decide_eq_true hb2
-            have hqpos : 0 < qlenU.val := by rw [hs6l', hquote_l, htot_val] at hpos6; omega
-            have hb_eq : byteAt (wire s6.val) 0 = byteAt z.invoking (v4HeaderLen z.invoking) := by
-              rw [hs6_w, hhl_inv]; unfold byteAt; rw [List.getElem?_take_of_lt hqpos, List.getElem?_drop, Nat.add_zero]
-            unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden; left; left
-            refine ⟨by rw [hpr_inv, hproto]; unfold v4.ICMP; rfl,
-              by rw [hhl_inv, hinv_len]; exact Nat.lt_add_of_pos_right (Nat.lt_of_lt_of_le hqpos (hqlen_val ▸ Nat.min_le_left _ _)), ?_⟩
-            unfold icmp4IsErrorType; rw [← hb_eq]; rcases hty with h | h | h | h | h <;> simp [h]
+          have hzn : zeroNoErrorAbout4 z := hiff.mpr hb2
           exact mkQuiet (by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte, hs6', bind_ok, hberr])
-            (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (no_orderedExpire4ReplyOk_of_suppressed hsupp_ic)))⟩)))
+            (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (by rintro ⟨_, _, hn, _⟩; exact hn hzn)))⟩)))
         | false =>
           obtain ⟨h', owe, hrun_t, hnow', hww', hiw', hlim', hl6', hl6u', hp6', hhp6', hpe', hpm',
-            hcfg', hred', hic', hil', hos', hinv', hrep⟩ := hsend_branch (fun _ hgt => by
-              have hqpos : 0 < qlenU.val := by
-                rw [hhl_inv, hinv_len] at hgt
-                have hzpos : 0 < sl.zero.val := Nat.pos_of_ne_zero (fun h0 => by simp [h0] at hgt)
-                rw [hqlen_val]; exact Nat.lt_min.mpr ⟨hzpos, by decide⟩
-              have hpos6 : 0 < s6.length := by rw [hs6l', hquote_l, htot_val]; omega
-              have hb_eq : byteAt (wire s6.val) 0 = byteAt z.invoking (v4HeaderLen z.invoking) := by
-                rw [hs6_w, hhl_inv]; unfold byteAt; rw [List.getElem?_take_of_lt hqpos, List.getElem?_drop, Nat.add_zero]
-              have hnf := of_decide_eq_false hb2
-              unfold icmp4IsErrorType; rw [← hb_eq]
-              by_contra hc; apply hnf; refine ⟨hpos6, ?_⟩
-              exact of_decide_eq_true (Bool.not_eq_false _ |>.mp hc))
+            hcfg', hred', hic', hil', hos', hinv', hrep⟩ := hsend_branch (fun hzn => by have := hiff.mp hzn; rw [hb2] at this; cases this)
           exact ⟨h', owe, {
             run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte, hs6', bind_ok, hberr, Bool.false_eq_true]; exact hrun_t
             now_eq := hnow', want_wake := hww', ident4_wake := hiw', limit_last := hlim'
@@ -593,8 +572,8 @@ theorem native_v4_timed_out_ordered
             path_mtu_entries_eq := hpe', payload_max_eq := hpm', config_eq := hcfg', redir_eq := hred'
             icmp_count := hic', icmp_len := hil', owe_size := hos', inv := hinv', reply := hrep }⟩
       · obtain ⟨h', owe, hrun_t, hnow', hww', hiw', hlim', hl6', hl6u', hp6', hhp6', hpe', hpm',
-          hcfg', hred', hic', hil', hos', hinv', hrep⟩ := hsend_branch (fun hp1 _ => by
-            exfalso; apply hproto; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1]; unfold v4.ICMP; rfl))
+          hcfg', hred', hic', hil', hos', hinv', hrep⟩ := hsend_branch (fun hzn => by
+            apply hproto; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hzn.1]; unfold v4.ICMP; rfl))
         exact ⟨h', owe, {
           run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte]; exact hrun_t
           now_eq := hnow', want_wake := hww', ident4_wake := hiw', limit_last := hlim'

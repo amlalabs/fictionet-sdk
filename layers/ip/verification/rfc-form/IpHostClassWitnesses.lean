@@ -549,6 +549,10 @@ theorem te4_not_directed_broadcast :
   unfold hostAddresses addr4 zA zero4of testCfg frag4a frag4aHdr udp16Payload
   decide +kernel
 
+theorem te4_owed_about : ¬ zeroNoErrorAbout4 zA := by
+  unfold zeroNoErrorAbout4 zA zero4of testCfg frag4a frag4aHdr udp16Payload
+  decide +kernel
+
 theorem te4_trusted : V4HeaderTrusted arrA.octets := by
   unfold V4HeaderTrusted ChecksumVerifies arrA zA
   decide +kernel
@@ -633,10 +637,11 @@ theorem expire4_nothing_owed_negative_with_ring_room :
       rw [h0] at hz
       exact (Option.some.inj hz).symm
     subst hzz
-    rcases hcases with (hsup | own) | hdb | hall
+    rcases hcases with (hsup | own) | hdb | habout | hall
     · exact te4_not_suppressed hsup
     · simp [testCfg] at own
     · exact te4_not_directed_broadcast hdb
+    · exact te4_owed_about habout
     · obtain ⟨hop, hhop⟩ := te4_first_hop
       exact hall te4Out te4X te4_response ⟨hop, hhop⟩
   · exact hne rfl

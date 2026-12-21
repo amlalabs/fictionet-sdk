@@ -26,15 +26,34 @@ namespace fictionet_layer_ip
 def v4.is_icmp_error (message : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty message
   if b
-  then ok false
+  then ok true
   else
     let i ← Slice.index_usize message 0#usize
-    match i with
-    | 3#uscalar => ok true
-    | 4#uscalar => ok true
-    | 5#uscalar => ok true
-    | 11#uscalar => ok true
-    | 12#uscalar => ok true
-    | _ => ok false
+    if 1#u8 <= i
+    then
+      if i <= 7#u8
+      then ok true
+      else
+        if 9#u8 <= i
+        then
+          if i <= 12#u8
+          then ok true
+          else if 19#u8 <= i
+               then ok true
+               else ok false
+        else if 19#u8 <= i
+             then ok true
+             else ok false
+    else
+      if 9#u8 <= i
+      then
+        if i <= 12#u8
+        then ok true
+        else if 19#u8 <= i
+             then ok true
+             else ok false
+      else if 19#u8 <= i
+           then ok true
+           else ok false
 
 end fictionet_layer_ip

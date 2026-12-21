@@ -38,7 +38,7 @@ among its own, to its first hop by the static router `router`. -/
 def TakenExpire4ReplyOk (c₀ : Config) (cfg : HostConfig) (paths : HostPaths) (address : TakenAddress)
     (router : Option U32) (z : Zero) (owe : List StackBoundary.Frame) : Prop :=
   let wide := hostConfigTaking (hostConfigWithStatic cfg router none) address
-  owe ≠ [] ∧ ∃ out x,
+  owe ≠ [] ∧ ¬ zeroNoErrorAbout4 z ∧ ∃ out x,
     Icmp4ErrorResponse (errorContext4 wide wide.upper4)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 wide (destination4 z.header)⟩
       .reassemblyTimeout out x ∧
@@ -81,10 +81,19 @@ theorem IpEvolvedState.QuietEnd4.of_suppressed {now : Nat} {z : Zero}
         broadcastTo4 (st.hostConfig c₀) (destination4 z.header)⟩) : st.QuietEnd4 c₀ now z := by
   by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true
   · obtain ⟨at_, isNow, taken⟩ := taken
-    exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, _, _, response, _⟩ =>
+    exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, _, _, _, response, _⟩ =>
       response.fields.not_suppressed suppressed⟩))
   · exact .inr (.inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
-      .inr fun ⟨_, _, _, _, response, _⟩ => response.fields.not_suppressed suppressed⟩))
+      .inr fun ⟨_, _, _, _, _, response, _⟩ => response.fields.not_suppressed suppressed⟩))
+
+/-- About an ICMP message Linux sends no error about, the host owes none, whatever it takes in. -/
+theorem IpEvolvedState.QuietEnd4.of_noErrorAbout {now : Nat} {z : Zero} (none_ : zeroNoErrorAbout4 z) :
+    st.QuietEnd4 c₀ now z := by
+  by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true
+  · obtain ⟨at_, isNow, taken⟩ := taken
+    exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, owed, _⟩ => owed none_⟩))
+  · exact .inr (.inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
+      .inr fun ⟨_, _, owed, _⟩ => owed none_⟩))
 
 /-- An event about a fragment names no end. -/
 theorem IpEvolvedState.namesEnd4_of_other {ev : Whole.Ev} (other : ∀ now k owe, ev ≠ .expireReasm4 now k owe)
@@ -223,6 +232,7 @@ theorem selectRoute4_longest (rows : List routes.Route4) (dst : U32) (now : U64)
     exact longest row (by simpa using at_) ((reads row).mpr matches')
 
 #print axioms IpEvolvedState.QuietEnd4.of_suppressed
+#print axioms IpEvolvedState.QuietEnd4.of_noErrorAbout
 #print axioms IpEvolvedState.takenFor4_taking
 #print axioms selectRoute4_longest
 

@@ -17,19 +17,37 @@ def v4.is_icmp_error (message : Slice Std.U8) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let countedLength0 : Std.Usize := 0#usize
   let b ← _root_.Counted.lift (core.slice.Slice.is_empty message)
   if b
-  then _root_.Counted.C.pure false
+  then _root_.Counted.C.pure true
   else
-    let i ← _root_.Counted.lift (Slice.index_usize message countedLength0)
-    match i with
-    | 3#uscalar => _root_.Counted.C.pure true
-    | 4#uscalar => _root_.Counted.C.pure true
-    | 5#uscalar => _root_.Counted.C.pure true
-    | 11#uscalar => _root_.Counted.C.pure true
-    | 12#uscalar => _root_.Counted.C.pure true
-    | _ => _root_.Counted.C.pure false
+    let i ← _root_.Counted.lift (Slice.index_usize message 0#usize)
+    if 1#u8 <= i
+    then
+      if i <= 7#u8
+      then _root_.Counted.C.pure true
+      else
+        if 9#u8 <= i
+        then
+          if i <= 12#u8
+          then _root_.Counted.C.pure true
+          else if 19#u8 <= i
+               then _root_.Counted.C.pure true
+               else _root_.Counted.C.pure false
+        else if 19#u8 <= i
+             then _root_.Counted.C.pure true
+             else _root_.Counted.C.pure false
+    else
+      if 9#u8 <= i
+      then
+        if i <= 12#u8
+        then _root_.Counted.C.pure true
+        else if 19#u8 <= i
+             then _root_.Counted.C.pure true
+             else _root_.Counted.C.pure false
+      else if 19#u8 <= i
+           then _root_.Counted.C.pure true
+           else _root_.Counted.C.pure false
 
 theorem v4.is_icmp_error.up (message : Slice Std.U8)  :
     Up (fictionet_layer_ip.v4.is_icmp_error message) (v4.is_icmp_error message) := by

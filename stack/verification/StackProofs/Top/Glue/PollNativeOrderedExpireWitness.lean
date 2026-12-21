@@ -176,8 +176,8 @@ theorem orderWitness_expire4ReplyOk_swap_orders
     (hrep : OrderedExpire4ReplyOk c₀ cfg
       [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 paths now z owe) :
     Expire4ReplyOk c₀ cfg [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 paths now z owe := by
-  obtain ⟨hne, out, x, herr, hcar, hfw⟩ := hrep.toExpire4ReplyOk
-  refine ⟨hne, out, x, herr, hcar, fun f hf => ⟨(hfw f hf).1, (hfw f hf).2.1, ?_⟩⟩
+  obtain ⟨hne, owed, out, x, herr, hcar, hfw⟩ := hrep.toExpire4ReplyOk
+  refine ⟨hne, owed, out, x, herr, hcar, fun f hf => ⟨(hfw f hf).1, (hfw f hf).2.1, ?_⟩⟩
   have hfh := (hfw f hf).2.2
   generalize hhop : f.nextHop = hop at hfh ⊢
   cases hfh with
@@ -211,7 +211,7 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = orderWitnessDst4.bv) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 paths now z fs := by
-  rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -550,7 +550,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
         exact Or.inr ⟨z, hzero, hab', hring', hloc', hrep.toExpire4ReplyOk⟩
       have hHops : ∀ f ∈ owe, f.nextHop = natBytes 4 orderWitnessUnicastRouter.val := by
         intro f hf
-        obtain ⟨_, out, _, herr, hcar, hfw⟩ := hrep
+        obtain ⟨_, _, out, _, herr, hcar, hfw⟩ := hrep
         have hown : (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6).local4 (natBytes 4 out.header.src.toNat) = true :=
           herr.fields.src_own
         let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat
@@ -686,7 +686,7 @@ theorem orderWitness_tied_unicast_frame_separation
     simp only [r4, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr'
     rcases hr' with rfl | rfl <;> simp [toSpecRoute4, orderWitnessRowUnicast, orderWitnessRowUnicastAlt]
   refine ⟨hTie, hWin, hOrdYes, hOrdNoAlt, hUnordAlt, fun z f hkf hfnh hrep => ?_⟩
-  obtain ⟨_, _, _, _, _, hfw⟩ := hrep
+  obtain ⟨_, _, _, _, _, _, hfw⟩ := hrep
   have hofh := (hfw f List.mem_cons_self).2.2
   rw [hkf, hfnh] at hofh
   exact hOrdNoAlt hofh
