@@ -36,7 +36,7 @@ window:
   first, then `take_window` with the old SND.UNA, and `Go` with that row (a
   second `zwp_acked` on a zero window changes nothing).
 
-Each reads `arrive_ack_with` through `arrive_ack_with_accept_eq` and unfolds only
+Each reads `arrive_ack_with` through `arrive_ack_with_accept_kept` and unfolds only
 `accept_ack`.
 -/
 
@@ -82,8 +82,10 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
       c.send.una.val ≤ c.incarnation.send.una.val) := by
     rintro ⟨h, -⟩; rw [hst'] at h; cases h
-  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack 0#u8 c.send.una hlift inside fresh]
-  clear inside fresh hst'
+  have notDue : ¬ TcpEffect.AckOfSynDue c c.send.una := fun h => Nat.lt_irrefl _ h.2
+  rw [TcpEffect.arrive_ack_with_accept_kept iR iM eR eM c seg sack 0#u8 c.send.una hlift inside fresh
+    notDue]
+  clear inside fresh hst' notDue
   have hgt : ¬ (c.send.una > c.send.max) := by
     intro hlt; have := (uscalar_lt_iff _ _).mp hlt; have := (uscalar_le_iff _ _).mp huna; omega
   have hnlt : ¬ (c.send.una < c.send.una) := by
@@ -106,10 +108,6 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
         incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
         incarnation.send := { c.send with max_window := mw }, recovery_exit := none } p c.send.una c.send.una off = ok y := by
     exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hu
-  have hnot_lt : (decide (c.incarnation.send.una < c.send.una)) = false := by
-    change decide (c.send.una < c.send.una) = false
-    simp [lt_self_iff_false]
-  simp only [hnot_lt, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
   subst hmw
   refine (TcpEffect.accept_ack_effect iR iM eR eM c seg sack 0#u8 c.incarnation.send.una (.Go, y)).mpr ?_
   exact .active hoff hnot_tw (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
@@ -149,13 +147,13 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
   have fresh : ¬ (c.incarnation.state = conn.State.SynReceived ∧
       ack.val ≤ c.incarnation.send.una.val) := by
     rintro ⟨h, -⟩; rw [hst'] at h; cases h
-  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack 0#u8 ack hlift inside fresh]
-  clear inside fresh hst'
+  have notDue : ¬ TcpEffect.AckOfSynDue c ack := fun h =>
+    h.1.elim (fun h1 => by rw [hst'] at h1; cases h1) hsyn
+  rw [TcpEffect.arrive_ack_with_accept_kept iR iM eR eM c seg sack 0#u8 ack hlift inside fresh notDue]
+  clear inside fresh hst' notDue
   have hgt : ¬ (ack > c.send.max) := by
     intro h1; have := (uscalar_lt_iff _ _).mp h1; have := (uscalar_le_iff _ _).mp hle; omega
   have hule : c.send.una ≤ ack := (uscalar_le_iff _ _).mpr (by have := (uscalar_lt_iff _ _).mp hlt; omega)
-  have hnot_sr : TcpEffect.isSynReceived c = false := by
-    simp [TcpEffect.isSynReceived, show c.incarnation.state = .Established from hst]
   have hnot_tw : c.incarnation.state ≠ .TimeWait := by
     intro h; rw [show c.state = c.incarnation.state from rfl] at hst; rw [hst] at h; cases h
   have hece0 : (seg.flags &&& arrive.ECE) = 0#u8 := by
@@ -164,9 +162,6 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     have htrue : ((seg.flags &&& arrive.ECE) != 0#u8) = true := bne_iff_ne.mpr hne
     rw [htrue] at hece
     cases ok_inj hece
-  have hsna : c.incarnation.send.una ≠ c.incarnation.send.iss := hsyn
-  simp only [hnot_sr, Bool.false_or, decide_eq_true_eq, hsna, decide_false, Bool.false_and,
-    Bool.false_eq_true, ↓reduceIte, bind_ok]
   subst hmw
   have hzwp : TcpEffect.AcceptAckZwp iR iM eR eM z y y := by
     by_cases hyz : y.send.window = 0#u64

@@ -18,27 +18,52 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- A pending FIN is eligible when it is inside the available send interval
-and its sequence position is absent from the SACK scoreboard. -/
-abbrev pathRetryFinCandidate {B E : Type _}
+/-- The FIN position `Conn::plan_path_retry` may retry below `edge1`: one
+constructor per outcome of the FIN candidate. -/
+inductive PathRetryFin {B E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (edge : U64) : Result (Option U64) :=
-  match row.incarnation.send.fin with
-  | .None => ok none
-  | .Queued => ok none
-  | .Sent at_ =>
-    if row.flight.retry_fin then
-      if row.flight.retry_at ≤ at_ then
-        if row.incarnation.send.una ≤ at_ then
-          if at_ < edge then do
-            let edgeFin ← at_ + 1#u64
-            let (start, stop) ← assemble.Runs.first_hole eR eM row.sacked at_ edgeFin
-            if start < stop then ok (some at_) else ok none
-          else ok none
-        else ok none
-      else ok none
-    else ok none
+    (self : conn.Conn B E) (edge1 : U64) : Option U64 → Prop
+  /-- No CLOSE yet. -/
+  | not_sent (fin_none : self.incarnation.send.fin = .None) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN is queued, not sent. -/
+  | queued (fin_queued : self.incarnation.send.fin = .Queued) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN went, but the repair does not cover it. -/
+  | no_retry {at_ : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (no_retry : self.flight.retry_fin = false) :
+      PathRetryFin eR eM self edge1 none
+  /-- The repair cursor is past the FIN. -/
+  | retry_after {at_ : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (retry : self.flight.retry_fin = true) (after : ¬ self.flight.retry_at ≤ at_) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN is below SND.UNA. -/
+  | before_una {at_ : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (retry : self.flight.retry_fin = true) (at_retry : self.flight.retry_at ≤ at_)
+      (below : ¬ self.incarnation.send.una ≤ at_) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN is at or past the edge. -/
+  | past_edge {at_ : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (retry : self.flight.retry_fin = true) (at_retry : self.flight.retry_at ≤ at_)
+      (from_una : self.incarnation.send.una ≤ at_) (past : ¬ at_ < edge1) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN position is SACKed. -/
+  | sacked {at_ next start stop : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (retry : self.flight.retry_fin = true) (at_retry : self.flight.retry_at ≤ at_)
+      (from_una : self.incarnation.send.una ≤ at_) (inside : at_ < edge1)
+      (next_ok : at_ + 1#u64 = ok next)
+      (hole_ok : assemble.Runs.first_hole eR eM self.sacked at_ next = ok (start, stop))
+      (no_hole : ¬ start < stop) :
+      PathRetryFin eR eM self edge1 none
+  /-- The FIN position is a hole: the FIN goes again. -/
+  | hole {at_ next start stop : U64} (sent : self.incarnation.send.fin = .Sent at_)
+      (retry : self.flight.retry_fin = true) (at_retry : self.flight.retry_at ≤ at_)
+      (from_una : self.incarnation.send.una ≤ at_) (inside : at_ < edge1)
+      (next_ok : at_ + 1#u64 = ok next)
+      (hole_ok : assemble.Runs.first_hole eR eM self.sacked at_ next = ok (start, stop))
+      (is_hole : start < stop) :
+      PathRetryFin eR eM self edge1 (some at_)
 
 /-- A data repair retains FIN only when the FIN position is eligible. -/
 abbrev pathRetryDataPlan (fin : Option U64) (plan : output.Plan) : output.Plan :=
@@ -103,7 +128,7 @@ inductive PlanPathRetryRun {B E : Type _}
         (core.num.U64.saturating_add self.incarnation.send.una allowed)
         self.incarnation.send.max = ok edge)
       (edge1_ok : PlanPathRetryEdge self edge edge1)
-      (fin_ok : pathRetryFinCandidate eR eM self edge1 = ok fin)
+      (fin_ok : PathRetryFin eR eM self edge1 fin)
       (hole_none : output.next_path_retry_hole eR eM self.flight self.sacked
         self.incarnation.send.una edge1 self.incarnation.agreed.send_mss = ok none)
       (fin_plan : pathRetryFinOnly self fin = out) :
@@ -119,7 +144,7 @@ inductive PlanPathRetryRun {B E : Type _}
         (core.num.U64.saturating_add self.incarnation.send.una allowed)
         self.incarnation.send.max = ok edge)
       (edge1_ok : PlanPathRetryEdge self edge edge1)
-      (fin_ok : pathRetryFinCandidate eR eM self edge1 = ok fin)
+      (fin_ok : PathRetryFin eR eM self edge1 fin)
       (hole_some : output.next_path_retry_hole eR eM self.flight self.sacked
         self.incarnation.send.una edge1 self.incarnation.agreed.send_mss = ok (some (start, «end»)))
       (in_rec : self.incarnation.send.una ≤ self.incarnation.congestion.recover)
@@ -136,7 +161,7 @@ inductive PlanPathRetryRun {B E : Type _}
         (core.num.U64.saturating_add self.incarnation.send.una allowed)
         self.incarnation.send.max = ok edge)
       (edge1_ok : PlanPathRetryEdge self edge edge1)
-      (fin_ok : pathRetryFinCandidate eR eM self edge1 = ok fin)
+      (fin_ok : PathRetryFin eR eM self edge1 fin)
       (hole_some : output.next_path_retry_hole eR eM self.flight self.sacked
         self.incarnation.send.una edge1 self.incarnation.agreed.send_mss = ok (some (start, «end»)))
       (order_ok : self.incarnation.send.una ≤ self.incarnation.congestion.recover →
@@ -160,7 +185,7 @@ inductive PlanPathRetryRun {B E : Type _}
         (core.num.U64.saturating_add self.incarnation.send.una allowed)
         self.incarnation.send.max = ok edge)
       (edge1_ok : PlanPathRetryEdge self edge edge1)
-      (fin_ok : pathRetryFinCandidate eR eM self edge1 = ok fin)
+      (fin_ok : PathRetryFin eR eM self edge1 fin)
       (hole_some : output.next_path_retry_hole eR eM self.flight self.sacked
         self.incarnation.send.una edge1 self.incarnation.agreed.send_mss = ok (some (start, «end»)))
       (order_ok : self.incarnation.send.una ≤ self.incarnation.congestion.recover →
@@ -293,20 +318,59 @@ private theorem plan_path_retry_to_run {B E : Type _}
           have edgeRun : PlanPathRetryEdge row edge edge1 := .timeout_rec recovery capOk clampOk
         all_goals
           obtain ⟨⟨f, fin⟩, hfin, run⟩ := Library.bind_ok_inv run
-          have hfinEq : f = row.incarnation.send.fin ∧
-              pathRetryFinCandidate eR eM row edge1 = ok fin := by
+          have hfinEq : f = row.incarnation.send.fin ∧ PathRetryFin eR eM row edge1 fin := by
             revert hfin
-            unfold pathRetryFinCandidate
-            cases row.incarnation.send.fin <;> intro hfin <;>
-              simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at hfin ⊢
-            · simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
-              exact ⟨hfin.1.symm, by rw [hfin.2]⟩
-            · simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
-              exact ⟨hfin.1.symm, by rw [hfin.2]⟩
-            · obtain ⟨o, ho, hpair⟩ := Library.bind_ok_inv hfin
+            cases sent : row.incarnation.send.fin with
+            | None =>
+              intro hfin
+              simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
+              obtain ⟨rfl, rfl⟩ := hfin
+              exact ⟨rfl, .not_sent sent⟩
+            | Queued =>
+              intro hfin
+              simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
+              obtain ⟨rfl, rfl⟩ := hfin
+              exact ⟨rfl, .queued sent⟩
+            | Sent at_ =>
+              intro hfin
+              simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at hfin
+              obtain ⟨o, ho, hpair⟩ := Library.bind_ok_inv hfin
               simp only [Result.ok.injEq, Prod.mk.injEq] at hpair
               obtain ⟨rfl, rfl⟩ := hpair
-              exact ⟨rfl, ho⟩
+              refine ⟨rfl, ?_⟩
+              cases retry : row.flight.retry_fin with
+              | false =>
+                simp only [retry, Bool.false_eq_true, ↓reduceIte] at ho
+                cases Library.ok_inj ho
+                exact .no_retry sent retry
+              | true =>
+                simp only [retry, ↓reduceIte] at ho
+                by_cases atRetry : row.flight.retry_at ≤ at_
+                case neg =>
+                  simp only [atRetry, ↓reduceIte] at ho
+                  cases Library.ok_inj ho
+                  exact .retry_after sent retry atRetry
+                by_cases fromUna : row.incarnation.send.una ≤ at_
+                case neg =>
+                  simp only [atRetry, fromUna, ↓reduceIte] at ho
+                  cases Library.ok_inj ho
+                  exact .before_una sent retry atRetry fromUna
+                simp only [atRetry, fromUna, ↓reduceIte] at ho
+                split at ho
+                · rename_i inside
+                  obtain ⟨next, nextOk, ho⟩ := Library.bind_ok_inv ho
+                  obtain ⟨⟨start, stop⟩, holeOk, ho⟩ := Library.bind_ok_inv ho
+                  simp only [uncurry_apply_pair] at ho
+                  by_cases isHole : start < stop
+                  · simp only [isHole, ↓reduceIte] at ho
+                    cases Library.ok_inj ho
+                    exact .hole sent retry atRetry fromUna inside nextOk holeOk isHole
+                  · simp only [isHole, ↓reduceIte] at ho
+                    cases Library.ok_inj ho
+                    exact .sacked sent retry atRetry fromUna inside nextOk holeOk isHole
+                · rename_i past
+                  cases Library.ok_inj ho
+                  exact .past_edge sent retry atRetry fromUna past
           obtain ⟨rfl, finOk⟩ := hfinEq
           simp only [uncurry_apply_pair] at run
           obtain ⟨hole, holeOk, run⟩ := Library.bind_ok_inv run
@@ -391,6 +455,31 @@ private theorem plan_path_retry_to_run {B E : Type _}
     cases Library.ok_inj run
     exact .rewound atMax
 
+/-- Closes the FIN step of a `Conn::plan_path_retry` run,
+`(match self.incarnation.send.fin with …) = ok (self.incarnation.send.fin, fin)`,
+from `PathRetryFin eR eM self edge1 fin`. -/
+local macro "path_retry_fin_block" found:ident : tactic => `(tactic| (
+  cases $found:ident with
+  | not_sent none_ => rw [none_]
+  | queued queued_ => rw [queued_]
+  | no_retry sent no_retry =>
+    simp only [sent, flight_retries_fin_eq, bind_ok, no_retry, Bool.false_eq_true, ↓reduceIte]
+  | retry_after sent retry after =>
+    simp only [sent, flight_retries_fin_eq, flight_retry_at_eq, bind_ok, retry, after,
+      ↓reduceIte]
+  | before_una sent retry atRetry below =>
+    simp only [sent, flight_retries_fin_eq, flight_retry_at_eq, bind_ok, retry, atRetry,
+      below, ↓reduceIte]
+  | past_edge sent retry atRetry fromUna past =>
+    simp only [sent, flight_retries_fin_eq, flight_retry_at_eq, bind_ok, retry, atRetry,
+      fromUna, past, ↓reduceIte]
+  | sacked sent retry atRetry fromUna inside nextOk holeOk noHole =>
+    simp only [sent, flight_retries_fin_eq, flight_retry_at_eq, bind_ok, retry, atRetry,
+      fromUna, inside, nextOk, holeOk, uncurry_apply_pair, noHole, ↓reduceIte]
+  | hole sent retry atRetry fromUna inside nextOk holeOk isHole =>
+    simp only [sent, flight_retries_fin_eq, flight_retry_at_eq, bind_ok, retry, atRetry,
+      fromUna, inside, nextOk, holeOk, uncurry_apply_pair, isHole, ↓reduceIte]))
+
 private theorem plan_path_retry_of_run {B E : Type _}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run))
@@ -423,13 +512,7 @@ private theorem plan_path_retry_of_run {B E : Type _}
     all_goals
       refine (congrArg (fun m => Std.bind m _)
         (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
-      · revert finOk
-        unfold pathRetryFinCandidate
-        cases row.incarnation.send.fin <;> intro finOk <;>
-          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
-        · cases Library.ok_inj finOk; rfl
-        · cases Library.ok_inj finOk; rfl
-        · rw [finOk, bind_ok]
+      · path_retry_fin_block finOk
       simp only [bind_ok, uncurry_apply_pair, holeOk]
       subst answer
       cases fin with
@@ -457,13 +540,7 @@ private theorem plan_path_retry_of_run {B E : Type _}
     all_goals
       refine (congrArg (fun m => Std.bind m _)
         (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
-      · revert finOk
-        unfold pathRetryFinCandidate
-        cases row.incarnation.send.fin <;> intro finOk <;>
-          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
-        · cases Library.ok_inj finOk; rfl
-        · cases Library.ok_inj finOk; rfl
-        · rw [finOk, bind_ok]
+      · path_retry_fin_block finOk
       simp only [bind_ok, uncurry_apply_pair, holeOk]
       simp only [ordering, bne_iff_ne.mpr different, ↓reduceIte]
   | .zero_text (start := start) (fin := fin) atMax hold r1 _ allowedOk edgeOk edgeRun finOk
@@ -481,13 +558,7 @@ private theorem plan_path_retry_of_run {B E : Type _}
     all_goals
       refine (congrArg (fun m => Std.bind m _)
         (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
-      · revert finOk
-        unfold pathRetryFinCandidate
-        cases row.incarnation.send.fin <;> intro finOk <;>
-          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
-        · cases Library.ok_inj finOk; rfl
-        · cases Library.ok_inj finOk; rfl
-        · rw [finOk, bind_ok]
+      · path_retry_fin_block finOk
       simp only [bind_ok, uncurry_apply_pair, holeOk]
       by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
       · have same : (start != row.incarnation.send.una) = false := by
@@ -511,13 +582,7 @@ private theorem plan_path_retry_of_run {B E : Type _}
     all_goals
       refine (congrArg (fun m => Std.bind m _)
         (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
-      · revert finOk
-        unfold pathRetryFinCandidate
-        cases row.incarnation.send.fin <;> intro finOk <;>
-          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
-        · cases Library.ok_inj finOk; rfl
-        · cases Library.ok_inj finOk; rfl
-        · rw [finOk, bind_ok]
+      · path_retry_fin_block finOk
       simp only [bind_ok, uncurry_apply_pair, holeOk]
       by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
       case' pos =>

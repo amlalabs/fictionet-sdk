@@ -468,13 +468,36 @@ theorem take_report_spec (c : conn.Conn B E) :
         (o = none → reportCount c.reports = 0 ∧ rs = { c.reports with pending := false }) ∧
         (o ≠ none → reportCount rs + 1 = reportCount c.reports ∧
           rs.pending = decide (reportCount rs ≠ 0))) := by
-  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hp : c.reports.pending
-  · exact ⟨none, c.reports, by simp [hp], fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
+  · exact ⟨none, c.reports, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+      (.idle (by simp [reportNext, hp])), fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
   · cases hc : c.reports.close <;> cases hu : c.reports.urgent <;>
       cases hi : c.reports.icmp.active <;> cases hr : c.reports.r1 <;>
-      by_cases ha : 0 < c.reports.abandoned.val <;>
-      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE_eq] <;> omega
+      by_cases ha : 0 < c.reports.abandoned.val
+    all_goals
+      have hn := (rfl : reportNext c.reports = reportNext c.reports)
+      conv at hn => rhs; simp [reportNext, hp, hc, hu, hi, hr, ha]
+      first
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.clearPending hn), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.r1BeforeAbort hn), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.close hn
+            (by simp [conn.Conn.refresh_has_report_eq]; exact rfl)), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.urgent hn
+            (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.icmp hn
+            (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.r1 hn
+            (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+      | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+          (.abandoned hn
+            (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE_eq]
 
 end conn
 

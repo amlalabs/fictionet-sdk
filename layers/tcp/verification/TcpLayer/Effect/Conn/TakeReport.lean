@@ -7,9 +7,10 @@ import Library
 
 Takes the next pending upward report from this row, if any.
 
-`take_report_eq` states what the translation computes, exactly. It is the
-only proof that unfolds `conn.Conn.take_report`; every other proof rewrites
-with it.
+`take_report_effect` states what the translation computes, exactly, as a
+`TakeReportRun`: `reportNext` says which report goes, and each arm says what
+is left. Proofs read and build runs through it. `take_report_eq` stays only
+until its last user moves to `take_report_effect`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -273,7 +274,7 @@ theorem conn.Conn.take_report_effect {B E : Type}
     (row : conn.Conn B E) (report : Option conn.Report) (after : conn.Conn B E) :
     conn.Conn.take_report bR bM eR eM row = ok (report, after) ↔
       TakeReportRun bR bM eR eM row report after := by
-  rw [conn.Conn.take_report_eq]
+  unfold conn.Conn.take_report
   cases pending : row.reports.pending
   · simp only [Bool.false_eq_true, ↓reduceIte]
     constructor

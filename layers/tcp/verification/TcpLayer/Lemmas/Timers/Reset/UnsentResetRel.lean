@@ -149,7 +149,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
         notBeforeInv_same_host_same_rows (s := s1) (s' := s'') rfl (le_refl _) rfl hnb1,
         by
           have h := dueInv_same_host_same_rows (s := s1) (s' := s'') (l := l ++ es) (es := [])
-            rfl (le_refl _) rfl (by simp) hdue1
+            rfl (le_refl _) (by simp) hdue1
           simpa using h⟩
       no_wire_close := hRel1.no_wire_close
       no_rtt_cleared := hRel1.no_rtt_cleared

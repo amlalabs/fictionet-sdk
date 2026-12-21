@@ -541,52 +541,29 @@ theorem take_report_rfc {B E : Type}
     (c.reports.pending = true → c.reports.close = .None → c.reports.urgent = false →
       c.reports.icmp.active = false → c.reports.r1 = true →
       rep = some .ExcessiveRetransmission ∧ c'.reports.r1 = false) := by
-  rewrite [conn.Conn.take_report_eq] at h
+  have run := (conn.Conn.take_report_effect iR iM eR eM c rep c').mp h
+  clear h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hp
-    rw [hp] at h
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, e.2.symm⟩
+    cases run <;> simp_all [reportNext]
   · intro hp hcl
-    cases hr : c.reports.r1 <;>
-      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        refresh_has_report_eq] <;>
-      have e := Prod.mk.inj (ok_inj h) <;>
-      exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
   · intro hp hcl
-    cases hr : c.reports.r1
-    · simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        refresh_has_report_eq]
-      have e := Prod.mk.inj (ok_inj h)
-      exact ⟨e.1.symm, by rw [← e.2]⟩
-    · simp_all only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-      have e := Prod.mk.inj (ok_inj h)
-      exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
+    cases hr : c.reports.r1 <;> cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
   · intro hp hcl
-    cases hr : c.reports.r1 <;>
-      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        refresh_has_report_eq] <;>
-      have e := Prod.mk.inj (ok_inj h) <;>
-      exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
   · intro hp hcl hurg
-    cases hr : c.reports.r1 <;>
-      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        refresh_has_report_eq] <;>
-      have e := Prod.mk.inj (ok_inj h) <;>
-      exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
   · intro hp hcl hurg hicmp
-    cases hr : c.reports.r1 <;>
-      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        refresh_has_report_eq] <;>
-      have e := Prod.mk.inj (ok_inj h) <;>
-      exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
   · intro hp hcl hurg hicmp hr1
-    rw [hp, hcl, hurg, hicmp, hr1] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases run <;> simp_all [reportNext, refresh_has_report_eq]
+    all_goals (subst_vars; simp_all)
 
 /-- RFC 9293 §3.6 (MUST-12, `CloseReportOk`) and §3.10.4 (`CloseCallOk`):
 - `arrive.Conn.after_ack` in `LastAck` with FIN acknowledged closes the row and

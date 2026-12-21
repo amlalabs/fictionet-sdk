@@ -244,7 +244,6 @@ theorem dueInv_same_host_same_rows
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
     (hclk_le : s.clock.val ≤ s'.clock.val)
-    (hrep_eq : s'.reports_owed = s.reports_owed)
     (hsame : toHostLog (l ++ es) = toHostLog l)
     (hdue : DueInv deviceMtu mem laws s cs l) :
     DueInv deviceMtu mem laws s' cs (l ++ es) := by
@@ -253,8 +252,6 @@ theorem dueInv_same_host_same_rows
   have hact_back : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs (l ++ es) i row inc →
       ActiveRowInc deviceMtu mem laws s cs l i row inc := fun i row inc ha =>
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩
-  -- The frame needs no report flag: an active row never has a pending report
-  let _ := hrep_eq
   exact TcpLayerTopFrameHostDue.due_after_slots hclk_le
     (fun _ h => List.mem_append_left _ h) hdue
     (fun i row inc ha => Or.inr (hact_back i row inc ha))
@@ -351,7 +348,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now })
       rfl (Nat.le_of_lt hgtv) hsame hnb
     have hdue' := dueInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now }) rfl
-      (Nat.le_of_lt hgtv) rfl hsame hdue
+      (Nat.le_of_lt hgtv) hsame hdue
     have hclk_eq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = (clockAt now).val := by
       change max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) = (clockAt now).val
       have ahead := hgtv
@@ -653,7 +650,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
   have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := s'') hslot_eq
     (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hsame hnb
   have hdue' := dueInv_same_host_same_rows (s := s) (s' := s'') hslot_eq
-    (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hs1_ro hsame hdue
+    (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hsame hdue
   have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
     intro e he t' ht'

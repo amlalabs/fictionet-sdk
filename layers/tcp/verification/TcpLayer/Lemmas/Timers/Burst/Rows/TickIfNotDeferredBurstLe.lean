@@ -28,7 +28,6 @@ import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.User.SeatIssShape
-import TcpLayer.Effect.Conn.TimeWaitDue
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Tick
 
@@ -327,36 +326,6 @@ theorem arm_idle_spec {B E : Type}
   exact ⟨state, cold, reopen.1, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
     tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩
 
-/-- `close_row` never raises a row's burst: the closed row ticks nothing, keeps its reset,
-and owes neither a SYN, a keep-alive nor an ACK. -/
-theorem close_row_burst_le {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk : U64) (row row' : conn.Conn B E)
-    (h : arrive.Conn.close_row iR iM eR eM row = ok row') :
-    rowBurstLe clk row row' := by
-  obtain ⟨hpa, htc, hrb, _, hst, _⟩ := close_row_ticking_zero iR iM eR eM clk row row' h
-  have hsp : rowSendProgress row' ≤ rowSendProgress row := by
-    obtain ⟨rs, row1, _, hcl, hrow1, _⟩ := TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM row
-    rw [hcl] at h; obtain rfl := ok_inj h
-    have h1 : synUnsentBit row1 = 0 := by unfold synUnsentBit; rw [hst]; cases row1.incarnation.isn <;> rfl
-    have h2 : row1.incarnation.send.next = row.incarnation.send.next := by rw [hrow1]
-    have h3 : resendRank row1 = resendRank row := by unfold resendRank; rw [hrow1]
-    have h4 : row1.incarnation.keep_alive_owed = conn.KeepAlive.No := by rw [hrow1]
-    have h5 : row1.incarnation.ack_owed = false := by rw [hrow1]
-    have hgen : ∀ a b c d e f : Nat, 0 * a + b + c + 0 + 0 ≤ d + b + c + e + f := by intros; omega
-    unfold rowSendProgress
-    rw [h1, h2, h3, h4, h5]
-    exact hgen _ _ _ _ _ _
-  unfold rowBurstLe
-  rcases Nat.lt_or_eq_of_le hpa with hlt | heq
-  · exact Or.inl hlt
-  · refine Or.inr ⟨heq, ?_⟩
-    rw [htc]
-    rcases Nat.eq_zero_or_pos (tickingCount clk row) with h0 | hpos
-    · exact Or.inr ⟨h0.symm, Or.inr ⟨hrb, hsp⟩⟩
-    · exact Or.inl hpos
-
 theorem tick_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -369,46 +338,9 @@ theorem tick_burst_le {B E : Type}
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
-    rowBurstLe now row row' := by
-  have mk_tw_iff {tw_due : Bool}
-      (htw : conn.Conn.time_wait_due iR iM eR eM (TcpEffect.tickClocked row now) now = ok tw_due) :
-      tw_due = true ↔ row.incarnation.state = .TimeWait ∧
-        ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
-    rewrite [conn.Conn.time_wait_due_eq] at htw
-    cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at htw
-    all_goals try (obtain rfl := ok_inj htw; simp [hst])
-    obtain ⟨b1, hb1, htw⟩ := bind_ok_inv htw
-    have hb1_iff := TcpLayerTier1.reached_iff row.incarnation.timers.time_wait now b1 hb1
-    cases b1 with
-    | true =>
-      simp only [↓reduceIte] at htw; obtain rfl := ok_inj htw
-      simp [hb1_iff.1 rfl]
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at htw; obtain rfl := ok_inj htw
-      have hnb : ¬ (row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) :=
-        fun h1 => by have := hb1_iff.2 h1; cases this
-      simp [hnb]
-  match (TcpEffect.tick_effect iR iM eR eM row now row').mp h with
-  | .quiet .. => exact rowBurstLe_refl now row
-  | .time_wait_close (tw_due_ok := htw) (close_ok := hclose) .. =>
-    exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' true
-      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw) (by simp only [↓reduceIte]; exact hclose)
-  | .fin_wait_2_deleted (delete_ok := deleted) .. =>
-    obtain ⟨send, early, sacked, _, _, _, close⟩ :=
-      (TcpEffect.flush_and_close_effect iR iM eR eM _ _).mp deleted
-    exact close_row_burst_le iR iM eR eM now
-      (TcpEffect.discardedRow (TcpEffect.tickOwedRow row now) send early sacked) row' close
-  | .idle_closed (tw_due_ok := htw) (idle_due_ok := hidle_due) .. =>
-    exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' false
-      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw)
-      (by simp only [Bool.false_eq_true, ↓reduceIte, hidle_due, bind_ok, uncurry_apply_pair])
-  | .timers (self1 := self1) (self2 := self2) (tw_due_ok := htw)
-      (idle_due_ok := hidle_due) (retrans_run := hret) (tail_run := htail) .. =>
-    refine tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' false
-      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw) ?_
-    simp only [Bool.false_eq_true, ↓reduceIte, hidle_due, bind_ok, uncurry_apply_pair]
-    exact TcpEffect.tick_timers_of_run iR iM eR eM hret htail
+    rowBurstLe now row row' :=
+  tick_body_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin hcap
+    ((TcpEffect.tick_effect iR iM eR eM row now row').mp h)
 
 /-- `tick_if_not_deferred` on a deferred row leaves it and reports nothing. -/
 theorem tick_if_not_deferred_deferred {B E : Type}

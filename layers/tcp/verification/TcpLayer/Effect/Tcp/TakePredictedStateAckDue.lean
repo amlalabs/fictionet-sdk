@@ -15,7 +15,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTakePredictedStateAckDeclined
 
@@ -31,15 +30,9 @@ theorem take_predicted_state_ack_due (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (byte
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hdue : seq.reached row.incarnation.timers.wake now = ok true) :
     Tcp.take_predicted_state_ack mem s at_ bytes now = ok (none, { s with rows := back (some row) }) := by
-  have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.incarnation.recv.next = ok w := ⟨_, TcpEffect.wire_eq _⟩
-  rw [TcpEffect.Tcp.take_predicted_state_ack_eq]
-  simp only [hge, ↓reduceIte, hw1, hw2, hw3, hi3, hi4, hw4, hhlen, hlift, bind_ok, hmut,
-    uncurry_apply_pair, hwire, hdue]
-  cases hst : row.incarnation.state <;> cases hidl : row.incarnation.idle <;>
-    simp only [bind_ok, uncurry_apply_pair, eq_self_iff_true, not_true_eq_false, decide_false,
-      decide_not, Bool.decide_eq_true, Bool.not_true, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte] <;>
-    rw [← hst, ← hidl]
+  exact (TcpEffect.Tcp.take_predicted_state_ack_effect mem s at_ bytes now _).mpr
+    (.declined hge ⟨hw1, hw2, hw3, ⟨i3, hi3, rfl⟩, ⟨i4, hi4, rfl⟩, rfl, hw4, hhlen⟩ hmut hwire hdue
+      (fun t => Bool.noConfusion t.2.2.2.2.2.2.2.2.2.2.1))
 
 end TcpLayerTakePredictedStateAckDeclined

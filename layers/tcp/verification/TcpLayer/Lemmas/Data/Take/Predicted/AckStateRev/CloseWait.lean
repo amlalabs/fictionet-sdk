@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Take.Predicted.AckStateRoute
+import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTailInv
 import TcpLayer.Lemmas.Data.Take.Predicted.HostAckStateTotal
 import TcpLayer.Lemmas.Data.Take.Predicted.AckStateRev.Finish
@@ -82,14 +83,7 @@ theorem ack_state_route_rev_closeWait {mem : memory.Memory M Bf Rn Rw Ow}
     ∀ arr sf, T = ok (arr, sf) →
       ∃ s0 sg, TcpObsEq mem s0 s1 ∧ Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
         TcpObsEq mem { sf with flows := sg.flows } sg := by
-  ack_state_rev_pre
-  simp only [e, bind_ok, uncurry_apply_pair] at htk
-  cases hidl : row.incarnation.idle <;>
-    simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk
-  all_goals try (exact fall' _ (by rw [← e, ← hidl]) htk)
-  all_goals rw [← e, ← hidl] at htk
-  all_goals ack_state_rev_tail
+  ack_state_rev
 
 #print axioms ack_state_route_rev_closeWait
 

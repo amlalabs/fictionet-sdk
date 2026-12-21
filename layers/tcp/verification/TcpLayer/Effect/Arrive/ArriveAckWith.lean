@@ -18,8 +18,8 @@ unacknowledged and the ACK covers it, and `accept_ack` does the rest.
 `arrive_ack_with_effect` states a run as `ArriveAckWithRun`, one constructor
 per outcome; it is the only proof that unfolds `arrive.Conn.arrive_ack_with`.
 `ackLow` is the range's low edge, and `ackLow_le_una` says it is never past
-SND.UNA. `arrive_ack_with_accept_eq` is the accepted path as an equation over
-the whole result, failures included.
+SND.UNA. `arrive_ack_with_accept_due` and `arrive_ack_with_accept_kept` are the accepted path as
+equations over the whole result, failures included, one per case of `AckOfSynDue`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -34,6 +34,9 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+private local instance : DecidableEq conn.State := fun a b => by
+  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
 /-- The low edge of the ACK range: SND.UNA - MAX.SND.WND, at 0 at the least (RFC 5961
 section 5.2); once our SYN is acknowledged (SND.UNA > ISS) never below ISS + 1, the first octet
@@ -60,16 +63,6 @@ theorem ackLow_of_acked (x : conn.Conn B E)
     ackLow x = max (x.incarnation.send.una.val - x.incarnation.send.max_window.val)
       (x.incarnation.send.iss.val + 1) := by
   unfold ackLow; simp only [acked, ↓reduceIte]
-
-/-- Whether the row is in SYN-RECEIVED, as the translation's state match answers it. -/
-def isSynReceived (x : conn.Conn B E) : Bool :=
-  match x.incarnation.state with
-  | .SynReceived => true
-  | _ => false
-
-theorem isSynReceived_iff (x : conn.Conn B E) :
-    isSynReceived x = true ↔ x.incarnation.state = conn.State.SynReceived := by
-  unfold isSynReceived; split <;> simp_all
 
 /-- The low edge is at or past SND.UNA - MAX.SND.WND (RFC 5961 section 5.2). -/
 theorem window_low_le_ackLow (x : conn.Conn B E) :
@@ -214,10 +207,10 @@ private theorem with_state_eq (x : conn.Conn B E) (st : conn.State) (hs : x.inca
   rw [← hs]
 
 private theorem ack_of_syn_cond_iff (x : conn.Conn B E) (ack : U64) :
-    (((isSynReceived x ||
+    (((decide (x.incarnation.state = conn.State.SynReceived) ||
         decide (x.incarnation.send.una = x.incarnation.send.iss)) &&
         decide (x.incarnation.send.una < ack)) = true) ↔ AckOfSynDue x ack := by
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, isSynReceived_iff, AckOfSynDue]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, AckOfSynDue]
   constructor
   · rintro ⟨h1, h2⟩; exact ⟨h1, by scalar_tac⟩
   · rintro ⟨h1, h2⟩; exact ⟨h1, by scalar_tac⟩
@@ -262,8 +255,7 @@ theorem arrive_ack_with_to_run {x : conn.Conn B E} {seg : arrive.Seg}
     have inside : AckInside x ack := by
       by_contra hn; exact hc ((outside_test x ack lo hlov).mpr hn)
     obtain ⟨⟨st, syn⟩, hst, h⟩ := bind_ok_inv h
-    have hstEq : st = x.incarnation.state ∧ syn = isSynReceived x := by
-      unfold isSynReceived
+    have hstEq : st = x.incarnation.state ∧ syn = decide (x.incarnation.state = conn.State.SynReceived) := by
       revert hst
       cases x.incarnation.state <;> intro hst <;>
         (simp only [Result.ok.injEq, Prod.mk.injEq] at hst
@@ -272,14 +264,14 @@ theorem arrive_ack_with_to_run {x : conn.Conn B E} {seg : arrive.Seg}
     simp only [uncurry_apply_pair, with_state_eq x _ rfl] at h
     split at h
     · rename_i hr
-      simp only [Bool.and_eq_true, decide_eq_true_eq, isSynReceived_iff] at hr
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hr
       rw [← Result.ok_injective h]
       exact .reset hack inside hr.1 (by have := hr.2; scalar_tac)
     · rename_i hr
       have fresh : ¬ (x.incarnation.state = conn.State.SynReceived ∧
           ack.val ≤ x.incarnation.send.una.val) := by
         intro hf; apply hr
-        simp only [Bool.and_eq_true, decide_eq_true_eq, isSynReceived_iff]
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨hf.1, by have := hf.2; scalar_tac⟩
       obtain ⟨opened, hopened, h⟩ := bind_ok_inv h
       have hOpen : ArriveAckWithOpened iR iM eR eM x seg ack opened := by
@@ -328,22 +320,22 @@ theorem arrive_ack_with_of_run {x : conn.Conn B E} {seg : arrive.Seg}
       cases Result.ok_injective (hack.symm.trans lift)
       rw [ite_no (fun hc => (outside_test x _ _ hv).mp hc inside)]
       refine (congrArg (fun m => Std.bind m _)
-        (?_ : _ = ok (x.incarnation.state, isSynReceived x))).trans ?_
-      · unfold isSynReceived; cases x.incarnation.state <;> rfl
+        (?_ : _ = ok (x.incarnation.state, decide (x.incarnation.state = conn.State.SynReceived)))).trans ?_
+      · cases x.incarnation.state <;> rfl
       simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
-      have hr : (isSynReceived x && decide (ack ≤ x.incarnation.send.una)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, isSynReceived_iff]
+      have hr : (decide (x.incarnation.state = conn.State.SynReceived) && decide (ack ≤ x.incarnation.send.una)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨synReceived, by scalar_tac⟩
       rw [ite_yes hr]
     | accept lift inside fresh opening accept =>
       cases Result.ok_injective (hack.symm.trans lift)
       rw [ite_no (fun hc => (outside_test x _ _ hv).mp hc inside)]
       refine (congrArg (fun m => Std.bind m _)
-        (?_ : _ = ok (x.incarnation.state, isSynReceived x))).trans ?_
-      · unfold isSynReceived; cases x.incarnation.state <;> rfl
+        (?_ : _ = ok (x.incarnation.state, decide (x.incarnation.state = conn.State.SynReceived)))).trans ?_
+      · cases x.incarnation.state <;> rfl
       simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
-      have hr : ¬ (isSynReceived x && decide (ack ≤ x.incarnation.send.una)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, isSynReceived_iff]
+      have hr : ¬ (decide (x.incarnation.state = conn.State.SynReceived) && decide (ack ≤ x.incarnation.send.una)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
         intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
       rw [ite_no hr]
       cases opening with
@@ -389,8 +381,87 @@ theorem accept_of_go_not_due {x : conn.Conn B E} {seg : arrive.Seg}
     | ackOfSyn due _ => exact absurd due notDue
     | kept _ => exact ⟨accept, inside⟩
 
-/-- The accepted path over the whole result, failures included: with the ACK lifted, in range
-and not a SYN-RECEIVED reset, `arrive_ack_with` is `accept_ack` of the opened row. -/
+/-- With SEG.ACK lifted to `ack`, in range, not a SYN-RECEIVED reset, and the ACK of our
+SYN due: `arrive_ack_with` is `ack_of_syn` then `accept_ack`, failures included. -/
+theorem arrive_ack_with_accept_due (x : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
+    (inside : AckInside x ack)
+    (fresh : ¬ (x.incarnation.state = conn.State.SynReceived ∧
+      ack.val ≤ x.incarnation.send.una.val))
+    (due : AckOfSynDue x ack) :
+    arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
+      (do
+        let opened ← arrive.Conn.ack_of_syn iR iM eR eM x seg.seq seg.window ack
+        arrive.Conn.accept_ack iR iM eR eM opened seg sack sack_len ack) := by
+  unfold arrive.Conn.arrive_ack_with
+  rw [lift, bind_ok]
+  split
+  rename_i hgt
+  obtain ⟨d, i1, hd, hi1, hv⟩ := low_parts_acked x hgt
+  rw [hd, bind_ok, hi1, bind_ok, max64_eq, bind_ok]
+  rotate_left
+  rename_i hle
+  obtain ⟨d, hd, hv⟩ := low_part_unacked x hle
+  rw [hd, bind_ok]
+  all_goals
+    rw [ite_no (fun hc => (outside_test x _ _ hv).mp hc inside)]
+    refine (congrArg (fun m => Std.bind m _)
+      (?_ : _ = ok (x.incarnation.state, decide (x.incarnation.state = conn.State.SynReceived)))).trans ?_
+    · cases x.incarnation.state <;> rfl
+    simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
+    have hr : ¬ (decide (x.incarnation.state = conn.State.SynReceived) &&
+        decide (ack ≤ x.incarnation.send.una)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
+    rw [ite_no hr]
+    rw [ite_yes ((ack_of_syn_cond_iff x ack).mpr due)]
+
+/-- The same with nothing to take first: `arrive_ack_with` is `accept_ack` of the row as
+it came, failures included. -/
+theorem arrive_ack_with_accept_kept (x : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
+    (inside : AckInside x ack)
+    (fresh : ¬ (x.incarnation.state = conn.State.SynReceived ∧
+      ack.val ≤ x.incarnation.send.una.val))
+    (notDue : ¬ AckOfSynDue x ack) :
+    arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
+      arrive.Conn.accept_ack iR iM eR eM x seg sack sack_len ack := by
+  unfold arrive.Conn.arrive_ack_with
+  rw [lift, bind_ok]
+  split
+  rename_i hgt
+  obtain ⟨d, i1, hd, hi1, hv⟩ := low_parts_acked x hgt
+  rw [hd, bind_ok, hi1, bind_ok, max64_eq, bind_ok]
+  rotate_left
+  rename_i hle
+  obtain ⟨d, hd, hv⟩ := low_part_unacked x hle
+  rw [hd, bind_ok]
+  all_goals
+    rw [ite_no (fun hc => (outside_test x _ _ hv).mp hc inside)]
+    refine (congrArg (fun m => Std.bind m _)
+      (?_ : _ = ok (x.incarnation.state, decide (x.incarnation.state = conn.State.SynReceived)))).trans ?_
+    · cases x.incarnation.state <;> rfl
+    simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
+    have hr : ¬ (decide (x.incarnation.state = conn.State.SynReceived) &&
+        decide (ack ≤ x.incarnation.send.una)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
+    rw [ite_no hr]
+    rw [ite_no (fun hc => notDue ((ack_of_syn_cond_iff x ack).mp hc)), bind_ok]
+
+/-- Whether the row waits in SYN-RECEIVED. -/
+def isSynReceived (x : conn.Conn B E) : Bool :=
+  match x.incarnation.state with
+  | .SynReceived => true
+  | _ => false
+
+theorem isSynReceived_iff (x : conn.Conn B E) :
+    isSynReceived x = true ↔ x.incarnation.state = conn.State.SynReceived := by
+  unfold isSynReceived; split <;> simp_all
+
+/-- Both cases in one equation. The stack's proofs still read it. -/
 theorem arrive_ack_with_accept_eq (x : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
@@ -406,25 +477,14 @@ theorem arrive_ack_with_accept_eq (x : conn.Conn B E) (seg : arrive.Seg)
           then arrive.Conn.ack_of_syn iR iM eR eM x seg.seq seg.window ack
           else ok x
         arrive.Conn.accept_ack iR iM eR eM opened seg sack sack_len ack) := by
-  unfold arrive.Conn.arrive_ack_with
-  rw [lift, bind_ok]
-  split
-  rename_i hgt
-  obtain ⟨d, i1, hd, hi1, hv⟩ := low_parts_acked x hgt
-  rw [hd, bind_ok, hi1, bind_ok, max64_eq, bind_ok]
-  rotate_left
-  rename_i hle
-  obtain ⟨d, hd, hv⟩ := low_part_unacked x hle
-  rw [hd, bind_ok]
-  all_goals
-    rw [ite_no (fun hc => (outside_test x _ _ hv).mp hc inside)]
-    refine (congrArg (fun m => Std.bind m _)
-      (?_ : _ = ok (x.incarnation.state, isSynReceived x))).trans ?_
-    · unfold isSynReceived; cases x.incarnation.state <;> rfl
-    simp only [bind_ok, uncurry_apply_pair, with_state_eq x _ rfl]
-    have hr : ¬ (isSynReceived x && decide (ack ≤ x.incarnation.send.una)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq, isSynReceived_iff]
-      intro hr; exact fresh ⟨hr.1, by have := hr.2; scalar_tac⟩
-    rw [ite_no hr]
+  have cond : ((isSynReceived x || decide (x.incarnation.send.una = x.incarnation.send.iss)) &&
+      decide (x.incarnation.send.una < ack)) = true ↔ AckOfSynDue x ack := by
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, isSynReceived_iff, AckOfSynDue]
+    constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨h1, by scalar_tac⟩
+  by_cases due : AckOfSynDue x ack
+  · rw [ite_yes (cond.mpr due)]
+    exact arrive_ack_with_accept_due iR iM eR eM x seg sack sack_len ack lift inside fresh due
+  · rw [ite_no (fun h => due (cond.mp h)), bind_ok]
+    exact arrive_ack_with_accept_kept iR iM eR eM x seg sack sack_len ack lift inside fresh due
 
 end TcpEffect

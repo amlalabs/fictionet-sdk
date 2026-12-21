@@ -227,37 +227,16 @@ theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
           arrive.Conn.accept_ack iR iM eR eM
             { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }
             seg sack sack_len ack) := by
-  have hns' : TcpEffect.isSynReceived c = false := by
-    cases h : TcpEffect.isSynReceived c
-    · rfl
-    · exact absurd ((TcpEffect.isSynReceived_iff c).mp h) hns
-  have hhead : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
-      (do
-        let self1 ←
-          if (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = true then
-            arrive.Conn.ack_of_syn iR iM eR eM c seg.seq seg.window ack
-          else ok c
-        arrive.Conn.accept_ack iR iM eR eM self1 seg sack sack_len ack) := by
-    rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack sack_len ack hack hin
-      (fun h => hns h.1)]
-    simp only [hns', Bool.false_or]
   refine ⟨fun hnt => ?_, fun ht wnd pos hpos hwnd => ?_⟩
-  · have hc : (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = false := by
-      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      by_cases h1 : c.incarnation.send.una = c.incarnation.send.iss
-      · right; intro h2; exact hnt ⟨h1, h2⟩
-      · left; exact h1
-    rw [hhead, hc]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  · have notDue : ¬ TcpEffect.AckOfSynDue c ack := fun h => hnt ⟨h.1.resolve_left hns, h.2⟩
+    exact TcpEffect.arrive_ack_with_accept_kept iR iM eR eM c seg sack sack_len ack hack hin
+      (fun h => hns h.1) notDue
   · obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
       ack_of_syn_other_spec iR iM eR eM c seg.seq seg.window ack wnd pos hns hpos hwnd
     subst hmw
-    have hc : (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨ht.1, ht.2⟩
     refine ⟨cm, hcm, hdef, hsound, ?_⟩
-    rw [hhead, hc]
-    simp only [↓reduceIte, hrun, bind_ok]
+    rw [TcpEffect.arrive_ack_with_accept_due iR iM eR eM c seg sack sack_len ack hack hin
+      (fun h => hns h.1) ⟨Or.inr ht.1, ht.2⟩, hrun, bind_ok]
 
 /-- An in-range ACK in SYN-RECEIVED that advances SND.UNA reaches `accept_ack`
 with the row `ack_of_syn` leaves: ESTABLISHED or FIN-WAIT-1 and the window from
@@ -293,11 +272,8 @@ theorem arrive_ack_with_syn_recv_accept_spec (c : conn.Conn B E) (seg : arrive.S
   obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
     ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq seg.window ack wnd pos hsr hpos hwnd
   refine ⟨mw, cm, hmw, hcm, hdef, hsound, ?_⟩
-  have hsr' : TcpEffect.isSynReceived c = true := (TcpEffect.isSynReceived_iff c).mpr hsr
-  have hlt : c.incarnation.send.una < ack := hadv
-  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM c seg sack sack_len ack hack hin
-    (fun h => by have := h.2; omega)]
-  simp only [hsr', Bool.true_or, Bool.true_and, decide_eq_true hlt, ↓reduceIte, hrun, bind_ok]
+  rw [TcpEffect.arrive_ack_with_accept_due iR iM eR eM c seg sack sack_len ack hack hin
+    (fun h => by have := h.2; omega) ⟨Or.inl hsr, hadv⟩, hrun, bind_ok]
 
 end conn
 

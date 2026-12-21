@@ -11,9 +11,12 @@ the stash (`stash m s`) each answers what it answers on `s`, with the stash
 put on the host it leaves (`take_predicted_stash`,
 `take_predicted_state_ack_stash`).
 
-The proofs walk the run on `s` (`h`) and the same call on `stash m s` (`hg`,
-generalized to `g`) in step: each bind the run on `s` answered is rewritten
-in `hg`, each branch it took is taken in `hg` (`lock_walk`).
+`take_predicted_state_ack_stash` reads the run on `s` as a run of
+`TakePredictedStateAckRun` and builds the same run on `stash m s`.
+`take_predicted_stash` walks the run on `s` (`h`) and the same call on
+`stash m s` (`hg`, generalized to `g`) in step: each bind the run on `s`
+answered is rewritten in `hg`, each branch it took is taken in `hg`
+(`lock_walk`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -51,10 +54,33 @@ theorem take_predicted_state_ack_stash {s s' : Tcp M Bf Rn Rw Ow} (m : U32)
     {at_ : Usize} {bytes : Slice U8} {now : U64} {o : Option Arrived}
     (h : Tcp.take_predicted_state_ack mem s at_ bytes now = ok (o, s')) :
     Tcp.take_predicted_state_ack mem (stash m s) at_ bytes now = ok (o, stash m s') := by
-  generalize hg : Tcp.take_predicted_state_ack mem (stash m s) at_ bytes now = g
-  rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at h hg
-  dsimp only [stash] at hg
-  lock_walk
+  have host : ∀ (back : Option (conn.Conn Bf Rn) → Rw) (X : conn.Conn Bf Rn),
+      TcpEffect.predictedHost (stash m s) back X = stash m (TcpEffect.predictedHost s back X) := by
+    intro back X; unfold TcpEffect.predictedHost; split <;> rfl
+  refine (TcpEffect.Tcp.take_predicted_state_ack_effect mem _ at_ bytes now _).mpr ?_
+  cases (TcpEffect.Tcp.take_predicted_state_ack_effect mem s at_ bytes now _).mp h with
+  | short short => exact .short short
+  | no_row long header row_none => exact .no_row long header row_none
+  | declined long header row_some rx_ok wake_ok fails =>
+    exact .declined long header row_some rx_ok wake_ok fails
+  | options_bad long header row_some rx_ok wake_ok t options =>
+    exact .options_bad long header row_some rx_ok wake_ok t options
+  | ack_outside long header row_some rx_ok wake_ok t options lift outside =>
+    exact .ack_outside long header row_some rx_ok wake_ok t options lift outside
+  | bad_sum long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq sum_ok
+      value_ok bad =>
+    exact .bad_sum long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq sum_ok
+      value_ok bad
+  | taken_go long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq sum_ok
+      value_ok opened offered_ok advance_ok window_ok after_ok unsent_ok =>
+    rw [← host]
+    exact .taken_go long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq sum_ok
+      value_ok opened offered_ok advance_ok window_ok after_ok unsent_ok
+  | taken_other long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq sum_ok
+      value_ok opened offered_ok advance_ok window_ok after_ok not_go =>
+    rw [← host]
+    exact .taken_other long header row_some rx_ok wake_ok t options lift inside pc_ok total_eq
+      sum_ok value_ok opened offered_ok advance_ok window_ok after_ok not_go
 
 /-- **`take_predicted` reads past the stash**: on `stash m s` it answers what it
 answers on `s`, with the stash put on the host it leaves. -/

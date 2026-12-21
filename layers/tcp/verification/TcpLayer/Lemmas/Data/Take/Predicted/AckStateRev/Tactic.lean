@@ -1,21 +1,128 @@
 import TcpLayer.Lemmas.Data.Take.Predicted.AckStateRoute
 
-/-! # The steps of `ack_state_route_rev`, as tactics
+/-! # The proof of `ack_state_route_rev`, as a tactic
 
 The proof of `ack_state_route_rev` runs once for each state the pure-ACK
 branch takes (`AckState`), each in a declaration of its own
-(`AckStateRev/SynReceived` and the others). These tactics are its two
-parts: `ack_state_rev_pre`, the steps before the state is known, and
-`ack_state_rev_tail`, the steps after the branch's guard on the state and
-the idle mark has been read. They name the hypotheses of
-`ack_state_route_rev`, so they are written without hygiene.
+(`AckStateRev/SynReceived` and the others). `ack_state_rev` is that proof: it
+reads the take's answer as a run of `TakePredictedStateAckRun`
+(`Tcp.take_predicted_state_ack_effect`). A run that declines leaves the host
+`take_general` then runs from; a run that takes the ACK made the steps
+`arrive_open_general` makes (`ack_state_rev_finish`). `ack_state_rev_read`
+reads what such a run read: the header words, the row, the options and the
+checksum, as the arguments of `ack_state_route_rev` state them. The tactics
+name the hypotheses of `ack_state_route_rev`, so they are written without
+hygiene.
 -/
 
 set_option hygiene false in
-/-- The steps of `ack_state_route_rev` before the state is known. -/
-macro "ack_state_rev_pre" : tactic => `(tactic| (
+/-- What a run that took the checksum read: the header words, the row, the options and
+the sum, as the arguments of `ack_state_route_rev` state them. -/
+macro "ack_state_rev_read" : tactic => `(tactic| (
+  obtain ⟨hseq', hack', hw3', ⟨j1, hj1, rfl⟩, ⟨j2, hj2, rfl⟩, rfl, hw4', hlen'⟩ := header
+  obtain rfl := ok_inj (hseqw.symm.trans hseq')
+  obtain rfl := ok_inj (hackw.symm.trans hack')
+  obtain rfl := ok_inj (hw3.symm.trans hw3')
+  obtain rfl := ok_inj (hw4.symm.trans hw4')
+  obtain rfl := ok_inj (hi3.symm.trans hj1)
+  obtain rfl := ok_inj (hi4.symm.trans hj2)
+  obtain rfl := ok_inj (hhlen.symm.trans hlen')
+  obtain ⟨rfl, rfl⟩ := same row_some
+  have ⟨_, _, hlen_eq, _, hseq_eq, hearly, hidl, hka, hsw, hwin, _, hnot_tw⟩ := test
+  have hlen_eqv : bytes.length = header_len.val := by
+    have := congrArg UScalar.val hlen_eq; rwa [Slice.len_val] at this
+  have hhl_le_len : header_len.val ≤ bytes.length := by omega
+  obtain ⟨okv, optSum', stamps', options', hopt_lt, hopt_facts⟩ :=
+    TcpLayerTopDataTakePredictedStateAckTail.options_exist mem bytes row i3
+      (UScalar.cast .U8 (i4 &&& 255#u32)) header_len hdo_cases hhl_val hhl_le_len
+  obtain ⟨rfl, rfl, rfl, rfl⟩ :=
+    TcpLayerTopDataTakePredictedStateAckTail.options_unique mem options' options
+  obtain ⟨hopt_mod, -, hopt_true⟩ := hopt_facts rfl
+  obtain ⟨hstamps_dec, hsack0, hpaws_r, hts_r⟩ := hopt_true net d hdec hi3_eq
+  obtain ⟨hpc_flip, -, pc', hpc, hpc_lt⟩ :=
+    TcpLayerTopHandshakeDiscardedHelpers.pseudo_const_flip_net net row.ends.network hmatch.2.2.2
+  obtain rfl := ok_inj (pc_ok.symm.trans (hpc_flip.trans hpc))
+  have hhl_cases : header_len.val = 20 ∨ header_len.val = 32 := by
+    rcases hdo_cases with h5 | h8
+    · left; rw [hhl_val, h5]; simp
+    · right; rw [hhl_val, h8]; simp
+  have hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
+    have : 32 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
+      cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
+    omega
+  have hmx65 : bytes.length ≤ 65535 := by omega
+  obtain ⟨total', sum', htot', hsum', hhdr_holds⟩ :=
+    TcpLayerTopDataTakePredictedStateAckTail.total_exist net bytes _
+      row.incarnation.ends.local_port row.incarnation.ends.remote_port w0 i1 seq_wire ack_wire w3 w4
+      _ header_len hge hmx65 hpc hpc_lt hmatch.2.1 hmatch.2.2.1 hw0v hi1v hsqm hakm hw3m hw4m
+      hopt_lt hopt_mod hhl_le_len hhl_cases
+  obtain rfl := u64_ext (htot'.trans total_eq.symm)
+  obtain rfl := ok_inj (hsum'.symm.trans sum_ok)
+  have htake_all : bytes.val.take header_len.val = bytes.val :=
+    List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
+  have hholds_all : CodecMeaning.Holds sum' (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
+    rw [← htake_all]; exact hhdr_holds
+  obtain ⟨v0, hv0, -⟩ := ok_of_spec (CodecMeaning.value_spec sum')
+  obtain rfl : v0 = 0#u16 :=
+    (TcpLayerTopHandshakeDiscardedHelpers.holds_value_iff_checksumOk net bytes hge hmax sum' v0
+      hholds_all hv0).mpr hck))
+
+set_option hygiene false in
+/-- The segment the run took, as `arrive_open_general` reads it. -/
+macro "ack_state_rev_seg" : tactic => `(tactic| (
+  obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
+    TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
+      hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
+  obtain ⟨tx, htx, htxv, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := header_len)
+    (by rw [Slice.len_val]; exact hhl_le_len))
+  rw [htx] at htext'; obtain rfl := ok_inj htext'
+  have hsegf : seg.flags = UScalar.cast .U8 (i4 &&& 255#u32) := by rw [hseg_eq]
+  have hsegw : seg.window = UScalar.cast .U16 (w3 &&& 65535#u32) := by rw [hseg_eq]
+  have hsegs : seg.stamps = stamps' := by rw [hseg_eq]; exact hstamps_dec
+  have hsegt : seg.text = tx := by rw [hseg_eq]
+  have hsegq : seg.seq = seq_wire := by rw [hseg_eq]
+  have hsegk : seg.ack = ack_wire := by rw [hseg_eq]
+  have htz : ¬ seg.text > 0#usize := by
+    rw [hsegt]; intro h
+    have h1 : 0 < tx.val := by have := (uscalar_lt_iff _ _).mp h; simpa using this
+    have h3 : (Slice.len bytes).val = bytes.length := Slice.len_val bytes
+    omega
+  have hflg' : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK := by rw [hsegf]; exact hflg
+  have hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false := by
+    rw [TcpLayerTier1.reached_eq_le_lt] at wake_ok; exact ok_inj wake_ok
+  have hfar : row.tw_at_far = false := hnot_tw
+  have hfind_d : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_) := by
+    rw [hsp, hdp]; exact hfind
+  have hlu := lifted
+  rw [← hsegk] at hlu
+  have hseqc : seq.wire row.incarnation.recv.next = ok seg.seq := by rw [hsegq, hseq_eq]; exact rx_ok
+  have hpawsc : arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now1 > row.now then now1 else row.now } seg.flags seg.stamps = ok false := by
+    rw [hsegf, hsegs]
+    apply TcpLayerTopDataTakePredictedRow.paws_mono
+    · by_cases h : now1 > row.now
+      · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
+      · simp only [h, ↓reduceIte]; exact Nat.le_refl _
+    · exact hpaws_r
+  have hwinseg : seg.window > 0#u16 := by rw [hseg_eq]; exact hwin
+  have hopen' := TcpLayerTopDataTakePredictedStateAckTail.arrive_opened_of_predicted mem
+    (x := { row with now := if now1 > row.now then now1 else row.now }) hsegq hsegw inside.1 opened
+  rw [← hsegw] at offered_ok advance_ok
+  rw [← hsegs] at advance_ok
+  have hres' := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
+    { row with now := if now1 > row.now then now1 else row.now } _ _ _ _ seg bytes _ _ _
+    hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg
+    hpawsc htz hlu inside.1 inside.2 hopen' offered_ok advance_ok window_ok after_ok))
+
+set_option hygiene false in
+/-- The proof of `ack_state_route_rev`. -/
+macro "ack_state_rev" : tactic => `(tactic| (
   intro arr sf hT
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
+  have u64_ext : ∀ {x y : U64}, x.val = y.val → x = y := fun e => by scalar_tac
   -- the host the branch runs on reads as `s1`, and so does every host it declines on
   have hobs1 := TcpLayerTopDataTakePredicted.obs_back mem laws s1 at_ row back hmut
   have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ =
@@ -34,161 +141,55 @@ macro "ack_state_rev_pre" : tactic => `(tactic| (
     intro s2 h2 hcall
     refine ⟨s2, sf, h2, ?_, TcpObsEq.refl mem sf⟩
     rw [← hT, ← htk, hcall, bind_ok, hk_none]
-  have fall' : ∀ r', r' = row → k (none, { s1 with rows := back2 (some r') }) = T →
-      ∃ s0 sg, TcpObsEq mem s0 s1 ∧ Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
-        TcpObsEq mem { sf with flows := sg.flows } sg := by
-    intro r' hr' hk
-    subst hr'
-    refine ⟨_, sf, hobs2, ?_, TcpObsEq.refl mem sf⟩
-    rw [← hT, ← hk, hk_none]
+  have same : ∀ {r : conn.Conn Bf Rn} {b : Option (conn.Conn Bf Rn) → Rw},
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some row)) at_ =
+        ok (some r, b) → row = r ∧ back2 = b := fun h => by
+    have e := ok_inj (hmut2.symm.trans h)
+    simp only [Prod.mk.injEq, Option.some.injEq] at e
+    exact e
+  have agreed : ∀ {r : conn.Conn Bf Rn} {dataOffset : Usize} {flags : U8} {a : conn.Agreed}
+      {okv : Bool} {sum : U64} {stamps : Option (U32 × U32)},
+      TcpEffect.PredictedOptions mem r bytes dataOffset flags a okv sum stamps →
+      a = r.incarnation.agreed := by
+    intro _ _ _ _ _ _ _ o; cases o <;> rfl
   have hrw := ackStateRow_of_slot hRows hslot0 hst
   have hst0 := hst
-  rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at htk
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
     unfold fictionet_proto_tcp.segment.FIXED_LEN
     intro h; have := (uscalar_lt_iff _ _).mp h; have := (uscalar_le_iff _ _).mp hge20; omega
-  obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.incarnation.recv.next = ok w := ⟨_, TcpEffect.wire_eq _⟩
-  simp only [hnl, ↓reduceIte, hseqw, hackw, hw3, hi3, hi4, hw4, hhlen, hlift, bind_ok, hmut2,
-    uncurry_apply_pair, hwire, TcpLayerTier1.reached_eq_le_lt] at htk))
-
-set_option hygiene false in
-/-- The steps of `ack_state_route_rev` after the guard on the state and the
-idle mark. -/
-macro "ack_state_rev_tail" : tactic => `(tactic| (
-  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  split at htk
-  swap
-  · simp only [bind_ok] at htk; exact fall' _ rfl htk
-  rename_i hg
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hg
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨-, hlen_eq⟩, -⟩, hseq_eq⟩, hearly⟩, hka⟩, hsw⟩, hwin⟩, hnot_due⟩, hnot_tw⟩ := hg
-  have hlen_eqv : bytes.length = header_len.val := by
-    have := congrArg UScalar.val hlen_eq; rwa [Slice.len_val] at this
-  have hhl_le_len : header_len.val ≤ bytes.length := by omega
-  obtain ⟨opt_ok, opt_sum, stamps, hopt_raw, hopt_lt, hopt_facts⟩ :=
-    TcpLayerTopHandshakeDiscardedHelpers.predicted_options_spec mem bytes
-      ({ row with incarnation.state := row.incarnation.state, incarnation.idle := row.incarnation.idle } :
-        conn.Conn Bf Rn)
-      i3 (UScalar.cast .U8 (i4 &&& 255#u32)) header_len hdo_cases hhl_val hhl_le_len
-  have hopt := hopt_raw
-  simp only [hlift, bind_ok, uncurry_apply_pair] at hopt
-  erw [hopt] at htk
-  simp only [bind_ok, uncurry_apply_pair] at htk
-  cases opt_ok
-  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at htk
-    exact fall' _ rfl htk
-  simp only [↓reduceIte] at htk
-  obtain ⟨hstamps_dec, hsack0, hpaws_r, hts_r⟩ :=
-    TcpLayerTopDataTakePredictedHost.predicted_options_true mem net bytes d hdec
-      ({ row with incarnation.state := row.incarnation.state, incarnation.idle := row.incarnation.idle } :
-        conn.Conn Bf Rn)
-      i3 (UScalar.cast .U8 (i4 &&& 255#u32)) _ opt_sum stamps hdo_cases hi3_eq (by exact hopt_raw)
-  obtain ⟨ack, hlift_ack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.send.una ack_wire
-    (by have := hrw.una_max; have := hrw.max_lim; rw [hlimv] at this; norm_num; omega))
-  simp only [hlift_ack, bind_ok] at htk
-  split at htk
-  swap
-  · simp only [bind_ok] at htk; exact fall' _ rfl htk
-  rename_i hrange
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hrange
-  obtain ⟨hack_lt, hack_le⟩ := hrange
-  -- the checksum checks: the octets decode
-  obtain ⟨hpc_flip, -, pc, hpc, hpc_lt⟩ :=
-    TcpLayerTopHandshakeDiscardedHelpers.pseudo_const_flip_net net row.ends.network hmatch.2.2.2
-  obtain ⟨i17, i19, hi17, hi19, hi19v⟩ :=
-    TcpLayerTopHandshakeDiscardedHelpers.ends_sum_spec pc row.ends.local_port row.ends.remote_port hpc_lt
-  have htxsum : i19.val = pc.val + (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val +
-      (UScalar.cast UScalarTy.U16 i1).val := by
-    rw [hi19v, hmatch.2.1, hmatch.2.2.1]
-  have hhl_cases : header_len.val = 20 ∨ header_len.val = 32 := by
-    rcases hdo_cases with h5 | h8
-    · left; rw [hhl_val, h5]; simp
-    · right; rw [hhl_val, h8]; simp
-  have hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
-    have : 32 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
-      cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
-    omega
-  have hmx65 : bytes.length ≤ 65535 :=
-    Nat.le_trans hmax (by cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen])
-  obtain ⟨i20, i22, i24, i26, i28, hdr_total, sum_hdr,
-    hi20, hi22, hi24, hi26, hi28, hhdr_tot, hsum_hdr, hhdr_holds⟩ :=
-    TcpLayerTopHandshakeDiscardedHelpers.predicted_hdr_total_spec net bytes pc i19 w0 i1
-      seq_wire ack_wire w3 w4 opt_sum header_len hge hmx65 hpc hpc_lt htxsum hw0v hi1v hsqm hakm hw3m hw4m
-      hopt_lt (hopt_facts rfl).1 hhl_le_len hhl_cases
-  simp only [hpc_flip, hpc, hlift, hi17, hi19, hi20, hi22, hi24, hi26, hi28, hhdr_tot, bind_ok] at htk
-  have htake_all : bytes.val.take header_len.val = bytes.val :=
-    List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
-  have hholds_all : CodecMeaning.Holds sum_hdr (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
-    rw [← htake_all]; exact hhdr_holds
-  obtain ⟨v, hv, -⟩ := ok_of_spec (CodecMeaning.value_spec sum_hdr)
-  have hv0 : v = 0#u16 :=
-    (TcpLayerTopHandshakeDiscardedHelpers.holds_value_iff_checksumOk net bytes hge hmax sum_hdr v hholds_all hv).mpr hck
-  simp only [hsum_hdr, hv, hv0, bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at htk
-  -- the branch writes the row: from here `take_general` runs from `s1` itself
-  obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
-    TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
-      hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
-  obtain ⟨tx, htx, htxv, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := header_len)
-    (by rw [Slice.len_val]; exact hhl_le_len))
-  rw [htx] at htext'; obtain rfl := ok_inj htext'
-  have hsegf : seg.flags = UScalar.cast .U8 (i4 &&& 255#u32) := by rw [hseg_eq]
-  have hsegw : seg.window = UScalar.cast .U16 (w3 &&& 65535#u32) := by rw [hseg_eq]
-  have hsegs : seg.stamps = stamps := by rw [hseg_eq]; exact hstamps_dec
-  have hsegt : seg.text = tx := by rw [hseg_eq]
-  have hsegq : seg.seq = seq_wire := by rw [hseg_eq]
-  have hsegk : seg.ack = ack_wire := by rw [hseg_eq]
-  have htz : ¬ seg.text > 0#usize := by
-    rw [hsegt]; intro h
-    have h1 : 0 < tx.val := by have := (uscalar_lt_iff _ _).mp h; simpa using this
-    have h3 : (Slice.len bytes).val = bytes.length := Slice.len_val bytes
-    omega
-  have hflg' : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
-      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK := by rw [hsegf]; exact hflg
-  have hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false := by
-    simpa using hnot_due
-  have hfar : row.tw_at_far = false := by simpa using hnot_tw
-  have hfind_d : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_) := by
-    rw [hsp, hdp]; exact hfind
-  have hlu : seq.lift_seq row.incarnation.send.una seg.ack = ok ack := by rw [hsegk]; exact hlift_ack
-  have hseqc : seq.wire row.incarnation.recv.next = ok seg.seq := by rw [hsegq, hseq_eq]; exact hwire
-  have hpawsc : arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now1 > row.now then now1 else row.now } seg.flags seg.stamps = ok false := by
-    rw [hsegf, hsegs]
-    apply TcpLayerTopDataTakePredictedRow.paws_mono
-    · by_cases h : now1 > row.now
-      · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
-      · simp only [h, ↓reduceIte]; exact Nat.le_refl _
-    · exact hpaws_r
-  have hwinseg : seg.window > 0#u16 := by rw [hseg_eq]; exact hwin
   obtain ⟨v, hM, hkv⟩ := bind_ok_inv (htk.trans hT)
-  obtain ⟨c1', off', z', y', st', w', hopen', hoff', hz', hy', hw', hR⟩ :=
-    TcpLayerTopDataTakePredictedStateAckTail.take_predicted_state_ack_tail_inv mem
-      { s1 with rows := back (some row) } back2 at_ row row.incarnation.state row.incarnation.idle
-      row.incarnation.agreed now1 seq_wire (UScalar.cast .U16 (w3 &&& 65535#u32)) ack seg rfl rfl rfl
-      hsegq hsegw hack_lt (R := v) (by
-        convert hM using 30
-        all_goals (try (simp only [e, bind_ok, lift, hsegs]; try rfl)))
-  have hres' := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
-    { row with now := if now1 > row.now then now1 else row.now } c1' z' y' w' seg bytes ack off' st'
-    hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg hpawsc htz
-    hlu hack_lt hack_le hopen' hoff' hz' hy' hw'
-  obtain ⟨X', hX', hgenX⟩ : ∃ X',
-      ((st' = .Go ∧ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (TcpLayerTopDataGeneralPredictedSpec.tsAfter w' seg.stamps) = ok u ∧
-          X' = TcpLayerTopDataGeneralPredictedAckState.owedAfter
-            (TcpLayerTopDataGeneralPredictedSpec.tsAfter w' seg.stamps) u) ∨
-        (st' = .Drop ∧ X' = { w' with owes := w'.incarnation.ack_owed || w'.owes })) ∧
-      arrive.Conn.arrive_open_general mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := if now1 > row.now then now1 else row.now } seg bytes = ok (.None, X') := by
-    rcases hres' with ⟨hgo, u, hu, h⟩ | ⟨hdrop, h⟩
-    · exact ⟨_, Or.inl ⟨hgo, u, hu, rfl⟩, h⟩
-    · exact ⟨_, Or.inr ⟨hdrop, rfl⟩, h⟩
-  exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
-    back back2 hslot hslot0 hmut hmut2 hfind_d hst0 ack hflg' hlu hack_lt hquiet hfar hsack0 X' hgenX
-    (hR X' hX') hk_some hkv))
+  cases (TcpEffect.Tcp.take_predicted_state_ack_effect mem _ at_ bytes now1 v).mp hM with
+  | short short => exact absurd short hnl
+  | no_row _ _ row_none =>
+    rw [hmut2] at row_none; cases (Prod.mk.inj (ok_inj row_none)).1
+  | declined _ _ row_some =>
+    obtain ⟨rfl, rfl⟩ := same row_some; exact fall _ hobs2 hM
+  | options_bad _ _ row_some _ _ _ options =>
+    obtain ⟨rfl, rfl⟩ := same row_some; obtain rfl := agreed options; exact fall _ hobs2 hM
+  | ack_outside _ _ row_some _ _ _ options =>
+    obtain ⟨rfl, rfl⟩ := same row_some; obtain rfl := agreed options; exact fall _ hobs2 hM
+  | bad_sum _ header row_some rx_ok wake_ok test options lifted inside pc_ok total_eq sum_ok
+      value_ok bad =>
+    ack_state_rev_read
+    exact absurd (ok_inj (value_ok.symm.trans hv0)) bad
+  | taken_go _ header row_some rx_ok wake_ok test options lifted inside pc_ok total_eq sum_ok
+      value_ok opened offered_ok advance_ok window_ok after_ok unsent_ok =>
+    ack_state_rev_read
+    ack_state_rev_seg
+    rcases hres' with ⟨-, u', hu', hgen⟩ | ⟨hdrop, -⟩
+    swap
+    · cases hdrop
+    rw [hsegs] at hu' hgen
+    obtain rfl := ok_inj (hu'.symm.trans unsent_ok)
+    exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
+      back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
+      rfl hk_some hkv
+  | taken_other _ header row_some rx_ok wake_ok test options lifted inside pc_ok total_eq sum_ok
+      value_ok opened offered_ok advance_ok window_ok after_ok not_go =>
+    ack_state_rev_read
+    ack_state_rev_seg
+    rcases hres' with ⟨hgo, -⟩ | ⟨-, hgen⟩
+    · exact absurd hgo not_go
+    exact ack_state_rev_finish mem laws hq net bytes sy now1 hs1clk hs1rep hs1adv d hdec seg hsg at_ row
+      back back2 hslot hslot0 hmut hmut2 hfind_d hst0 _ hflg' hlu inside.1 hquiet hfar hsack0 _ hgen
+      rfl hk_some hkv))

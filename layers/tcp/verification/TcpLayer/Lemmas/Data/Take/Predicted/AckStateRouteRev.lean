@@ -9,8 +9,8 @@ The converse of `ack_state_route`: when the take answers, `take_general` from
 a host that reads the same answers the same arrival, with a host equal up to
 the flow table and the row table's representation. Where the branch declines,
 the take is `take_general` on the host it wrote the row back to. Where it
-takes the ACK, its steps answered (`take_predicted_state_ack_tail_inv`), so
-`arrive_open_general` answers with no reply
+takes the ACK, its run (`TakePredictedStateAckRun`) made the steps
+`arrive_open_general` makes, so `arrive_open_general` answers with no reply
 (`arrive_open_general_ack_state`), so `take_general` answers too
 (`take_general_ack_state_total`), and `take_general_ack_state_run` reads
 its row.

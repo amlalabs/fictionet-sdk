@@ -167,7 +167,8 @@ namespace TcpLayerAcceptance
     obtain ⟨out, hout⟩ := outgoing_row_reports_wit defReports
     have hpos : seq.lift_seq row.incarnation.send.una 0#u32 = ok 4294967296#u64 := soft_icmp_lift_wit
     have hrep : conn.Conn.take_report asRef asMut asRefRuns asMutRuns row = ok (none, row) := by
-      rewrite [conn.Conn.take_report_eq]; simp [row, defReports]
+      exact (conn.Conn.take_report_effect _ _ _ _ _ _ _).mpr
+        (.idle (by simp [reportNext, row, defReports]))
     exact ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
       testHost, 0#u64, row, row, c_urg, c_wr, row, none, ackSegR, 4294967296#u64, 4294967296#u64,
       rem, 0#usize, ackPlan, 0#u16, out, quenchMsg, false, 0#u32, 0#u16, 0#u16, 4294967296#u64, .Kept,

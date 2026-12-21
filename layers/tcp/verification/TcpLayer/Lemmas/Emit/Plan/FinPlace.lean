@@ -257,7 +257,7 @@ theorem placed_path_retry {c : conn.Conn B E} {pl : output.Plan}
       seq.min64 (core.num.U64.saturating_add c.incarnation.send.una allowed)
         c.incarnation.send.max = ok edge →
       TcpEffect.PlanPathRetryEdge c edge edge1 →
-      TcpEffect.pathRetryFinCandidate eR eM c edge1 = ok fin → fin = some at_ →
+      TcpEffect.PathRetryFin eR eM c edge1 fin → fin = some at_ →
       at_.val < c.incarnation.send.una.val + c.incarnation.send.window.val := by
     intro allowed edge edge1 fin at_ hallowed hedge clamp found is
     have allowedVal := TcpEffect.min64_val hallowed
@@ -270,27 +270,9 @@ theorem placed_path_retry {c : conn.Conn B E} {pl : output.Plan}
         rw [TcpEffect.min64_val clamp]
         exact Nat.min_le_left _ _
     have before : at_.val < edge1.val := by
-      unfold TcpEffect.pathRetryFinCandidate at found
       subst is
-      split at found
-      · cases ok_inj found
-      · cases ok_inj found
-      · split at found
-        · split at found
-          · split at found
-            · split at found
-              · rename_i inside
-                obtain ⟨_, _, found⟩ := TcpLayerScoreboard.bind_ok_inv found
-                obtain ⟨⟨_, _⟩, _, found⟩ := TcpLayerScoreboard.bind_ok_inv found
-                simp only [uncurry_apply_pair] at found
-                split at found
-                · obtain rfl := Option.some.inj (ok_inj found)
-                  exact inside
-                · cases ok_inj found
-              · cases ok_inj found
-            · cases ok_inj found
-          · cases ok_inj found
-        · cases ok_inj found
+      cases found with
+      | hole _ _ _ _ inside => exact inside
     omega
   generalize same : some pl = out at run
   match (TcpEffect.plan_path_retry_effect iR iM eR eM c out).mp run with

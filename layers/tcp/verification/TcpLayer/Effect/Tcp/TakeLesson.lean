@@ -50,8 +50,8 @@ private theorem predicted_state_ack_keeps_lesson {s t : Tcp M B E R O}
     {at_ : Usize} {bytes : Slice U8} {now : U64} {out : Option Arrived}
     (run : Tcp.take_predicted_state_ack mem s at_ bytes now = ok (out, t)) :
     t.too_big = s.too_big := by
-  rw [Tcp.take_predicted_state_ack_eq] at run
-  walk_lesson lesson_return
+  cases (Tcp.take_predicted_state_ack_effect mem s at_ bytes now _).mp run <;>
+    first | rfl | (unfold predictedHost; split <;> rfl)
 
 private theorem predicted_keeps_lesson {s t : Tcp M B E R O}
     {at_ : Usize} {bytes : Slice U8} {seq ack w3 w4 : U32}

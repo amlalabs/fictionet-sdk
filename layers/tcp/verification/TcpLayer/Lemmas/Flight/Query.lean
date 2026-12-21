@@ -517,27 +517,28 @@ private theorem path_retry_fin_candidate_total {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (edge : U64)
     (sack : row.sacked.len.val ≤ (lw.view row.sacked.rows).length) :
-    ∃ selected, pathRetryFinCandidate eR eM row edge = ok selected := by
+    ∃ selected, PathRetryFin eR eM row edge selected := by
   cases fin : row.incarnation.send.fin with
-  | None | Queued => exact ⟨none, by simp only [pathRetryFinCandidate, fin]⟩
+  | None => exact ⟨none, .not_sent fin⟩
+  | Queued => exact ⟨none, .queued fin⟩
   | Sent position =>
-    simp only [pathRetryFinCandidate, fin]
-    split
-    · split
-      · split
-        · split
-          · rename_i within
-            have beforeEdge : position.val < edge.val := within
-            have bounded : edge.val ≤ UScalar.max .U64 := by scalar_tac
-            have one : (1#u64 : U64).val = 1 := rfl
-            obtain ⟨past, added, _⟩ := Library.add_ok position 1#u64 (by omega)
-            obtain ⟨start, stop, hole, _⟩ := runs_first_hole_total_bounds lw row.sacked sack position past
-            rw [added, bind_ok, hole, bind_ok, uncurry_apply_pair]
-            exact ⟨if start < stop then some position else none, by split <;> rfl⟩
-          · exact ⟨none, rfl⟩
-        · exact ⟨none, rfl⟩
-      · exact ⟨none, rfl⟩
-    · exact ⟨none, rfl⟩
+    cases retry : row.flight.retry_fin with
+    | false => exact ⟨none, .no_retry fin retry⟩
+    | true =>
+      by_cases cursor : row.flight.retry_at ≤ position
+      case neg => exact ⟨none, .retry_after fin retry cursor⟩
+      by_cases una : row.incarnation.send.una ≤ position
+      case neg => exact ⟨none, .before_una fin retry cursor una⟩
+      by_cases within : position < edge
+      case neg => exact ⟨none, .past_edge fin retry cursor una within⟩
+      have beforeEdge : position.val < edge.val := within
+      have bounded : edge.val ≤ UScalar.max .U64 := by scalar_tac
+      have one : (1#u64 : U64).val = 1 := rfl
+      obtain ⟨past, added, _⟩ := Library.add_ok position 1#u64 (by omega)
+      obtain ⟨start, stop, hole, _⟩ := runs_first_hole_total_bounds lw row.sacked sack position past
+      by_cases isHole : start < stop
+      · exact ⟨some position, .hole fin retry cursor una within added hole isHole⟩
+      · exact ⟨none, .sacked fin retry cursor una within added hole isHole⟩
 
 /-- What an eligible FIN candidate of a path retry reads of the row. -/
 structure PathRetryFinCandidateReads {B E : Type} (row : conn.Conn B E)
@@ -551,32 +552,10 @@ structure PathRetryFinCandidateReads {B E : Type} (row : conn.Conn B E)
 theorem path_retry_fin_candidate_some {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {edge position : U64}
-    (run : pathRetryFinCandidate eR eM row edge = ok (some position)) :
+    (run : PathRetryFin eR eM row edge (some position)) :
     PathRetryFinCandidateReads row edge position := by
-  cases fin : row.incarnation.send.fin with
-  | None | Queued => simp [pathRetryFinCandidate, fin] at run
-  | Sent old =>
-    simp only [pathRetryFinCandidate, fin] at run
-    split at run
-    · rename_i pending
-      split at run
-      · rename_i cursor
-        split at run
-        · rename_i una
-          split at run
-          · rename_i within
-            obtain ⟨past, _, h⟩ := Library.bind_ok_inv run
-            obtain ⟨⟨start, stop⟩, _, h⟩ := Library.bind_ok_inv h
-            simp only [uncurry_apply_pair] at h
-            split at h
-            · have same := Option.some.inj (Library.ok_inj h)
-              subst position
-              exact ⟨fin, pending, cursor, una, within⟩
-            · simp at h
-          · simp at run
-        · simp at run
-      · simp at run
-    · simp at run
+  cases run with
+  | hole sent pending cursor una within => exact ⟨sent, pending, cursor, una, within⟩
 
 theorem path_retry_fin_only_some {B E : Type} {row : conn.Conn B E}
     {fin : Option U64} {p : output.Plan} (run : pathRetryFinOnly row fin = some p) :

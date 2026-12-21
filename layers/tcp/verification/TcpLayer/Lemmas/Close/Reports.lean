@@ -78,14 +78,34 @@ private theorem take_report_pending_aux
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
-  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hc : c.reports.close <;>
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
-    cases hr : c.reports.r1 <;>
+    cases hr : c.reports.r1
+  all_goals
+    have hn := (rfl : reportNext c.reports = reportNext c.reports)
+    conv at hn => rhs; simp [reportNext, hpend, hc, hu, hi, hr, ha]
+    first
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.r1BeforeAbort hn), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.close hn
+          (by simp [conn.Conn.refresh_has_report_eq]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.urgent hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.icmp hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.r1 hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.abandoned hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
     simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, TcpEffect.tcp_report_of_eq,
-      rowPendingReports, tcpReportOf] <;>
-    (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf, ha])
+      rowPendingReports, tcpReportOf]
+    rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf, ha]
 
 private theorem take_report_pending_aux_zero
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
@@ -98,14 +118,33 @@ private theorem take_report_pending_aux_zero
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
-  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hc : c.reports.close <;>
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
-    cases hr : c.reports.r1 <;>
+    cases hr : c.reports.r1
+  all_goals
+    have hn := (rfl : reportNext c.reports = reportNext c.reports)
+    conv at hn => rhs; simp [reportNext, hpend, hc, hu, hi, hr, ha]
+    first
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.clearPending hn), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.r1BeforeAbort hn), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.close hn
+          (by simp [conn.Conn.refresh_has_report_eq]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.urgent hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.icmp hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
+    | refine ⟨_, _, (conn.Conn.take_report_effect iR iM eR eM c _ _).mpr
+        (.r1 hn
+          (by simp [conn.Conn.refresh_has_report_eq, hc]; exact rfl)), ?_⟩
     simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, TcpEffect.tcp_report_of_eq,
-      rowPendingReports, tcpReportOf] <;>
-    (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
+      rowPendingReports, tcpReportOf]
+  all_goals (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
 
 theorem take_report_pending
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))

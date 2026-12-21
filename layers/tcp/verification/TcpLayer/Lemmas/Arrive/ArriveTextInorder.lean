@@ -70,14 +70,22 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     rintro ⟨hs, hle⟩
     obtain ⟨a1, -⟩ := hsr hs
     rw [← hpv] at a1; omega
-  have hsrt : x.incarnation.state = .SynReceived → TcpEffect.isSynReceived x = true :=
-    (TcpEffect.isSynReceived_iff x).mpr
-  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh] at h
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  obtain ⟨y1, hy1, h⟩ : ∃ y1, TcpEffect.ArriveAckWithOpened iR iM eR eM x sg p y1 ∧
+      arrive.Conn.accept_ack iR iM eR eM y1 sg
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 p = ok (st, x1) := by
+    by_cases due : TcpEffect.AckOfSynDue x p
+    · rw [TcpEffect.arrive_ack_with_accept_due iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
+        due] at h
+      obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+      exact ⟨y1, .ackOfSyn due hy1, h⟩
+    · rw [TcpEffect.arrive_ack_with_accept_kept iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
+        due] at h
+      exact ⟨x, .kept due, h⟩
   have f1 : y1.incarnation.recv = x.incarnation.recv ∧
       (y1.incarnation.state = .Established ∨ y1.incarnation.state = .FinWait1 ∨ y1.incarnation.state = .FinWait2) := by
-    split at hy1
-    · obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
+    cases hy1 with
+    | ackOfSyn _ hy1 =>
+      obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
       refine ⟨a, ?_⟩
       by_cases hs : x.incarnation.state = .SynReceived
       · rcases b hs with e | e
@@ -89,17 +97,14 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
         · exact Or.inl e
         · exact Or.inr (Or.inl e)
         · exact Or.inr (Or.inr e)
-    · rename_i hnot
-      rw [← ok_inj hy1]
+    | kept hnot =>
       refine ⟨rfl, ?_⟩
       rcases hst with e | e | e | e
       · exfalso
         apply hnot
         obtain ⟨a1, -⟩ := hsr e
         rw [← hpv] at a1
-        have hlt : x.incarnation.send.una < p := a1
-        simp only [hsrt e, Bool.true_or, Bool.true_and, decide_eq_true_eq]
-        exact hlt
+        exact ⟨Or.inl e, a1⟩
       · exact Or.inl e
       · exact Or.inr (Or.inl e)
       · exact Or.inr (Or.inr e)
@@ -151,14 +156,22 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     rintro ⟨hs, hle⟩
     obtain ⟨a1, -⟩ := hsr hs
     rw [← hpv] at a1; omega
-  have hsrt : x.incarnation.state = .SynReceived → TcpEffect.isSynReceived x = true :=
-    (TcpEffect.isSynReceived_iff x).mpr
-  rw [TcpEffect.arrive_ack_with_accept_eq iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh] at h
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  obtain ⟨y1, hy1, h⟩ : ∃ y1, TcpEffect.ArriveAckWithOpened iR iM eR eM x sg p y1 ∧
+      arrive.Conn.accept_ack iR iM eR eM y1 sg
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 p = ok (st, x1) := by
+    by_cases due : TcpEffect.AckOfSynDue x p
+    · rw [TcpEffect.arrive_ack_with_accept_due iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
+        due] at h
+      obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+      exact ⟨y1, .ackOfSyn due hy1, h⟩
+    · rw [TcpEffect.arrive_ack_with_accept_kept iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
+        due] at h
+      exact ⟨x, .kept due, h⟩
   have f1 : y1.incarnation.recv = x.incarnation.recv ∧
       (y1.incarnation.state = .Established ∨ y1.incarnation.state = .FinWait1 ∨ y1.incarnation.state = .FinWait2) := by
-    split at hy1
-    · obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
+    cases hy1 with
+    | ackOfSyn _ hy1 =>
+      obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
       refine ⟨a, ?_⟩
       by_cases hs : x.incarnation.state = .SynReceived
       · rcases b hs with e | e
@@ -170,24 +183,21 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
         · exact Or.inl e
         · exact Or.inr (Or.inl e)
         · exact Or.inr (Or.inr e)
-    · rename_i hnot
-      rw [← ok_inj hy1]
+    | kept hnot =>
       refine ⟨rfl, ?_⟩
       rcases hst with e | e | e | e
       · exfalso
         apply hnot
         obtain ⟨a1, -⟩ := hsr e
         rw [← hpv] at a1
-        have hlt : x.incarnation.send.una < p := a1
-        simp only [hsrt e, Bool.true_or, Bool.true_and, decide_eq_true_eq]
-        exact hlt
+        exact ⟨Or.inl e, a1⟩
       · exact Or.inl e
       · exact Or.inr (Or.inl e)
       · exact Or.inr (Or.inr e)
   have f1e : ackReceiveStorage true y1 = ackReceiveStorage true x := by
-    split at hy1
-    · exact ack_of_syn_ack_storage iR iM eR eM true _ _ _ _ _ hy1
-    · rw [← ok_inj hy1]
+    cases hy1 with
+    | ackOfSyn _ hy1 => exact ack_of_syn_ack_storage iR iM eR eM true _ _ _ _ _ hy1
+    | kept _ => rfl
   unfold arrive.Conn.accept_ack at h
   simp only [lift, bind_ok] at h
   obtain ⟨off, -, h⟩ := bind_ok_inv h

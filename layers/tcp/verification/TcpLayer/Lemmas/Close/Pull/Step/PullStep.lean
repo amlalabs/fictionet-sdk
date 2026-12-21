@@ -299,11 +299,20 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               { (hrows.rows i r hslI) with
                 live_no_close_report := fun hst => by
                     have hcl0 := hrows.live_no_close_report i r hslI hst
-                    rewrite [conn.Conn.take_report_eq] at htake; simp only [conn.Conn.refresh_has_report_eq] at htake
-                    cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
-                      cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
-                      simp [hpend, hcl0, hu, hi, hr, ha] at htake
-                    all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm) }
+                    have run := (conn.Conn.take_report_effect _ _ _ _ _ _ _).mp htake
+                    show rs.close = conn.CloseReport.None
+                    generalize hafter : ({ r with reports := rs } : conn.Conn Bf Rn) = after at run
+                    rw [show rs = after.reports by rw [← hafter]]
+                    cases run with
+                    | r1BeforeAbort next | close next =>
+                      cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
+                        cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
+                        simp [reportNext, hpend, hcl0, hu, hi, hr, ha] at next
+                    | urgent next refresh | icmp next refresh | r1 next refresh
+                    | abandoned next refresh =>
+                      rw [conn.Conn.refresh_has_report_eq] at refresh
+                      simp only [hcl0, Std.bind_ok, Result.ok.injEq] at refresh
+                      rw [← refresh] }
           · exact hrows.rows j r' hsl0
         reopen_no_syn_data := by rw [hhost]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hhost]; exact hrows.all_syns_ws

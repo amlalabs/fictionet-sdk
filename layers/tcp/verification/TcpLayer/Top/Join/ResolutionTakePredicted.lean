@@ -137,37 +137,29 @@ theorem RowsKept.of_take_predicted_state_ack
       | none => exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
       | some row => exact held.of_row_write laws read rfl (.of_waiter (.refl _))
   | some answer =>
-    rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at run
-    by_cases short : bytes.len < fictionet_proto_tcp.segment.FIXED_LEN
-    · rw [ite_eq_left short] at run
-      have different := (Library.ok_pair_inj run).1
-      cases different
-    rw [ite_eq_right short] at run
-    simp only [lift, bind_ok] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨entry, back⟩, read, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    cases entry with
-    | none =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
-    | some row =>
-      dsimp only at run
-      obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
-      have sameState : row.incarnation.state = state := by
-        cases found : row.incarnation.state <;> simp only [found] at chosen <;>
-          exact (Library.ok_pair_inj chosen).1
-      subst state
-      simp only [uncurry_apply_pair] at run
-      repeat' first
-      | predict_step run from row using held with laws at read
-      | simp only [uncurry_apply_pair] at run
+    have written : ∀ {row X : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw},
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows i =
+          ok (some row, back) → Keeps X row → RowsKept mem origin (predictedHost before back X) := by
+      intro row X back read keeps
+      unfold predictedHost
+      split <;> exact held.of_row_write laws read rfl (.of_waiter keeps)
+    have opened : ∀ {rowNow row1 : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack : U64},
+        PredictedOpened mem rowNow seqWire window ack row1 → Keeps row1 rowNow := by
+      intro _ _ _ _ _ o
+      cases o with
+      | ackOfSyn _ step => exact ack_of_syn_waiter step
+      | kept _ => exact .refl _
+    cases (Tcp.take_predicted_state_ack_effect mem before i bytes now _).mp run with
+    | bad_sum _ _ read => exact held.of_row_write laws read rfl (.of_waiter (.refl _))
+    | taken_go _ _ read _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+      refine written read (HolderKept.trans ?_ ((after_ack_waiter after_ok).trans
+        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :)))))
+      unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter
+        TcpLayerTopDataGeneralPredictedSpec.tsAfter
+      split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> exact .refl _
+    | taken_other _ _ read _ _ _ _ _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+      exact written read ((after_ack_waiter after_ok).trans
+        ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :))))
 
 include laws in
 theorem RowsKept.of_take_predicted
