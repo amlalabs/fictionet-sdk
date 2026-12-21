@@ -345,11 +345,26 @@ theorem IpOwedKept.redirect {sender : U32} {message : Slice U8} (of : Redirected
   | true => exact nothing (tell _ rfl) run
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte] at tell run
+  rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
+  · exact nothing (tell _ (by rw [ite_eq_left is])) run
+  rw [ite_eq_right is] at tell
+  obtain ⟨ours, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
+  cases ours with
+  | true => exact nothing (tell _ rfl) run
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte] at tell run
   iterate 5
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
     rw [read, bind_ok] at tell
   obtain ⟨source, read, run⟩ := Library.bind_ok_inv run
   rw [read, bind_ok] at tell
+  obtain ⟨sent, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
+  cases sent with
+  | false => exact nothing (tell _ rfl) run
+  | true =>
+  simp only [↓reduceIte] at tell run
   iterate 4
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
     rw [read, bind_ok] at tell

@@ -18,7 +18,7 @@ its state after it. This file proves them by themselves.
   and `Reachable` the states a host reaches from `HostPaths.Initial` by them.
 * Satisfiable. `answer` is one host: it picks the first hop as RFC 1122
   3.3.1 says (`firstHop?`, complete for `FirstHop`: `firstHop?_complete`),
-  records it in the route cache, updates the cache on every Redirect, marks
+  records it in the route cache, updates the cache on every acceptable Redirect, marks
   gateways failed and working on advice and link failures, and lowers its
   estimates on every Too Big message. It meets every rule from every reachable
   state (`answer_meets`). It does real work: the run in the last section
@@ -197,10 +197,11 @@ def Floor (st : HostPaths) : Prop :=
 
 /-! ## Satisfiable: one host meets every rule -/
 
+open Classical in
 /-- The witness host's state after each arrival. -/
 noncomputable def answer (cfg : HostConfig) (st : HostPaths) : Event → HostPaths
   | .send4 _ clockMs req => (send4 cfg st clockMs req).2
-  | .redirect4 _ k g => putRoute st ⟨k, g⟩
+  | .redirect4 sender k g => if RedirectAcceptable4 cfg st sender k g then putRoute st ⟨k, g⟩ else st
   | .advice sense k => adviceStep cfg st sense k
   | .linkFailure f => linkFailureStep st f
   | .unreachable4 code now k reported total header =>
@@ -237,6 +238,7 @@ def cfg0 : HostConfig :=
     upperHeader := fun n => if n = 6 then 20 else if n = 58 then 4 else 8
     knownOption6 := fun _ => false
     mask4 := fun _ => 0xffffff00
+    onNet4 := fun a => be32 a 0 / 256 == 0xC00002
     onLink6 := fun _ => false
     gateways4 := [gw1, gw2]
     gateways6 := []

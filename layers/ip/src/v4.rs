@@ -535,8 +535,23 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if broadcast_hop4(host, gateway) {
         return;
     }
+    // The path's datagrams cannot go on by this host itself (an
+    // address it holds, or takes datagrams for under `any_ip`), and a gateway
+    // that names itself changes no route; Linux drops both.
+    if gateway == sender {
+        return;
+    }
+    if host.sends_from4(gateway) {
+        return;
+    }
     let q_tos = q[1];
     let q_src = u32::from_be_bytes([q[12], q[13], q[14], q[15]]);
+    // RFC 1122 3.2.2.2: a Redirect corrects this host's routing. One that
+    // quotes a datagram the host does not send, from an address that is not
+    // its own, is dropped, as Linux drops it.
+    if !host.sends_from4(q_src) {
+        return;
+    }
     let q_dst = u32::from_be_bytes([q[16], q[17], q[18], q[19]]);
     if host.is_direct4(q_src, q_dst) {
         return;

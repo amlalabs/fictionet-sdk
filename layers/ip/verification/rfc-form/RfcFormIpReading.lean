@@ -117,6 +117,8 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize)
     match e4.find? (fun e => a == natBytes 4 e.1.val) with
     | some e => ipMask4 e.2.val
     | none => BitVec.allOnes 32
+  onNet4 := fun a => e4.any (fun e =>
+    (BitVec.ofNat 32 (be32 a 0) &&& ipMask4 e.2.val) == (e.1.bv &&& ipMask4 e.2.val))
   onLink6 := fun a => held.any (fun e =>
     (BitVec.ofNat 128 (beNat a 0 16) &&& ipMask6 e.2) ==
       (BitVec.ofNat 128 (beNat e.1 0 16) &&& ipMask6 e.2))
@@ -196,6 +198,8 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
     match e4.find? (fun e => a == natBytes 4 e.1.val) with
     | some e => ipMask4 e.2.val
     | none => BitVec.allOnes 32
+  onNet4 := fun a => e4.any (fun e =>
+    (BitVec.ofNat 32 (be32 a 0) &&& ipMask4 e.2.val) == (e.1.bv &&& ipMask4 e.2.val))
   onLink6 := fun a => e6.any (fun e =>
     (BitVec.ofNat 128 (beNat a 0 16) &&& ipMask6 e.2.val) == (e.1.bv &&& ipMask6 e.2.val))
   gateways4 := if gateway4 = 0#u32 then [] else [natBytes 4 gateway4.val]

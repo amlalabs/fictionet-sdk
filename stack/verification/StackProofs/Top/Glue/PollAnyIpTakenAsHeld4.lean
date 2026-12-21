@@ -68,10 +68,17 @@ theorem hostOf_withTaken4 (free : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.va
       cases (e4.map fun e => (e.address, e.«prefix»)).find? (fun e => a == natBytes 4 e.1.val) with
       | some _ => rfl
       | none => simp [other]
-  have split (x y : HostConfig) (rest : y = { x with local4 := y.local4, broadcast4 := y.broadcast4, mask4 := y.mask4 })
-      (l : x.local4 = y.local4) (b : x.broadcast4 = y.broadcast4) (m : x.mask4 = y.mask4) : x = y := by
-    rw [rest, ← l, ← b, ← m]
-  refine split _ _ ?_ localOf broadcastOf ?_
+  have netOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).onNet4 =
+      fun a => (hostOf c e4 e6 g4 g6).onNet4 a || BitVec.ofNat 32 (be32 a 0) == d.bv := by
+    funext a
+    simp [hostOf, RfcFormIpReading.ipHostOf, withTaken4, show RfcFormIpReading.ipMask4 32 = BitVec.allOnes 32 from rfl]
+    rw [show (4294967295#32 : BitVec 32) = BitVec.allOnes 32 from rfl, BitVec.and_allOnes]
+  have split (x y : HostConfig)
+      (rest : y = { x with local4 := y.local4, broadcast4 := y.broadcast4, mask4 := y.mask4, onNet4 := y.onNet4 })
+      (l : x.local4 = y.local4) (b : x.broadcast4 = y.broadcast4) (m : x.mask4 = y.mask4)
+      (n : x.onNet4 = y.onNet4) : x = y := by
+    rw [rest, ← l, ← b, ← m, ← n]
+  refine split _ _ ?_ localOf broadcastOf ?_ netOf
   · have own6 : (hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d }).own6 = (hostOf c e4 e6 g4 g6).own6 := by
       funext a; exact Bool.or_false _
     have reject : (hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d }).rejectOwnSource4 = false :=

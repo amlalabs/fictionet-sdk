@@ -59,6 +59,7 @@ def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
     Host.sends_from4 (ipMem R MB) stages.configured.host source = ok true ∧
     fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.configured.host gateway = ok true ∧
     fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.configured.host gateway = ok false ∧
+    Host.sends_from4 (ipMem R MB) stages.configured.host gateway = ok false ∧
     Host.next_hop4_for_at (ipMem R MB) stages.configured.host source destination tos before.last_now =
       ok hop
 

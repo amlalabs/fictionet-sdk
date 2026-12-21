@@ -48,31 +48,35 @@ def Host.keep_redirect4
         if b2
         then _root_.Counted.C.pure self
         else
-          let o ←
-            Host.next_hop4_for_at memoryMemoryInst self r.source r.destination
-              r.tos now
-          let same ←
-            match r.router with
-            | none => match o with
-                      | none => _root_.Counted.C.pure true
-                      | some _ => _root_.Counted.C.pure false
-            | some before =>
-              match o with
-              | none => _root_.Counted.C.pure false
-              | some after => _root_.Counted.C.pure (decide (before = after))
-          if same
-          then
-            _root_.Counted.C.pure
-              {
-                self
-                  with
-                  redirect4_src := r.source,
-                  redirect4_dst := r.destination,
-                  redirect4_tos := r.tos,
-                  redirect4_set := true,
-                  redirect4_gw := r.gateway
-              }
-          else _root_.Counted.C.pure self
+          let b3 ← Host.sends_from4 memoryMemoryInst self r.gateway
+          if b3
+          then _root_.Counted.C.pure self
+          else
+            let o ←
+              Host.next_hop4_for_at memoryMemoryInst self r.source
+                r.destination r.tos now
+            let same ←
+              match r.router with
+              | none => match o with
+                        | none => _root_.Counted.C.pure true
+                        | some _ => _root_.Counted.C.pure false
+              | some before =>
+                match o with
+                | none => _root_.Counted.C.pure false
+                | some after => _root_.Counted.C.pure (decide (before = after))
+            if same
+            then
+              _root_.Counted.C.pure
+                {
+                  self
+                    with
+                    redirect4_src := r.source,
+                    redirect4_dst := r.destination,
+                    redirect4_tos := r.tos,
+                    redirect4_set := true,
+                    redirect4_gw := r.gateway
+                }
+            else _root_.Counted.C.pure self
       else _root_.Counted.C.pure self
     else _root_.Counted.C.pure self
 

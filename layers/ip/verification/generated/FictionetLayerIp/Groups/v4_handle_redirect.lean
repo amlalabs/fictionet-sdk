@@ -15,6 +15,7 @@ public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -108,68 +109,80 @@ def v4.handle_redirect
             if b1
             then ok host
             else
-              let q_tos ← Slice.index_usize q 1#usize
-              let i15 ← Slice.index_usize q 12#usize
-              let i16 ← Slice.index_usize q 13#usize
-              let i17 ← Slice.index_usize q 14#usize
-              let i18 ← Slice.index_usize q 15#usize
-              let q_src ←
-                lift (core.num.U32.from_be_bytes
-                  (Array.make 4#usize [ i15, i16, i17, i18 ]))
-              let i19 ← Slice.index_usize q 16#usize
-              let i20 ← Slice.index_usize q 17#usize
-              let i21 ← Slice.index_usize q 18#usize
-              let i22 ← Slice.index_usize q 19#usize
-              let q_dst ←
-                lift (core.num.U32.from_be_bytes
-                  (Array.make 4#usize [ i19, i20, i21, i22 ]))
-              let b2 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
-              if b2
+              if gateway = sender
               then ok host
               else
-                let o ←
-                  Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
-                    host.now
-                match o with
-                | none => ok host
-                | some hop =>
-                  if hop != sender
-                  then ok host
-                  else
-                    let i23 ←
-                      if host.redirect4_set && (((host.redirect4_src != q_src)
-                        || (host.redirect4_dst != q_dst)) ||
-                        (host.redirect4_tos != q_tos))
-                      then
-                        do
-                        let o1 ←
-                          Host.next_hop4_for_at memoryMemoryInst
-                            { host with redirect4_set := false }
-                            host.redirect4_src host.redirect4_dst
-                            host.redirect4_tos host.now
-                        match o1 with
-                        | none => ok host.icmp
-                        | some back =>
-                          icmp.Icmp.reroute4 memoryMemoryInst host.icmp
-                            host.redirect4_src host.redirect4_dst
-                            host.redirect4_tos back
-                      else ok host.icmp
-                    let i24 ←
-                      icmp.Icmp.reroute4 memoryMemoryInst i23 q_src q_dst q_tos
-                        gateway
-                    ok
-                      {
-                        host
-                          with
-                          last4 := (0#u32, none),
-                          icmp := i24,
-                          last4_until := core.num.U64.MAX,
-                          redirect4_src := q_src,
-                          redirect4_dst := q_dst,
-                          redirect4_tos := q_tos,
-                          redirect4_set := true,
-                          redirect4_gw := gateway
-                      }
+                let b2 ← Host.sends_from4 memoryMemoryInst host gateway
+                if b2
+                then ok host
+                else
+                  let q_tos ← Slice.index_usize q 1#usize
+                  let i15 ← Slice.index_usize q 12#usize
+                  let i16 ← Slice.index_usize q 13#usize
+                  let i17 ← Slice.index_usize q 14#usize
+                  let i18 ← Slice.index_usize q 15#usize
+                  let q_src ←
+                    lift (core.num.U32.from_be_bytes
+                      (Array.make 4#usize [ i15, i16, i17, i18 ]))
+                  let b3 ← Host.sends_from4 memoryMemoryInst host q_src
+                  if b3
+                  then
+                    let i19 ← Slice.index_usize q 16#usize
+                    let i20 ← Slice.index_usize q 17#usize
+                    let i21 ← Slice.index_usize q 18#usize
+                    let i22 ← Slice.index_usize q 19#usize
+                    let q_dst ←
+                      lift (core.num.U32.from_be_bytes
+                        (Array.make 4#usize [ i19, i20, i21, i22 ]))
+                    let b4 ←
+                      Host.is_direct4 memoryMemoryInst host q_src q_dst
+                    if b4
+                    then ok host
+                    else
+                      let o ←
+                        Host.next_hop4_for_at memoryMemoryInst host q_src q_dst
+                          q_tos host.now
+                      match o with
+                      | none => ok host
+                      | some hop =>
+                        if hop != sender
+                        then ok host
+                        else
+                          let i23 ←
+                            if host.redirect4_set && (((host.redirect4_src !=
+                              q_src) || (host.redirect4_dst != q_dst)) ||
+                              (host.redirect4_tos != q_tos))
+                            then
+                              do
+                              let o1 ←
+                                Host.next_hop4_for_at memoryMemoryInst
+                                  { host with redirect4_set := false }
+                                  host.redirect4_src host.redirect4_dst
+                                  host.redirect4_tos host.now
+                              match o1 with
+                              | none => ok host.icmp
+                              | some back =>
+                                icmp.Icmp.reroute4 memoryMemoryInst host.icmp
+                                  host.redirect4_src host.redirect4_dst
+                                  host.redirect4_tos back
+                            else ok host.icmp
+                          let i24 ←
+                            icmp.Icmp.reroute4 memoryMemoryInst i23 q_src q_dst
+                              q_tos gateway
+                          ok
+                            {
+                              host
+                                with
+                                last4 := (0#u32, none),
+                                icmp := i24,
+                                last4_until := core.num.U64.MAX,
+                                redirect4_src := q_src,
+                                redirect4_dst := q_dst,
+                                redirect4_tos := q_tos,
+                                redirect4_set := true,
+                                redirect4_gw := gateway
+                            }
+                  else ok host
         else ok host
 
 /-- [fictionet_layer_ip::v4::reassembled]:

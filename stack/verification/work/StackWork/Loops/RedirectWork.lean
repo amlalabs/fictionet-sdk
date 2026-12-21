@@ -20,7 +20,7 @@ noncomputable def takeRedirectCost (n r : Nat) : Nat :=
 
 /-- Putting the Redirect back, with `n` IPv4 addresses and `r` IPv4 routes. -/
 noncomputable def keepRedirectCost (n r : Nat) : Nat :=
-  33 + 2 * routes.is_unicast4.cost + 22 * n + 6 * r
+  45 + 3 * routes.is_unicast4.cost + 28 * n + 8 * r
 
 section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}

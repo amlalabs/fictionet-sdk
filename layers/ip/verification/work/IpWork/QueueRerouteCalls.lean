@@ -2,6 +2,7 @@ import IpWork.Loops.QueueReroute
 import IpWork.QueueRerouteFrame
 import IpWork.RouteCalls
 import IpWork.AddressCalls
+import IpWork.SendsFrom4
 import FictionetLayerIpCounted.v4_on_arrival_net_loop
 
 /-! # Work of table and queue lookup composition -/
@@ -26,7 +27,7 @@ theorem v4.handle_redirect.work
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (sender : Std.U32)
   (message : Slice Std.U8) :
     Bounded (v4.handle_redirect memoryMemoryInst host sender message)
-      (200 + 60 * host.v4_len.val + 30 * host.routes4_len.val +
+      (260 + 100 * host.v4_len.val + 50 * host.routes4_len.val +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
   have hLen := icmp.Icmp.reroute4_len memoryMemoryInst host.icmp
   unfold v4.handle_redirect

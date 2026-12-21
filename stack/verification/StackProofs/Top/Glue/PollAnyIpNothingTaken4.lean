@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionRoute4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Lemmas.V4.Refused
+import IpLayer.Top.Routes.HeldAddress4
 
 /-! # With `any_ip` off, or with no IPv4 route, the host takes in no IPv4 address
 
@@ -92,6 +93,21 @@ theorem own_source4_none_taken {host : StackHost R MB} (config : host.config = c
   refine ⟨false, ?_, fun no => Bool.noConfusion no⟩
   rw [reads.takes4_run, takes4_none config routes plain4]
 
+/-- A host that takes in no IPv4 address sends from the ones it holds. -/
+theorem sends_from4_none_taken {host : StackHost R MB} (config : host.config = c)
+    (routes : host.routes4.val.take host.routes4_len.val = r4) (plain4 : c.any_ip = false ∨ r4 = [])
+    (addr4 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok a ∧
+      host.v4_len.val ≤ a.length ∧ a.val.take host.v4_len.val = e4)
+    (addr6 : ∃ a, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok a ∧
+      host.v6_len.val ≤ a.length ∧ a.val.take host.v6_len.val = e6) (address : U32) :
+    Host.sends_from4 (ipMem R MB) host address =
+      ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 address.val)) := by
+  obtain ⟨reads, _⟩ := reads_of addr4 addr6
+  obtain ⟨addresses, read, fits, same⟩ := addr4
+  rw [reads.sends4_run, IpAdmissionView.sends4, takes4_none config routes plain4, Bool.false_and, Bool.or_false,
+    ← reads.holds4_run]
+  exact IpLayerRoutes.holds4_local (ipMem R MB) host read fits same c e6 g4 g6 address
+
 /-- A host that takes in no IPv4 address reads a held datagram as with `any_ip` off. -/
 theorem held_none_taken {host : StackHost R MB} {mtu : Usize}
     (valid : ConfigOk { c with mtu } e4 e6 g4 g6) (config : host.config = c)
@@ -161,6 +177,7 @@ theorem v4_held_none_taken {host : StackHost R MB} (valid : ConfigOk c e4 e6 g4 
 
 #print axioms addressed4_none_taken
 #print axioms own_source4_none_taken
+#print axioms sends_from4_none_taken
 #print axioms held_none_taken
 #print axioms v4_held_none_taken
 

@@ -222,7 +222,8 @@ inductive Redirected (call : IpCallAt R MB) : StackDifftest.StackHost R MB → U
 
 /-- The tests of `v4::handle_redirect`, in its order: whether the host learns this Redirect. One
 that it does not learn writes nothing. A gateway in 0.0.0.0/8 or a multicast one is never
-learned, like a broadcast one. -/
+learned, like a broadcast one, the sender itself and an address the host sends from; nor is a
+Redirect about a datagram from an address the host does not send from. -/
 def redirectLearned (host : StackDifftest.StackHost R MB) (sender : U32) (message : Slice U8) : Result Bool := do
   if Slice.len message < 28#usize then ok false
   else
@@ -254,24 +255,31 @@ def redirectLearned (host : StackDifftest.StackHost R MB) (sender : U32) (messag
             else v4.broadcast_hop4 (ipMem R MB) host gateway
           else ok true
         if broadcast then ok false
-        else
-          let tos ← Slice.index_usize quote 1#usize
-          let s0 ← Slice.index_usize quote 12#usize
-          let s1 ← Slice.index_usize quote 13#usize
-          let s2 ← Slice.index_usize quote 14#usize
-          let s3 ← Slice.index_usize quote 15#usize
-          let source ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [s0, s1, s2, s3]))
-          let d0 ← Slice.index_usize quote 16#usize
-          let d1 ← Slice.index_usize quote 17#usize
-          let d2 ← Slice.index_usize quote 18#usize
-          let d3 ← Slice.index_usize quote 19#usize
-          let destination ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3]))
-          let direct ← Host.is_direct4 (ipMem R MB) host source destination
-          if direct then ok false
+        else if gateway = sender then ok false
+        else do
+          let ours ← Host.sends_from4 (ipMem R MB) host gateway
+          if ours then ok false
           else
-            let hop ← Host.next_hop4_for_at (ipMem R MB) host source destination tos host.now
-            match hop with
-            | none => ok false
-            | some hop => ok (hop = sender)
+            let tos ← Slice.index_usize quote 1#usize
+            let s0 ← Slice.index_usize quote 12#usize
+            let s1 ← Slice.index_usize quote 13#usize
+            let s2 ← Slice.index_usize quote 14#usize
+            let s3 ← Slice.index_usize quote 15#usize
+            let source ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [s0, s1, s2, s3]))
+            let sent ← Host.sends_from4 (ipMem R MB) host source
+            if sent then
+              let d0 ← Slice.index_usize quote 16#usize
+              let d1 ← Slice.index_usize quote 17#usize
+              let d2 ← Slice.index_usize quote 18#usize
+              let d3 ← Slice.index_usize quote 19#usize
+              let destination ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3]))
+              let direct ← Host.is_direct4 (ipMem R MB) host source destination
+              if direct then ok false
+              else
+                let hop ← Host.next_hop4_for_at (ipMem R MB) host source destination tos host.now
+                match hop with
+                | none => ok false
+                | some hop => ok (hop = sender)
+            else ok false
 
 end StackGlue.Poll

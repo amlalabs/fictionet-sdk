@@ -344,7 +344,7 @@ theorem stack_configure_factor {R MB : Usize}
     (before := { self with ip := stages.configured })
     (after := { self with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
   have keptStable : IpConfigStable stages.configured { stages.configured with host := stages.keptRedirect } := by
-    rcases keep with same | ⟨_, _, _, _, _, _, same⟩ <;>
+    rcases keep with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
       (have nowEq := congrArg Host.now same
        have acqEq := congrArg Host.acquiring4 same
        exact ⟨rfl, rfl, rfl, rfl, nowEq, acqEq⟩)

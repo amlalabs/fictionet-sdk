@@ -348,14 +348,14 @@ private theorem stack_configure_post_commit_native_with_events
     (before := { before with ip := stages.configured }) (after := { before with ip := ipK }) stages.keepRedirect
   have keptSame : ∃ s d tos on gw, stages.keptRedirect = { stages.configured.host with
       redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on, redirect4_gw := gw } := by
-    rcases kept with same | ⟨r, _, _, _, _, _, same⟩
+    rcases kept with same | ⟨r, _, _, _, _, _, _, same⟩
     · exact ⟨stages.configured.host.redirect4_src, stages.configured.host.redirect4_dst,
         stages.configured.host.redirect4_tos, stages.configured.host.redirect4_set,
         stages.configured.host.redirect4_gw, same⟩
     · exact ⟨r.source, r.destination, r.tos, true, r.gateway, same⟩
   have redirectK : stages.keptRedirect.redirect4_set = false ∨
       redirOf stages.keptRedirect = redirOf before.ip.host := by
-    rcases kept with same | ⟨r, learned, _, _, _, _, same⟩
+    rcases kept with same | ⟨r, learned, _, _, _, _, _, same⟩
     · left
       have same' : stages.keptRedirect = stages.configured.host := same
       rw [same']; exact hredC
@@ -372,7 +372,7 @@ private theorem stack_configure_post_commit_native_with_events
   have gatewayK : stages.keptRedirect.redirect4_set = true →
       bcastHop4 (liveAddrs4 stages.configured) stages.keptRedirect.redirect4_gw = false := by
     intro on
-    rcases kept with same | ⟨r, _, _, _, unicast, _, same⟩
+    rcases kept with same | ⟨r, _, _, _, unicast, _, _, same⟩
     · have same' : stages.keptRedirect = stages.configured.host := same
       rw [same', hredC] at on; cases on
     · have same' : stages.keptRedirect = { stages.configured.host with

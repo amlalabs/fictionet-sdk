@@ -112,7 +112,7 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
     (before := { before with ip := stages.configured })
     (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
   have keptFrame : stages.keptRedirect.icmp = stages.configured.host.icmp := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
     · exact congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) unchanged
     · have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) updated
       exact queueEq
@@ -159,7 +159,7 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
     (before := { before with ip := stages.configured })
     (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
   have keptFrame : configurePathMtu stages.keptRedirect = configurePathMtu stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
     · have projected := congrArg configurePathMtu unchanged
       exact projected
     · have projected := congrArg configurePathMtu updated
@@ -218,7 +218,7 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
     (before := { before with ip := stages.configured })
     (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
   have keptRoutes : nativeStaticRouteFields stages.keptRedirect = nativeStaticRouteFields stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
     · have projected := congrArg nativeStaticRouteFields unchanged
       exact projected
     · have projected := congrArg nativeStaticRouteFields updated

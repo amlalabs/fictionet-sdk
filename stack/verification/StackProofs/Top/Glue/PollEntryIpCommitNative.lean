@@ -150,7 +150,7 @@ theorem commit_redirect_native {before out : Stack R MB}
       (before := { before with ip := stages.configured })
       (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
     have k1 : fourOf stages.keptRedirect = fourOf stages.configured.host := by
-      rcases kept with same | ⟨_, _, _, _, _, _, same⟩ <;>
+      rcases kept with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
         (have e := congrArg fourOf same; exact e)
     have k2 : fourOf stages.recheckedV4 = fourOf stages.keptRedirect := by
       have e := congrArg fourOf (native_revalidate_owed_host_frame
@@ -196,7 +196,7 @@ theorem commit_redirect_native {before out : Stack R MB}
       (before := { before with ip := stages.configured })
       (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
     have e : stages.keptRedirect.v6_len = stages.configured.host.v6_len := by
-      rcases kept with same | ⟨_, _, _, _, _, _, same⟩ <;>
+      rcases kept with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
         (have e := congrArg Host.v6_len same; exact e)
     rw [← e, host4.2.1]; exact bounds.v6Len
   have reads := ipAdmissionView_reads stages.configured.host fits4 v6Fits
@@ -244,14 +244,14 @@ theorem commit_redirect_native {before out : Stack R MB}
   simp only [learned, sends, near, wide, hop, ok.injEq, IpCommit.stands, Bool.and_eq_true,
     Bool.not_eq_true', decide_eq_true_eq]
   constructor
-  · rintro ⟨first, known, held, onNet, narrow, same⟩
+  · rintro ⟨first, known, held, onNet, narrow, another, same⟩
     obtain ⟨r, was, key⟩ := Option.map_eq_some_iff.mp known
     simp only [Redirect4.mk.injEq] at key
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := key
-    exact ⟨was, ⟨⟨held, onNet⟩, narrow⟩, same.symm⟩
-  · rintro ⟨was, ⟨⟨held, onNet⟩, narrow⟩, same⟩
+    exact ⟨was, ⟨⟨⟨held, onNet⟩, narrow⟩, another⟩, same.symm⟩
+  · rintro ⟨was, ⟨⟨⟨held, onNet⟩, narrow⟩, another⟩, same⟩
     have was' : redirOf before.ip.host = some (source, destination, tos, gateway) := was
-    exact ⟨_, by rw [was']; rfl, held, onNet, narrow, same.symm⟩
+    exact ⟨_, by rw [was']; rfl, held, onNet, narrow, another, same.symm⟩
 
 private theorem zip_marks {α : Type} (f g : α → Bool) :
     ∀ l : List α, l.zip ((l.map f).zip (l.map g)) = l.map fun a => (a, f a, g a)

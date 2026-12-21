@@ -72,7 +72,7 @@ structure Answer4ResponseFields (cfg : HostConfig) (ch : Choices) (now : Nat) (s
     let replyLimit := min cfg.mtu4 (st.sendLimit cfg replyKey)
     let emtuS := if frag_reply then none else some replyLimit
     Icmp4AllowedAction (hostAddresses cfg)
-      (fun g => ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 g.toNat) = true)
+      (fun g => cfg.onNet4 (natBytes 4 g.toNat) = true)
       (fun dst gw => FirstHop cfg st ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩ (natBytes 4 gw.toNat))
       (addr4 (dest_spec.getD [])) emtuS received_at transmitted_at received_clock
       transmitted_clock ch.timestamps [] d x act
@@ -125,7 +125,7 @@ theorem Answer4ResponseFields.spec {cfg : HostConfig} {ch : Choices} {now : Nat}
           ∃ (fragReply : Bool), ∃ rAt tAt rc tc,
             let emtuS := if fragReply then none else some replyLimit
             Icmp4AllowedAction (hostAddresses cfg)
-              (fun g => ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 g.toNat) = true)
+              (fun g => cfg.onNet4 (natBytes 4 g.toNat) = true)
               (fun dst gw => FirstHop cfg st ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩ (natBytes 4 gw.toNat))
               (addr4 (spec.getD [])) emtuS rAt tAt rc tc ch.timestamps []
               d x act ∧

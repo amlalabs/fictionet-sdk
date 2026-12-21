@@ -249,9 +249,7 @@ theorem floor_redirect {cfg : HostConfig} {st st' : HostPaths} {sender g : List 
     {k : PathKey} (h : RedirectReceived4 cfg st sender k g st') (floor : Floor st) : Floor st' := by
   by_cases acc : RedirectAcceptable4 cfg st sender k g
   · exact floor_of_paths (h.1 acc).2.2.2.1 floor
-  · rcases h.2 acc with same | red
-    · rw [same]; exact floor
-    · exact floor_of_paths red.2.2.2.1 floor
+  · rw [h.2 acc]; exact floor
 
 theorem floor_advice {cfg : HostConfig} {st st' : HostPaths} {sense : Advice} {k : PathKey}
     (h : AdviceReceived cfg st sense k st') (floor : Floor st) : Floor st' := by
@@ -358,8 +356,11 @@ theorem answer_meets {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths}
   cases ev with
   | send4 now clockMs req => exact ⟨_, send4_ok cfg st now clockMs req⟩
   | redirect4 sender k g =>
-    exact ⟨fun _ => putRoute_redirected st sender k g,
-      fun _ => Or.inr (putRoute_redirected st sender k g)⟩
+    by_cases acc : RedirectAcceptable4 cfg st sender k g
+    · simp only [answer, acc, ↓reduceIte]
+      exact ⟨fun _ => putRoute_redirected st sender k g, fun refuses => (refuses acc).elim⟩
+    · simp only [answer, acc, ↓reduceIte]
+      exact ⟨fun accept => (acc accept).elim, fun _ => rfl⟩
   | advice sense k => exact adviceStep_ok cfg st sense k
   | linkFailure f => exact linkFailureStep_ok st f
   | unreachable4 code now k reported total header =>
@@ -861,13 +862,14 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
     exact this
 
 theorem run_acceptable : RedirectAcceptable4 cfg0 st4 gw2 k0 gw3 := by
-  refine ⟨rfl, ⟨me4, by decide, by decide +kernel⟩, far_remote, ?_, by decide +kernel, by decide, by decide⟩
+  refine ⟨rfl, by decide +kernel, far_remote, ?_, by decide +kernel, by decide, by decide,
+    by decide, by decide, by decide⟩
   have route : st4.route k0 = some ⟨k0, gw2⟩ := by decide +kernel
   exact .cached ⟨k0, gw2⟩ far_remote route (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
     (by decide +kernel)
 
 theorem run_redirect : RedirectReceived4 cfg0 st4 gw2 k0 gw3 st5 :=
-  ⟨fun _ => putRoute_redirected st4 gw2 k0 gw3, fun _ => Or.inr (putRoute_redirected st4 gw2 k0 gw3)⟩
+  ⟨fun _ => putRoute_redirected st4 gw2 k0 gw3, fun refuses => (refuses run_acceptable).elim⟩
 
 /-- The host that ignores an acceptable Redirect breaks the rule. -/
 theorem ignoreRedirect_breaks : ¬ RedirectReceived4 cfg0 st4 gw2 k0 gw3 st4 := by

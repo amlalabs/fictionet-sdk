@@ -1,4 +1,6 @@
 import Ipv4Rejoin
+import IpLayer.Lemmas.Host.SendsFrom4
+import IpLayer.Top.Routes.HeldAddress4
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.SpecFields.Deliver4
@@ -8,7 +10,7 @@ import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Deliver
 
-This file: `handle_redirect_spec`, `valid_icmp4_meaning`, `match_cast_not`, `be32_from_octets`, `be16_from_octets`, `address_bytes`, and more. -/
+This file: `handle_redirect_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReroute IpLayerRedirect
@@ -196,13 +198,19 @@ theorem handle_redirect_spec
            else
              let b2 ← v4.broadcast_hop4 mem s.host gw
              if b2 then ok s.host
+             else if gw = sender then ok s.host
              else
+               let b3 ← Host.sends_from4 mem s.host gw
+               if b3 then ok s.host
+               else
                let q_tos ← Slice.index_usize qs 1#usize
                let i13 ← Slice.index_usize qs 12#usize
                let i14 ← Slice.index_usize qs 13#usize
                let i15 ← Slice.index_usize qs 14#usize
                let i16 ← Slice.index_usize qs 15#usize
                let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
+               let b4 ← Host.sends_from4 mem s.host q_src
+               if b4 then
                let i17 ← Slice.index_usize qs 16#usize
                let i18 ← Slice.index_usize qs 17#usize
                let i19 ← Slice.index_usize qs 18#usize
@@ -224,6 +232,7 @@ theorem handle_redirect_spec
                        last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
                        redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
                        redirect4_set := true, redirect4_gw := gw }
+               else ok s.host
          else ok s.host) := by
     unfold v4.handle_redirect
     simp only [hlt28, hcode, hcode3, hg0, hg1, hg2, hg3, hqs, hqb0, hqver, hqhl, lift, bind_ok, ↓reduceIte, gw]
@@ -288,12 +297,30 @@ theorem handle_redirect_spec
     have hc1 : ((payload4 w).drop 8).length ≥ 20 := by omega
     simp only [hc1, hv4_q, hihl5_q, and_self, ↓reduceIte]
     intro h; cases h
+  -- A Redirect that is not acceptable changes nothing.
+  have hrefuse : v4.handle_redirect mem s.host sender msg = ok s.host →
+      ¬ RedirectAcceptable4 (hostOf c e4 e6 g4 g6) q.paths (source4 w)
+        ⟨false, source4 ((payload4 w).drop 8), natBytes 4 (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat,
+          v4Tos ((payload4 w).drop 8)⟩ (natBytes 4 gw.bv.toNat) →
+      ∃ h', HandleRedirectPost mem c e4 e6 g4 g6 s q t w link sender msg h' := fun run refuses =>
+    ⟨s.host, { run := run, reply := hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
+          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
+        ⟨fun _ => ⟨d_m, hdm, fun _ =>
+          Answer4ResponseFields.spec (now := t) {
+              x := _, dest_spec := spec_c, meaning := hmean5,
+              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+              received_clock := 0, transmitted_clock := 0,
+              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+              outcome := ⟨rfl, ⟨fun hacc => (refuses hacc).elim, fun _ => rfl⟩⟩ },
+          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
+          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
+            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩) }⟩
   obtain ⟨bon, hbon, hbon_spec⟩ := ok_of_spec
     (on_arrival_net_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq gw)
   cases bon with
   | false =>
     refine ⟨s.host, { run := by rw [hpre_eq, hbadq_f]; simp [hbon], reply := ?_ }⟩
-    have hnot_arr := hbon_spec rfl
+    have hnot_arr : ¬ (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 gw.val) = true := by rw [← hbon_spec]; decide
     exact hdisc (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
       Answer4ResponseFields.spec (now := t) {
           x := _, dest_spec := spec_c, meaning := hmean5,
@@ -310,27 +337,13 @@ theorem handle_redirect_spec
       step as ⟨v, hv, _⟩; exact hv)
     by_cases hlow : top = 0#u32 ∨ nib = 14#u32
     · -- RFC 1122 3.2.1.3: a gateway in 0.0.0.0/8 or a multicast one is dropped (`¬ RedirectAcceptable4`)
-      refine ⟨s.host, { run := by rcases hlow with h | h <;> simp [hpre_eq, hbon, htop, hnib, h], reply := ?_ }⟩
-      exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
-          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
-        ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hmean5,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-              outcome := ⟨rfl, ⟨fun hacc => (by
-              exfalso
-              obtain ⟨_, _, _, _, _, h0, h14⟩ := hacc
-              rw [UScalar.bv_toNat, natBytes4_head_toNat] at h0 h14
-              rw [Nat.shiftRight_eq_div_pow] at htopv hnibv h0 h14
-              rcases hlow with h | h <;> subst h
-              · exact h0 (by rw [← htopv]; rfl)
-              · rw [Nat.div_div_eq_div_mul] at h14; exact h14 (by have : (14#u32 : U32).val = 14 := rfl; omega)),
-              fun _ => Or.inl rfl⟩⟩ },
-          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
-          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
-            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+      refine hrefuse (by rcases hlow with h | h <;> simp [hpre_eq, hbon, htop, hnib, h]) ?_
+      rintro ⟨_, _, _, _, _, h0, h14, _⟩
+      rw [UScalar.bv_toNat, natBytes4_head_toNat] at h0 h14
+      rw [Nat.shiftRight_eq_div_pow] at htopv hnibv h0 h14
+      rcases hlow with h | h <;> subst h
+      · exact h0 (by rw [← htopv]; rfl)
+      · rw [Nat.div_div_eq_div_mul] at h14; exact h14 (by have : (14#u32 : U32).val = 14 := rfl; omega)
     simp only [not_or] at hlow
     obtain ⟨qtos, hqtos, hqtosv⟩ := slice_idx_ok qs 1#usize 1 rfl (by omega)
     obtain ⟨s0, hs0, hs0v⟩ := slice_idx_ok qs 12#usize 12 rfl (by omega)
@@ -379,28 +392,42 @@ theorem handle_redirect_spec
     cases bb
     case true =>
       -- RFC 1122 3.3.6: a broadcast gateway is dropped (`¬ RedirectAcceptable4`)
-      refine ⟨s.host, { run := by rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb], reply := ?_ }⟩
-      exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
-          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
-        ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hmean5,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-              outcome := ⟨rfl, ⟨fun hacc => (by
-              exfalso
-              obtain ⟨_, _, hrem, _, hleg, -⟩ := hacc
-              dsimp only at hrem hleg
-              rw [UScalar.bv_toNat] at hleg
-              have hnb := bcastHop4_false_of_legal hleg rfl hrem
-              rw [hnb] at hbb_eq; cases hbb_eq),
-              fun _ => Or.inl rfl⟩⟩ },
-          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
-          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
-            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+      refine hrefuse (by rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb]) ?_
+      rintro ⟨_, _, hrem, _, hleg, -⟩
+      dsimp only at hrem hleg
+      rw [UScalar.bv_toNat] at hleg
+      have hnb := bcastHop4_false_of_legal hleg rfl hrem
+      rw [hnb] at hbb_eq; cases hbb_eq
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
     clear hbb_eq
+    by_cases hself : gw = sender
+    · -- One naming its sender changes no route.
+      refine hrefuse (by
+        rw [hpre_eq, hbadq_f]
+        simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, ite_eq_left hself,
+          bind_ok]) fun hacc => ?_
+      exact hacc.2.2.2.2.2.2.2.2.2 (by rw [UScalar.bv_toNat, hsrc_nb, hself])
+    have hsends : ∀ a, Host.sends_from4 mem s.host a = ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 a.val)) := fun a =>
+      (IpLayerSendsFrom.sends_from4_held mem s.host hs4 hs4le (hinv.cfgEq ▸ hinv.anyIpOff) a).trans
+        (IpLayerRoutes.holds4_local mem s.host hs4 hs4le hs4eq c e6 g4 g6 a)
+    cases hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gw.val) with
+    | true =>
+      -- One naming an address of the host itself is dropped.
+      refine hrefuse (by rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb, hself, hsends, hown]) fun hacc => ?_
+      have := hacc.2.2.2.2.2.2.2.2.1
+      rw [UScalar.bv_toNat, hown] at this; cases this
+    | false =>
+    cases hours : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 qsrc.val) with
+    | false =>
+      -- One quoting a datagram from an address that is not the host's own is dropped.
+      refine hrefuse (by
+        rw [hpre_eq, hbadq_f]
+        simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hsends, hown,
+          hqtos, hs0, hs1, hs2, hs3, lift, bind_ok]
+        rw [hours]; rfl) fun hacc => ?_
+      have := hacc.2.2.2.2.2.2.2.1
+      rw [hqsrc_w, hours] at this; cases this
+    | true =>
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec
       (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
@@ -421,31 +448,18 @@ theorem handle_redirect_spec
                  redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
                  redirect4_set := true, redirect4_gw := gw }) := by
       rw [hpre_eq, hbadq_f]
-      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hqtos, hs0, hs1, hs2, hs3,
-        hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
+      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hsends, hown, hqtos, hs0, hs1, hs2, hs3,
+        hd0, hd1, hd2, hd3, lift, bind_ok]
+      rw [hours]
+      simp only [↓reduceIte, hbdir, bind_ok, qsrc, qdst]
     cases bdir with
     | true =>
-      -- Direct destination: `¬ RedirectAcceptable4`, so `.updateRoute` with `st' = q.paths` satisfies `Answer4`!
-      refine ⟨s.host, { run := by rw [hstep_dir]; rfl, reply := ?_ }⟩
-      exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
-          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
-        ⟨fun _ => ⟨d_m, hdm, fun _ =>
-          Answer4ResponseFields.spec (now := t) {
-              x := _, dest_spec := spec_c, meaning := hmean5,
-              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
-              received_clock := 0, transmitted_clock := 0,
-              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
-              outcome := ⟨rfl, ⟨fun hacc => (by
-              exfalso
-              have hdt := hacc.2.2.1
-              dsimp only at hdt
-              rw [hqsrc_w, hqdst_bv] at hdt
-              change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
-              rw [← hbdir_eq] at hdt; cases hdt),
-              fun _ => Or.inl rfl⟩⟩ },
-          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
-          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
-            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+      refine hrefuse (by rw [hstep_dir]; rfl) fun hacc => ?_
+      have hdt := hacc.2.2.1
+      dsimp only at hdt
+      rw [hqsrc_w, hqdst_bv] at hdt
+      change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
+      rw [← hbdir_eq] at hdt; cases hdt
     | false =>
       obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
         (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty qsrc qdst qtos s.host.now
@@ -553,6 +567,21 @@ theorem handle_redirect_spec
               route_set := by simp [HostPaths.route, st'],
               routes_from := fun e he => Or.inr (by simpa [st'] using he),
               failed_eq := rfl, paths_eq := rfl, positive_kept := Or.inl rfl }
+          have hacc : RedirectAcceptable4 (hostOf c e4 e6 g4 g6) q.paths (source4 w)
+              ⟨false, source4 ((payload4 w).drop 8), natBytes 4 (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))).toNat,
+                v4Tos ((payload4 w).drop 8)⟩ (natBytes 4 gw.bv.toNat) := by
+            rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat, hsrc_nb]
+            refine ⟨rfl, hbon_spec.symm, hbdir_eq.symm, ?_,
+              legal_of_not_bcastHop4 c e4 e6 g4 g6 _ rfl gw hgw_nb, ?_, ?_, hours, hown, fun same => hself ?_⟩
+            · rw [firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths]
+              exact ⟨hop, hohop_eq.symm, by rw [Classical.not_not.mp (mt bne_iff_ne.mpr hne)]⟩
+            · rw [natBytes4_head_toNat]
+              exact fun zero => hlow.1 (UScalar.eq_of_val_eq (htopv.trans zero))
+            · rw [natBytes4_head_toNat]
+              refine fun multi => hlow.2 (UScalar.eq_of_val_eq (hnibv.trans ?_))
+              rw [Nat.shiftRight_eq_div_pow] at multi ⊢
+              rw [Nat.div_div_eq_div_mul] at multi; exact multi
+            · exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) same)
           have hrerouted : Rerouted (hostOf c e4 e6 g4 g6) st' q.owed owed' := by
             refine rerouted_map _ _ _ _ (fun f hf => ?_)
             refine ⟨by rw [redirFrame_bytes], by rw [redirFrame_tos], Or.inr ?_⟩
@@ -588,405 +617,10 @@ theorem handle_redirect_spec
                   received_clock := 0, transmitted_clock := 0,
                   allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
                   outcome := ⟨rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
-                  fun _ => Or.inr (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)⟩⟩ },
+                  fun refuses => (refuses hacc).elim⟩⟩ },
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
              fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩,
             rerouted := hrerouted, inv := hinv', limit_last := rfl, now_kept := rfl }⟩
-
-theorem valid_icmp4_meaning (m : List UInt8) (h8 : 8 ≤ m.length)
-    (hk : (icmpError4 (byteAt m 0) = true ∧ byteAt m 0 ≠ 4) ∨ byteAt m 0 = 0 ∨ byteAt m 0 = 8 ∨
-      ((byteAt m 0 = 13 ∨ byteAt m 0 = 14) ∧ 20 ≤ m.length) ∨
-      ((byteAt m 0 = 17 ∨ byteAt m 0 = 18) ∧ 12 ≤ m.length)) :
-    ∃ x, icmp4Meaning m = some x := by
-  have hmin : ¬ m.length < icmp4MinLength (icmpType m) := by
-    unfold icmp4MinLength icmpType
-    split
-    · rename_i h13
-      rcases hk with ⟨he, _⟩ | h | h | ⟨_, h20⟩ | ⟨h, _⟩
-      · simp [icmpError4] at he; omega
-      · omega
-      · omega
-      · omega
-      · omega
-    · split
-      · rename_i h17
-        rcases hk with ⟨he, _⟩ | h | h | ⟨h, _⟩ | ⟨_, h12⟩
-        · simp [icmpError4] at he; omega
-        · omega
-        · omega
-        · omega
-        · omega
-      · omega
-  unfold icmp4Meaning
-  simp only [hmin, ↓reduceIte]
-  by_cases h0 : icmpType m = 0; · simp [h0]
-  simp only [h0, ↓reduceIte]
-  by_cases h3 : icmpType m = 3; · simp [h3]
-  simp only [h3, ↓reduceIte]
-  by_cases h4 : icmpType m = 4; · simp [h4]
-  simp only [h4, ↓reduceIte]
-  by_cases h5 : icmpType m = 5; · simp [h5]
-  simp only [h5, ↓reduceIte]
-  by_cases h8' : icmpType m = 8; · simp [h8']
-  simp only [h8', ↓reduceIte]
-  by_cases h11 : icmpType m = 11; · simp [h11]
-  simp only [h11, ↓reduceIte]
-  by_cases h12 : icmpType m = 12; · simp [h12]
-  simp only [h12, ↓reduceIte]
-  by_cases h13 : icmpType m = 13; · simp [h13]
-  simp only [h13, ↓reduceIte]
-  by_cases h14 : icmpType m = 14; · simp [h14]
-  simp only [h14, ↓reduceIte]
-  by_cases h15 : icmpType m = 15; · simp [h15]
-  simp only [h15, ↓reduceIte]
-  by_cases h16 : icmpType m = 16; · simp [h16]
-  simp only [h16, ↓reduceIte]; exact ⟨_, rfl⟩
-
-theorem match_cast_not : ∀ (c : v4.Cast4), c ≠ .Not →
-    (match c with
-     | .Ours => ok false
-     | .Broadcast => ok false
-     | .Multicast => ok false
-     | .Not => ok true
-     | .Acquiring => ok false) = ok false
-  | .Ours, _ => rfl
-  | .Broadcast, _ => rfl
-  | .Multicast, _ => rfl
-  | .Not, h => absurd rfl h
-  | .Acquiring, _ => rfl
-
-private theorem be32_from_octets (w : List UInt8) (i : Nat) (a b c d : U8)
-    (ha : byteAt w i = a.val) (hb : byteAt w (i + 1) = b.val)
-    (hc : byteAt w (i + 2) = c.val) (hd : byteAt w (i + 3) = d.val) :
-    (core.num.U32.from_be_bytes (Array.make 4#usize [a, b, c, d])).val = be32 w i := by
-  rw [u32_from_be_bytes_val, Array.make_val, Ipv4Decode.be32_eq, ha, hb, hc, hd]
-  simp [wire, beNat, byteAt, show List.range 4 = [0, 1, 2, 3] from rfl]
-
-private theorem be16_from_octets (w : List UInt8) (i : Nat) (a b : U8)
-    (ha : byteAt w i = a.val) (hb : byteAt w (i + 1) = b.val) :
-    (core.num.U16.from_be_bytes (Array.make 2#usize [a, b])).val = be16 w i := by
-  rw [CodecMeaning.u16_from_be_bytes, Array.make_val, Ipv4Decode.be16_eq, ha, hb]
-  simp [Wire.beNat]
-
-theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
-    (hlen : i + 4 ≤ w.length) (hx : x.val = be32 w i) :
-    slice w i 4 = natBytes 4 x.val := by
-  have hlen' : (slice w i 4).length = 4 := by simp [slice]; omega
-  rw [← natBytes_addr4 _ hlen']; congr 1
-  simp only [addr4, BitVec.toNat_ofNat]
-  have hread : beNat (slice w i 4) 0 4 = x.val := by
-    rw [hx]; unfold be32
-    simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    simp [List.getElem?_take, List.getElem?_drop]
-  rw [hread, Nat.mod_eq_of_lt (u32_lt x)]
-
-private theorem lower_path_unicast_eq
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (dst : U32) (t : fictionet_interface_datagrams.TooBig)
-    (total headerLen : U16)
-    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
-    (hq : t.quoted = (total, headerLen)) :
-    v4.lower_path mem h dst t =
-      (if (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = true then ok h
-       else do
-         let announced ← lift (UScalar.cast .U16 t.mtu)
-         if announced = 0#u16 then do
-           let i ← Host.payload_max4 mem h dst
-           let i1 ← lift (UScalar.cast .U32 v4.HEADER)
-           let estimate ← i + i1
-           let i2 ← lift (core.convert.num.FromU32U16.from total)
-           let corrected ←
-             if i2 ≥ estimate then ok (core.num.U16.saturating_sub total headerLen)
-             else ok total
-           v4.lower_path_loop mem h dst corrected
-             (Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16, 1492#u16, 1006#u16, 508#u16, 296#u16])
-             0#usize
-         else if announced < total then do
-           let i ← lift (core.cmp.impls.OrdU16.max announced 68#u16)
-           Host.lower_pmtu4 mem h dst i
-         else ok h) := by
-  unfold v4.lower_path
-  rw [unicast4_native dst, bind_ok, ite_eq_left (decide_eq_true huni), hq]
-  rfl
-
-/-- For a unicast IPv4 destination with a valid quoted packet and nonzero
-announced MTU smaller than the quoted total length, `v4.lower_path` delegates
-directly to `Host.lower_pmtu4` with the `68`-octet floor applied. -/
-theorem lower_path_announced_eq
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (dst : U32) (t : fictionet_interface_datagrams.TooBig)
-    (total headerLen : U16)
-    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
-    (hq : t.quoted = (total, headerLen))
-    (hgt68 : 68 < total.val) (hgthdr : headerLen.val < total.val)
-    (hnonzero : (UScalar.cast .U16 t.mtu : U16) ≠ 0#u16)
-    (hless : (UScalar.cast .U16 t.mtu : U16) < total) :
-    v4.lower_path mem h dst t =
-      Host.lower_pmtu4 mem h dst
-        (core.cmp.impls.OrdU16.max (UScalar.cast .U16 t.mtu) 68#u16) := by
-  rw [lower_path_unicast_eq mem h dst t total headerLen huni hq]
-  have h1 : ¬ (total ≤ 68#u16) := by
-    change ¬ total.val ≤ 68
-    omega
-  have h2 : ¬ (total ≤ headerLen) := by
-    change ¬ total.val ≤ headerLen.val
-    omega
-  have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = false := by
-    simp [h1, h2]
-  simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hnonzero, hless]
-
-/-- Lowering an IPv4 path estimate from a transport-validated `TooBig` report
-changes only the IPv4 path MTU table, matches `Pmtu4Cache.learn` at `h.now` for
-unicast destinations, preserves the `[68, link]` bounds and every other bucket,
-and never raises an existing estimate. -/
-theorem lower_path_observed
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U32)
-    (t : fictionet_interface_datagrams.TooBig) (link : Nat)
-    (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
-    (hpayload : h.payload_max.1.val = link - 20)
-    (hexp : 0 < h.config.path_mtu_expiry_ms.1.val)
-    (entries : Slice PathMtu4) (view : IpLayerPmtu.Pmtu4View mem h entries)
-    (bounds : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) :
-    ∃ (p : P4) (learned : Bool) (updated : Slice PathMtu4),
-      v4.lower_path mem h dst t = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
-      IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
-      IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
-        (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-         then (IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).learn
-           link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
-         else IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1) ∧
-      (∀ row ∈ updated.val.take h.path_mtu_entries.1.val,
-        row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ link) ∧
-      (∀ other : U32,
-        other.val % h.path_mtu_entries.1.val ≠ dst.val % h.path_mtu_entries.1.val →
-        IpLayerPmtu.pathSlot4 updated h.path_mtu_entries.1.val other =
-          IpLayerPmtu.pathSlot4 entries h.path_mtu_entries.1.val other) ∧
-      (600000 ≤ h.config.path_mtu_expiry_ms.1.val → ∀ c : Pmtu4Cache,
-        IpLayerPmtu.estimates4 c =
-          IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 →
-        IpLayerPmtu.Times4 entries h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1 c →
-        IpLayerPmtu.Times4 updated h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1
-          (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-           then c.learnAt link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val h.now.val
-           else c)) ∧
-      (∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
-        updated.val[i]? = entries.val[i]?) := by
-  have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
-      row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
-    fun row hmem hne => (bounds row hmem hne).1
-  by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-  · rcases hq : t.quoted with ⟨total, headerLen⟩
-    rw [lower_path_unicast_eq mem h dst t total headerLen unicast hq, ite_eq_left unicast]
-    dsimp only
-    unfold Pmtu4Cache.learn
-    by_cases small : total.val ≤ 68 ∨ total.val ≤ headerLen.val
-    · have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = true := by
-        rcases small with h1 | h2
-        · have : total ≤ 68#u16 := h1
-          simp [this]
-        · have : total ≤ headerLen := h2
-          simp [this]
-      refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hcond, ↓reduceIte], view,
-        by simp [small], bounds, fun _ _ => rfl, fun _ cc _ times => ?_, fun _ _ => rfl⟩
-      rw [ite_eq_left unicast]
-      have hnone : cc.named link dst.bv (t.mtu.val % 65536) total.val headerLen.val = none := by
-        unfold Pmtu4Cache.named
-        rw [ite_eq_left small]
-      rw [IpLayerPmtu.Times4, IpLayerPmtu.learnAt_tooBigAt_of_none _ hnone]
-      exact times
-    · have hcond : (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = false := by
-        have h1 : ¬ (total ≤ 68#u16) := fun v => small (Or.inl v)
-        have h2 : ¬ (total ≤ headerLen) := fun v => small (Or.inr v)
-        simp [h1, h2]
-      simp only [hcond, Bool.false_eq_true, ↓reduceIte, ite_eq_right small, lift, bind_ok]
-      let announced : U16 := UScalar.cast .U16 t.mtu
-      have announceVal : announced.val = t.mtu.val % 65536 := by
-        simp [announced, UScalar.cast_val_eq]
-      rw [← announceVal]
-      have floorSlot := IpLayerPmtu.pathSlot4_floor_take entries h.path_mtu_entries.1.val dst floor
-      by_cases legacy : announced = 0#u16
-      · have zero : announced.val = 0 := congrArg UScalar.val legacy
-        have hleg : UScalar.cast .U16 t.mtu = 0#u16 := legacy
-        simp only [hleg, ↓reduceIte, zero]
-        obtain ⟨payload, readPayload, payloadVal⟩ := IpLayerPmtu.payload_max4_native mem h entries view dst
-        let cache := IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1
-        have linkLimit : payload.val + 20 = cache.limit link dst.bv := by
-          unfold cache
-          rw [IpLayerPmtu.ipv4CacheAt_limit, payloadVal, hpayload]
-          split
-          · rename_i hit
-            have := floorSlot hit.1
-            omega
-          · omega
-        have payloadBound : payload.val ≤ link - 20 := by
-          rw [payloadVal, hpayload]
-          split
-          · exact min_le_left _ _
-          · rfl
-        let hdr := UScalar.cast .U32 v4.HEADER
-        have hdrVal : hdr.val = 20 := by
-          simp [hdr, v4.HEADER, fictionet_proto_ip.ipv4.HEADER_MIN, UScalar.cast_val_eq]
-        obtain ⟨estimate, computed, computedVal⟩ := ok_of_spec
-          (UScalar.add_spec (x := payload) (y := hdr) (by scalar_tac))
-        have estimateVal : estimate.val = cache.limit link dst.bv := by
-          rw [computedVal, hdrVal, linkLimit]
-        have castTotal : (core.convert.num.FromU32U16.from total).val = total.val :=
-          U16.cast_U32_val_eq total
-        have comparison : core.convert.num.FromU32U16.from total >= estimate ↔
-            cache.limit link dst.bv ≤ total.val := by
-          change estimate.val ≤ (core.convert.num.FromU32U16.from total).val ↔ _
-          rw [estimateVal, castTotal]
-        simp only [readPayload, bind_ok, show UScalar.cast .U32 v4.HEADER = hdr from rfl, computed]
-        let corrected := if core.convert.num.FromU32U16.from total >= estimate
-          then core.num.U16.saturating_sub total headerLen
-          else total
-        have correction : corrected.val = if cache.limit link dst.bv ≤ total.val
-            then total.val - headerLen.val else total.val := by
-          dsimp only [corrected]
-          by_cases large : cache.limit link dst.bv ≤ total.val
-          · rw [ite_eq_left (comparison.mpr large), ite_eq_left large]
-            change (max 0 (total.val - headerLen.val)) % 65536 = _
-            rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := u16_lt total; omega)]
-          · rw [ite_eq_right (fun v => large (comparison.mp v)), ite_eq_right large]
-        have correctRun :
-            (if core.convert.num.FromU32U16.from total >= estimate then
-              ok (core.num.U16.saturating_sub total headerLen)
-            else ok total) = ok corrected := by
-          unfold corrected
-          split <;> rfl
-        simp only [correctRun, bind_ok]
-        obtain ⟨mtu, plateauRun, mtuVal, mtuFloor⟩ :=
-          IpLayerPmtu.lower_path_plateau mem h dst corrected
-        rw [plateauRun]
-        obtain ⟨out, updated, post⟩ :=
-          IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link hlink hwidth hpayload mtuFloor hexp entries view bounds
-        have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
-          congrArg (fun a => a.path_mtu_entries.1) post.frame
-        have hcacheEq : IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
-            cache.lower link dst.bv mtu.val := by
-          rw [← sameCount, post.cache_eq]
-        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_, post.rows_other⟩
-        · exact post.frame ▸ post.view
-        · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
-        · simpa only [sameCount] using post.bounds
-        · intro hexp4 cc est times
-          rw [ite_eq_left unicast]
-          have climit : cc.limit link dst.bv = cache.limit link dst.bv := by
-            rw [← IpLayerPmtu.limit_estimates4, est]
-          have hnamed : cc.named link dst.bv 0 total.val headerLen.val = some mtu.val := by
-            unfold Pmtu4Cache.named
-            rw [ite_eq_right small]
-            simp only [↓reduceIte]
-            rw [climit, mtuVal, correction]
-          refine IpLayerPmtu.times4_lower_pmtu4 post hexp4 est times ?_ ?_
-          · rw [IpLayerPmtu.estimates4_learnAt, est, hcacheEq]
-            unfold Pmtu4Cache.learn
-            rw [ite_eq_right small]
-            simp only [↓reduceIte]
-            rw [mtuVal, correction]
-          · intro i
-            rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-            simp only [Option.any_some]
-      · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
-        have hleg : ¬ (UScalar.cast .U16 t.mtu = 0#u16) := legacy
-        simp only [hleg, ↓reduceIte, nzero]
-        by_cases lower : announced < total
-        · have lowerVal : announced.val < total.val := lower
-          have hlow : UScalar.cast .U16 t.mtu < total := lower
-          simp only [hlow, ↓reduceIte, lowerVal]
-          let mtu := core.cmp.impls.OrdU16.max announced 68#u16
-          have mtuVal : mtu.val = max 68 announced.val := by
-            unfold mtu core.cmp.impls.OrdU16.max
-            change (if 68#u16 < announced then announced else 68#u16).val = _
-            by_cases large : 68 < announced.val
-            · rw [ite_eq_left (show 68#u16 < announced from large), max_eq_right (Nat.le_of_lt large)]
-            · rw [ite_eq_right (show ¬ (68#u16 < announced) from large),
-                max_eq_left (Nat.le_of_not_gt large)]
-              rfl
-          obtain ⟨out, updated, post⟩ := IpLayerPmtu.lower_pmtu4_observed mem laws h dst mtu link
-            hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) hexp entries view bounds
-          have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
-            congrArg (fun a => a.path_mtu_entries.1) post.frame
-          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_, post.rows_other⟩
-          · exact post.frame ▸ post.view
-          · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
-          · simpa only [sameCount] using post.bounds
-          · intro hexp4 cc est times
-            rw [ite_eq_left unicast]
-            have hcacheEq2 : IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now
-                h.config.path_mtu_expiry_ms.1 =
-                (IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now
-                  h.config.path_mtu_expiry_ms.1).lower link dst.bv mtu.val := by
-              rw [← sameCount, post.cache_eq, sameCount]
-            have hnamed : cc.named link dst.bv announced.val total.val headerLen.val = some mtu.val := by
-              unfold Pmtu4Cache.named
-              rw [ite_eq_right small, ite_eq_right nzero, ite_eq_left lowerVal, mtuVal]
-            refine IpLayerPmtu.times4_lower_pmtu4 post hexp4 est times ?_ ?_
-            · rw [IpLayerPmtu.estimates4_learnAt, est, hcacheEq2]
-              unfold Pmtu4Cache.learn
-              rw [ite_eq_right small, ite_eq_right nzero, ite_eq_left lowerVal, mtuVal]
-            · intro i
-              rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-              simp only [Option.any_some]
-        · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
-          refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
-            by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], bounds, fun _ _ => rfl,
-            fun _ cc _ times => ?_, fun _ _ => rfl⟩
-          rw [ite_eq_left unicast]
-          have hnone : cc.named link dst.bv announced.val total.val headerLen.val = none := by
-            unfold Pmtu4Cache.named
-            rw [ite_eq_right small, ite_eq_right nzero, ite_eq_right (show ¬ announced.val < total.val from lower)]
-          rw [IpLayerPmtu.Times4, IpLayerPmtu.learnAt_tooBigAt_of_none _ hnone]
-          exact times
-  · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
-      fun h => unicast (of_decide_eq_true h)
-    exact ⟨h.pmtu4, h.has_pmtu4, entries,
-      by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
-      view, by rw [ite_eq_right unicast], bounds, fun _ _ => rfl,
-      fun _ cc _ times => by rw [ite_eq_right unicast]; exact times, fun _ _ => rfl⟩
-
-theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
-    (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :
-    cache.observeIcmp cfg now w link = cache := by
-  simp [Pmtu4Cache.observeIcmp, h]
-
-/-- `v4::is_icmp_error`: whether no ICMP error goes about the ICMPv4 message `m`, as
-`icmp4NoErrorAbout` (an empty message, or a type `linuxIcmpError4` holds of). -/
-theorem v4_is_icmp_error_spec (m : Slice U8) :
-    v4.is_icmp_error m = ok (icmp4NoErrorAbout (wire m.val)) := by
-  unfold v4.is_icmp_error
-  obtain ⟨emp, hemp, hemp_iff⟩ := ok_of_spec (show core.slice.Slice.is_empty m ⦃ b => b = true ↔ m.length = 0 ⦄ by
-    unfold core.slice.Slice.is_empty; simp [Slice.length, WP.spec_ok])
-  rw [hemp, bind_ok]
-  cases emp with
-  | true =>
-    have h0 : m.length = 0 := hemp_iff.mp rfl
-    have hw : (wire m.val).length = 0 := by rw [wire_length]; exact h0
-    simp [icmp4NoErrorAbout, hw]
-  | false =>
-    have hpos : 0 < m.length := by
-      have : m.length ≠ 0 := fun e => by have := hemp_iff.mpr e; cases this
-      omega
-    obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (show Slice.index_usize m 0#usize ⦃ b => b = m.val[0]'(by simpa [Slice.length] using hpos) ⦄ by
-      step as ⟨b, hb⟩; exact hb)
-    have hba0 : byteAt (wire m.val) 0 = b0.val := by
-      rw [hb0v]; unfold byteAt wire
-      simp [List.getElem?_eq_getElem (show 0 < m.val.length by simpa [Slice.length] using hpos)]
-    have hne : (wire m.val).length ≠ 0 := by rw [wire_length]; simpa [Slice.length] using hpos.ne'
-    have hkey : icmp4NoErrorAbout (wire m.val) =
-        decide ((1 ≤ b0.val ∧ b0.val ≤ 7) ∨ (9 ≤ b0.val ∧ b0.val ≤ 12) ∨ 19 ≤ b0.val) := by
-      unfold icmp4NoErrorAbout
-      rw [decide_eq_false hne, Bool.false_or, hba0]
-      unfold linuxIcmpError4 icmpError4
-      apply Bool.eq_iff_iff.mpr; simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-      constructor <;> intro h <;> omega
-    rw [hkey]
-    simp only [Bool.false_eq_true, ↓reduceIte, hb0, bind_ok]
-    split_ifs <;> simp only [ok.injEq] <;> scalar_tac
 
 end IpLayerV4

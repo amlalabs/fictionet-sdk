@@ -267,6 +267,31 @@ theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8}
       rw [is]; exact open_.1
     · cases named
 
+/-- The host sends from it, too, as long as its clock and its routes stay. -/
+theorem takenFor4_sent {s1 : StackDriven.IpState R MB} {q1 : Whole.State}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1)
+    (still : r4 = [] ∨ s1.host.now = s.host.now) {p : List UInt8} {d : U32}
+    (named : (takenFor4 s.host p).v4 = some d) :
+    (ipAdmissionView s1.host).holds4 d = false ∧ (ipAdmissionView s1.host).sends4 d = true := by
+  obtain ⟨_, cfg0, addrs0, routes0⟩ := inv.reading
+  obtain ⟨_, cfg1, addrs1, routes1⟩ := inv1.reading
+  obtain ⟨_, takes, free, _⟩ := takenFor4_named.2.2 d named
+  obtain ⟨_, _, quiet⟩ := takenFor4_unicast named
+  have holdsSame : (ipAdmissionView s1.host).holds4 = (ipAdmissionView s.host).holds4 := by
+    funext a; unfold IpAdmissionView.holds4; rw [addrs0, addrs1]
+  have takesSame : (ipAdmissionView s1.host).takes4 d = true := by
+    unfold IpAdmissionView.takes4 at takes ⊢
+    rw [holdsSame, cfg1, routes1]
+    rw [cfg0, routes0] at takes
+    rcases still with none_ | same
+    · subst none_; simp [selectRoute4] at takes
+    · rw [show (ipAdmissionView s1.host).stored = (ipAdmissionView s.host).stored from same]; exact takes
+  refine ⟨by rw [holdsSame]; exact free, ?_⟩
+  unfold IpAdmissionView.sends4
+  rw [takesSame, addrs1, ← addrs0, quiet]
+  simp
+
 /-- It is no broadcast address of the host's networks, and one host's. -/
 theorem takenFor4_single (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} {d : U32}
     (named : (takenFor4 s.host p).v4 = some d) :

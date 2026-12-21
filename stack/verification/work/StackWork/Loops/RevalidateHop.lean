@@ -4,7 +4,7 @@ import IpWork.ReadV4
 import IpWork.ReadV6Helpers
 import IpWork.RouteCalls
 import IpWork.ScanCalls
-import FictionetLayerIpCounted.Host_sends_from4
+import IpWork.SendsFrom4
 
 /-! # Work of finding an owed message's next hop again
 
@@ -19,7 +19,6 @@ open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
-counted_work fictionet_layer_ip.Counted.Host.sends_from4
 counted_work fictionet_layer_ip.Counted.Host.sends_from6
 counted_work fictionet_layer_ip.Counted.Host.owed_hop6
 

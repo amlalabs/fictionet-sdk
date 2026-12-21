@@ -80,6 +80,7 @@ theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : 
         Host.sends_from4 (IpMem R MB) before.ip.host r.source = ok true ∧
         v4.on_arrival_net (IpMem R MB) before.ip.host r.gateway = ok true ∧
         v4.broadcast_hop4 (IpMem R MB) before.ip.host r.gateway = ok false ∧
+        Host.sends_from4 (IpMem R MB) before.ip.host r.gateway = ok false ∧
         Host.next_hop4_for_at (IpMem R MB) before.ip.host r.source r.destination r.tos now =
           ok r.router ∧
         after.ip.host = {
@@ -104,6 +105,10 @@ theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : 
         split at run
         · exact .inl (Result.ok_injective run).symm
         · rename_i unicast
+          obtain ⟨_, oursRead, run⟩ := Library.bind_ok_inv run
+          split at run
+          · exact .inl (Result.ok_injective run).symm
+          rename_i another
           obtain ⟨next, routed, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, compared, run⟩ := Library.bind_ok_inv run
           split at run
@@ -113,6 +118,7 @@ theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : 
             exact .inr ⟨r, rfl, by simpa [sourceOk] using sourceRead,
               by simpa [connectedOk] using connectedRead,
               by simpa [Bool.eq_false_of_not_eq_true unicast] using broadcastRead,
+              by simpa [Bool.eq_false_of_not_eq_true another] using oursRead,
               hopEq ▸ routed, (Result.ok_injective run).symm⟩
           · exact .inl (Result.ok_injective run).symm
       · exact .inl (Result.ok_injective run).symm

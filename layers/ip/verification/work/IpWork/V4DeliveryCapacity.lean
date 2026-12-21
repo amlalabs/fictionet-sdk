@@ -1,5 +1,6 @@
 import IpWork.V4Send
 import IpWork.AddressCalls
+import IpWork.SendsFrom4
 import IpWork.VersionReadWork
 import IpWork.SettlementCapacityFrame
 import IpWork.QueueRerouteCalls
@@ -13,7 +14,6 @@ import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
 
 open Aeneas Aeneas.Std Result Counted
 
-counted_work fictionet_layer_ip.Counted.Host.sends_from4
 counted_work fictionet_layer_ip.Counted.v4.quoted
 counted_work fictionet_layer_ip.Counted.v4.datagram
 

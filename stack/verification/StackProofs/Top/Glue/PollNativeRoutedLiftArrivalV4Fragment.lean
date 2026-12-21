@@ -268,7 +268,7 @@ theorem ipNativeRoutedAt_v4_fragment_receipt
     simp only [Machines.Rfc.clock, atSt.now_eq]
   rw [clock]
   have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
-  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left⟩ :=
+  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left, _⟩ :=
     routed_v4_enter base ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ now
   obtain ⟨a, s', run, arrival⟩ := routed_v4_fragment_arrival (st := { st with q := q1 }) (base.at_state q1) ready1
     (fun e member => atSt.reasm_unfinished e (reasm1 ▸ member))

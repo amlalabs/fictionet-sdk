@@ -684,9 +684,9 @@ theorem v4_reassembled_routed
                 obtain ⟨h', act, st', owed', sg4, taken, hrr, nowKept, limitKept, arrivedIs, askedIs, selected, inv', stale,
                   keeps6, told⟩ := (native_v4_redirect_taking hinv_drop hns
                     (wire unit1.val) hwf1 hrejoin.whole hclean1 hp1v (castOf sl.cast) (asked := asTaken4 s.host (wire unit1.val))
-                    rfl (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (fun d named => takenFor4_free hinv named)
+                    rfl (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (fun d named => takenFor4_sent hinv hinv_drop (.inr rfl) named)
                     (by rw [← hostM]; exact haddr1)
-                    d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 s.host.now.val).event s.host.now hinv_drop
+                    d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 s.host.now.val s.host.now).event hinv_drop
                 have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                   change v4.handle_redirect mem s.host h1.source msg = ok h' at hrr
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,

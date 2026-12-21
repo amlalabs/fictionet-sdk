@@ -66,12 +66,13 @@ def onNetwork4 (addrs4 : List Cidr4) (address : U32) : Bool :=
     ((cidr.address.bv &&& maskOf cidr.«prefix».val) = (address.bv &&& maskOf cidr.«prefix».val))
 
 /-- A Redirect stands after the change when the host still sends from its source, its
-gateway lies on a network of the new addresses and is no broadcast address, and without it
-the path has the same first hop as before (RFC 1122 3.2.2.2). -/
+gateway lies on a network of the new addresses and is no broadcast address and no address the
+host sends from, and without it the path has the same first hop as before (RFC 1122 3.2.2.2). -/
 def IpCommit.stands (change : IpCommit) (base : Config) (before : IpRouting4)
     (redirect : U32 × U32 × U8 × U32) : Bool :=
   (change.view base none).sends4 redirect.1 &&
     onNetwork4 change.addrs4 redirect.2.2.2 && !bcastHop4 change.addrs4 redirect.2.2.2 &&
+    !(change.view base none).sends4 redirect.2.2.2 &&
     decide (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1 =
       (⟨change.gateway4, change.addrs4, change.routes4⟩ : IpRouting4).hop base change.now
         change.stored redirect.1 redirect.2.1 redirect.2.2.1)

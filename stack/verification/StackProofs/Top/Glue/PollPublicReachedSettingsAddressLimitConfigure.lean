@@ -152,7 +152,7 @@ theorem stack_configure_keeps_address_limits {before after : Stack R MB} {addrs4
     have kept : stages.keptRedirect.address_limits = stages.configured.host.address_limits := by
       rcases native_configure_keep_redirect4_readback (before := { before with ip := stages.configured })
         (after := { before with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
-        with same | ⟨_, _, _, _, _, _, same⟩ <;>
+        with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
         (have limits := congrArg Host.address_limits same; exact limits)
     have configured : stages.configured.host.address_limits = stages.routed.address_limits := by
       obtain ⟨_, _, same⟩ := native_configured_readback

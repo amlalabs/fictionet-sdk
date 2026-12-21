@@ -176,7 +176,7 @@ theorem ipNative_route4_firstHop
     (by
       rw [config, addresses, rows, reads.redirect4]
       exact firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-        (staticRoutePathView_pathsInv false inv.paths) (IpNativeRoutedInv.redirUsable inv)
+        (staticRoutePathView_pathsInv false inv.paths) (IpNativeEvolvedInv.redirUsable inv)
         (Or.inr (noStaleRoute4_staticRoutePathView _ _)) _ noRow src dst tos _)
   rw [config, addresses, rows] at chain
   exact chain.mpr ⟨hop, Library.ok_inj ((reads.next_hop4_run src dst tos now).symm.trans lookup), rfl⟩

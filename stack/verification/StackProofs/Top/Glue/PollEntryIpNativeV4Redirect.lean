@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import StackProofs.Top.Glue.PollNativeRoutedFirstHop4
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.SpecFields.Deliver4
@@ -228,33 +229,40 @@ theorem native_v4_handle_redirect
            else
              let b2 ← v4.broadcast_hop4 mem s.host gw
              if b2 then ok s.host
-             else
-               let q_tos ← Slice.index_usize qs 1#usize
-               let i13 ← Slice.index_usize qs 12#usize
-               let i14 ← Slice.index_usize qs 13#usize
-               let i15 ← Slice.index_usize qs 14#usize
-               let i16 ← Slice.index_usize qs 15#usize
-               let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
-               let i17 ← Slice.index_usize qs 16#usize
-               let i18 ← Slice.index_usize qs 17#usize
-               let i19 ← Slice.index_usize qs 18#usize
-               let i20 ← Slice.index_usize qs 19#usize
-               let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
-               let b1 ← Host.is_direct4 mem s.host q_src q_dst
-               if b1 then ok s.host
+             else if gw = sender then ok s.host
+             else do
+               let b3 ← Host.sends_from4 mem s.host gw
+               if b3 then ok s.host
                else
-                 let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
-                 match o with
-                 | none => ok s.host
-                 | some hop =>
-                   if hop != sender then ok s.host
-                   else do
-                     let i21 ← redirStage1 mem s.host q_src q_dst q_tos
-                     let i22 ← icmp.Icmp.reroute4 mem i21 q_src q_dst q_tos gw
-                     ok { s.host with
-                       last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
-                       redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
-                       redirect4_set := true, redirect4_gw := gw }
+                 let q_tos ← Slice.index_usize qs 1#usize
+                 let i13 ← Slice.index_usize qs 12#usize
+                 let i14 ← Slice.index_usize qs 13#usize
+                 let i15 ← Slice.index_usize qs 14#usize
+                 let i16 ← Slice.index_usize qs 15#usize
+                 let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
+                 let b4 ← Host.sends_from4 mem s.host q_src
+                 if b4 then
+                   let i17 ← Slice.index_usize qs 16#usize
+                   let i18 ← Slice.index_usize qs 17#usize
+                   let i19 ← Slice.index_usize qs 18#usize
+                   let i20 ← Slice.index_usize qs 19#usize
+                   let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
+                   let b1 ← Host.is_direct4 mem s.host q_src q_dst
+                   if b1 then ok s.host
+                   else
+                     let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
+                     match o with
+                     | none => ok s.host
+                     | some hop =>
+                       if hop != sender then ok s.host
+                       else do
+                         let i21 ← redirStage1 mem s.host q_src q_dst q_tos
+                         let i22 ← icmp.Icmp.reroute4 mem i21 q_src q_dst q_tos gw
+                         ok { s.host with
+                           last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
+                           redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
+                           redirect4_set := true, redirect4_gw := gw }
+                 else ok s.host
          else ok s.host) := by
     unfold v4.handle_redirect
     simp only [hlt28, hcode, hcode3, hg0, hg1, hg2, hg3, hqs, hqb0, hqver, hqhl, lift, bind_ok, ↓reduceIte, gw]
@@ -305,7 +313,8 @@ theorem native_v4_handle_redirect
     exact hkeep0 (by rw [hpre_eq, hbadq_f]; simp [hbon]) (fun _ => ⟨.discard, ⟨fun _ => ⟨d_m, hdm, fun _ =>
       Answer4ResponseFields.spec (now := t) {
         x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
-        allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inl (by dsimp only; rw [UScalar.bv_toNat]; exact hbon_spec rfl), rfl⟩)⟩, outcome := ⟨rfl, rfl⟩ },
+        allowed := ⟨hown_c, hdst_c, hmean5, Or.inr (Or.inl ⟨Or.inl (by
+          dsimp only; rw [UScalar.bv_toNat]; change ¬ (hostOf c e4 e6 g4 g6).onNet4 _ = true; rw [← hbon_spec]; exact Bool.false_ne_true), rfl⟩)⟩, outcome := ⟨rfl, rfl⟩ },
       fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
   | true =>
     obtain ⟨top, htop, htopv⟩ := ok_of_spec (show gw >>> 24#i32 ⦃ v => v.val = gw.val >>> 24 ⦄ by
@@ -328,7 +337,7 @@ theorem native_v4_handle_redirect
               outcome := ⟨rfl, ⟨(fun hacc => by
                 exfalso; rw [UScalar.bv_toNat] at hacc
                 exact StackGlue.Redirect.low_gateway_unacceptable (by scalar_tac) low hacc),
-                fun _ => Or.inl rfl⟩⟩ },
+                fun _ => rfl⟩⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -386,11 +395,48 @@ theorem native_v4_handle_redirect
               outcome := ⟨rfl, ⟨(fun hacc => by
                 exfalso; obtain ⟨_, _, hrem, _, hleg, -⟩ := hacc; dsimp only at hrem hleg; rw [UScalar.bv_toNat] at hleg
                 have hnb := bcastHop4_false_of_legal hleg rfl hrem; rw [hnb] at hbb_eq; cases hbb_eq),
-                fun _ => Or.inl rfl⟩⟩ },
+                fun _ => rfl⟩⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
+    have hrefuse : v4.handle_redirect mem s.host sender msg = ok s.host →
+        ¬ RedirectAcceptable4 (hostOf c e4 e6 g4 g6) q.paths (source4 w) kq (natBytes 4 gw.val) →
+        ∃ h' act st' owed' sg4', V4RedirectNativePost c e4 e6 r4 r6 g4 g6 s q t w link sender msg h' act st' owed' sg4' :=
+      fun hrun hnot => hkeep0 hrun (fun hnoerr =>
+        ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
+          ⟨fun _ => ⟨d_m, hdm, fun _ =>
+            Answer4ResponseFields.spec (now := t) {
+              x := _, dest_spec := spec_c, meaning := hmean5, spec_dest := hspec_c, frag_reply := false
+              received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
+              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
+              outcome := ⟨rfl, ⟨(fun hacc => by
+                dsimp only at hacc; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat] at hacc
+                exact absurd hacc hnot), fun _ => rfl⟩⟩ },
+            fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
+           fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
+             unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+    have hsends : ∀ a : U32, Host.sends_from4 mem s.host a = ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 a.val)) :=
+      sends_from4_none_taken hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+    by_cases hself : gw = sender
+    · exact hrefuse (by subst hself; rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb])
+        fun hacc => hacc.2.2.2.2.2.2.2.2.2 (by rw [hself, hsrc_nb])
+    have hours := hsends gw
+    cases hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gw.val)
+    case true =>
+      rw [hown] at hours
+      exact hrefuse (by rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb, hours])
+        fun hacc => absurd (hown.symm.trans hacc.2.2.2.2.2.2.2.2.1) (by decide)
+    rw [hown] at hours
+    have hsent := hsends qsrc
+    cases hfrom : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 qsrc.val)
+    case false =>
+      rw [hfrom] at hsent
+      refine hrefuse ?_ fun hacc => absurd (hfrom.symm.trans hacc.2.2.2.2.2.2.2.1) (by decide)
+      rw [hpre_eq, hbadq_f]
+      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hours,
+        hqtos, hs0, hs1, hs2, hs3, hsent, lift, bind_ok, qsrc]
+    rw [hfrom] at hsent
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
       (own_source4_none_taken hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6 _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
@@ -410,7 +456,7 @@ theorem native_v4_handle_redirect
                  redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
                  redirect4_set := true, redirect4_gw := gw }) := by
       rw [hpre_eq, hbadq_f]
-      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hqtos, hs0, hs1, hs2, hs3,
+      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hours, hqtos, hs0, hs1, hs2, hs3, hsent,
         hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
     cases bdir with
     | true =>
@@ -425,7 +471,7 @@ theorem native_v4_handle_redirect
                 exfalso; have hdt := hacc.2.2.1; dsimp only at hdt; rw [hqsrc_w, hqdst_bv] at hdt
                 change direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false at hdt
                 rw [← hbdir_eq] at hdt; cases hdt),
-                fun _ => Or.inl rfl⟩⟩ },
+                fun _ => rfl⟩⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
@@ -617,6 +663,19 @@ theorem native_v4_handle_redirect
               route_set := by simp [HostPaths.route, st'],
               routes_from := fun e he => Or.inr (by simpa [st'] using he),
               failed_eq := rfl, paths_eq := rfl, positive_kept := Or.inl rfl }
+          have hacc : RedirectAcceptable4 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) q.paths (source4 w) kq
+              (natBytes 4 gw.val) := by
+            have hhead := StackGlue.Redirect.natBytes4_head gw.val (u32_lt gw)
+            have h24 : gw.val / 2 ^ 24 ≠ 0 := fun h => hlow.1 (UScalar.eq_of_val_eq (by
+              rw [htopv, Nat.shiftRight_eq_div_pow]; exact h))
+            have h28 : gw.val / 2 ^ 28 ≠ 14 := fun h => hlow.2 (UScalar.eq_of_val_eq (by
+              rw [hnibv, Nat.shiftRight_eq_div_pow]; exact h))
+            refine ⟨rfl, hbon_spec.symm, hndir, ?_, legal_of_not_bcastHop4 c e4 e6 g4 g6 kq rfl gw hgw_nb,
+              by rw [hhead]; exact h24, by rw [hhead, Nat.div_div_eq_div_mul]; exact h28, hfrom, hown, ?_⟩
+            · rw [hsrc_nb]; exact (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed hinv.paths hinv.redirUsable hns sg4
+                (fun empty => by rcases sg4 with _ | g; · rfl
+                                 · subst empty; obtain ⟨_, hm, _⟩ := hsg4; cases hm) qsrc qdst qtos _).mpr ⟨hop, hhop, rfl⟩
+            · rw [hsrc_nb]; exact fun h => hself (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h))
           have hno_err : ∀ e, ¬ Icmp4HasError d_m.payload e := by
             intro e he; rw [hdm_pay] at he
             have hhl_le_q : v4HeaderLen ((payload4 w).drop 8) ≤ ((payload4 w).drop 8).length := by
@@ -641,7 +700,7 @@ theorem native_v4_handle_redirect
                   received_at := none, transmitted_at := none, received_clock := 0, transmitted_clock := 0
                   allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
                   outcome := ⟨rfl, ⟨fun _ => by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok,
-                    fun _ => Or.inr (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hred_ok)⟩⟩ },
+                    fun hno => (hno (by dsimp only; rw [hqsrc_w, hqdst_bv, hqtos_w, UScalar.bv_toNat]; exact hacc)).elim⟩⟩ },
                 fun ⟨e, he⟩ => False.elim (hno_err e he)⟩,
                fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
                  unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩

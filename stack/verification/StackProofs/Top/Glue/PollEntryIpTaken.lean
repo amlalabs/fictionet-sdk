@@ -46,7 +46,8 @@ def TakenAddress.names6 (taken : TakenAddress) (address : List UInt8) : Bool :=
 
 /-- `cfg` with the addresses `taken` among the host's own. The host has no network mask for
 an address it only takes in: every other address is off its network, or with `connected`
-the step's destination is on one of the host's. The test whether a source is one of the
+the step's destination is on one of the host's. As its own the address is on a network, of
+no other address. The test whether a source is one of the
 host's is about the addresses it holds, so `Taking.source` makes it instead. -/
 def hostConfigTaking (cfg : HostConfig) (taken : TakenAddress) : HostConfig :=
   { cfg with
@@ -54,6 +55,7 @@ def hostConfigTaking (cfg : HostConfig) (taken : TakenAddress) : HostConfig :=
     mask4 := fun address =>
       if taken.names4 address then (if taken.connected then 0#32 else BitVec.allOnes 32)
       else cfg.mask4 address
+    onNet4 := fun address => cfg.onNet4 address || taken.v4.any fun own => BitVec.ofNat 32 (be32 address 0) == own.bv
     own6 := fun address => cfg.own6 address || taken.names6 address
     rejectOwnSource4 := cfg.rejectOwnSource4 && taken.v4.isNone }
 

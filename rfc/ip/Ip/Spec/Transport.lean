@@ -606,6 +606,7 @@ def exampleHost : HostConfig where
   upperHeader := fun n => if n = 58 then 4 else if n = 17 then 8 else if n = 6 then 20 else 0
   knownOption6 := fun _ => false
   mask4 := fun _ => 0xFFFFFF00
+  onNet4 := fun a => be32 a 0 / 256 == 0xC00002
   onLink6 := fun _ => false
   gateways4 := []
   gateways6 := []

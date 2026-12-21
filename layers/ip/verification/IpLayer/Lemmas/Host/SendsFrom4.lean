@@ -1,12 +1,14 @@
 import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Top.Routes.Lookup4Loop
 import IpLayer.Lemmas.Host.BroadcastHop4
+import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 
 /-! `Host::sends_from4`: a host sends from an IPv4 address it holds, and the
 question always has an answer. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV4
+open FictionetSpec.Ip
 
 set_option autoImplicit false
 
@@ -29,6 +31,17 @@ theorem sends_from4_local (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   unfold Host.sends_from4
   rw [run, yes, bind_ok]
   rfl
+
+/-- Without `any_ip` the host sends from the addresses it holds and no other. -/
+theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s4 : Slice Cidr4}
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (fits : host.v4_len.val ≤ s4.length) (off : host.config.any_ip = false) (address : U32) :
+    Host.sends_from4 mem host address = Host.holds4 mem host address := by
+  obtain ⟨held, run, _⟩ := ok_of_spec (holds4_spec mem host s4 readAddresses fits address)
+  unfold Host.sends_from4 v4.Host.any_ip_ours4
+  rw [run, bind_ok]
+  cases held <;> simp [off]
 
 /-- The question has an answer for every address. -/
 theorem sends_from4_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

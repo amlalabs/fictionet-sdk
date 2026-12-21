@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Inv.IpInv.FrameTactic
 

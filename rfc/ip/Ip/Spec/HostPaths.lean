@@ -203,13 +203,18 @@ datagrams may not go to under RFC 1122 3.3.6 (`LinkBroadcastLegal`: a
 broadcast address, for a destination that is no IP broadcast or multicast) is
 not acceptable: the host could not use the gateway it names. Nor is one
 naming an address in 0.0.0.0/8, which is only ever a source (RFC 1122 3.2.1.3
-(a), (b)), or a multicast address, which names no one gateway (Linux's
-`ip_rt_redirect` drops both). -/
+(a), (b)), or a multicast address, which names no one gateway. Nor is one that
+corrects no route of this host: one quoting a datagram from an address that is
+not the host's own, one naming an address of the host itself, or one naming
+its own sender (Linux's `ip_rt_redirect` drops all of these, but reads a quoted
+source of 0.0.0.0 as any source of this host and moves the whole destination;
+a path here has one source). -/
 def RedirectAcceptable4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
     (g : List UInt8) : Prop :=
-  k.ipv6 = false ∧ (∃ a, cfg.local4 a = true ∧ sameNet4 cfg a g = true) ∧
+  k.ipv6 = false ∧ cfg.onNet4 g = true ∧
     direct cfg false k.source k.destination = false ∧ FirstHop cfg st k sender ∧
-    LinkBroadcastLegal cfg k g ∧ (g.headD 0).toNat ≠ 0 ∧ (g.headD 0).toNat / 16 ≠ 14
+    LinkBroadcastLegal cfg k g ∧ (g.headD 0).toNat ≠ 0 ∧ (g.headD 0).toNat / 16 ≠ 14 ∧
+    cfg.local4 k.source = true ∧ cfg.local4 g = false ∧ g ≠ sender
 
 /-- A Redirect from `sender` processed: the route cache entry of the quoted
 datagram's path `k` names the new gateway `g`, created if there was none (RFC
@@ -226,14 +231,13 @@ def Redirected (st : HostPaths) (sender : List UInt8) (k : PathKey) (g : List UI
 /-- The routing state after an IPv4 host receives a Redirect (code 0 to 3,
 Host or Network) from `sender`, naming gateway `g`, for the datagram whose
 header it quotes (path `k`). An acceptable Redirect "MUST update its routing
-information" (RFC 1122 3.2.2.2). Another "SHOULD be silently discarded": it is
-discarded, or processed as the SHOULD allows (`RedirectDiscardsUnacceptable`
-is the SHOULD). The message itself is `Icmp4AllowedAction`'s `.updateRoute`
-or `.discard`. -/
+information" (RFC 1122 3.2.2.2). Another "SHOULD be silently discarded", and is:
+it changes nothing (`RedirectDiscardsUnacceptable`). The message itself is
+`Icmp4AllowedAction`'s `.updateRoute` or `.discard`. -/
 def RedirectReceived4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
     (g : List UInt8) (st' : HostPaths) : Prop :=
   (RedirectAcceptable4 cfg st sender k g → Redirected st sender k g st') ∧
-  (¬ RedirectAcceptable4 cfg st sender k g → st' = st ∨ Redirected st sender k g st')
+  (¬ RedirectAcceptable4 cfg st sender k g → st' = st)
 
 /-- RFC 1122 3.2.2.2, the SHOULD: a Redirect that is not acceptable changes
 nothing. -/

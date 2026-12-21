@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.SpecFields.Accept4
 import IpLayer.Lemmas.V4.Base.V4Send
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.StepReasm
 import IpLayer.Lemmas.SpecFields.StepReasm4

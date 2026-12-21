@@ -1041,7 +1041,7 @@ impl<M: Memory> Host<M> {
     /// path has the same first hop without it (RFC 1122 section 3.2.2.2: a
     /// Redirect counts only from "the current first-hop gateway for the
     /// specified destination"; Linux drops it with the route's next hop,
-    /// `free_nh_exceptions`), and its gateway is a host on a connected
+    /// `free_nh_exceptions`), and its gateway is another host on a connected
     /// network. Otherwise the path goes by its route again.
     #[cold]
     #[inline(never)]
@@ -1052,6 +1052,7 @@ impl<M: Memory> Host<M> {
         if !self.sends_from4(r.source)
             || !v4::on_arrival_net(self, r.gateway)
             || v4::broadcast_hop4(self, r.gateway)
+            || self.sends_from4(r.gateway)
         {
             return;
         }

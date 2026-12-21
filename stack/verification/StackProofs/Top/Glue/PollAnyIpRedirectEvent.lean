@@ -4,9 +4,9 @@ import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 /-! # What the event of an IPv4 Redirect says, with `any_ip` on or off
 
 The host accepts the Redirect as the host that counts the address it came to, and reads the
-path it quotes as the host that also counts the source of that path. Either address may be
-held, or only taken in; the first at the clock the host had stored when the datagram came,
-the second at the clock of the event. -/
+path it quotes as the host that also counts the source of that path and the gateway it names.
+Each address may be held, or only taken in; the first at the clock the host had stored when
+the datagram came, the others at the clock of the event. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -18,11 +18,13 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The addresses a Redirect's event counts though the host only takes them in: the one the
-datagram came to, taken in at the clock `arrived`, and the source it quotes. -/
+datagram came to, taken in at the clock `arrived`, the source it quotes and the gateway it
+names. -/
 structure RedirectTaking where
   arrived : U64 := 0#u64
   asked : TakenAddress := {}
   quoted : TakenAddress := {}
+  gateway : TakenAddress := {}
 
 /-- The address `source`, if `st` only takes it in at `clock`, as a step to `destination`
 counts it. -/
@@ -31,37 +33,48 @@ def IpEvolvedState.takenFrom4 (st : IpEvolvedState) (clock : U64) (source destin
     { v4 := some source, connected := takenDirect4 st.addrs4 source destination }
   else {}
 
-/-- The addresses in `taken` are ones `st` takes in: `asked` for the datagram `p` at the clock
-the host had stored when it came, which is the state's or, for a datagram completed in this
-call, the event's, unless messages were dropped first;
-`quoted` as the source of the path that `p` quotes, at the event's own clock `now`. -/
+/-- The source of the path that the Redirect `p` quotes, if `st` only takes it in at `clock`:
+nothing when the quote cannot be read, or its source is a broadcast address of the host's
+networks, from which the host sends nothing (RFC 1122 3.2.1.3). -/
+def IpEvolvedState.takenQuote4 (st : IpEvolvedState) (clock : U64) (p : List UInt8) : TakenAddress :=
+  let quote := (payload4 p).drop 8
+  if quotedProtocol quote = none ∨ bcastHop4 st.addrs4 (wireSource4 quote) = true then {}
+  else st.takenFrom4 clock (wireSource4 quote) (wireDestination4 quote)
+
+/-- The gateway that the Redirect `p` names. -/
+def redirectGateway4 (p : List UInt8) : U32 := ⟨BitVec.ofNat 32 (be32 (payload4 p) 4)⟩
+
+/-- What the event of the Redirect `p` counts. `asked` is an address `st` takes in for the
+datagram at the clock the host had stored when it came, which is the state's or, for a
+datagram completed in this call, the event's, unless messages were dropped first. The rest is
+read at the event's own clock `now` and leaves no choice: `sg` is the static route of the path
+that `p` quotes, `quoted` is the source of that path when `st` only takes it in, and `gateway`
+the gateway that `p` names when `st` only takes that in. -/
 structure IpEvolvedState.RedirectTaken (c₀ : Config) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
-    (taken : RedirectTaking) : Prop where
+    (sg : Option U32) (taken : RedirectTaking) : Prop where
   asked : taken.asked = {} ∨
     (taken.arrived.val = st.q.aged ∨ taken.arrived.val = now ∨ (st.q.aged = now ∧ taken.arrived.val ≤ now)) ∧
       st.Taking c₀ taken.arrived taken.asked (some p)
-  quoted : taken.quoted = {} ∨ ∃ (clock : U64) (source destination : U32), clock.val = now ∧
-    taken.quoted = st.takenFrom4 clock source destination ∧
-    source4 ((payload4 p).drop 8) = natBytes 4 source.val ∧ v4Dst ((payload4 p).drop 8) = destination.val
+  path : ∃ clock : U64, clock.val = now ∧
+    sg = selectRoute4 st.routes4 (wireDestination4 ((payload4 p).drop 8)) clock ∧
+    taken.quoted = st.takenQuote4 clock p ∧
+    taken.gateway = st.takenFrom4 clock (redirectGateway4 p) (redirectGateway4 p)
 
-/-- The host with the static router `sg` that counts both addresses. -/
-def redirectHost (cfg : HostConfig) (asked quoted : TakenAddress) : HostConfig :=
-  hostConfigTaking (hostConfigTaking cfg asked) quoted
+/-- The host with the static router `sg` that counts the three addresses. -/
+def redirectHost (cfg : HostConfig) (taken : RedirectTaking) : HostConfig :=
+  hostConfigTaking (hostConfigTaking (hostConfigTaking cfg taken.asked) taken.gateway) taken.quoted
 
-theorem redirectHost_none (cfg : HostConfig) : redirectHost cfg {} {} = cfg := by
-  unfold redirectHost; rw [hostConfigTaking_none, hostConfigTaking_none]
+theorem redirectHost_none (cfg : HostConfig) : redirectHost cfg {} = cfg := by
+  unfold redirectHost; rw [hostConfigTaking_none, hostConfigTaking_none, hostConfigTaking_none]
 
-/-- The host's answer to the Redirect `p`. An address only taken in has no connected network,
-so a gateway on no network of a held address is let go (RFC 1122 3.2.2.2). -/
+/-- The host's answer to the Redirect `p`: the one of the host that counts these addresses. It
+follows an acceptable Redirect and lets every other one go (RFC 1122 3.2.2.2). -/
 def RedirectAnswer4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
     (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking)
     (paths' : HostPaths) : Prop :=
-  st.RedirectTaken c₀ now p taken ∧
-  (Answer4 (redirectHost (hostConfigWithStatic (st.hostConfig c₀) sg none) taken.asked taken.quoted)
-      ipChoices now st.q.paths p link act [] paths' ∨
-    (taken.asked ≠ {} ∨ taken.quoted ≠ {}) ∧ act = .discard ∧ paths' = st.q.paths ∧
-      ∃ gw : U32, gw.val = be32 (payload4 p) 4 ∧ ¬ ∃ l, (st.hostConfig c₀).local4 l = true ∧
-        sameNet4 (st.hostConfig c₀) l (natBytes 4 gw.val) = true)
+  st.RedirectTaken c₀ now p sg taken ∧
+  Answer4 (redirectHost (hostConfigWithStatic (st.hostConfig c₀) sg none) taken) ipChoices now st.q.paths p link act []
+    paths'
 
 /-- Each owed message as it was, or with the first hop the host has at `now`, from that
 message's own source, held or taken in. -/
@@ -73,20 +86,12 @@ def RedirectRerouted4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (paths' 
       FirstHop (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) (selectRoute4 st.routes4 destination clock) none)
         (st.takenFrom4 clock source destination)) paths' (Whole.frameKey f) f'.nextHop)) owed owed'
 
-theorem RedirectAnswer4.of_held {c₀ : Config} {st : IpEvolvedState} {now : Nat} {p : List UInt8}
-    {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {paths' : HostPaths}
-    (answer : Answer4 (hostConfigWithStatic (st.hostConfig c₀) sg none) ipChoices now st.q.paths p link act [] paths') :
-    RedirectAnswer4 c₀ st now p link act sg {} paths' :=
-  ⟨⟨.inl rfl, .inl rfl⟩, .inl (by rw [redirectHost_none]; exact answer)⟩
-
 theorem RedirectAnswer4.held {c₀ : Config} {st : IpEvolvedState} {now : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {paths' : HostPaths}
     (answer : RedirectAnswer4 c₀ st now p link act sg {} paths') :
     Answer4 (hostConfigWithStatic (st.hostConfig c₀) sg none) ipChoices now st.q.paths p link act [] paths' := by
-  rcases answer.2 with same | ⟨no | no, _⟩
-  · rw [redirectHost_none] at same; exact same
-  · exact (no rfl).elim
-  · exact (no rfl).elim
+  have same := answer.2
+  rw [redirectHost_none] at same; exact same
 
 theorem RedirectRerouted4.of_static {c₀ : Config} {st : IpEvolvedState} {now : Nat} {paths' : HostPaths}
     {owed owed' : List StackBoundary.Frame}
@@ -126,7 +131,7 @@ theorem RedirectAnswer4.withSix {now : Nat} {p : List UInt8} {link : StackBounda
     RedirectAnswer4 c₀ { st with q := { st.q with six } } now p link act sg taken paths' := by
   unfold RedirectAnswer4 at answer ⊢
   rw [config]
-  refine ⟨⟨answer.1.asked.imp id fun ⟨clock, v4, v6, source⟩ => ⟨clock, ?_, ?_, ?_⟩, answer.1.quoted⟩, answer.2⟩
+  refine ⟨⟨answer.1.asked.imp id fun ⟨clock, v4, v6, source⟩ => ⟨clock, ?_, ?_, ?_⟩, answer.1.path⟩, answer.2⟩
   · rw [config]; exact v4
   · rw [config]; intro a is; unfold IpEvolvedState.takes6; dsimp only; rw [held]; exact v6 a is
   · rw [config]; exact source

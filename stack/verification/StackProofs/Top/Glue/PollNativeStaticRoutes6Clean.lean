@@ -157,12 +157,8 @@ private theorem redirectReceived4_routes_subset {cfg : HostConfig} {st st' : Hos
     rcases (h.1 ha).2.1 entry member with old | rfl
     · exact Or.inl old
     · exact Or.inr hk
-  · rcases h.2 ha with rfl | hred
-    · exact fun _ hm => Or.inl hm
-    · intro entry member
-      rcases hred.2.1 entry member with old | rfl
-      · exact Or.inl old
-      · exact Or.inr hk
+  · rw [h.2 ha]
+    exact fun _ hm => Or.inl hm
 
 private theorem answer4_routes_subset {cfg : HostConfig} {ch : Whole.Choices} {now : Nat}
     {st st' : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast}

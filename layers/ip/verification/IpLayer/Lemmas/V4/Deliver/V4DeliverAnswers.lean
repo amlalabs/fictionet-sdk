@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.V4.Base.Quoted
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
+import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.V4.Echo.V4Echo
 import IpLayer.Lemmas.V4.Deliver.V4DeliverPost
 import IpLayer.Lemmas.SpecFields.Deliver4

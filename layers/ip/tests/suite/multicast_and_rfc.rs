@@ -317,6 +317,12 @@ fn rfc6864_atomic_wrap_uses_df1_id0() {
 /// An ICMPv4 Redirect (type 5, code 1) from the current gateway `GW4`,
 /// naming `new_gw` for datagrams from `ME4` to `remote`.
 fn redirect4(remote: u32, new_gw: u32) -> [u8; 56] {
+    redirect4_quoting(ME4, remote, new_gw)
+}
+
+/// An ICMPv4 Redirect from the current gateway `GW4`, naming `new_gw` and
+/// quoting a datagram from `source` to `remote`.
+fn redirect4_quoting(source: u32, remote: u32, new_gw: u32) -> [u8; 56] {
     let mut quoted = [0u8; 28];
     let qh = ipv4::Outgoing {
         tos: 0,
@@ -324,7 +330,7 @@ fn redirect4(remote: u32, new_gw: u32) -> [u8; 56] {
         dont_fragment: true,
         ttl: 64,
         protocol: 17,
-        source: ME4,
+        source,
         destination: remote,
     };
     assert!(ipv4::write(&mut quoted, &qh));
@@ -427,5 +433,150 @@ fn a_redirect_naming_a_this_network_gateway_is_dropped() {
         ),
         Arrival::Done
     ));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
+}
+
+/// Hands `ip` a Redirect that `redirect4_quoting` made.
+fn take_redirect(ip: &mut Ip<Heap>, pkt: &[u8]) {
+    assert!(matches!(
+        ip.arrive(
+            100,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: pkt,
+                link: LinkCast::Unicast,
+            })
+        ),
+        Arrival::Done
+    ));
+}
+
+/// A Redirect corrects the route of the host whose datagram it quotes (RFC
+/// 1122 3.2.2.2). One quoting a datagram this host cannot have sent is
+/// dropped, as Linux drops it, and the gateway learned before stays in use.
+#[test]
+fn a_redirect_about_another_hosts_datagram_is_dropped() {
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let better: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    for source in [PEER4, 0xc633_6407, 0, 0x7f00_0001, 0x0a00_00ff, u32::MAX] {
+        let mut ip = build_dual_stack();
+        take_redirect(&mut ip, &redirect4(remote, better));
+        assert_eq!(
+            ip.host.next_hop4_for_at(ME4, remote, 0, 100),
+            Some(better),
+            "the host's own is followed"
+        );
+        take_redirect(&mut ip, &redirect4_quoting(source, remote + 1, better));
+        assert_eq!(
+            ip.host.next_hop4_for_at(ME4, remote, 0, 100),
+            Some(better),
+            "still followed after one quoting a datagram from {source:#x}"
+        );
+    }
+}
+
+/// A Redirect naming one of the host's own addresses would send the path's
+/// datagrams to the host itself, and one naming its sender changes no
+/// route. Linux drops both; the gateway learned before stays in use.
+#[test]
+fn a_redirect_naming_no_other_gateway_is_dropped() {
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let better: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    for named in [ME4, GW4] {
+        let mut ip = build_dual_stack();
+        take_redirect(&mut ip, &redirect4(remote, better));
+        take_redirect(&mut ip, &redirect4(remote + 1, named));
+        assert_eq!(
+            ip.host.next_hop4_for_at(ME4, remote + 1, 0, 100),
+            Some(GW4),
+            "the path keeps its gateway after one naming {named:#x}"
+        );
+        assert_eq!(
+            ip.host.next_hop4_for_at(ME4, remote, 0, 100),
+            Some(better),
+            "the learned one is kept after one naming {named:#x}"
+        );
+    }
+}
+
+/// Under `any_ip` the host sends from an address its routes point at
+/// itself, so a Redirect quoting a datagram from there is followed.
+#[test]
+fn a_redirect_about_a_datagram_from_an_address_taken_in_is_followed() {
+    let limits = Limits::new(1500, 1504);
+    let mut cfg = Config::new(1500);
+    cfg.gateway4 = GW4;
+    cfg.any_ip = true;
+    let mut ip = Ip::new(cfg, &limits, heap(&limits)).expect("the arenas fit");
+    assert!(ip.host.add4(Cidr4 {
+        address: ME4,
+        prefix: 24,
+    }));
+    assert!(ip.host.add_route4(Route4 {
+        prefix: 0xc633_6400, // 198.51.100.0/24
+        prefix_len: 24,
+        gateway: ME4,
+        expires_at: u64::MAX,
+    }));
+    let taken: u32 = 0xc633_6407;
+    let remote: u32 = 0xcb00_710a;
+    let better: u32 = 0x0a00_00fe;
+    take_redirect(&mut ip, &redirect4_quoting(taken, remote, better));
+    assert_eq!(
+        ip.host.next_hop4_for_at(taken, remote, 0, 100),
+        Some(better)
+    );
+}
+
+/// A gateway learned from a Redirect that becomes the host's own address is
+/// not kept over the change: the path goes by its route again.
+#[test]
+fn a_learned_gateway_that_becomes_ours_is_not_kept() {
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let better: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    let mut ip = build_dual_stack();
+    take_redirect(&mut ip, &redirect4(remote, better));
+    let learned = ip.host.take_redirect4(100);
+    assert!(ip.host.add4(Cidr4 {
+        address: better,
+        prefix: 24,
+    }));
+    ip.host.keep_redirect4(100, learned);
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
+}
+
+/// Under `any_ip` a gateway the host takes datagrams for is the host itself:
+/// a Redirect naming it is dropped, and a learned one is not kept.
+#[test]
+fn a_gateway_taken_in_is_not_followed() {
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let better: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    let limits = Limits::new(1500, 1504);
+    let host = || {
+        let mut cfg = Config::new(1500);
+        cfg.gateway4 = GW4;
+        cfg.any_ip = true;
+        let mut ip = Ip::new(cfg, &limits, heap(&limits)).expect("the arenas fit");
+        assert!(ip.host.add4(Cidr4 {
+            address: ME4,
+            prefix: 24,
+        }));
+        ip
+    };
+    let ours = Route4 {
+        prefix: better,
+        prefix_len: 32,
+        gateway: ME4,
+        expires_at: u64::MAX,
+    };
+    let mut ip = host();
+    assert!(ip.host.add_route4(ours));
+    take_redirect(&mut ip, &redirect4(remote, better));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
+    let mut ip = host();
+    take_redirect(&mut ip, &redirect4(remote, better));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(better));
+    let learned = ip.host.take_redirect4(100);
+    assert!(ip.host.add_route4(ours));
+    ip.host.keep_redirect4(100, learned);
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
 }

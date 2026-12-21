@@ -139,8 +139,11 @@ theorem host_keep_redirect4_kept {R MB : Usize} {h h' : StackIpHost R MB} {now :
       · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         split at ran
         · cases Library.ok_inj ran; exact HostKept.refl _
-        · iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          split at ran <;> (cases Library.ok_inj ran; exact HostKept.refl _)
+        · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+          split at ran
+          · cases Library.ok_inj ran; exact HostKept.refl _
+          · iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+            split at ran <;> (cases Library.ok_inj ran; exact HostKept.refl _)
       · cases Library.ok_inj ran; exact HostKept.refl _
     · cases Library.ok_inj ran; exact HostKept.refl _
 

@@ -106,15 +106,20 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
       (StackEffect.Tx.ipMem R MB) ip.host.config _ [] [] [] ip.host _ read fits rfl r.gateway)
     obtain ⟨wide, hWide, _⟩ := Library.ok_of_spec
       (broadcast_hop4_spec (StackEffect.Tx.ipMem R MB) ip.host _ read fits r.gateway)
+    obtain ⟨ours, hOurs⟩ := IpLayerDropTo.sends_from4_answers (StackEffect.Tx.ipMem R MB) ip.host
+      _ ip.host.routes4.to_slice read fits rfl r.gateway
     obtain ⟨next, hop⟩ := next_hop4_for_at_total (StackEffect.Tx.ipMem R MB) ip.host _
       ip.host.routes4.to_slice read fits rfl r.source r.destination r.tos now
     unfold Host.keep_redirect4
-    simp only [hSends, hNear, hWide, hop, bind_ok]
+    simp only [hSends, hNear, hWide, hOurs, hop, bind_ok]
     cases sends
     · exact ⟨ip.host, by simp, .inl rfl⟩
     cases near
     · exact ⟨ip.host, by simp, .inl rfl⟩
     cases wide
+    swap
+    · exact ⟨ip.host, by simp, .inl rfl⟩
+    cases ours
     swap
     · exact ⟨ip.host, by simp, .inl rfl⟩
     by_cases same : r.router = next
@@ -407,14 +412,14 @@ theorem stack_configure_ip_before_six
   have ring : stages.keptRedirect.icmp = self.ip.host.icmp := stages.keeps_owed_before_recheck
   have keptSame : ∃ s d tos on gw, stages.keptRedirect = { stages.configured.host with
       redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on, redirect4_gw := gw } := by
-    rcases kept with same | ⟨r, _, _, _, _, _, same⟩
+    rcases kept with same | ⟨r, _, _, _, _, _, _, same⟩
     · exact ⟨stages.configured.host.redirect4_src, stages.configured.host.redirect4_dst,
         stages.configured.host.redirect4_tos, stages.configured.host.redirect4_set,
         stages.configured.host.redirect4_gw, same⟩
     · exact ⟨r.source, r.destination, r.tos, true, r.gateway, same⟩
   have redirect : stages.keptRedirect.redirect4_set = false ∨
       redirOf stages.keptRedirect = redirOf self.ip.host := by
-    rcases kept with same | ⟨r, learned, _, _, _, _, same⟩
+    rcases kept with same | ⟨r, learned, _, _, _, _, _, same⟩
     · left
       have same' : stages.keptRedirect = stages.configured.host := same
       rw [same']; exact hredC

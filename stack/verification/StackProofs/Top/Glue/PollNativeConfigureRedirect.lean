@@ -25,6 +25,7 @@ private theorem keep_redirect4_of_checks (host : StackDifftest.StackHost R MB)
     (source : Host.sends_from4 (ipMem R MB) host r.source = ok true)
     (connected : fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) host r.gateway = ok true)
     (unicast : fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) host r.gateway = ok false)
+    (another : Host.sends_from4 (ipMem R MB) host r.gateway = ok false)
     (sameHop : Host.next_hop4_for_at (ipMem R MB) host r.source r.destination r.tos now =
       ok r.router) :
     Host.keep_redirect4 (ipMem R MB) host now (some r) = ok
@@ -32,9 +33,9 @@ private theorem keep_redirect4_of_checks (host : StackDifftest.StackHost R MB)
         redirect4_src := r.source, redirect4_dst := r.destination, redirect4_tos := r.tos,
         redirect4_set := true, redirect4_gw := r.gateway } := by
   unfold Host.keep_redirect4
-  cases oldHop : r.router <;> simp [source, connected, unicast, sameHop, oldHop]
+  cases oldHop : r.router <;> simp [source, connected, unicast, another, sameHop, oldHop]
 
-/-- The actual returned Stack reinstalls the saved redirect iff all four
+/-- The actual returned Stack reinstalls the saved redirect iff all five
 checks succeed at the reached configured host. In particular a same-prefix
 route replacement alone does not justify keeping an old redirect. -/
 theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R MB}
@@ -48,6 +49,7 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R M
       Host.sends_from4 (ipMem R MB) stages.configured.host src = ok true ∧
       fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.configured.host gateway = ok true ∧
       fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.configured.host gateway = ok false ∧
+      Host.sends_from4 (ipMem R MB) stages.configured.host gateway = ok false ∧
       Host.next_hop4_for_at (ipMem R MB) stages.configured.host src dst tos before.last_now =
         ok firstHop := by
   obtain ⟨_, _, configured⟩ := native_configured_readback
@@ -80,7 +82,7 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R M
       (before := { before with ip := stages.configured })
       (after := { before with ip := { before.ip with host := stages.keptRedirect } })
       stages.keepRedirect
-    rcases kept with unchanged | ⟨r, learned, source, connected, unicast, next, installed⟩
+    rcases kept with unchanged | ⟨r, learned, source, connected, unicast, another, next, installed⟩
     · have same := congrArg redirectKey unchanged
       rw [same] at key
       simp [redirectKey, disabled] at key
@@ -88,12 +90,12 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R M
       rw [chosen] at key
       simp only [redirectKey, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at key
       obtain ⟨rfl, rfl, rfl, rfl⟩ := key
-      exact ⟨r.router, learned, source, connected, unicast, next⟩
-  · rintro ⟨firstHop, learned, source, connected, unicast, sameHop⟩
+      exact ⟨r.router, learned, source, connected, unicast, another, next⟩
+  · rintro ⟨firstHop, learned, source, connected, unicast, another, sameHop⟩
     have keeps := stages.keepRedirect
     rw [learned] at keeps
     have rerun := keep_redirect4_of_checks stages.configured.host before.last_now
-      ⟨src, dst, tos, gateway, firstHop⟩ source connected unicast sameHop
+      ⟨src, dst, tos, gateway, firstHop⟩ source connected unicast another sameHop
     have installed := Library.ok_inj (keeps.symm.trans rerun)
     rw [installed]
     rfl

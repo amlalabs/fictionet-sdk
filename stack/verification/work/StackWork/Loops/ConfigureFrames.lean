@@ -185,11 +185,14 @@ theorem keep_redirect4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 
         split at run
         · exact same _ (Result.ok_injective run).symm
         · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           split at run
-          · rw [← Result.ok_injective run]
-            exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
           · exact same _ (Result.ok_injective run).symm
+          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+            split at run
+            · rw [← Result.ok_injective run]
+              exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+            · exact same _ (Result.ok_injective run).symm
       · exact same _ (Result.ok_injective run).symm
     · exact same _ (Result.ok_injective run).symm
 

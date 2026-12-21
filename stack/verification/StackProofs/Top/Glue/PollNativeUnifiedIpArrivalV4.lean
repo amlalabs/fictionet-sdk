@@ -28,7 +28,8 @@ private theorem routed_v4_read
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val)
+    (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   classical
@@ -61,7 +62,7 @@ private theorem routed_v4_read
         exact routed_v4_transport_arrival base ready now p link _ header taken info plain atHost whole icmp
     by_cases redirect : ChecksumVerifies (payload4 (wire p.val)) ∧ 8 ≤ (payload4 (wire p.val)).length ∧
         byteAt (payload4 (wire p.val)) 0 = 5
-    · exact routed_v4_redirect_arrival base ready now p link header taken info addressed whole icmp
+    · exact routed_v4_redirect_arrival base ready now entered p link header taken info addressed whole icmp
         redirect.1 redirect.2.1 redirect.2.2
     by_cases echo : ChecksumVerifies (payload4 (wire p.val)) ∧ 8 ≤ (payload4 (wire p.val)).length ∧
         byteAt (payload4 (wire p.val)) 0 = 8 ∧
@@ -86,9 +87,9 @@ theorem routed_v4_arrival
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
-  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left⟩ := routed_v4_enter base ready now
+  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left, set⟩ := routed_v4_enter base ready now
   obtain ⟨a, s', run, arrival⟩ := routed_v4_read (st := { st with q := q1 }) (base.at_state q1) ready1
-    (fun e member => unfinished e (reasm1 ▸ member)) now p link
+    (fun e member => unfinished e (reasm1 ▸ member)) now set p link
   rw [later] at arrival
   exact ⟨a, s', routed_v4_call entered run, arrival.entered suffix obs left⟩
 

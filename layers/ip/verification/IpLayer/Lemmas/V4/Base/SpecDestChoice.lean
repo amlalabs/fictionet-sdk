@@ -3,7 +3,8 @@ import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 
 /-! # IP layer proofs: V4 Base
 
-This file: `reply_target_forbidden_loop_spec`, `reply_target_forbidden_spec`, `on_arrival_net_spec`, `firstHop4_iff_hop4For`, `specDest_choice`. -/
+This file: `reply_target_forbidden_loop_spec`, `reply_target_forbidden_spec`, `hostOf_onNet4`, `onNet4_of_sameNet4`, `on_arrival_net_spec`,
+`firstHop4_iff_hop4For`, `specDest_choice`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
@@ -132,6 +133,56 @@ theorem reply_target_forbidden_spec
       · exact h
       · omega
 
+/-- What the host has on its networks: every entry counts by its own mask. -/
+theorem hostOf_onNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (x : U32) :
+    (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 x.val) = onNet4 e4 x := by
+  have word : BitVec.ofNat 32 (be32 (natBytes 4 x.val) 0) = x.bv := by
+    unfold be32; rw [beNat_natBytes, Nat.mod_eq_of_lt (show x.val < 256 ^ 4 from u32_lt x)]
+    exact BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt x), UScalar.bv_toNat])
+  show ((e4.map fun e => (e.address, e.«prefix»)).any _) = _
+  rw [List.any_map]
+  unfold onNet4
+  congr 1
+  funext e
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  simp only [Function.comp_apply, word, beq_iff_eq]
+  exact eq_comm
+
+/-- An address on the network of an address of the host, by that address's mask, is on a
+connected network of the host. -/
+theorem onNet4_of_sameNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {g : List UInt8}
+    (near : ∃ a, (hostOf c e4 e6 g4 g6).local4 a = true ∧ sameNet4 (hostOf c e4 e6 g4 g6) a g = true) :
+    (hostOf c e4 e6 g4 g6).onNet4 g = true := by
+  obtain ⟨a, own, net⟩ := near
+  rw [hostOf_local4, List.any_eq_true] at own
+  obtain ⟨e, inside, is⟩ := own
+  unfold sameNet4 at net
+  rw [hostOf_mask4] at net
+  cases first : e4.find? (fun e => a == natBytes 4 e.address.val) with
+  | none => exact absurd is (List.find?_eq_none.mp first e inside)
+  | some f =>
+    rw [first] at net
+    have named : a = natBytes 4 f.address.val := by simpa using List.find?_some first
+    subst named
+    show ((e4.map fun e => (e.address, e.«prefix»)).any _) = true
+    rw [List.any_map, List.any_eq_true]
+    refine ⟨f, List.mem_of_find?_eq_some first, ?_⟩
+    simp only [Function.comp_apply, beq_iff_eq] at net ⊢
+    have small : be32 g 0 < 2 ^ 32 := by
+      unfold be32 beNat
+      rw [show List.range 4 = [0, 1, 2, 3] from rfl]
+      simp only [List.foldl_cons, List.foldl_nil, Nat.zero_add]
+      have := Ipv4Decode.byteAt_lt g 0; have := Ipv4Decode.byteAt_lt g 1
+      have := Ipv4Decode.byteAt_lt g 2; have := Ipv4Decode.byteAt_lt g 3
+      omega
+    have word : be32 (natBytes 4 f.address.val) 0 = f.address.val := by
+      unfold be32; rw [beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt _)
+    rw [word] at net
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, UScalar.bv_toNat]
+    exact net
+
+/-- `v4.on_arrival_net` tells whether the gateway is on a connected network of the host. -/
 theorem on_arrival_net_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -139,44 +190,10 @@ theorem on_arrival_net_spec
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (gw : U32) :
-    v4.on_arrival_net mem host gw ⦃ b =>
-      b = false → ¬ ∃ l, (hostOf c e4 e6 g4 g6).local4 l = true ∧
-        sameNet4 (hostOf c e4 e6 g4 g6) l (natBytes 4 gw.val) = true ⦄ := by
+    v4.on_arrival_net mem host gw ⦃ b => b = (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 gw.val) ⦄ := by
   apply WP.spec_mono (on_arrival_net_eq mem host s4 hs4 hs4le gw)
-  intro b hb hbf
-  rw [hb, hs4eq] at hbf
-  unfold onNet4 at hbf
-  rintro ⟨l, hloc, hsame⟩
-  rw [hostOf_local4, List.any_eq_true] at hloc
-  obtain ⟨e, he, hle_eq⟩ := hloc
-  simp only [beq_iff_eq] at hle_eq
-  subst l
-  unfold sameNet4 at hsame
-  rw [hostOf_mask4] at hsame
-  cases hf : e4.find? (fun x => natBytes 4 e.address.val == natBytes 4 x.address.val) with
-  | none =>
-    have := List.find?_eq_none.mp hf e he
-    simp at this
-  | some e' =>
-    rw [hf] at hsame
-    have he'_mem : e' ∈ e4 := List.mem_of_find?_eq_some hf
-    have he'_eq : natBytes 4 e.address.val = natBytes 4 e'.address.val := by
-      simpa [beq_iff_eq] using List.find?_some hf
-    have haddr_eq : e.address = e'.address := UScalar.eq_of_val_eq
-      (natBytes4_inj _ _ (u32_lt _) (u32_lt _) he'_eq)
-    have hhit : e4.any (fun x => decide ((x.address.bv &&& maskOf x.«prefix».val) = (gw.bv &&& maskOf x.«prefix».val))) = true := by
-      rw [List.any_eq_true]
-      refine ⟨e', he'_mem, decide_eq_true ?_⟩
-      simp only [beq_iff_eq] at hsame
-      apply BitVec.eq_of_toNat_eq
-      rw [BitVec.toNat_and, BitVec.toNat_and, UScalar.bv_toNat, UScalar.bv_toNat, ← haddr_eq]
-      have hb1 : be32 (natBytes 4 gw.val) 0 = gw.val := by
-        unfold be32; rw [beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt gw)
-      have hb2 : be32 (natBytes 4 e.address.val) 0 = e.address.val := by
-        unfold be32; rw [beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt e.address)
-      rw [hb1, hb2] at hsame
-      exact hsame.symm
-    rw [hhit] at hbf; cases hbf
+  intro b is
+  rw [is, hs4eq, hostOf_onNet4]
 
 /-- Under `PathsInv c redir st`, `FirstHop` on any IPv4 `PathKey` is uniquely
 determined by `hop4For c e4 redir`. -/

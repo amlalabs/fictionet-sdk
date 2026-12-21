@@ -184,7 +184,7 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     (before := { before with ip := stages.configured })
     (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
   have keptLen : lengths stages.keptRedirect = lengths stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
     · have projected := congrArg lengths unchanged
       exact projected
     · have projected := congrArg lengths updated

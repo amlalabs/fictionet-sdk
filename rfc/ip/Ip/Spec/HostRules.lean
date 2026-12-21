@@ -264,6 +264,10 @@ structure HostConfig where
   /-- RFC 1122 3.2.1.3 and 3.3.1.1: the configured address mask of each local
   IPv4 address. Masks need not have contiguous one bits. -/
   mask4 : List UInt8 → BitVec 32
+  /-- RFC 1122 3.2.2.2 and 3.3.1.1: whether an IPv4 address is on a connected
+  network of the host, by the mask of any of its address entries. An address
+  held with two masks is on two networks. -/
+  onNet4 : List UInt8 → Bool
   /-- IPv6 destinations Neighbor Discovery has found on-link (RFC 4861 5.2,
   6.3.4). Link-local destinations are on-link without it (`onLinkTo6`). -/
   onLink6 : List UInt8 → Bool

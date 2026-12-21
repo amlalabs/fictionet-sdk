@@ -394,9 +394,11 @@ theorem routed_v4_enter
       RoutedV4Suffix c₀ st s.host.now.val (max (callTime now) s.host.now.val) pre hE.now.val q1 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧
       max (callTime now) hE.now.val = max (callTime now) s.host.now.val ∧
-      (LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)) := by
+      (LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)) ∧
+      (r4 = [] ∨ (callNow now).val ≤ hE.now.val) := by
   by_cases empty : s.host.routes4_len = 0#usize
-  · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id⟩
+  · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id,
+      .inl (by rw [← ready.inv.routes4Take]; simp [liveRoutes4, empty])⟩
   · have tick : (callNow now).val = callTime now := callNow_val now
     have limit : (callNow now).val < U64.max := by
       rw [callNow_val]
@@ -426,7 +428,8 @@ theorem routed_v4_enter
     have used : (s.host.routes4_len != 0#usize) = true := by simpa using empty
     refine ⟨h0, q1, _, by simp only [used, ↓reduceIte]; exact set, ready1, by rw [shape], ?_,
       .one (ev := .evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) rfl rfl rfl rfl, by rw [clock, ← Nat.max_assoc, Nat.max_self],
-      fun left => native_leftOwed_of_set_now set limit left⟩
+      fun left => native_leftOwed_of_set_now set limit left,
+      .inr (by rw [clock, tick]; exact Nat.le_max_left _ _)⟩
     rw [clock]
     exact .at_clock native (fun reconfig => by cases reconfig) rfl
 

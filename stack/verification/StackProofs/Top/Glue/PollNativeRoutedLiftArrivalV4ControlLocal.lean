@@ -264,7 +264,8 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 waits behind an owed control message. -/
 theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
+    (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val)
+    (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
     (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
@@ -278,7 +279,7 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   obtain ⟨host, state, pre, host', settled, delivered, result⟩ :=
     native_v4_deliver_redirect_taking (c₀ := c₀) (base.config (q := st.q) ready.inv.six ready.inv.loopback ready.inv.timeout4) (by rw [base.cfgBase])
       base.addrs4Eq base.routes4Eq
-      ready.inv ready.noStale (callNow now) (callNow_callNow now) ready.aged link p header taken
+      ready.inv ready.noStale (callNow now) entered (callNow_callNow now) ready.aged link p header taken
       info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp))
       info.meaning length valid kind cast

@@ -579,7 +579,7 @@ def errorContext4 (cfg : HostConfig) (supports : Nat → Bool) : Icmp4ErrorConte
   srcIsBroadcast a := cfg.broadcast4 (natBytes 4 a.toNat) = true
   host := hostAddresses cfg
   supportsProtocol := supports
-  arrivalNetwork a := ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 a.toNat) = true
+  arrivalNetwork a := cfg.onNet4 (natBytes 4 a.toNat) = true
   requiredOptionAbsent _ := False
 
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
@@ -613,7 +613,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : 
           ∃ (fragReply : Bool), ∃ rAt tAt rc tc,
             let emtuS := if fragReply then none else some replyLimit
             Icmp4AllowedAction (hostAddresses cfg)
-              (fun g => ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 g.toNat) = true)
+              (fun g => cfg.onNet4 (natBytes 4 g.toNat) = true)
               (fun dst gw => FirstHop cfg st ⟨false, qSrc, natBytes 4 dst.toNat, qTos⟩ (natBytes 4 gw.toNat))
               (addr4 (spec.getD [])) emtuS rAt tAt rc tc ch.timestamps []
               d x act ∧
