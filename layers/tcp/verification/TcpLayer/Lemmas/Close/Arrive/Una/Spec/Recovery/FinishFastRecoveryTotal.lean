@@ -174,7 +174,8 @@ theorem finish_fast_recovery_total (c : conn.Conn B E) (ack : U64) :
           incarnation.send_cold.prev_loss_end := windowEnd,
           incarnation.send_cold.sack_resent := 0#u64,
           incarnation.send_cold.ep_seg_budget := 0#u64,
-          incarnation.send_cold.ep_seg_sent := 0#u64 } :=
+          incarnation.send_cold.ep_seg_sent := 0#u64,
+          incarnation.send_cold.sack_dups := 0#u8 } :=
   ⟨TcpEffect.finishFastRecoveryEnd c ack, TcpEffect.finish_fast_recovery_eq iR iM eR eM c ack⟩
 
 end ConnUna

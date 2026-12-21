@@ -344,4 +344,27 @@ theorem sackIsLost_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : 
     sackIsLost a q y = sackIsLost a' q y := by
   rw [sackIsLost_false a h, sackIsLost_false a' h]
 
+theorem sackDupAcks_zero :
+    ∀ {q : List (Entry Message)}, NoProc (proj q) → sackDupAcks a q = 0 := by
+  intro q
+  induction q using List.reverseRecOn with
+  | nil => intro _; rfl
+  | append_singleton q e ih =>
+    intro h
+    have hq : NoProc (proj q) := noProc_proj_prefix (List.prefix_append q [e]) h
+    have hih := ih hq
+    unfold sackDupAcks at hih ⊢
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil, hih]
+    cases e with
+    | received r m =>
+      have hr := received_not_process h (List.mem_append_right q (List.mem_singleton_self _))
+      have hsd : isSackDupAck a q r = false := by unfold isSackDupAck; simp [hr]
+      simp [hsd]
+    | timerExpired _ => rfl
+    | _ => rfl
+
+theorem sackDupAcks_noProc {q : List (Entry Message)} (h : NoProc (proj q)) :
+    sackDupAcks a q = sackDupAcks a' q := by
+  rw [sackDupAcks_zero a h, sackDupAcks_zero a' h]
+
 end TcpLayerTopHandshakeSynSentAgreedRttFns

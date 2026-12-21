@@ -183,6 +183,7 @@ theorem rowRecords_snoc_close
             (fun _ _ h => by cases h)⟩)
         (by rw [TcpLayerTopCloseUserRfc.proj_snoc_close_user,
           TcpLayerTopCloseUserRfc.sndState_snoc_closeRequested]))
+      (by rw [sendCold])
 
 end
 end TcpLayerTopCloseCall

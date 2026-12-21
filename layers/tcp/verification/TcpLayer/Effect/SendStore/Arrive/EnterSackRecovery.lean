@@ -17,6 +17,19 @@ set_option autoImplicit false
 
 namespace TcpSendStore
 
+theorem «TcpEffect.EnterSackDupStep»
+    {B E : Type}
+    {iR : core.convert.AsRef B (Slice Std.U8)}
+    {iM : core.convert.AsMut B (Slice Std.U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {self self1 : conn.Conn B E}
+    {newSack : Bool}
+    (h : _root_.TcpEffect.EnterSackDupStep iR iM eR eM self newSack self1) :
+    self1.send_buffer.storage = self.send_buffer.storage := by
+  obtain ⟨_, _, rfl⟩ := h.exists_shape
+  rfl
+
 theorem «fictionet_layer_tcp.arrive.Conn.enter_sack_recovery»
     {B : Type}
     {E : Type}
@@ -27,8 +40,9 @@ theorem «fictionet_layer_tcp.arrive.Conn.enter_sack_recovery»
     {self : conn.Conn B E}
     {ece_block : Bool}
     {advancing_ack : Bool}
+    {new_sack : Bool}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack = ok r) :
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
   store_read _root_.TcpEffect.enter_sack_recovery_effect
 

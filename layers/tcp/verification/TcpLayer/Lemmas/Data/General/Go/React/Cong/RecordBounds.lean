@@ -112,12 +112,21 @@ equation (4)): fast recovery up to SND.MAX, ssthresh at most the loss
 threshold of the flight, cwnd at most ssthresh or at most the old cwnd, and
 the successive-loss cap (RFC 5681 section 4.3) when SND.UNA lies in the
 previous loss window. -/
-def SameAckSackEntry (c : conn.Conn B E) (sacked : assemble.Runs E) (next : congestion.Congestion)
+def SameAckSackEntry (c : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (sacked : assemble.Runs E) (next : congestion.Congestion)
     (pc : CongestionVars) : Prop :=
   c.congestion.recovery = .None ∧ c.congestion.recover.val ≤ c.send.una.val - 1 ∧
   c.send.una.val < c.send.max.val ∧
-  (∃ edge, assemble.Runs.lost_edge eR eM sacked c.congestion.mss = ok edge ∧
-    c.send.una.val < edge.val) ∧
+  ((c.agreed.sack = .On ∧
+      (3 ≤ c.send_cold.sack_dups.val ∨
+        (3 ≤ c.send_cold.sack_dups.val + 1 ∧
+          ∃ (mw : U64) (inspect : Bool) (c1 : conn.Conn B E),
+            arrive.Conn.ingest_sack_blocks iR iM eR eM
+              ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
+              sack sack_len inspect c.send.una = ok (true, c1)))) ∨
+    ∃ edge, assemble.Runs.lost_edge eR eM sacked c.congestion.mss = ok edge ∧
+      c.send.una.val < edge.val) ∧
   next.recovery = .Fast ∧ next.recover.val = c.send.max.val - 1 ∧
   next.ssthresh.val ≤ lossThresholdFor (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
     (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
@@ -164,7 +173,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
             (inRecovery inc.agreed (entries inc.log) = true ∨
               (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
             c2.congestion.cwnd.val ≤ pc.cwnd + c2.congestion.mss.val))) ∨
-       SameAckSackEntry (eR := eR) (eM := eM) c c2.sacked c2.congestion pc) := by
+       SameAckSackEntry (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sack sack_len c2.sacked c2.congestion pc) := by
   have hft : HasFourTuple c.state := by rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hestL : established inc.agreed inc.proto = true := by
@@ -235,7 +244,8 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       exact ⟨hm3, hr3, hv3, by rw [hs3]; exact fss, by omega, Or.inl (hle.trans fcw),
         fun _ => hle.trans fcw⟩
   obtain ⟨hm3, hr3, hv3, hs3, hg3, hcw3, hnf3⟩ := hstage
-  rcases hentry with ⟨same, -⟩ | ⟨r3, -, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered, -⟩
+  rcases hentry with ⟨same, -⟩ | ⟨r3, haeq, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered,
+      r3_pre, d, ece, adv, ns, dupStep, -, -, -, hsackOn, hdupsLe, hnsLearned⟩
   · -- quiet: the duplicate stage's values are the row's
     have hmss2 : c2.congestion.mss = c.congestion.mss := by rw [same, hm3]
     refine ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, Or.inl ⟨by rw [same, hr3], ?_, ?_, ?_⟩⟩
@@ -258,8 +268,43 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         TcpLayerTopCloseArriveUnaSpec.PrevLossCap c := by
       unfold TcpLayerTopCloseArriveUnaSpec.PrevLossCap
       rw [ppls, pple, pu]
+    have hevidence : (c.agreed.sack = .On ∧
+        (3 ≤ c.send_cold.sack_dups.val ∨
+          (3 ≤ c.send_cold.sack_dups.val + 1 ∧
+            ∃ (mw : U64) (inspect : Bool) (c1 : conn.Conn B E),
+              arrive.Conn.ingest_sack_blocks iR iM eR eM
+                ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
+                sack sack_len inspect c.send.una = ok (true, c1)))) ∨
+        ∃ edge, assemble.Runs.lost_edge eR eM c2.sacked c.congestion.mss = ok edge ∧
+          c.send.una.val < edge.val := by
+      rcases eedge with hdups3 | hedge
+      · left
+        refine ⟨hsackOn, ?_⟩
+        cases dupStep with
+        | keep _ => exact Or.inl (Nat.le_trans hdups3 hdupsLe)
+        | bump_inc _ _ _ hns hlt hadd href =>
+          obtain ⟨_, rfl, -⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
+          have hltv : r3_pre.send_cold.sack_dups.val < 3 := hlt
+          obtain ⟨nd, hnd, hndv⟩ := TcpLayerAcceptable.ok_of_spec
+            (UScalar.add_spec (x := r3_pre.incarnation.send_cold.sack_dups) (y := 1#u8)
+              (by scalar_tac))
+          rw [hnd] at hadd
+          have hndEq := TcpLayerArrive.ok_inj hadd
+          have h3 : 3 ≤ c.send_cold.sack_dups.val + 1 := by
+            rw [← hndEq] at hdups3
+            change 3 ≤ nd.val at hdups3
+            rw [hndv] at hdups3
+            change 3 ≤ r3_pre.send_cold.sack_dups.val + 1 at hdups3
+            omega
+          have hl := hnsLearned hns
+          rw [haeq] at hl
+          exact Or.inr ⟨h3, hl⟩
+        | bump_cap _ _ _ _ hge href =>
+          obtain ⟨_, rfl, -⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ href
+          exact Or.inl (Nat.le_trans hge hdupsLe)
+      · right; rw [← hm3]; exact hedge
     refine ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, Or.inr ⟨hnone, by rw [← hv3]; exact ecover, eflight,
-      by rw [← hm3]; exact eedge, efast, erecover, ?_, ?_, fun capOn => ?_⟩⟩
+      hevidence, efast, erecover, ?_, ?_, fun capOn => ?_⟩⟩
     · rw [← hm3]
       exact ess.trans (TcpLayerTopDataProcBurst.loss_threshold_flight_mono _ _ (Nat.sub_le _ _))
     · exact ecw

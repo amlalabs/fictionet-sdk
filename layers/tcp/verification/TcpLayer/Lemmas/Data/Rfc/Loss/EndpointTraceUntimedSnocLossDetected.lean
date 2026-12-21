@@ -34,7 +34,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
       let st := sndState a (proj tr)
       outstanding st y = true ∧
       ((sackAgreed (proj tr) = true ∧
-          ((3 ≤ dupAcks a tr ∧ y = st.una) ∨ sackIsLost a tr y = true)) ∨
+          (((3 ≤ dupAcks a tr ∨ 3 ≤ sackDupAcks a tr) ∧ y = st.una) ∨ sackIsLost a tr y = true)) ∨
        (sackAgreed (proj tr) = false ∧ fastRetransmitLoss a tr t y = true) ∨
        ((lossEpisode a tr).1.isSome = true ∧ y = st.una ∧
          match lastTrigger tr with

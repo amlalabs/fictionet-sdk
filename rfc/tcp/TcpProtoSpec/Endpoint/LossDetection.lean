@@ -478,13 +478,56 @@ def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
     | .congestion _ _ => r || fastRetransmitRecord a pe.1
     | _ => r) false
 
-/-- RFC 5681 §§3.1, 3.2, 4.3; RFC 6298 §5; RFC 6675 §§4, 5.1: every
+/-- `b` identifies at least one previously un-SACKed octet between `una`
+(`HighACK`) and `nxt` (`HighData`) relative to `held` (RFC 6675 §2). -/
+def hasUnsackedOctet (una nxt : UInt32) (held : List SackBlock) (b : SackBlock) : Bool :=
+  if lt32 una b.left && lt32 b.left b.right && lt32 una b.right && le32 b.right nxt then
+    let bLo := (b.left - una).toNat
+    let bHi := (b.right - una).toNat
+    let merged := mergeSackIntervals (held.filterMap fun e =>
+      if lt32 una e.right && lt32 e.left e.right && le32 e.right nxt then
+        let eLo := if le32 e.left una then 0 else (e.left - una).toNat
+        let eHi := (e.right - una).toNat
+        if eLo < eHi then some (eLo, eHi) else none
+      else none)
+    !merged.any fun iv => decide (iv.1 ≤ bLo) && decide (bHi ≤ iv.2)
+  else false
+
+/-- RFC 6675 §2: an incoming processed ACK on a SACK connection carrying a
+SACK block with at least one previously unacknowledged and un-SACKed octet
+between the new `HighACK` and `HighData`. -/
+def isSackDupAck (a : Agreed) (pre : List (Entry Message)) (x : Rx) : Bool :=
+  let p := proj pre
+  let st := sndState a p
+  let afterUna := (sndState a (p ++ [.received x])).una
+  x.d.action == .process && x.seg.header.flags.ack && sackAgreed p &&
+  st.iss.isSome && st.synAcked &&
+  le32 st.una x.seg.header.ack && le32 x.seg.header.ack st.nxt &&
+  lt32 afterUna st.nxt &&
+  x.seg.sackValues.flatten.any (hasUnsackedOctet afterUna st.nxt (sackedBlocksSinceRto a pre))
+
+/-- RFC 6675 §5 `DupAcks`: reset to 0 on an advancing ACK or retransmission
+timeout, and incremented by 1 on each `isSackDupAck` outside an active loss
+episode (after any cumulative-ACK reset on the same segment). -/
+def sackDupAcks (a : Agreed) (tr : List (Entry Message)) : Nat :=
+  (prefixes tr).foldl (fun n pe => match pe.2 with
+    | .received x _ =>
+      let afterReset := if acksNew a (proj pe.1) x then 0 else n
+      let inEpAfter := match (lossEpisode a pe.1).1 with
+        | some e => !(le32 e.recover (sndState a (proj (pe.1 ++ [pe.2]))).una && acksNew a (proj pe.1) x)
+        | none => false
+      if !inEpAfter && isSackDupAck a pe.1 x then afterReset + 1 else afterReset
+    | .timerExpired _ => 0
+    | _ => n) 0
+
+/-- RFC 5681 §§3.1, 3.2, 4.3; RFC 6298 §5; RFC 6675 §§2, 4, 5, 5.1: every
 `.lossDetected t y` entry must be backed by genuine loss evidence:
 1. `y` is currently outstanding (`SND.UNA ≤ y < SND.NXT`).
-2. Evidence exists for `y`: (a) at least 3 duplicate ACKs with `y = SND.UNA`
-   (RFC 5681 §3.2), or (b) RFC 6675 §4 `IsLost(y)` from SACK blocks since the
-   last RTO, or (c) a partial ACK inside an active loss recovery episode with
-   `y = SND.UNA` (RFC 5681 §4.3).
+2. Evidence exists for `y`: (a) at least 3 duplicate ACKs (RFC 5681 §3.2, or
+   under SACK RFC 6675 §§2, 5 `sackDupAcks`) with `y = SND.UNA`, or (b) RFC
+   6675 §4 `IsLost(y)` from SACK blocks since the last RTO, or (c) a partial
+   ACK inside an active loss recovery episode with `y = SND.UNA` (RFC 5681
+   §4.3).
 3. After a retransmission timeout with outstanding data, no new loss episode
    may be initiated until `SND.UNA` reaches the RTO's `SND.NXT`
    (RFC 6675 §5.1). -/
@@ -495,7 +538,8 @@ def LossDetectedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       let st := sndState a p
       outstanding st y = true ∧
       ((sackAgreed p = true ∧
-          ((3 ≤ dupAcks a pe.1 ∧ y = st.una) ∨ sackIsLost a pe.1 y = true)) ∨
+          (((3 ≤ dupAcks a pe.1 ∨ 3 ≤ sackDupAcks a pe.1) ∧ y = st.una) ∨
+            sackIsLost a pe.1 y = true)) ∨
        (sackAgreed p = false ∧ fastRetransmitLoss a pe.1 t y = true) ∨
        ((lossEpisode a pe.1).1.isSome = true ∧ y = st.una ∧
          match lastTrigger pe.1 with

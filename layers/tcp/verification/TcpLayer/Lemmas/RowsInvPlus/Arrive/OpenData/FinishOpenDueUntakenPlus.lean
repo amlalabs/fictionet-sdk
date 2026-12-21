@@ -609,7 +609,11 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
      rw [hag, hlog, sackedBlocksSinceRto_snoc]
      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
      (old.2.2.2.first_owed.frame_drop id id rfl rfl id (fun _ => Nat.le_refl _) rfl rfl rfl
-       hag hlog hne)⟩
+       hag hlog hne)
+     (fun hft => by
+       rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
+       exact old.2.2.2.sack_dups_le hft)
+     (Nat.le_refl _)⟩
 
 end CoreSteps
 

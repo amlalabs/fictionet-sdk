@@ -253,7 +253,7 @@ theorem tick_timeWait_live_step {B E : Type}
         timer_hold_imp := id
         timer_hold_mono := id
         cold_def_eq := rfl
-        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (by dsimp only [TcpEffect.tickTailRow]) rfl
+        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (by dsimp only [TcpEffect.tickTailRow]) rfl rfl
         times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩
         probes_le := le_refl _
         same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },

@@ -361,13 +361,20 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val ∧
       self1.send_cold.loss_flight = c.send_cold.loss_flight := by
     split at h1
-    · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
+    · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
+      have hr0e : r0 = c.congestion.recovery := by
+        cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
+      subst hr0e
+      simp only [uncurry_apply_pair] at h1
+      obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, hinv, -, -, hsound⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-          sack sack_len _ hsacked hlim
+            incarnation.send := { c.send with max_window := mw },
+            incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+            recovery_exit := none } : conn.Conn B E)
+          sack sack_len _ ack hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
@@ -576,10 +583,17 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     exact ((TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_fast h3 hf2 (Or.inr f8.2)
       (fun hg => absurd hle2 (Nat.not_le_of_lt hg))).1 hle2).1
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
-  have e9 : entered = self3 ∨
+  have e9 : (TcpLayerTopDataGeneralGoSameAckFields.EcnKeep self3 entered ∧
+        entered.congestion = self3.congestion ∧
+        entered.timers.retransmit = self3.timers.retransmit ∧ entered.rtt = self3.rtt) ∨
       (TcpLayerTopDataGeneralGoSameAckFields.EcnEntry self3 entered ∧
         entered.timers.retransmit = self3.timers.retransmit ∧ entered.rtt = self3.rtt ∧
         self3.send.una.val < self3.send.max.val) := by
+    have keep (same : entered = self3) :
+        TcpLayerTopDataGeneralGoSameAckFields.EcnKeep self3 entered ∧
+          entered.congestion = self3.congestion ∧
+          entered.timers.retransmit = self3.timers.retransmit ∧ entered.rtt = self3.rtt := by
+      subst same; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     split at entryRun
     · split at entryRun
       · split at entryRun
@@ -590,17 +604,17 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
               rw [hd, k.2.2.2.1] at e
               cases e
             · exact Or.inr ⟨k, kt, kr, hlt⟩
-        · exact Or.inl (ok_inj entryRun).symm
-      · exact Or.inl (ok_inj entryRun).symm
-    · exact Or.inl (ok_inj entryRun).symm
+        · exact Or.inl (keep (ok_inj entryRun).symm)
+      · exact Or.inl (keep (ok_inj entryRun).symm)
+    · exact Or.inl (keep (ok_inj entryRun).symm)
   have e9t : entered.timers.retransmit = self3.timers.retransmit ∧ entered.rtt = self3.rtt := by
-    rcases e9 with k | ⟨-, kt, kr, -⟩
-    · rw [k]; exact ⟨rfl, rfl⟩
+    rcases e9 with ⟨-, -, kt, kr⟩ | ⟨-, kt, kr, -⟩
+    · exact ⟨kt, kr⟩
     · exact ⟨kt, kr⟩
   have e9o : entered.ecn.ece_owed = self3.ecn.ece_owed ∧
       entered.ecn.timer_hold = self3.ecn.timer_hold := by
-    rcases e9 with k | ⟨k, -⟩
-    · rw [k]; exact ⟨rfl, rfl⟩
+    rcases e9 with ⟨k, -⟩ | ⟨k, -⟩
+    · rw [k.1]; exact ⟨rfl, rfl⟩
     · rw [k.1]
       unfold TcpLayerArrive.sackEntryEcn
       split <;> exact ⟨rfl, rfl⟩
@@ -648,8 +662,8 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · rw [huna3, hmax3] at hlt; exact hlt
   -- without the marker the ACK check's tail keeps the ECN state
   have hsplit : c2.ecn = self3.ecn ∨ SackEntryMark c c2 ack := by
-    rcases e9 with k | ⟨k, -, -, hlt⟩
-    · left; rw [hrest.1, k]
+    rcases e9 with ⟨k, -⟩ | ⟨k, -, -, hlt⟩
+    · left; rw [hrest.1, k.1]
     · by_cases hon : c.agreed.ecn = .On
       · exact Or.inr (hmark k hlt hon)
       · left
@@ -688,10 +702,10 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       exact prior
     rw [← e1tim]
     exact (f12 old).trans m1
-  · rcases e9 with k | ⟨k, -, -, hlt⟩
+  · rcases e9 with ⟨_, hc, -⟩ | ⟨k, -, -, hlt⟩
     · exfalso
       have h3f : self3.congestion.recovery = .Fast := by
-        rw [← k, ← hrest.2.2]; exact hentF
+        rw [← congrArg congestion.Congestion.recovery hc, ← hrest.2.2]; exact hentF
       exact hnp (hnotfast3 hsum h3f)
     · exact hmark k hlt hon
 

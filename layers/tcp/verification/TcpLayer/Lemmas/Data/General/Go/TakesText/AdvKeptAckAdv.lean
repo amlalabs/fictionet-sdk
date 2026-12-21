@@ -90,7 +90,9 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
                 let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initialRow sack sack_len
-                  ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+                  (((c.send.una ≤ ack) && (ack ≤ c.send.max)) &&
+                    ((!(match c.congestion.recovery with | .Fast => true | _ => false)) ||
+                      (ack > c.congestion.recover))) ack
                 ok (next, found)
               else ok (initialRow, false)
             if (match c.agreed.ecn with | .Off => false | .On => true) &&

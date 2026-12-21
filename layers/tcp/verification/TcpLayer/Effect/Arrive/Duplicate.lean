@@ -183,7 +183,8 @@ def duplicateLossFlightRow (self4 : conn.Conn B E) (flight : U64) : conn.Conn B 
         send_cold :=
           { self4.incarnation.send_cold with
             loss_flight := flight,
-            sack_resent := 0#u64 } } }
+            sack_resent := 0#u64,
+            sack_dups := 0#u8 } } }
 
 /-- Recovery entry step on a fast retransmit: in Fast recovery, keeps the row;
 outside Fast recovery, initializes the recovery budget and caps successive

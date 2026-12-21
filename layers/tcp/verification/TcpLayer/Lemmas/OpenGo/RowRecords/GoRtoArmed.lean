@@ -312,7 +312,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
         have ackedUna' : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using ackedUna
         rcases outcome with same | entryFacts
         · have recover : c2.congestion.recover = c.congestion.recover := by
-            rw [cong, congestion, same]
+            rw [cong, congestion, same.congestion]
             exact ackedRecover
           refine Or.inl ⟨newAck, recover, ?_⟩
           by_cases f : c2.congestion.recovery = .Fast
@@ -321,14 +321,16 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
             obtain ⟨_, _, _, _, _, fastIff, inRec, _⟩ := hm.cong_sync hst.four est
             exact Or.inr ⟨est, (fastIff.mp cf).elim inRec id, le⟩
           · exact Or.inl (fun _ => f)
-        · have guard := entryFacts.recovery.guard
-          have fast := entryFacts.recovery.fast
-          have boundary := entryFacts.recovery.boundary
+        · obtain ⟨pre, hkeptPre, hentPre⟩ := entryFacts.recovery
+          have guard := hentPre.guard
+          have fast := hentPre.fast
+          have boundary : selected.congestion.recover.val + 1 = acked.send.max.val := by
+            have hb := hentPre.boundary; rw [hkeptPre.send] at hb; exact hb
           have c2fast : c2.congestion.recovery = .Fast := by
             rw [cong, congestion]
             exact fast
           have covered : c.congestion.recover.val + 1 ≤ ack.val := by
-            rw [ackedRecover, ackedUna'] at guard
+            rw [hkeptPre.congestion, ackedRecover, hkeptPre.send, ackedUna'] at guard
             omega
           have received :
               (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none := by

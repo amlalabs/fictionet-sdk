@@ -94,7 +94,7 @@ theorem prepared_round_reason {B E : Type}
   · cases hasIngest
     rename_i ingest
     have reason := (TcpLayerTopRoundIngest.ingest_sack_blocks_reason ingest.input ingest.output sack sack_len
-      ingest.inspect ingest.run len (by rw [ingest.una]; exact unaLower) (by rw [ingest.una]; exact unaLimit)
+      ingest.inspect ingest.newUna ingest.run len (by rw [ingest.una]; exact unaLower) (by rw [ingest.una]; exact unaLimit)
       (by rw [ingest.una, ingest.max]; exact unaMax) (by rw [ingest.una, ingest.max]; exact span)).2.2.2.2.2
     have cold := ingest.cold
     change ingest.input.incarnation.send_cold = row.incarnation.send_cold at cold
@@ -146,16 +146,17 @@ theorem advancing_ack_round_reason {B E : Type}
   obtain ⟨_, preparedClock, preparedCount⟩ := facts.prepared_count
   have rowRepair := facts.row_repair
   obtain ⟨run, ackedRecover, _⟩ := advance advancing
-  have selectedAcked : selected = acked := by
+  have selectedAcked : TcpLayerTopCloseArriveAckSyncSpec.SackStageKept acked selected := by
     rcases outcome with same | entryFacts
     · exact same
-    · have guard := entryFacts.recovery.guard
+    · obtain ⟨_, preKept, rec⟩ := entryFacts.recovery
+      have guard := rec.guard
       have positive : 0 < ack.val := by omega
       simp only [advancing, ↓reduceIte] at ackedUna
-      rw [ackedUna, ackedRecover] at guard
+      rw [preKept.congestion, preKept.send, ackedUna, ackedRecover] at guard
       omega
   have ackedFast : acked.congestion.recovery = .Fast := by
-    rw [rowCongestion, selectedAcked] at remainsFast
+    rw [rowCongestion, selectedAcked.congestion] at remainsFast
     exact remainsFast
   have preparedFast : prepared.congestion.recovery = .Fast := frame.recovery_kept.trans fast
   have preparedWithin : ¬ prepared.congestion.recover.val < ack.val := by
@@ -168,10 +169,10 @@ theorem advancing_ack_round_reason {B E : Type}
   have oldTiming : TcpLayerTopAckStageGate.RoundTiming before prepared :=
     ⟨by rw [preparedCold], by rw [preparedCold]⟩
   have finalTiming : TcpLayerTopAckStageGate.RoundTiming acked row :=
-    ⟨by rw [rowCold, selectedAcked], by rw [rowCold, selectedAcked]⟩
+    ⟨by rw [rowCold, selectedAcked.send_cold], by rw [rowCold, selectedAcked.send_cold]⟩
   refine ⟨?_, oldTiming.trans (feedback.timing.trans finalTiming), ?_, ?_⟩
-  · rw [rowCold, selectedAcked, ackedFacts.1, preparedCold]
-  · rw [rowCold, selectedAcked]
+  · rw [rowCold, selectedAcked.send_cold]; exact ackedFacts.1.trans (by rw [preparedCold])
+  · rw [rowCold, selectedAcked.send_cold]
     rcases feedback.count with kept | ⟨zero, covered | expired⟩
     · rw [kept]
       rcases prepared_round_reason preparedCount len unaLower unaLimit unaMax span with
@@ -184,9 +185,9 @@ theorem advancing_ack_round_reason {B E : Type}
       exact Or.inr ⟨zero, Or.inr (Or.inl expired)⟩
   · intro partialRepair
     have mode : acked.congestion.repair = .Partial := by
-      rw [rowCongestion, selectedAcked] at rowRepair
+      rw [rowCongestion, selectedAcked.congestion] at rowRepair
       exact rowRepair.trans partialRepair
-    rw [rowCold, rowResend, selectedAcked]
+    rw [rowCold, rowResend, selectedAcked.send_cold, selectedAcked.resend]
     exact ackedFacts.2.2.1 mode
 
 /-- A non-advancing ACK in fast recovery preserves round timing. Only SACK ingestion or
@@ -231,11 +232,12 @@ theorem same_ack_round_reason {B E : Type}
   have noEntry : ¬ DuplicateAckEntry prepared seg ack := fun entry => entry.2.2.2.1 preparedFast
   have ackedFast : acked.congestion.recovery = .Fast :=
     ((sameStage noAdvance).2 noEntry).2.trans preparedFast
-  have selectedAcked : selected = acked := by
+  have selectedAcked : TcpLayerTopCloseArriveAckSyncSpec.SackStageKept acked selected := by
     rcases outcome with same | entryFacts
     · exact same
-    · have none := entryFacts.recovery.idle
-      rw [ackedFast] at none
+    · obtain ⟨_, preKept, rec⟩ := entryFacts.recovery
+      have none := rec.idle
+      rw [preKept.congestion, ackedFast] at none
       cases none
   have duplicateFacts : TcpLayerTopAckStageGate.DupFast prepared acked := by
     by_cases isDuplicate : duplicateAckTest prepared seg ack = true
@@ -251,16 +253,16 @@ theorem same_ack_round_reason {B E : Type}
           (BlockCovers before sack sack_len ∨
             (before.congestion.repair = .Sack ∧ before.send_cold.ep_round_until.val < seq.FAR.val ∧
               before.send_cold.ep_round_until.val ≤ before.now.val))) := by
-    rw [rowCold, selectedAcked]
+    rw [rowCold, selectedAcked.send_cold]
     rcases duplicateFacts.count with kept | ⟨zero, repair, finite, elapsed⟩
     · rw [kept]
       exact prepared_round_reason preparedCount len unaLower unaLimit unaMax span
     · exact Or.inr ⟨zero, Or.inr ⟨frame.repair_kept.symm.trans repair,
         by rw [preparedCold] at finite; exact finite,
         by rw [preparedCold, preparedNow] at elapsed; exact elapsed⟩⟩
-  refine ⟨by rw [rowCold, selectedAcked, duplicateFacts.budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
-  · rw [rowCold, selectedAcked, duplicateFacts.timing.last, preparedCold]
-  · rw [rowCold, selectedAcked, duplicateFacts.timing.until_, preparedCold]
+  refine ⟨by rw [rowCold, selectedAcked.send_cold, duplicateFacts.budget, preparedCold], ⟨?_, ?_⟩, count, ?_⟩
+  · rw [rowCold, selectedAcked.send_cold, duplicateFacts.timing.last, preparedCold]
+  · rw [rowCold, selectedAcked.send_cold, duplicateFacts.timing.until_, preparedCold]
   · intro partialRepair
     have keptCount : row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent := by
       rcases count with kept | ⟨_, covered | ⟨mode, _⟩⟩
@@ -268,8 +270,8 @@ theorem same_ack_round_reason {B E : Type}
       · exact (noSack partialRepair covered.1).elim
       · rw [partialRepair] at mode
         cases mode
-    refine ⟨keptCount, by rw [rowCold, selectedAcked, duplicateFacts.partial_ack, preparedCold], ?_⟩
-    rw [rowResend, selectedAcked, duplicateFacts.partial_owed (frame.repair_kept.trans partialRepair)]
+    refine ⟨keptCount, by rw [rowCold, selectedAcked.send_cold, duplicateFacts.partial_ack, preparedCold], ?_⟩
+    rw [rowResend, selectedAcked.resend, duplicateFacts.partial_owed (frame.repair_kept.trans partialRepair)]
     exact preparedResend
 
 /-- Fast recovery entered after the old recovery point schedules the first repair. -/
@@ -298,10 +300,10 @@ theorem ack_stage_entry_first {B E : Type}
   have rowResend := facts.row_resend
   rw [rowResend]
   rcases outcome with same | entryFacts
-  · rw [same]
+  · rw [same.resend]
     by_cases advancing : before.send.una.val < ack.val
     · have kept : row.congestion.recover = before.congestion.recover := by
-        rw [rowCongestion, same]
+        rw [rowCongestion, same.congestion]
         exact (advance advancing).2.1
       have bound := keptAdvance advancing kept
       simp only [advancing, ↓reduceIte] at past
@@ -311,13 +313,13 @@ theorem ack_stage_entry_first {B E : Type}
       · exact (outcome.2.2.2.1 entered.1 entered.2).1
       · have sameRecovery := (kept entered).2.trans frame.recovery_kept
         have beforeFast : before.congestion.recovery = .Fast := by
-          rw [rowCongestion, same] at fast
+          rw [rowCongestion, same.congestion] at fast
           exact sameRecovery.symm.trans fast
         have bound := oldUna beforeFast
         simp only [advancing, ↓reduceIte] at past
         omega
-  · have first := entryFacts.recovery.first_owed
-    exact first
+  · obtain ⟨_, _, rec⟩ := entryFacts.recovery
+    exact rec.first_owed
 
 /-- **The native round facts of the ACK stage**, from the row `c` before it to the row `c2`
 after it.

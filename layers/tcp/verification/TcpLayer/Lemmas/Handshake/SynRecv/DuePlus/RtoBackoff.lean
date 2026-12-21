@@ -564,6 +564,7 @@ theorem rowRecords_synRecv_rto_backoff
         · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
         · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
           rw [hnext_rto, huna]; simp_all)
+      (fun _ => fields.sack_dups_zero)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 #print axioms rowRecords_synRecv_rto_backoff

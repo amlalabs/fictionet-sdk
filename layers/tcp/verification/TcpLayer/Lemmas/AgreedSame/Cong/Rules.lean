@@ -241,7 +241,7 @@ theorem lossDetectedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : S
   have hq := np_prefixes h hpe
   have noFast (t : Nat) (y : UInt32) : fastRetransmitLoss a pe.1 t y = fastRetransmitLoss a' pe.1 t y := by
     exact TcpLayerTopAgreedSameRttFns.fastRetransmitLoss_same a a' hq t y
-  simpa only [noFast, sndState_agreed_same a a' _ hq, dupAcks_eqA a a' hq, sackIsLost_eqA a a' hq,
+  simpa only [noFast, sndState_agreed_same a a' _ hq, dupAcks_eqA a a' hq, sackDupAcks_eqA a a' hq, sackIsLost_eqA a a' hq,
     lossEpisode_eqA a a' hq, acksNew_take a a' hq, rtoRecoveryPoint_eqA a a' hq] using H pe hpe
 
 /-- All eight congestion, ECN and loss rules at once, under `a'` on a log `a` and

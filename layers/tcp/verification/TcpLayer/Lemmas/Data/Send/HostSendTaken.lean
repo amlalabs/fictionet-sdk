@@ -649,7 +649,7 @@ theorem send_written_live_step
           (by rw [hrow'_eq]) (by rw [hrow'_eq])
           ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
            by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
-           by rw [hrow'_eq], by rw [hrow'_eq]⟩
+           by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
           (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])

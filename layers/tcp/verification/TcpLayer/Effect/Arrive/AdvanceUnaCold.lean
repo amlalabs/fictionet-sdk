@@ -70,7 +70,8 @@ def advanceUnaColdPreSample (self1 : conn.Conn B E) (ack : U64)
             r1_advised := false },
         send_cold :=
           { self1.incarnation.send_cold with
-            urgent_active := advanceUnaColdUrgentActive self1.incarnation.send_cold ack } },
+            urgent_active := advanceUnaColdUrgentActive self1.incarnation.send_cold ack,
+            sack_dups := 0#u8 } },
     reopen := { self1.reopen with from_tw := false },
     sacked := sacked }
 

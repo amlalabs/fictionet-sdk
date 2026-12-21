@@ -164,6 +164,8 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   iw_eq : (after.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)
   /-- Only Limited Transmit's fields of `send_cold` are cleared: the initial window's count stays. -/
   iw_sent_eq : after.send_cold.iw_sent = row.send_cold.iw_sent
+  /-- Retransmission timeout clears the SACK duplicate-ACK counter. -/
+  sack_dups_zero : after.send_cold.sack_dups = 0#u8
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/

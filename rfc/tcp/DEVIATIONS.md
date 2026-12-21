@@ -727,3 +727,42 @@ Kinds:
   takes the incoming connection cleanly as a distinct incarnation, as Linux
   `tcp_timewait_state_process` (`TCP_TW_SYN`) does.
 - **Goes away:** no.
+
+## First-segment loss without SACK follows RFC 6582 section 3.2
+
+- **Does:** when SACK was not agreed (`Sack::Off`), `recover` starts at ISS
+  and entering fast retransmit on three duplicate ACKs requires
+  `SND.UNA - 1 > recover` (`covers`). If the connection's very first data
+  segment (`SND.UNA = ISS + 1`) is lost before any data octet is cumulatively
+  acknowledged, three duplicate ACKs do not start fast retransmit; the
+  retransmission timer resends it. When SACK was agreed (`Sack::On`),
+  RFC 6675 section 2 and section 5 `DupAcks` (counted on incoming ACKs carrying
+  new SACK octets above `SND.UNA`) starts fast recovery on the third such ACK
+  whenever `SND.UNA - 1 >= recover` (including `SND.UNA = ISS + 1`).
+- **RFC 6582 3.2:** initializes `recover` to the initial send sequence number
+  and requires the cumulative acknowledgment to cover more than `recover`
+  (`ack - 1 > recover`) to enter fast retransmit. **RFC 6675 5:** enters SACK
+  loss recovery when `DupAcks >= DupThresh` or `IsLost(HighACK + 1)`, blocked
+  after a timeout only while `HighACK < RecoveryPoint` (section 5.1).
+- **Kind:** Chooses (matches the RFC text literally; noted because Linux 6.8
+  with `tcp_sack=0` enters fast recovery from `TCP_CA_Open` on the third
+  duplicate ACK for a passive-open sender and on the fourth for an active-open
+  sender whose first duplicate ACK advances `snd_wl1` as a window update).
+- **Goes away:** no.
+
+## Bounded sender SACK scoreboard caps duplicate-ACK novelty below dropped ranges
+
+- **Does:** the sender's SACK scoreboard holds at most `Config::runs` merged
+  runs. When a discontiguous SACK block overflows the table, or a cumulative
+  ACK prunes a run extending past `SND.UNA`, `dropped` rises to that range's
+  end. A later SACK block with no octet strictly past `dropped` does not
+  increment `sack_dups`, so losing scoreboard detail can delay SACK duplicate
+  counting but never double-counts a previously reported block.
+- **RFC 6675 2:** defines a SACK duplicate acknowledgment over the unbounded
+  set of previously unacknowledged and un-SACKed octets between `HighACK` and
+  `HighData`.
+- **Kind:** Adds a limit (bounded scoreboard storage).
+- **Why:** per-connection storage is fixed in `Config::runs`; refusing to count
+  octets at or below `dropped` keeps `sack_dups <= sackDupAcks` sound against
+  the unbounded specification.
+- **Goes away:** no.

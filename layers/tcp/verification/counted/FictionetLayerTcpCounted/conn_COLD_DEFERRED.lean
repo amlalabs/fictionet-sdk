@@ -82,11 +82,12 @@ def conn.Conn.refresh_cold_mask
       (self.early.len > 0#usize)) || b4) || (¬ b5))))
   let i1 ←
     _root_.Counted.lift (lift (UScalar.cast_fromBool .U8
-      (((((((((self.incarnation.send_cold.urgent_active ||
+      ((((((((((self.incarnation.send_cold.urgent_active ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
-      (self.sacked.len > 0#usize)) || self.reopen.from_tw) ||
-      self.incarnation.retrans.r1_advised) || self.incarnation.ecn.timer_hold)
-      || b6) || (¬ b7)) || self.incarnation.recv_cold.urgent_signaled)))
+      (self.sacked.len > 0#usize)) || (self.incarnation.send_cold.sack_dups >
+      0#u8)) || self.reopen.from_tw) || self.incarnation.retrans.r1_advised) ||
+      self.incarnation.ecn.timer_hold) || b6) || (¬ b7)) ||
+      self.incarnation.recv_cold.urgent_signaled)))
   let i2 ← _root_.Counted.lift (i1 <<< 1#i32)
   let i3 ← _root_.Counted.lift (lift (i ||| i2))
   let i4 ← _root_.Counted.lift (lift (conn.COLD_DEFERRED ||| conn.COLD_IW))

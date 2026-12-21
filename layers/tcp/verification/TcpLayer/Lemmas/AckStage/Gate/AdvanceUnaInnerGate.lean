@@ -11,6 +11,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
@@ -376,77 +377,65 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/
-theorem enter_sack_gate (x d : conn.Conn B E) (ece adv : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv = ok d) :
+theorem enter_sack_gate (x d : conn.Conn B E) (ece adv newSack : Bool)
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv newSack = ok d) :
     d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
       (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → LimitedMask x →
         Entered d) := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
-  have hr : r = x.incarnation.congestion.recovery ∧
-      (b = true ↔ x.incarnation.congestion.recovery = .None) := by
-    cases hx : x.incarnation.congestion.recovery <;> rw [hx] at hrb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> simp
-  obtain ⟨hr1, hb⟩ := hr
-  subst hr1
-  have same : d = x → d.send.next = x.send.next ∧ (LimitedMask x → LimitedMask d) ∧
-      (x.congestion.recovery ≠ .Fast → d.congestion.recovery = .Fast → LimitedMask x →
-        Entered d) := fun e => by
-    subst e; exact ⟨rfl, id, fun nf f => absurd f nf⟩
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
-  · exact same (ok_inj h).symm
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact same (ok_inj h).symm
-  split at h
-  · exact same (ok_inj h).symm
-  obtain ⟨i1, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact same (ok_inj h).symm
-  obtain ⟨o, _, h⟩ := bind_ok_inv h
-  obtain ⟨flight, _, h⟩ := bind_ok_inv h
-  obtain ⟨df, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c, c1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨c2, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  obtain ⟨d11, d12, d13, d14, -, -⟩ := cap_successive_loss_gate iR iM eR eM _ self1 _ _ _ h1
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have k2 : self2.send = self1.send ∧ self2.send_cold = self1.send_cold ∧
-      self2.cold_mask = self1.cold_mask := by
-    split at h2
-    · obtain ⟨_, _, h2⟩ := bind_ok_inv h2
-      rw [← ok_inj h2]; exact ⟨rfl, rfl, rfl⟩
-    · rw [← ok_inj h2]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨self3, h3, h⟩ := bind_ok_inv h
-  obtain ⟨c31, -, -, -, -, -, -, _, _⟩ := clear_limited_gate iR iM eR eM _ self3 h3
-  obtain ⟨i2, _, h⟩ := bind_ok_inv h
-  obtain ⟨self4, h4, h⟩ := bind_ok_inv h
-  obtain ⟨d41, d42, d43, d44, d45, d46, d47, d48⟩ := init_budget_gate iR iM eR eM _ self4 _ _ _ h4
-  obtain ⟨⟨e, b1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨es, _, h⟩ := bind_ok_inv h
-  obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ d h
-  have lim2 : LimitedMask x → LimitedMask self2 := fun hl => by
-    refine hl.of_eq ?_ ?_
-    · rw [k2.2.1, d13]
-    · unfold limBit; rw [k2.2.2, d14]
-  have zero3 : LimitedMask x → self3.send_cold.limited_credit = 0#u8 := fun hl =>
-    clear_limited_zero iR iM eR eM _ self3 (lim2 hl) h3
-  refine ⟨?_, fun hl => LimitedMask.of_zero ?_, fun _ _ hl => {
-    first_owed := rfl, sent_zero := ?_, budget_positive := ?_,
-    partial_unseen := ?_, credit_zero := ?_ }⟩
-  · show self4.send.next = x.send.next
-    rw [d41]
-    show self3.send.next = x.send.next
-    rw [c31, k2.1, d11]
-  · show self4.send_cold.limited_credit = 0#u8
-    rw [d45]; exact zero3 hl
-  · exact d47
-  · exact d46
-  · exact d48
-  · show self4.send_cold.limited_credit = 0#u8
-    rw [d45]; exact zero3 hl
+  have dup_lim : ∀ {r : conn.Conn B E}, TcpEffect.EnterSackDupStep iR iM eR eM x newSack r →
+      r.send = x.send ∧ r.congestion = x.congestion ∧ r.send_cold.limited_credit = x.send_cold.limited_credit ∧
+      limBit r = limBit x := by
+    intro r ds
+    cases ds with
+    | bump_inc _ _ _ _ _ _ href =>
+      obtain ⟨_, rfl, bit⟩ := refresh_gate iR iM eR eM _ _ href
+      exact ⟨rfl, rfl, rfl, bit⟩
+    | bump_cap _ _ _ _ _ href =>
+      obtain ⟨_, rfl, bit⟩ := refresh_gate iR iM eR eM _ _ href
+      exact ⟨rfl, rfl, rfl, bit⟩
+    | keep _ => exact ⟨rfl, rfl, rfl, rfl⟩
+  cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | inRecovery _ => exact ⟨rfl, id, fun nf f => absurd f nf⟩
+  | beforeRecover _ dupStep _ _ =>
+    obtain ⟨hs, hc, hlc, hlb⟩ := dup_lim dupStep
+    exact ⟨congrArg conn.Sending.next hs, fun hl => hl.of_eq hlc hlb,
+      fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
+  | noFlight _ _ _ _ => exact ⟨rfl, id, fun nf f => absurd f nf⟩
+  | noLostEdge _ dupStep _ _ _ _ _ _ =>
+    obtain ⟨hs, hc, hlc, hlb⟩ := dup_lim dupStep
+    exact ⟨congrArg conn.Sending.next hs, fun hl => hl.of_eq hlc hlb,
+      fun nf f => absurd (by rw [hc] at f; exact f) nf⟩
+  | @entered _ _ _ _ _ _ _ self1 self2 self4 self5 _ _ dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
+    obtain ⟨hs, _, hlc, hlb⟩ := dup_lim dupStep
+    obtain ⟨d11, d12, d13, d14, -, -⟩ := cap_successive_loss_gate iR iM eR eM _ self2 _ _ _ capRun
+    obtain ⟨c31, -, -, -, -, -, -, _, _⟩ := clear_limited_gate iR iM eR eM _ self4 clearRun
+    obtain ⟨d41, d42, d43, d44, d45, d46, d47, d48⟩ := init_budget_gate iR iM eR eM _ self5 _ _ _ budgetRun
+    obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ d refreshRun
+    have k2 : (TcpEffect.enterSackCapCwnd self1 self2 ece).send = self2.send ∧
+        (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold = self2.send_cold ∧
+        (TcpEffect.enterSackCapCwnd self1 self2 ece).cold_mask = self2.cold_mask := by
+      cases ece <;> exact ⟨rfl, rfl, rfl⟩
+    have lim2 : LimitedMask x → LimitedMask (TcpEffect.enterSackCapCwnd self1 self2 ece) := fun hl => by
+      refine hl.of_eq ?_ ?_
+      · rw [k2.2.1, d13]; exact hlc
+      · unfold limBit; rw [k2.2.2, d14]; exact hlb
+    have zero3 : LimitedMask x → self4.send_cold.limited_credit = 0#u8 := fun hl =>
+      clear_limited_zero iR iM eR eM _ self4 (lim2 hl) clearRun
+    refine ⟨?_, fun hl => LimitedMask.of_zero ?_, fun _ _ hl => {
+      first_owed := rfl, sent_zero := ?_, budget_positive := ?_,
+      partial_unseen := ?_, credit_zero := ?_ }⟩
+    · show self5.send.next = x.send.next
+      rw [d41]
+      show self4.send.next = x.send.next
+      rw [c31, k2.1, d11]
+      exact congrArg conn.Sending.next hs
+    · show self5.send_cold.limited_credit = 0#u8
+      rw [d45]; exact zero3 hl
+    · exact d47
+    · exact d46
+    · exact d48
+    · show self5.send_cold.limited_credit = 0#u8
+      rw [d45]; exact zero3 hl
 
 theorem SideKeep.of_refresh {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : SideKeep x d := by
@@ -525,8 +514,8 @@ theorem handle_ece_gate (x d : conn.Conn B E)
       exact ⟨k.send_next, k.resend, k.send_cold, k.limited_bit, k.initial_window_bit⟩
 
 theorem ingest_gate (x d : conn.Conn B E)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (insp l : Bool)
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len insp = ok (l, d)) :
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (insp : Bool) (newUna : U64) (l : Bool)
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len insp newUna = ok (l, d)) :
     d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
       d.send_cold = { x.send_cold with ep_seg_sent := d.send_cold.ep_seg_sent } ∧
       (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
@@ -536,7 +525,7 @@ theorem ingest_gate (x d : conn.Conn B E)
   obtain ⟨limit, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨s, r, cov, lr⟩, hloop, h⟩ := bind_ok_inv h
   have hs : s = x.incarnation.send :=
-    ingest_loop_send eR eM x.incarnation.send sack insp limit _ _ 0#usize x.sacked false false _
+    ingest_loop_send eR eM x.incarnation.send sack insp newUna limit _ _ 0#usize x.sacked false false _
       rfl hloop
   subst hs
   simp only [uncurry_apply_pair] at h

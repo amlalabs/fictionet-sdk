@@ -530,10 +530,11 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     cases conn.COLD_IW.val.testBit bit <;> simp
   have hRxQuiet : coldRx preRefr5 = false := by
     unfold coldRx
-    change (((((((((clientRow.incarnation.send_cold.urgent_active ||
+    change ((((((((((clientRow.incarnation.send_cold.urgent_active ||
       (clientRow.incarnation.send_cold.prev_loss_end != 0#u64)) ||
       (match clientEstab.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
-      (0 < clientRow.sacked.len.val)) || clientRow.reopen.from_tw) || false) ||
+      (0 < clientRow.sacked.len.val)) ||
+      (0 < clientRow.incarnation.send_cold.sack_dups.val)) || clientRow.reopen.from_tw) || false) ||
       clientRow.incarnation.ecn.timer_hold) ||
       (match clientRow.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
       (match clientRow.settings.algorithm with | .Reno => false | .Cubic => true)) ||

@@ -405,7 +405,9 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
             (match c.agreed.sack with | .Off => false | .On => true) then
           do
             let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len
-              ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+              (((c.send.una ≤ ack) && (ack ≤ c.send.max)) &&
+                ((!(match c.congestion.recovery with | .Fast => true | _ => false)) ||
+                  (ack > c.congestion.recover))) ack
             ok (next, found)
           else ok (initial, false)
         if (match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -623,7 +625,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
     (emitCwndRed := reduced) htr (by exact_flag hnp) htime hend hrst hab hla htw
-    ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
+    ⟨hol, hlossOk.elim (fun ⟨hs, hd⟩ => Or.inl ⟨hs, hd.imp (fun ⟨d, u⟩ => ⟨Or.inl d, u⟩) id⟩) (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
     (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv
     cases hv

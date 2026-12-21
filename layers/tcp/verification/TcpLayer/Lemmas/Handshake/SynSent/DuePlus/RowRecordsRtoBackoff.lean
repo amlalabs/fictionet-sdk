@@ -511,6 +511,7 @@ theorem rowRecords_synSent_rto_backoff
         · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
           rw [hnext_rto, huna]
           by_cases hui : row.send.una = row.send.iss <;> simp [hui])
+      (fun _ => fields.sack_dups_zero)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 #print axioms rowRecords_synSent_rto_backoff

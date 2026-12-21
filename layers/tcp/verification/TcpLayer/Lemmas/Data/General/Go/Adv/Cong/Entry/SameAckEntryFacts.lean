@@ -125,8 +125,8 @@ units, rounded up (RFC 5681 section 4.3, as `duplicate_first_cold`'s). Read
 from the translated code. -/
 theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
-    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
-    (hne : next ≠ row) :
+    {ended newSack : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next)
+    (hne : next.congestion.recovery ≠ row.congestion.recovery) :
     next.congestion.duplicate_acks = row.congestion.duplicate_acks ∧
       next.congestion.round_end = row.congestion.round_end ∧
       next.send_cold.loss_flight.val = row.send.max.val - row.send.una.val ∧
@@ -143,13 +143,17 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       next.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
       (ended = true → next.recovery_exit = some ⟨row.congestion.cwnd, row.congestion.ssthresh,
         row.congestion.mss⟩) := by
-  match (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended next).mp run with
-  | .inRecovery _ | .beforeRecover .. | .noFlight .. | .noLostEdge .. =>
+  match (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended newSack next).mp run with
+  | .inRecovery _ | .noFlight .. =>
     exact absurd rfl hne
+  | .beforeRecover _ dup .. | .noLostEdge _ dup .. =>
+    obtain ⟨_, _, hs⟩ := dup.exists_shape
+    exact absurd (by rw [hs]) hne
   | .entered (flight := flight) (dataFlight := dataFlight) (maxPrev := rec) (c := cg) (cc := cc)
-      (self1 := self1) (self3 := self3) (self4 := self4) (recNone := _hr) (flightOk := flightRun)
-      (ccStep := ccStep) (capOk := capRun) (clearOk := clearRun) (budgetOk := budgetRun)
-      (refreshOk := refreshRun) .. =>
+      (self1 := self1) (self2 := self2) (self4 := self4) (self5 := self5) (recNone := _hr)
+      (dupStep := dupStep) (flightOk := flightRun) (ccStep := ccStep) (capOk := capRun)
+      (clearOk := clearRun) (budgetOk := budgetRun) (refreshOk := refreshRun) .. =>
+  obtain ⟨dups0, mask0, hself1⟩ := dupStep.exists_shape
   have flightVal : flight.val = row.send.max.val - row.send.una.val := by
     obtain ⟨f, fRun, fVal⟩ :=
       TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.max row.incarnation.send.una
@@ -159,79 +163,80 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
   have start : cg.duplicate_acks = row.congestion.duplicate_acks ∧
       cg.round_end = row.congestion.round_end := by
     cases ccStep with
-    | reno _ _ => exact ⟨rfl, rfl⟩
+    | reno _ _ => exact ⟨by rw [hself1], by rw [hself1]⟩
     | cubic _ lossRun =>
+      have hmss1 : self1.congestion.mss.val ≤ 65535 := by rw [hself1]; exact hmss
       obtain ⟨cg', _, lossRun', -, -, -, -, lossRe, lossDup, -, -⟩ :=
         TcpLayerTopCloseArriveCcSpec.cubic_on_loss_total_spec
-          row.incarnation.congestion row.incarnation.cc.cubic dataFlight hmss
+          self1.incarnation.congestion self1.incarnation.cc.cubic dataFlight hmss1
       rw [lossRun'] at lossRun
       obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj lossRun)
-      exact ⟨lossDup, lossRe⟩
-  have threshold : (TcpEffect.enterSackCapSsthresh row ece cg).duplicate_acks = cg.duplicate_acks ∧
-      (TcpEffect.enterSackCapSsthresh row ece cg).round_end = cg.round_end := by
+      exact ⟨by rw [lossDup, hself1], by rw [lossRe, hself1]⟩
+  have threshold : (TcpEffect.enterSackCapSsthresh self1 ece cg).duplicate_acks = cg.duplicate_acks ∧
+      (TcpEffect.enterSackCapSsthresh self1 ece cg).round_end = cg.round_end := by
     dsimp only [TcpEffect.enterSackCapSsthresh]
     cases ece <;> exact ⟨rfl, rfl⟩
-  have capFacts : self1.congestion.duplicate_acks = cg.duplicate_acks ∧
-      self1.congestion.round_end = cg.round_end ∧ self1.send_cold = row.send_cold ∧
-      self1.send = row.send ∧ self1.recovery_exit = TcpEffect.enterSackExit row ended := by
+  have capFacts : self2.congestion.duplicate_acks = cg.duplicate_acks ∧
+      self2.congestion.round_end = cg.round_end ∧ self2.send_cold = self1.send_cold ∧
+      self2.send = self1.send ∧ self2.recovery_exit = TcpEffect.enterSackExit self1 ended := by
     cases (TcpEffect.cap_successive_loss_effect iR iM eR eM
-        (TcpEffect.enterSackPreCap row ece ended cg cc)
+        (TcpEffect.enterSackPreCap self1 ece ended cg cc)
         row.incarnation.send.una row.incarnation.congestion.cwnd
-        row.incarnation.congestion.ssthresh self1).mp capRun <;>
+        row.incarnation.congestion.ssthresh self2).mp capRun <;>
       exact ⟨threshold.1, threshold.2, rfl, rfl, rfl⟩
-  have eceFacts : (TcpEffect.enterSackCapCwnd row self1 ece).congestion.duplicate_acks =
-        self1.congestion.duplicate_acks ∧
-      (TcpEffect.enterSackCapCwnd row self1 ece).congestion.round_end =
-        self1.congestion.round_end ∧
-      (TcpEffect.enterSackCapCwnd row self1 ece).send_cold = self1.send_cold ∧
-      (TcpEffect.enterSackCapCwnd row self1 ece).send = self1.send ∧
-      (TcpEffect.enterSackCapCwnd row self1 ece).recovery_exit = self1.recovery_exit := by
+  have eceFacts : (TcpEffect.enterSackCapCwnd self1 self2 ece).congestion.duplicate_acks =
+        self2.congestion.duplicate_acks ∧
+      (TcpEffect.enterSackCapCwnd self1 self2 ece).congestion.round_end =
+        self2.congestion.round_end ∧
+      (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold = self2.send_cold ∧
+      (TcpEffect.enterSackCapCwnd self1 self2 ece).send = self2.send ∧
+      (TcpEffect.enterSackCapCwnd self1 self2 ece).recovery_exit = self2.recovery_exit := by
     dsimp only [TcpEffect.enterSackCapCwnd]
     cases ece <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  have clearFacts : self3.congestion = (TcpEffect.enterSackCapCwnd row self1 ece).congestion ∧
-      self3.send_cold.prev_loss_start = (TcpEffect.enterSackCapCwnd row self1 ece).send_cold.prev_loss_start ∧
-      self3.send_cold.prev_loss_end = (TcpEffect.enterSackCapCwnd row self1 ece).send_cold.prev_loss_end ∧
-      self3.send = (TcpEffect.enterSackCapCwnd row self1 ece).send ∧
-      self3.send_cold.largest_flight_segment = (TcpEffect.enterSackCapCwnd row self1 ece).send_cold.largest_flight_segment ∧
-      self3.recovery_exit = (TcpEffect.enterSackCapCwnd row self1 ece).recovery_exit := by
+  have clearFacts : self4.congestion = (TcpEffect.enterSackCapCwnd self1 self2 ece).congestion ∧
+      self4.send_cold.prev_loss_start = (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold.prev_loss_start ∧
+      self4.send_cold.prev_loss_end = (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold.prev_loss_end ∧
+      self4.send = (TcpEffect.enterSackCapCwnd self1 self2 ece).send ∧
+      self4.send_cold.largest_flight_segment = (TcpEffect.enterSackCapCwnd self1 self2 ece).send_cold.largest_flight_segment ∧
+      self4.recovery_exit = (TcpEffect.enterSackCapCwnd self1 self2 ece).recovery_exit := by
     rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have send3 : self3.incarnation.send = row.incarnation.send :=
-    clearFacts.2.2.2.1.trans (eceFacts.2.2.2.1.trans capFacts.2.2.2.1)
-  have lfs3 : self3.incarnation.send_cold.largest_flight_segment =
+  have send4 : self4.incarnation.send = row.incarnation.send :=
+    clearFacts.2.2.2.1.trans (eceFacts.2.2.2.1.trans (capFacts.2.2.2.1.trans (by rw [hself1])))
+  have lfs4 : self4.incarnation.send_cold.largest_flight_segment =
       row.send_cold.largest_flight_segment :=
     clearFacts.2.2.2.2.1.trans
-      (congrArg (·.largest_flight_segment) (eceFacts.2.2.1.trans capFacts.2.2.1))
+      ((congrArg (·.largest_flight_segment) (eceFacts.2.2.1.trans capFacts.2.2.1)).trans (by rw [hself1]))
   obtain ⟨bud, budgetShape, budgetVal⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_value_spec
-    iR iM eR eM (TcpEffect.enterSackPreBudget self3 flight rec)
+    iR iM eR eM (TcpEffect.enterSackPreBudget self4 flight rec)
     flight row.incarnation.send.una row.incarnation.send.max
-  have budgetRow := init_budget_bound_row budgetVal send3 lfs3 flightVal
+  have budgetRow := init_budget_bound_row budgetVal send4 lfs4 flightVal
   rw [budgetShape] at budgetRun
-  have e4 := ok_inj budgetRun
+  have e5 := ok_inj budgetRun
   obtain ⟨_, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-    (TcpEffect.enterSackPreRefresh row self4)
+    (TcpEffect.enterSackPreRefresh row self5)
   rw [maskRun] at refreshRun
   obtain rfl := (ok_inj refreshRun).symm
-  subst e4
+  subst e5
   have hexit_eq : ended = true →
-      TcpEffect.enterSackExit row ended =
+      TcpEffect.enterSackExit self1 ended =
         some ⟨row.congestion.cwnd, row.congestion.ssthresh, row.congestion.mss⟩ := by
-    intro hend; simp [TcpEffect.enterSackExit, hend]
+    intro hend; simp [TcpEffect.enterSackExit, hend, hself1]
   refine ⟨?_, ?_, ?_, rfl, ?_, ?_, budgetRow, ?_, fun hend => ?_⟩
-  · change self3.congestion.duplicate_acks = _
+  · change self4.congestion.duplicate_acks = _
     rw [clearFacts.1, eceFacts.1, capFacts.1, start.1]
-  · change self3.congestion.round_end = _
+  · change self4.congestion.round_end = _
     rw [clearFacts.1, eceFacts.2.1, capFacts.2.1, start.2]
   · change flight.val = _
     exact flightVal
-  · change self3.send_cold.prev_loss_start = _
-    rw [clearFacts.2.1, eceFacts.2.2.1, capFacts.2.2.1]
-  · change self3.send_cold.prev_loss_end = _
-    rw [clearFacts.2.2.1, eceFacts.2.2.1, capFacts.2.2.1]
-  · change self3.send_cold.largest_flight_segment = _
-    exact lfs3
-  · change self3.recovery_exit = _
+  · change self4.send_cold.prev_loss_start = _
+    rw [clearFacts.2.1, eceFacts.2.2.1, capFacts.2.2.1, hself1]
+  · change self4.send_cold.prev_loss_end = _
+    rw [clearFacts.2.2.1, eceFacts.2.2.1, capFacts.2.2.1, hself1]
+  · change self4.send_cold.largest_flight_segment = _
+    exact lfs4
+  · change self4.recovery_exit = _
     rw [clearFacts.2.2.2.2.2, eceFacts.2.2.2.2, capFacts.2.2.2.2, hexit_eq hend]
 
 #print axioms enter_sack_recovery_entered
@@ -258,7 +263,7 @@ theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Conges
     (pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3 c3 c2.sacked)
     (sec : TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
       r3 c2.sacked c2.congestion)
-    {ended : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece ended = ok d)
+    {ended newSack : Bool} (run : arrive.Conn.enter_sack_recovery iR iM eR eM r3 ece ended newSack = ok d)
     (hcong : c2.congestion = d.congestion) (hcold : c2.send_cold = d.send_cold) :
     c2.congestion.duplicate_acks = c3.duplicate_acks ∧
       c2.congestion.round_end = c3.round_end ∧
@@ -274,7 +279,7 @@ theorem same_ack_entry_facts {c r3 d c2 : conn.Conn B E} {c3 : congestion.Conges
           c.send_cold.largest_flight_segment.val - 1) /
             c.send_cold.largest_flight_segment.val) / 2) 1) := by
   obtain ⟨pu, pm, -, pcong, ppls, pple, -, piss, pfin, plfs⟩ := pre
-  have hne : d ≠ r3 := by
+  have hne : d.congestion.recovery ≠ r3.congestion.recovery := by
     intro same
     have h0 := sec.1
     have h1 := sec.2.2.2.2.1
@@ -302,15 +307,15 @@ theorem entry_sec {x d c2 : conn.Conn B E} {ece : Bool}
     (hrecX : x.congestion.recovery = .None)
     (tail : CcKeep d c2) (hentered : c2.congestion.recovery = .Fast)
     {adv : Bool}
-    (branch : d = x ∨ (arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv = ok d ∧
+    (branch : d.congestion = x.congestion ∨ (∃ newSack : Bool,
+      arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv newSack = ok d ∧
       TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
         x x.sacked d.congestion)) :
     TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
       x x.sacked c2.congestion := by
   obtain ⟨tcong, -, -⟩ := tail
-  rcases branch with same | ⟨-, sec⟩
-  · subst same
-    rw [tcong, hrecX] at hentered
+  rcases branch with same | ⟨-, -, sec⟩
+  · rw [tcong, same, hrecX] at hentered
     cases hentered
   · rw [tcong]; exact sec
 

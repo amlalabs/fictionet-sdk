@@ -303,7 +303,7 @@ leaves against the history with those blocks appended; every octet of that
 board is on the board it was given or in one of those blocks. -/
 theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect : Bool)
-    (limit : Usize) (last : U64) (hlimit : limit.val ≤ 4)
+    (new_una : U64) (limit : Usize) (last : U64) (hlimit : limit.val ≤ 4)
     (hU : 4294967296 ≤ sending.una.val) (hulim : sending.una.val < seq.LIMIT.val)
     (hUM : sending.una.val ≤ sending.max.val)
     (hspan : sending.max.val - sending.una.val < 2147483648) :
@@ -313,7 +313,7 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
       HistOk sending.una.val sending.max.val runs.dropped.val
         (boardOf (lwE.view runs.rows) runs.len) H →
       ∃ runs' covered' learned',
-        arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
+        arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect new_una limit
             last covered j learned = ok (sending, runs', covered', learned') ∧
         RunsInv lwE runs' (sending.una.val + 1) sending.max.val ∧
         HistOk sending.una.val sending.max.val runs'.dropped.val
@@ -331,7 +331,8 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
               (specValid sending.una.val sending.max.val),
             ∃ p, runs.dropped.val ≤ p ∧ sending.una.val + seqOff sending.una.val blk.left ≤ p ∧
               p < sending.una.val + seqOff sending.una.val blk.right ∧
-              ¬ inBoard (boardOf (lwE.view runs.rows) runs.len) p) := by
+              ¬ inBoard (boardOf (lwE.view runs.rows) runs.len) p ∧
+              new_una.val < sending.una.val + seqOff sending.una.val blk.left) := by
   intro k
   induction k with
   | zero =>
@@ -415,39 +416,50 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
         · rcases hplaced with ⟨hb, hd⟩ | hon
           · exact Or.inl ⟨hb, hd⟩
           · exact Or.inr hon
-      have hnew : ∃ isNew : Bool,
-          (if inspect then if learned then ok (runs, false) else do
+      have hnew : ∃ learned2 : Bool,
+          (if (inspect && decide (¬ learned = true)) && decide (left > new_una) then do
             let i1 ← seq.max64 left runs.dropped
             let (lo, hi) ← assemble.Runs.first_hole eR eM runs i1 right
-            ok (runs, lo < hi)
-          else ok (runs, false)) = ok (runs, isNew) ∧
-          (isNew = true → ∃ p, runs.dropped.val ≤ p ∧ left.val ≤ p ∧ p < right.val ∧
-            ¬ inBoard (boardOf (lwE.view runs.rows) runs.len) p) := by
-        cases inspect <;> cases learned <;> try exact ⟨false, rfl, fun e => by cases e⟩
-        obtain ⟨m, hm, mVal⟩ := TcpEffect.max64_exists left runs.dropped
-        obtain ⟨lo, hi, hhole⟩ :=
-          TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs m right hruns.1
-        refine ⟨decide (lo < hi), by simp only [↓reduceIte, Bool.false_eq_true,
-          hm, hhole, bind_ok, uncurry_apply_pair], fun new => ?_⟩
-        have nonempty : lo.val < hi.val := of_decide_eq_true new
-        rw [TcpLayerScoreboard.runs_first_hole_eq eR eM lwE] at hhole
-        rcases TcpLayerScoreboard.first_hole_rfc _ _ _ _ _ _ hhole hruns.apart with
-          ⟨_, loEq, hiEq⟩ | ⟨_, fromLe, _, ⟨_, toLe, hole⟩ | ⟨loEq, hiEq⟩⟩
-        · omega
-        · refine ⟨lo.val, by omega, by omega, by omega, ?_⟩
-          rintro ⟨q, member, low, high⟩
-          have absent := hole lo.val (Nat.le_refl _) nonempty
-          unfold TcpProtoSpec.SackRecovery.sacked at absent
-          have present : ((boardOf (lwE.view runs.rows) runs.len).any
-              (fun r => decide (r.1 ≤ lo.val) && decide (lo.val < r.2))) = true :=
-            List.any_eq_true.mpr ⟨q, member, by simp [low, high]⟩
-          rw [present] at absent
-          cases absent
-        · omega
-      obtain ⟨isNew, hisNew, hole⟩ := hnew
+            let b ← if lo < hi then ok true else ok learned
+            ok (runs, b)
+          else ok (runs, learned)) = ok (runs, learned2) ∧
+          (learned2 = true → learned = true ∨ (new_una.val < left.val ∧
+            ∃ p, runs.dropped.val ≤ p ∧ left.val ≤ p ∧ p < right.val ∧
+              ¬ inBoard (boardOf (lwE.view runs.rows) runs.len) p)) := by
+        by_cases hcond : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = true
+        · simp only [hcond, ↓reduceIte]
+          have hgt : new_una.val < left.val := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq, gt_iff_lt] at hcond
+            exact hcond.2
+          obtain ⟨m, hm, mVal⟩ := TcpEffect.max64_exists left runs.dropped
+          obtain ⟨lo, hi, hhole⟩ :=
+            TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs m right hruns.1
+          by_cases hlt : lo < hi
+          · refine ⟨true, by simp only [hm, hhole, hlt, ↓reduceIte, bind_ok, uncurry_apply_pair], fun _ => ?_⟩
+            right
+            have nonempty : lo.val < hi.val := hlt
+            rw [TcpLayerScoreboard.runs_first_hole_eq eR eM lwE] at hhole
+            rcases TcpLayerScoreboard.first_hole_rfc _ _ _ _ _ _ hhole hruns.apart with
+              ⟨_, loEq, hiEq⟩ | ⟨_, fromLe, _, ⟨_, toLe, hole⟩ | ⟨loEq, hiEq⟩⟩
+            · omega
+            · refine ⟨hgt, lo.val, by omega, by omega, by omega, ?_⟩
+              rintro ⟨q, member, low, high⟩
+              have absent := hole lo.val (Nat.le_refl _) nonempty
+              unfold TcpProtoSpec.SackRecovery.sacked at absent
+              have present : ((boardOf (lwE.view runs.rows) runs.len).any
+                  (fun r => decide (r.1 ≤ lo.val) && decide (lo.val < r.2))) = true :=
+                List.any_eq_true.mpr ⟨q, member, by simp [low, high]⟩
+              rw [present] at absent
+              cases absent
+            · omega
+          · exact ⟨learned, by simp only [hm, hhole, hlt, ↓reduceIte, bind_ok, uncurry_apply_pair], fun h => Or.inl h⟩
+        · have hcondF : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = false :=
+            Bool.eq_false_iff.mpr hcond
+          exact ⟨learned, by simp only [hcondF, Bool.false_eq_true, ↓reduceIte], fun h => Or.inl h⟩
+      obtain ⟨learned2, hisNew, hole⟩ := hnew
       obtain ⟨runs', covered', learned', hrec, hruns', hok'', hcov'', found⟩ :=
         ih j' next (covered || ((left <= last) && (last < right)))
-          (learned || (added && isNew)) _ (by omega) (by omega) hnextinv hok'
+          learned2 _ (by omega) (by omega) hnextinv hok'
       have hspec := hvalid_iff.mp valid
       refine ⟨runs', covered', learned', ?_, hruns', ?_, ?_, ?_⟩
       · simp only [valid, ↓reduceIte, hisNew, bind_ok, hadd, uncurry_apply_pair, hnext, hrec]
@@ -468,21 +480,23 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
         · exact Or.inr ⟨blk, List.mem_cons_of_mem _ hb, b1, b2⟩
       · rw [hdrop, List.map_cons, List.filter_cons_of_pos hspec]
         intro yes
-        rcases found yes with earlier | ⟨blk, member, p, drop, low, high, absent⟩
-        · simp only [Bool.or_eq_true, Bool.and_eq_true] at earlier
-          rcases earlier with already | ⟨_, new⟩
+        rcases found yes with earlier | ⟨blk, member, p, drop, low, high, absent, hnewUna⟩
+        · rcases hole earlier with already | ⟨hgt, p, drop, low, high, absent⟩
           · exact Or.inl already
-          · obtain ⟨p, drop, low, high, absent⟩ := hole new
+          ·
             refine Or.inr ⟨TcpSegmentRfc.blk sack.val[j.val], List.mem_cons_self,
-              p, drop, ?_, ?_, absent⟩
+              p, drop, ?_, ?_, absent, ?_⟩
             · show sending.una.val + seqOff sending.una.val (UInt32.ofNat sack.val[j.val].left.val) ≤ p
               rw [← hends.1, ← hleftv]
               exact low
             · show p < sending.una.val + seqOff sending.una.val (UInt32.ofNat sack.val[j.val].right.val)
               rw [← hends.2, ← hrightv]
               exact high
+            · show new_una.val < sending.una.val + seqOff sending.una.val (UInt32.ofNat sack.val[j.val].left.val)
+              rw [← hends.1, ← hleftv]
+              exact hgt
         · exact Or.inr ⟨blk, List.mem_cons_of_mem _ member, p, by omega, low, high,
-            fun present => absent (hold p present)⟩
+            fun present => absent (hold p present), hnewUna⟩
     · obtain ⟨runs', covered', learned', hrec, hruns', hok'', hcov'', found⟩ :=
         ih j' runs covered learned H (by omega) (by omega) hruns hok
       refine ⟨runs', covered', learned', by simp only [valid, Bool.false_eq_true,
@@ -504,8 +518,8 @@ first `sack_len` (at most 4) blocks of the option; every octet of the new
 scoreboard is on the old one or in one of those blocks. -/
 theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (inspect : Bool) {learned : Bool}
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect = ok (learned, c'))
+    (inspect : Bool) (new_una : U64) {learned : Bool}
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect new_una = ok (learned, c'))
     (hlen : sack_len.val ≤ 4)
     (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
@@ -529,7 +543,8 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
           (specValid c.send.una.val c.send.max.val),
         ∃ p, c.sacked.dropped.val ≤ p ∧ c.send.una.val + seqOff c.send.una.val blk.left ≤ p ∧
           p < c.send.una.val + seqOff c.send.una.val blk.right ∧
-          ¬ inBoard (boardOf (lwE.view c.sacked.rows) c.sacked.len) p) := by
+          ¬ inBoard (boardOf (lwE.view c.sacked.rows) c.sacked.len) p ∧
+          new_una.val < c.send.una.val + seqOff c.send.una.val blk.left) := by
   have hfour : (4#usize).val = 4 := rfl
   have hcv : (UScalar.cast UScalarTy.Usize sack_len).val = sack_len.val := by
     rw [UScalar.cast_val_eq]
@@ -551,7 +566,7 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
       exact hlen
   have h0 : (0#usize).val = 0 := rfl
   obtain ⟨runs', covered', learned', hloop', hruns', hok', hcov', found⟩ :=
-    ingest_loop_hist lwE c.incarnation.send sack inspect limit
+    ingest_loop_hist lwE c.incarnation.send sack inspect new_una limit
       c.incarnation.send_cold.ep_last_seq (by omega) hU hulim hUM hspan
       limit.val 0#usize c.sacked false false H (by rw [h0]; simp) (Nat.zero_le _) hinv hok
   rw [hloop', bind_ok] at h

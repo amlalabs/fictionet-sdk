@@ -711,6 +711,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         rw [hagreed, hentries]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
       (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend]; have := congrArg UScalar.val huna; omega))
+      (fun h4 => by
+        rw [hsc]
+        exact old.2.2.2.sack_dups_idle (by rwa [← hstate]) (by have := congrArg UScalar.val huna; omega))
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across a legacy ECN timer-hold release on any `IsCloseOrOpenState` row.** -/

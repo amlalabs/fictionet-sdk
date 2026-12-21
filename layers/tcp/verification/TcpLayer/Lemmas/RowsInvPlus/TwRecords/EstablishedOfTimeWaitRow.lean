@@ -299,7 +299,10 @@ theorem rowRecords_tw_stay
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
       (by rw [stay.agreed]) (fun s => by rw [stay.state] at s; cases s) (fun _ => hfour),
     old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_
-      (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))⟩
+      (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))
+      (fun _ => by
+        rw [stay.send_cold]
+        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))⟩
   intro _
   have agreed : inc'.agreed = inc.agreed := rfl
   rw [hent, agreed, sackedBlocksSinceRto_snoc, historyEmpty]

@@ -108,10 +108,12 @@ theorem arrive_ack_with_resend_idle
       have outstanding : prepared.send.una.val < prepared.send.max.val := duplicate.1.2
       rw [preparedUna, preparedMax, idle] at outstanding
       exact Nat.lt_irrefl _ outstanding
-    have selectedAcked : selected = acked := by
+    have selectedAcked : selected.incarnation.resend = acked.incarnation.resend := by
       rcases outcome with same | entryFacts
-      · exact same
-      · have outstanding := entryFacts.recovery.flight
+      · exact same.resend
+      · obtain ⟨_, preKept, rec⟩ := entryFacts.recovery
+        have outstanding := rec.flight
+        rw [preKept.send] at outstanding
         simp only [notAdvancing, ↓reduceIte] at ackedUna
         rw [ackedUna, ackedMax, idle] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)

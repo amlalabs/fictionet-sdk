@@ -209,7 +209,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       { c with
         incarnation.cold_mask := (TcpLayerRetransmitTimeout.advised
           (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).incarnation.cold_mask
-        incarnation.send_cold := (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.send_cold
+        incarnation.send_cold := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.send_cold with sack_dups := 0#u8 }
         incarnation.retrans := (TcpLayerRetransmitTimeout.advised
           (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).incarnation.retrans
         reports := (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))).reports

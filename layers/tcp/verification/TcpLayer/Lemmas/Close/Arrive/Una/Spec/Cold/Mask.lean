@@ -45,7 +45,8 @@ theorem coldMaskSound_of_fields {c c' : conn.Conn B E}
     (h12 : c'.sacked.len = c.sacked.len) (h13 : c'.reopen.from_tw = c.reopen.from_tw)
     (h14 : c'.retrans.r1_advised = true → c.retrans.r1_advised = true)
     (h15 : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled)
-    (h16 : c'.cold_mask = c.cold_mask) :
+    (h16 : c'.cold_mask = c.cold_mask)
+    (hdups : 0 < c'.send_cold.sack_dups.val → 0 < c.send_cold.sack_dups.val) :
     ColdMaskSound c' := by
   constructor
   · intro htx
@@ -65,16 +66,20 @@ theorem coldMaskSound_of_fields {c c' : conn.Conn B E}
     rw [h16]; apply hc.2
     unfold coldRx at hrx ⊢
     rw [h5, h6, h12, h13, h3, h4, h11, h15] at hrx
-    by_cases hr1 : c'.retrans.r1_advised = true
-    · have := h14 hr1; simp [this]
-    · simp only [Bool.eq_false_iff.mpr hr1, Bool.or_false] at hrx
-      cases hrec' : c'.congestion.recovery with
-      | Fast =>
-        have hrf : (match c.congestion.recovery with | .Fast => true | _ => false) = true := h7 (by simp [hrec'])
-        cases hrc : c.congestion.recovery <;> simp_all
-      | None | Timeout =>
-        simp only [hrec', Bool.or_false] at hrx
-        cases hrec : c.congestion.recovery <;> cases c.retrans.r1_advised <;> simp_all
+    by_cases hsd : 0 < c'.send_cold.sack_dups.val
+    · have := hdups hsd; simp [this]
+    · simp only [decide_eq_false hsd, Bool.or_false] at hrx
+      by_cases hr1 : c'.retrans.r1_advised = true
+      · have := h14 hr1; simp [this]
+      · simp only [Bool.eq_false_iff.mpr hr1, Bool.or_false] at hrx
+        cases hrec' : c'.congestion.recovery with
+        | Fast =>
+          have hrf : (match c.congestion.recovery with | .Fast => true | _ => false) = true := h7 (by simp [hrec'])
+          cases hrc : c.congestion.recovery <;> simp_all
+        | None | Timeout =>
+          simp only [hrec', Bool.or_false] at hrx
+          cases hrec : c.congestion.recovery <;> cases c.retrans.r1_advised <;>
+            cases (decide (0 < c.send_cold.sack_dups.val)) <;> simp_all
 
 theorem coldRx_false_of_mask_zero {c : conn.Conn B E}
     (hcms : ColdMaskSound c) (h0 : (c.incarnation.cold_mask &&& conn.COLD_RX) = 0#u8) :

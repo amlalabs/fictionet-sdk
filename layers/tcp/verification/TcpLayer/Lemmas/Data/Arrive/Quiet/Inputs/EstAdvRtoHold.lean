@@ -273,7 +273,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       | ingest _ _ ingest_ok =>
         obtain ⟨_, _, _, _, hrun, hinv, -, -, hsound⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-            (TcpEffect.acceptAckStart c offered) sack sack_len _ hsacked hlim
+            (TcpEffect.acceptAckStart c offered) sack sack_len _ ack hsacked hlim
         rw [hrun] at ingest_ok
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ingest_ok)
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩

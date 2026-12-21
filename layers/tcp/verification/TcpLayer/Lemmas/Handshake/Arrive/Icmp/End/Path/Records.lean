@@ -663,6 +663,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
             unfold proj; simp [List.filterMap_append, Entry.event?]]
           rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
+      (Nat.le_of_eq (by rw [ha_shape]))
 
 /-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
 value is the path room less the headers (`pmtu_cmss_pos`), and the written row

@@ -419,6 +419,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           rw [List.mem_singleton] at he; subst he; exact hquiet_e))
         (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ (fun e he => by
           rw [List.mem_singleton] at he; subst he; exact hquiet_e))))
+      (Nat.le_of_eq (congrArg (fun sc => sc.sack_dups.val) hsc))
 
 end StatusSet
 

@@ -284,7 +284,11 @@ def arrive.Conn.advance_una_cold
                       retransmissions := 0#u8, r1_advised := false
                   },
                 send_cold :=
-                  { self1.incarnation.send_cold with urgent_active := b }
+                  {
+                    self1.incarnation.send_cold
+                      with
+                      urgent_active := b, sack_dups := 0#u8
+                  }
             },
           reopen := { self1.reopen with from_tw := false },
           sacked := r

@@ -70,8 +70,8 @@ def arrive.Conn.ingest_sack_blocks_loop
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
-  (i : Std.Usize) (learned : Bool) :
+  (inspect_new : Bool) (new_una : Std.U64) (limit : Std.Usize) (last : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool) :
   Result (conn.Sending × (assemble.Runs E) × Bool × Bool)
   := do
   if i < limit
@@ -83,29 +83,28 @@ def arrive.Conn.ingest_sack_blocks_loop
       if ((left > s.una) && (left < right)) && (right <= s.max)
       then
         do
-        let (r2, is_new) ←
-          if inspect_new
+        let (r2, learned2) ←
+          if (inspect_new && (¬ learned)) && (left > new_una)
           then
-            if learned
-            then ok (r, false)
-            else
-              do
-              let i1 ← seq.max64 left r.dropped
-              let (i2, i3) ←
-                assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst r i1 right
-              ok (r, i2 < i3)
-          else ok (r, false)
-        let (b, r3) ←
+            do
+            let i1 ← seq.max64 left r.dropped
+            let (i2, i3) ←
+              assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst r i1 right
+            let b ← if i2 < i3
+                      then ok true
+                      else ok learned
+            ok (r, b)
+          else ok (r, learned)
+        let (_, r3) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst r2 left right
-        ok (r3, covered || ((left <= last) && (last < right)), learned || (b &&
-          is_new))
+        ok (r3, covered || ((left <= last) && (last < right)), learned2)
       else ok (r, covered, learned)
     let i1 ← i + 1#usize
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last covered1
-      i1 learned1
+      coreconvertAsMutESliceRunInst s r1 sack inspect_new new_una limit last
+      covered1 i1 learned1
   else ok (s, r, covered, learned)
 partial_fixpoint
 
@@ -118,7 +117,7 @@ def arrive.Conn.ingest_sack_blocks
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) (inspect_new : Bool) :
+  (sack_len : Std.U8) (inspect_new : Bool) (new_una : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
   let count ← lift (UScalar.cast .Usize sack_len)
@@ -128,8 +127,8 @@ def arrive.Conn.ingest_sack_blocks
   let (s, r, covered, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.incarnation.send self.sacked sack
-      inspect_new limit self.incarnation.send_cold.ep_last_seq false 0#usize
-      false
+      inspect_new new_una limit self.incarnation.send_cold.ep_last_seq false
+      0#usize false
   let (r1, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
@@ -232,6 +231,12 @@ def arrive.Conn.accept_ack
       if (sack_len > 0#u8) && b1
       then
         do
+        let (r, b2) ←
+          match self.incarnation.congestion.recovery with
+          | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+          | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+          | congestion.Recovery.Timeout =>
+            ok (congestion.Recovery.Timeout, false)
         let (new_sack1, self2) ←
           arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -245,11 +250,14 @@ def arrive.Conn.accept_ack
                       with
                       state := s,
                       agreed := { self.incarnation.agreed with sack := s1 },
-                      send := { self.incarnation.send with max_window := i1 }
+                      send := { self.incarnation.send with max_window := i1 },
+                      congestion :=
+                        { self.incarnation.congestion with recovery := r }
                   },
                 recovery_exit := none
-            } sack sack_len ((ack = self.incarnation.send.una) &&
-            (self.incarnation.congestion.duplicate_acks < 2#u64))
+            } sack sack_len (((self.incarnation.send.una <= ack) && (ack <=
+            self.incarnation.send.max)) && ((¬ b2) || (ack >
+            self.incarnation.congestion.recover))) ack
         ok (self2, new_sack1)
       else
         ok
@@ -328,7 +336,7 @@ def arrive.Conn.accept_ack
             arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self3 (b2 && b3)
-              (self2.incarnation.send.una < ack)
+              (self2.incarnation.send.una < ack) new_sack
           else ok self3
         else ok self3
       else ok self3

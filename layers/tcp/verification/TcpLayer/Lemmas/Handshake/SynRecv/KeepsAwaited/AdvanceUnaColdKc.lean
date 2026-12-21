@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.EnterSackRecovery
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -293,8 +294,8 @@ theorem take_window_kc (x d : conn.Conn B E) (p u a w : U64)
   · rw [← ok_inj h]; exact a1
 
 theorem ingest_sack_kc (x d : conn.Conn B E)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (inspect b : Bool)
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect = ok (b, d)) : Kc d = Kc x := by
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (inspect b : Bool) (newUna : U64)
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect newUna = ok (b, d)) : Kc d = Kc x := by
   unfold arrive.Conn.ingest_sack_blocks at h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -313,51 +314,29 @@ theorem ingest_sack_kc (x d : conn.Conn B E)
   exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh).trans midStorage
 
 theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) : Kc d = Kc x := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]
-    · split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · rw [← ok_inj h]
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry_apply_pair] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨capped, capRun, h⟩ := bind_ok_inv h
-          have capStorage : Kc capped = Kc x := by
-            unfold arrive.Conn.cap_successive_loss at capRun
-            split at capRun
-            · rw [← ok_inj capRun]
-            · iterate 3 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
-              obtain ⟨⟨_, _⟩, _, capRun⟩ := bind_ok_inv capRun
-              simp only [uncurry_apply_pair] at capRun
-              iterate 2 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
-              rw [← ok_inj capRun]
-          obtain ⟨limited, limitRun, h⟩ := bind_ok_inv h
-          have limitStorage : Kc limited = Kc x := by
-            split at limitRun
-            · obtain ⟨_, _, limitRun⟩ := bind_ok_inv limitRun
-              rw [← ok_inj limitRun]; exact capStorage
-            · rw [← ok_inj limitRun]; exact capStorage
-          obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-          have clearStorage : Kc cleared = Kc x :=
-            (clear_limited_kc iR iM eR eM _ _ clearRun).trans limitStorage
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨budget, budgetRun, h⟩ := bind_ok_inv h
-          replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM budget x.incarnation.send.max x.incarnation.send.una).symm.trans h
-          exact (refresh_cold_mask_kc iR iM eR eM _ _ h).trans
-            ((init_recovery_budget_kc iR iM eR eM _ _ _ _ _ budgetRun).trans clearStorage)
-  · rw [← ok_inj h]
-
+    {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) : Kc d = Kc x := by
+  cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | inRecovery _ => rfl
+  | beforeRecover _ dupStep _ _ => obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; rw [hr1]
+  | noFlight _ _ _ _ => rfl
+  | noLostEdge _ dupStep _ _ _ _ _ _ => obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; rw [hr1]
+  | @entered _ _ _ _ _ _ _ self1 self2 self4 _ _ _ dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape
+    have capStorage : Kc self2 = Kc x := by
+      unfold arrive.Conn.cap_successive_loss at capRun
+      split at capRun
+      · rw [← ok_inj capRun]; dsimp only [TcpEffect.enterSackPreCap, Kc]; rw [hr1]
+      · iterate 3 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+        obtain ⟨⟨_, _⟩, _, capRun⟩ := bind_ok_inv capRun
+        simp only [uncurry_apply_pair] at capRun
+        iterate 2 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+        rw [← ok_inj capRun]; dsimp only [TcpEffect.enterSackPreCap, Kc]; rw [hr1]
+    have limitStorage : Kc (TcpEffect.enterSackCapCwnd self1 self2 ece) = Kc x := by
+      cases ece <;> simpa [TcpEffect.enterSackCapCwnd, Kc] using capStorage
+    have clearStorage : Kc self4 = Kc x :=
+      (clear_limited_kc iR iM eR eM _ _ clearRun).trans limitStorage
+    exact (refresh_cold_mask_kc iR iM eR eM _ _ refreshRun).trans
+      ((init_recovery_budget_kc iR iM eR eM _ _ _ _ _ budgetRun).trans clearStorage)
 /-- `enter_time_wait` keeps the marker and enters TIME-WAIT. -/
 theorem enter_time_wait_tw (x d : conn.Conn B E) (now : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM x now = ok d) :

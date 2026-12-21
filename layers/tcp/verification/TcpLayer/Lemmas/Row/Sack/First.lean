@@ -125,6 +125,11 @@ theorem dupAcks_append_calm (a : Agreed) (tr es : List (Entry Msg))
   append_calm_of_snoc (dupAcks a)
     (fun tr e qe => TcpLayerTopRowRecovery.dupAcks_snoc_nonrx a tr e qe.2.1 qe.2.2.1) tr es q
 
+theorem sackDupAcks_append_calm (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Calm e) : sackDupAcks a (tr ++ es) = sackDupAcks a tr :=
+  TcpLayerTopRowSackDup.sackDupAcks_append_neutral a tr es
+    (fun e he => ⟨(q e he).2.1, (q e he).2.2.1⟩)
+
 /-- The partial-ACK clause reads a prefix of the log, SND.UNA now and the sends after the
 ACK: an appended run that keeps SND.UNA and whose sends retransmit nothing keeps it. -/
 theorem partialSince_append {a : Agreed} {tr es : List (Entry Msg)}
@@ -246,11 +251,13 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame {Bf Rn : Type}
   · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
     · rw [hag, hent, hU]
-      rcases hev with ⟨hfresh, hd | he⟩ | hp
+      rcases hev with ⟨hfresh, hd | hsd | he⟩ | hp
       · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
         exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
       · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
-        exact Or.inr (entryLost_append hsnd (open_append_calm q hep) he)
+        exact Or.inr (Or.inl (by rw [sackDupAcks_append_calm _ _ _ q]; exact hsd))
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inr (Or.inr (entryLost_append hsnd (open_append_calm q hep) he))
       · exact Or.inr (partialSince_append hsnd (no_sent_of_calm q) hp)
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU]
@@ -271,7 +278,8 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (q : ∀ e ∈ es, Quiet e)
     (hsend : row'.send = row.send) (hS : row'.sacked = row.sacked)
     (hres : row'.resend = row.resend) (hrec : row'.congestion.recovery = row.congestion.recovery)
-    (hR : row'.send_cold.rxt = row.send_cold.rxt) (hmss : row'.congestion.mss = row.congestion.mss) :
+    (hR : row'.send_cold.rxt = row.send_cold.rxt) (hmss : row'.congestion.mss = row.congestion.mss)
+    (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
     TcpLayerTopRowSack.RowSackCong lwE row' inc' :=
   h.of_append st (by rw [hS]) hag hent (fun e he => (q e he).2.1)
     (fun e he x m hrx => by rcases (q e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
@@ -279,6 +287,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend])
       (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent (fun e he => Calm.of_quiet (q e he))
       (congrArg (·.una) (sndState_append_quiet _ _ _ q)))
+    hdups
 
 #print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 
@@ -310,11 +319,13 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
   · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
     · rw [hag, hent, lossEpisode_append_calm _ _ _ q]; exact hep
     · rw [hag, hent, hU]
-      rcases hev with ⟨hfresh, hd | he⟩ | hp
+      rcases hev with ⟨hfresh, hd | hsd | he⟩ | hp
       · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
         exact Or.inl (by rw [dupAcks_append_calm _ _ _ q]; exact hd)
       · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
-        exact Or.inr (entryLost_append hsnd (open_append_calm q hep) he)
+        exact Or.inr (Or.inl (by rw [sackDupAcks_append_calm _ _ _ q]; exact hsd))
+      · refine Or.inl ⟨by rw [episodeRetransmitted_append_calm _ _ _ q hep]; exact hfresh, ?_⟩
+        exact Or.inr (Or.inr (entryLost_append hsnd (open_append_calm q hep) he))
       · exact Or.inr (partialSince_append hsnd (no_sent_of_calm q) hp)
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
     rw [hU]
@@ -388,10 +399,12 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
     refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep,
       by rw [hR, hU]; exact hrxt, ?_⟩
     rw [hag, hent, hU]
-    rcases hev with ⟨hfresh, hd | he⟩ | hpa
+    rcases hev with ⟨hfresh, hd | hsd | he⟩ | hpa
     · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inl (by rw [hdu]; exact hd)⟩
-    · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inr (entryLost_append (by rw [hp, hu])
-        (open_snoc (by rw [hep']; exact hep)) he)⟩
+    · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inr (Or.inl
+        (by rw [TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hact]; exact hsd))⟩
+    · exact Or.inl ⟨by rw [hfr]; exact hfresh, Or.inr (Or.inr (entryLost_append (by rw [hp, hu])
+        (open_snoc (by rw [hep']; exact hep)) he))⟩
     · refine Or.inr (partialSince_append (by rw [hp, hu]) (fun i s n hi hg => ?_) hpa)
       rw [List.getElem?_append_right hi] at hg
       have := List.mem_of_getElem? hg
@@ -465,13 +478,17 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
     refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep,
       by rw [hR, hU]; exact hrxt, ?_⟩
     rw [hag, hent, hU]
-    rcases hev with ⟨hfresh, hd | he⟩ | hpa
+    rcases hev with ⟨hfresh, hd | hsd | he⟩ | hpa
     · refine Or.inl ⟨hfr hfresh, Or.inl ?_⟩
       rw [TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
         (fun _ h => by cases h)]
       exact hd
-    · exact Or.inl ⟨hfr hfresh, Or.inr (entryLost_append (by rw [hp, hu])
-        (open_snoc (by rw [hep']; exact hep)) he)⟩
+    · refine Or.inl ⟨hfr hfresh, Or.inr (Or.inl ?_)⟩
+      rw [TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
+        (fun _ h => by cases h)]
+      exact hsd
+    · exact Or.inl ⟨hfr hfresh, Or.inr (Or.inr (entryLost_append (by rw [hp, hu])
+        (open_snoc (by rw [hep']; exact hep)) he))⟩
     · refine Or.inr (partialSince_append (by rw [hp, hu]) (fun i s n hi hg y => ?_) hpa)
       have hlen : i = (entries inc.log).length := by
         have := (List.getElem?_eq_some_iff.mp hg).1

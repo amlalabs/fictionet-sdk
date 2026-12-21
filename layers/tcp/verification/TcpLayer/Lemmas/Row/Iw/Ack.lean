@@ -140,7 +140,13 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
       self1.agreed.ecn = x.agreed.ecn ∧ self1.cc = x.cc ∧ ColdMaskSound self1 ∧
       self1.state = x.state := by
     split at h1
-    · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
+    · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := TcpLayerArrive.bind_ok_inv h1
+      have hr0e : r0 = x.congestion.recovery := by
+        cases hk : x.congestion.recovery <;> rw [hk] at hr0 <;>
+          exact (Prod.mk.inj (TcpLayerArrive.ok_inj hr0)).1.symm
+      subst hr0e
+      simp only [uncurry_apply_pair] at h1
+      obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       obtain ⟨e1, -, e3, -, e5, e6, e7, sound, -⟩ :=
         TcpLayerTopHandshakeSynRecvGoCong.ingest_sack_blocks_cc lwE ingested hsacked hlim
@@ -245,15 +251,16 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
     (TcpLayerArrive.advance_una_inner_frame bR bM eR eM _ _ _ _ _ h3).2.1.trans s2State
   obtain ⟨self4, h4, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   -- the SACK entry would leave fast recovery, which `accept_ack_opened_cong` excludes
-  have e4 : (self4 = self3 ∨ self4.congestion.recovery = .Fast) ∧ self4.state = self3.state := by
+  have e4 : (self4.congestion = self3.congestion ∨ self4.congestion.recovery = .Fast) ∧ self4.state = self3.state := by
     split at h4
     · split at h4
       · split at h4
-        · obtain ⟨-, -, -, st4, outcome⟩ :=
+        · obtain ⟨row1, dupStep, -, -, -, st4, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong
               (by rw [s3Mss]; exact hmss) h4
           rcases outcome with same | entry
-          · exact ⟨Or.inl same, st4⟩
+          · obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+            rw [same, hs]; exact ⟨Or.inl rfl, rfl⟩
           · exact ⟨Or.inr entry.2.2.2.2.1, st4⟩
         · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨Or.inl rfl, rfl⟩
       · rw [← TcpLayerArrive.ok_inj h4]; exact ⟨Or.inl rfl, rfl⟩

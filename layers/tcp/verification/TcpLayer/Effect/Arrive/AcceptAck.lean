@@ -69,6 +69,12 @@ def acceptAckRxWindow (self : conn.Conn B E) (window : U16) : conn.Conn B E :=
         has_rx_ack_window := true,
         last_rx_ack_window := window } }
 
+/-- Whether `accept_ack` inspects SACK blocks for newly covered octets. -/
+def acceptAckInspectNew (self : conn.Conn B E) (ack : U64) : Bool :=
+  ((self.incarnation.send.una <= ack) && (ack <= self.incarnation.send.max)) &&
+    ((!(match self.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
+      (ack > self.incarnation.congestion.recover))
+
 /-- SACK block ingestion when SACK is agreed and blocks are present. -/
 inductive AcceptAckSack (self : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
@@ -78,8 +84,7 @@ inductive AcceptAckSack (self : conn.Conn B E)
       (has_len : 0#u8 < sackLen)
       (sack_on : self.incarnation.agreed.sack = conn.Sack.On)
       (ingest_ok : arrive.Conn.ingest_sack_blocks iR iM eR eM (acceptAckStart self offered)
-        sack sackLen
-        ((ack = self.incarnation.send.una) && (self.incarnation.congestion.duplicate_acks < 2#u64)) =
+        sack sackLen (acceptAckInspectNew self ack) ack =
         ok (newSack, self1)) :
       AcceptAckSack self sack sackLen ack offered self1 newSack
   /-- No SACK blocks or SACK not agreed: keeps `acceptAckStart self offered` with
@@ -133,7 +138,7 @@ inductive AcceptAckAck (self2 : conn.Conn B E) (seg : arrive.Seg) (eceBlock newS
 
 /-- Optional SACK recovery entry after processing the ACK. -/
 inductive AcceptAckRecovery (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
-    (eceBlock : Bool) : conn.Conn B E → Prop
+    (eceBlock newSack : Bool) : conn.Conn B E → Prop
   /-- SACK agreed, blocks present, and `ack ∈ [self2.send.una, self3.send.max]`:
   runs `enter_sack_recovery`. -/
   | enter {self4 : conn.Conn B E}
@@ -142,13 +147,13 @@ inductive AcceptAckRecovery (self self2 self3 : conn.Conn B E) (sackLen : U8) (a
       (ge_una : self2.incarnation.send.una ≤ ack)
       (le_max : ack ≤ self3.incarnation.send.max)
       (enter_ok : arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock
-        (decide (self2.incarnation.send.una < ack)) = ok self4) :
-      AcceptAckRecovery self self2 self3 sackLen ack eceBlock self4
+        (decide (self2.incarnation.send.una < ack)) newSack = ok self4) :
+      AcceptAckRecovery self self2 self3 sackLen ack eceBlock newSack self4
   /-- Otherwise keeps `self3`. -/
   | keep
       (skip : sackLen = 0#u8 ∨ self.incarnation.agreed.sack = conn.Sack.Off ∨
         ack < self2.incarnation.send.una ∨ self3.incarnation.send.max < ack) :
-      AcceptAckRecovery self self2 self3 sackLen ack eceBlock self3
+      AcceptAckRecovery self self2 self3 sackLen ack eceBlock newSack self3
 
 /-- Send window update on `self4` after recording the received ACK window. -/
 inductive AcceptAckWindow (self2 self4 : conn.Conn B E) (seg : arrive.Seg) (ack offered : U64) :
@@ -216,7 +221,7 @@ inductive AcceptAckRun (self : conn.Conn B E) (seg : arrive.Seg)
       (ece_step : AcceptAckEce iR iM eR eM self1 seg self2 eceBlock)
       (ack_step : AcceptAckAck iR iM eR eM self2 seg eceBlock newSack ack self3)
       (recovery_step : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack
-        eceBlock self4)
+        eceBlock newSack self4)
       (window_step : AcceptAckWindow iR iM eR eM self2 self4 seg ack offered self5)
       (zwp_step : AcceptAckZwp iR iM eR eM self4 self5 self6)
       (idle_step : AcceptAckIdle iR iM eR eM self6 self7)
@@ -294,8 +299,7 @@ private def sackBody (self : conn.Conn B E)
     (sackLen : U8) (ack offered : U64) : Result (conn.Conn B E × Bool) :=
   if (sackLen > 0#u8) && isSackOn self.incarnation.agreed.sack then do
     let (newSack, self1) ← arrive.Conn.ingest_sack_blocks iR iM eR eM
-      (acceptAckStart self offered) sack sackLen
-      ((ack = self.incarnation.send.una) && (self.incarnation.congestion.duplicate_acks < 2#u64))
+      (acceptAckStart self offered) sack sackLen (acceptAckInspectNew self ack) ack
     ok (self1, newSack)
   else ok (acceptAckStart self offered, false)
 
@@ -316,12 +320,12 @@ private def ackBody (self2 : conn.Conn B E) (seg : arrive.Seg) (eceBlock newSack
     else ok self2
 
 private def recoveryBody (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
-    (eceBlock : Bool) : Result (conn.Conn B E) :=
+    (eceBlock newSack : Bool) : Result (conn.Conn B E) :=
   if (sackLen > 0#u8) && isSackOn self.incarnation.agreed.sack then
     if self2.incarnation.send.una <= ack then
       if ack <= self3.incarnation.send.max then
         arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock
-          (self2.incarnation.send.una < ack)
+          (self2.incarnation.send.una < ack) newSack
       else ok self3
     else ok self3
   else ok self3
@@ -353,7 +357,7 @@ private def body (self : conn.Conn B E) (seg : arrive.Seg)
     let (self1, newSack) ← sackBody iR iM eR eM self sack sackLen ack offered
     let self2 ← eceBody iR iM eR eM self1 (eceFlag self1 seg.flags)
     let self3 ← ackBody iR iM eR eM self2 seg (eceFlag self1 seg.flags) newSack ack
-    let self4 ← recoveryBody iR iM eR eM self self2 self3 sackLen ack (eceFlag self1 seg.flags)
+    let self4 ← recoveryBody iR iM eR eM self self2 self3 sackLen ack (eceFlag self1 seg.flags) newSack
     let self5 ← windowBody iR iM eR eM self2 self4 seg ack offered
     let self6 ← zwpBody iR iM eR eM self4 self5
     let self7 ← idleBody iR iM eR eM self6
@@ -385,8 +389,20 @@ private theorem accept_ack_body (self : conn.Conn B E) (seg : arrive.Seg)
     simp only [uncurry_apply_pair]
     refine (congrArg (fun m => Std.bind m _)
       (?_ : _ = sackBody iR iM eR eM self sack sackLen ack offered)).trans ?_
-    · unfold sackBody acceptAckStart
-      rfl
+    · unfold sackBody acceptAckStart acceptAckInspectNew
+      cases hrec : self.incarnation.congestion.recovery
+      · have hcong : { self.incarnation.congestion with recovery := congestion.Recovery.None } =
+            self.incarnation.congestion := by rw [← hrec]
+        simp only [bind_ok, uncurry_apply_pair, hcong, Bool.false_eq_true, not_false_eq_true,
+          decide_true, Bool.not_false]
+      · have hcong : { self.incarnation.congestion with recovery := congestion.Recovery.Fast } =
+            self.incarnation.congestion := by rw [← hrec]
+        simp only [bind_ok, uncurry_apply_pair, hcong, not_true_eq_false, decide_false,
+          Bool.not_true]
+      · have hcong : { self.incarnation.congestion with recovery := congestion.Recovery.Timeout } =
+            self.incarnation.congestion := by rw [← hrec]
+        simp only [bind_ok, uncurry_apply_pair, hcong, Bool.false_eq_true, not_false_eq_true,
+          decide_true, Bool.not_false]
     refine congrArg (fun k => Std.bind (sackBody iR iM eR eM self sack sackLen ack offered) k)
       (funext fun p => ?_)
     rcases p with ⟨self1, newSack⟩
@@ -417,12 +433,12 @@ private theorem accept_ack_body (self : conn.Conn B E) (seg : arrive.Seg)
       (funext fun self3 => ?_)
     refine (congrArg (fun m => Std.bind m _)
       (?_ : _ = recoveryBody iR iM eR eM self self2 self3 sackLen ack
-        (eceFlag self1 seg.flags))).trans ?_
+        (eceFlag self1 seg.flags) newSack)).trans ?_
     · unfold recoveryBody eceFlag
       rfl
     refine congrArg
       (fun k => Std.bind
-        (recoveryBody iR iM eR eM self self2 self3 sackLen ack (eceFlag self1 seg.flags)) k)
+        (recoveryBody iR iM eR eM self self2 self3 sackLen ack (eceFlag self1 seg.flags) newSack) k)
       (funext fun self4 => ?_)
     refine (congrArg (fun m => Std.bind m _)
       (?_ : _ = windowBody iR iM eR eM self2 self4 seg ack offered)).trans ?_
@@ -594,9 +610,9 @@ private theorem ackBody_iff (self2 : conn.Conn B E) (seg : arrive.Seg)
       simp only [hadv, hdup, Bool.false_eq_true, ↓reduceIte]
 
 private theorem recoveryBody_iff (self self2 self3 : conn.Conn B E) (sackLen : U8) (ack : U64)
-    (eceBlock : Bool) (self4 : conn.Conn B E) :
-    recoveryBody iR iM eR eM self self2 self3 sackLen ack eceBlock = ok self4 ↔
-      AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock self4 := by
+    (eceBlock newSack : Bool) (self4 : conn.Conn B E) :
+    recoveryBody iR iM eR eM self self2 self3 sackLen ack eceBlock newSack = ok self4 ↔
+      AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock newSack self4 := by
   unfold recoveryBody
   constructor
   · intro h
@@ -753,7 +769,7 @@ theorem accept_ack_to_run {self : conn.Conn B E} {seg : arrive.Seg}
       ((sackBody_iff iR iM eR eM self sack sackLen ack offered self1 newSack).mp hsack)
       ((eceBody_iff iR iM eR eM self1 seg self2 _).mp ⟨rfl, hece⟩)
       ((ackBody_iff iR iM eR eM self2 seg _ newSack ack self3).mp hack)
-      ((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack _ self4).mp hrec)
+      ((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack _ newSack self4).mp hrec)
       ((windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mp hwin)
       ((zwpBody_iff iR iM eR eM self4 self5 self6).mp hzwp)
       ((idleBody_iff iR iM eR eM self6 self7).mp hidle)
@@ -783,7 +799,7 @@ theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
     obtain ⟨hece_flag, hece⟩ := (eceBody_iff iR iM eR eM self1 seg self2 eceBlock).mpr ece_step
     have hack := (ackBody_iff iR iM eR eM self2 seg eceBlock newSack ack self3).mpr ack_step
     have hrec :=
-      (recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock self4).mpr recovery_step
+      (recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock newSack self4).mpr recovery_step
     have hwin := (windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mpr window_step
     have hzwp := (zwpBody_iff iR iM eR eM self4 self5 self6).mpr zwp_step
     have hidle := (idleBody_iff iR iM eR eM self6 self7).mpr idle_step
@@ -833,12 +849,12 @@ theorem AcceptAckAck.det {self2 : conn.Conn B E} {seg : arrive.Seg}
 
 /-- Every run of `AcceptAckRecovery` yields the same connection. -/
 theorem AcceptAckRecovery.det {self self2 self3 : conn.Conn B E} {sackLen : U8}
-    {ack : U64} {eceBlock : Bool} {out1 out2 : conn.Conn B E}
-    (h1 : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock out1)
-    (h2 : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock out2) :
+    {ack : U64} {eceBlock newSack : Bool} {out1 out2 : conn.Conn B E}
+    (h1 : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock newSack out1)
+    (h2 : AcceptAckRecovery iR iM eR eM self self2 self3 sackLen ack eceBlock newSack out2) :
     out1 = out2 :=
-  ok_inj (((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock out1).mpr h1).symm.trans
-    ((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock out2).mpr h2))
+  ok_inj (((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock newSack out1).mpr h1).symm.trans
+    ((recoveryBody_iff iR iM eR eM self self2 self3 sackLen ack eceBlock newSack out2).mpr h2))
 
 /-- Every run of `AcceptAckWindow` yields the same connection. -/
 theorem AcceptAckWindow.det {self2 self4 : conn.Conn B E} {seg : arrive.Seg}

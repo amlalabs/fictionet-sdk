@@ -402,7 +402,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
             incarnation.send_cold := { R.send_cold with
               prev_loss_start := pls, prev_loss_end := ple,
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
-              ep_seg_sent := 0#u64 },
+              ep_seg_sent := 0#u64, sack_dups := 0#u8 },
             sacked := { R.sacked with len := 0#usize, dropped := 0#u64 },
             incarnation.cc := { R.cc with cubic := cb' } } : conn.Conn B E)) hrow with hr | hr <;>
         (clear hrow

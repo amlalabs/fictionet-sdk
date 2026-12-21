@@ -561,6 +561,7 @@ theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (congrArg (fun r => r.r1_advised) h.retrans) h.recv_cold_urg
     (congrArg conn.Agreed.stamps h.agreed) (congrArg conn.SendCold.prev_loss_end h.send_cold)
     (congrArg (fun g => g.recovery) h.congestion) h.state h.send_window
+    (congrArg conn.SendCold.sack_dups h.send_cold)
 
 theorem TwCoreEq.with_owes {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ow : Bool) : TwCoreEq c1 { u with owes := ow } :=

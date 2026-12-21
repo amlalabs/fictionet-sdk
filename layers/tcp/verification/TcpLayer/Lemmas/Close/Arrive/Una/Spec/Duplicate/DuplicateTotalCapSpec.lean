@@ -92,7 +92,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
   obtain ⟨segments, hround⟩ := roundRun
   let rounded := { c with incarnation.send_cold.ep_seg_sent := segments }
   have roundedSound : ColdMaskSound rounded :=
-    coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl id rfl rfl
+    coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl id rfl rfl id
   by_cases hskip : (¬ c.incarnation.has_rx_ack_window) || (c.incarnation.last_rx_ack_window != window)
   · have notFirst : ¬ DuplicateFirstGuard c window := by
       intro guard
@@ -141,7 +141,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           incarnation.send_cold.room := room
           incarnation.send_cold.sack_resent := 0#u64 }
         have sound : ColdMaskSound final :=
-          coldMaskSound_of_fields roundedSound rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl id rfl rfl
+          coldMaskSound_of_fields roundedSound rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl id rfl rfl id
         exact ⟨final.incarnation.cold_mask, resend, final.incarnation.congestion,
           final.incarnation.karn.active, final.incarnation.ecn, final.incarnation.send_cold,
           final.incarnation.cc.cubic, route _ (by
@@ -347,12 +347,13 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cold.prev_loss_start = c.incarnation.send_cold.prev_loss_start ∧
         cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
         cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧ cold.ts_offset = c.incarnation.send_cold.ts_offset ∧
-        cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end := by
+        cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+        cold.sack_dups = c.incarnation.send_cold.sack_dups := by
       by_cases clear : cg2.duplicate_acks >= 3#u64
       · simp only [clear, ↓reduceIte]
         rewrite [conn.Conn.end_limited_credit_eq]
         exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with limited_credit := 0#u8 }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · let sackOff := match counted.incarnation.agreed.sack with | .Off => true | .On => false
         have sackInput :
             (match counted.incarnation.agreed.sack with
@@ -376,7 +377,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           limited_credit_total3 c.incarnation.cold_mask credit grant newSack gap
             counted.incarnation.agreed.sack
         refine ⟨mask, { counted.incarnation.send_cold with limited_credit := credit' }, ?_,
-          tx, rx, deferred, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          tx, rx, deferred, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         simp only [clear, ↓reduceIte, sackInput, bind_ok, uncurry_apply_pair, sameSack, unsentRun]
         rw [show (if grant then do
           let updated ← credit + 1#u8
@@ -392,11 +393,12 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         rfl
     obtain ⟨limitMask, limitCold, limitRun, limitTx, limitRx, limitDeferred,
       limitUrgent, limitActive, limitRxt, limitMss, limitLossEnd, limitLossStart,
-      limitBytesAt, limitBytes, limitOffset, limitTre⟩ := limitedSend
+      limitBytesAt, limitBytes, limitOffset, limitTre, limitSackDups⟩ := limitedSend
     let limited := { counted with
       incarnation.cold_mask := limitMask, incarnation.send_cold := limitCold }
     let loaded := { limited with
-      incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }
+      incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64,
+      incarnation.send_cold.sack_dups := 0#u8 }
     have maskedSound : ColdMaskSound { c with incarnation.cold_mask := limitMask } := by
       constructor
       · intro tx
@@ -413,8 +415,9 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         (fun b => if b then do
           let self3 ← conn.Conn.clear_limited_transmit iR iM eR eM limited
           let self2 ← if was_fast then ok { self3 with
-              incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }
-            else arrive.Conn.init_recovery_budget iR iM eR eM ({ self3 with incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }) fl c.incarnation.send.una c.incarnation.send.max
+              incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64,
+              incarnation.send_cold.sack_dups := 0#u8 }
+            else arrive.Conn.init_recovery_budget iR iM eR eM ({ self3 with incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64, incarnation.send_cold.sack_dups := 0#u8 }) fl c.incarnation.send.una c.incarnation.send.max
           let self2 ← if was_fast then ok self2
             else
               arrive.Conn.cap_successive_loss iR iM eR eM self2 c.incarnation.send.una
@@ -476,6 +479,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         have hsound : ColdMaskSound limited :=
           coldMaskSound_of_fields maskedSound rfl rfl rfl rfl limitActive limitLossEnd
             hfast_was (fun h => htimeout (hrcy2 ▸ h)) rfl rfl rfl rfl rfl rfl id rfl rfl
+            (by rw [limitSackDups]; exact id)
         refine ⟨limitMask, c.incarnation.resend, cg2, c.incarnation.karn.active, c.incarnation.ecn, limitCold, ?_,
           hwf2, limitDeferred, hsound, rfl, rfl, rfl, limitUrgent, limitActive, limitMss, limitBytesAt, limitBytes, limitOffset,
           (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩), (fun _ => ⟨rfl, limitTre⟩), secondFloor⟩
@@ -507,7 +511,8 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         let limited := { counted with
           incarnation.cold_mask := clearMask, incarnation.send_cold := clearCold }
         let loaded := { limited with
-          incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }
+          incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64,
+          incarnation.send_cold.sack_dups := 0#u8 }
         let base2 := loaded
         have hs2 : ∃ sc2 : conn.SendCold,
             (if was_fast then ok base2
@@ -810,7 +815,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         sc2.path_mss = sc1.path_mss ∧
         sc2.ts_bytes_at = sc1.ts_bytes_at ∧ sc2.ts_bytes = sc1.ts_bytes ∧
         sc2.ts_offset = sc1.ts_offset ∧
-        sc2.rxt = sc1.rxt ∧ sc2.loss_flight = sc1.loss_flight ∧
+        sc2.rxt = sc1.rxt ∧ sc2.loss_flight = sc1.loss_flight ∧ sc2.sack_dups = sc1.sack_dups ∧
         cw2.val ≤ cg3.cwnd.val ∧
         (cg3.repair = congestion.Repair.Partial → cw2 = cg3.cwnd) ∧
         (rs1 = conn.Resend.First → rs2 = conn.Resend.First) ∧
@@ -820,13 +825,13 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       | None | Timeout =>
         cases hrp : cg3.repair with
         | Partial | Sack =>
-          refine ⟨rs1, cg3.cwnd, sc1, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          refine ⟨rs1, cg3.cwnd, sc1, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             le_refl _, (fun _ => rfl), id, (fun _ => ⟨rfl, rfl⟩), Nat.min_le_left _ _⟩
           simp only [self1, hrc, hrp, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       | Fast =>
         cases hrp : cg3.repair with
         | Partial =>
-          refine ⟨rs1, cg3.cwnd, sc1, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          refine ⟨rs1, cg3.cwnd, sc1, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             le_refl _, (fun _ => rfl), id, (fun _ => ⟨rfl, rfl⟩), Nat.min_le_left _ _⟩
           simp only [self1, hrc, hrp, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         | Sack =>
@@ -835,14 +840,14 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           obtain ⟨rs2, cw', rm', hsr, hcwle, hrsF, floor⟩ :=
             sack_recovery_total_spec iR iM eR eM lwE self1 hsacked (by dsimp only [self1]; omega) hmax_lim hwf3
           refine ⟨rs2, cw', { sc1 with room := rm', sack_resent := 0#u64 }, ?_,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcwle, (fun h => by cases h), hrsF,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcwle, (fun h => by cases h), hrsF,
             (fun h => absurd rfl h), floor⟩
           simp only [self1, hrc, hrp, bind_ok, uncurry_apply_pair, Bool.and_self, ↓reduceIte]
           rw [show _ = self1 from heta, hsr]
           congr 1
           simp only [self1, hrc, hrp]
     obtain ⟨rs2, cw2, sc2, hfin_ok, hu2, hua2, hple2, hpm2, htba2, htb2, hto2,
-      hrxt2, hlf2, hcwF, hrepF, hrsF, hrsN, sackFloor⟩ := hfin
+      hrxt2, hlf2, hsd2, hcwF, hrepF, hrsF, hrsN, sackFloor⟩ := hfin
     have noFirst (guard : ¬ DuplicateFirstGuard c window) : res1 ≠ conn.Resend.First :=
       fun first => guard ⟨hsk.1, hsk.2, hiff1.mp first⟩
     have hNG (guard : ¬ DuplicateFirstGuard c window) : ka1 = c.incarnation.karn.active :=
@@ -902,7 +907,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         incarnation.congestion := { cg3 with cwnd := cw2 }, incarnation.karn := { c.incarnation.karn with active := ka1 },
         incarnation.ecn := ecn1, incarnation.send_cold := sc2, incarnation.cc := { c.incarnation.cc with cubic := cb1 } } :=
       coldMaskSound_of_fields hsound1 rfl rfl rfl rfl hua2 hple2
-        id id rfl rfl rfl rfl rfl rfl id rfl rfl
+        id id rfl rfl rfl rfl rfl rfl id rfl rfl (by rw [hsd2]; exact id)
     refine ⟨cm1, rs2, { cg3 with cwnd := cw2 }, ka1, ecn1, sc2, cb1, ?run,
       hwf3, hdef1, hsound2, he1, he2, he3,
       hu2.trans hu1, hua2.trans hua1, hpm2.trans hpm1, htba2.trans htba1, htb2.trans htb1, hto2.trans hto1,

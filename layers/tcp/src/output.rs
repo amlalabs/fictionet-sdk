@@ -2022,6 +2022,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.karn.active = false;
         self.incarnation.ecn.timer_hold = false;
         self.incarnation.send_cold.sack_resent = 0;
+        self.incarnation.send_cold.sack_dups = 0;
         self.incarnation.send_cold.ep_seg_budget = 0;
         self.incarnation.send_cold.ep_seg_sent = 0;
         if matches!(
@@ -2124,6 +2125,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // step 4): `recover` covers the held first segment at SND.UNA, so no
         // fast retransmit or SACK recovery starts before SND.UNA moves past it.
         self.incarnation.congestion.recover = self.incarnation.send.una;
+        self.incarnation.send_cold.sack_dups = 0;
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());

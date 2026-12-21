@@ -106,7 +106,8 @@ theorem ep_round_ack_round {x d : conn.Conn B E} {ack : U64}
 /-- The SACK blocks keep the round's send count or end the round. -/
 theorem ingest_sack_blocks_round {x d : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {insp l : Bool}
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len insp = ok (l, d)) :
+    {newUna : U64}
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len insp newUna = ok (l, d)) :
     RoundKeep x d := by
   unfold arrive.Conn.ingest_sack_blocks at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

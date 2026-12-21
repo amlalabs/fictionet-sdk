@@ -509,6 +509,7 @@ theorem rowRecords_close_open_rto_backoff
         · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
           rw [hnext_rto, huna]
           split <;> (rename_i hc; first | rfl | rw [hc]))
+      (fun _ => fields.sack_dups_zero)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/

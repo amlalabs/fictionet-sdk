@@ -201,17 +201,62 @@ structure SackRecoveryEntryFields {B E : Type} (row next : conn.Conn B E) : Prop
   ts_bytes : next.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes
   ts_offset : next.incarnation.send_cold.ts_offset = row.incarnation.send_cold.ts_offset
   ecn : next.incarnation.ecn = TcpLayerArrive.sackEntryEcn row.incarnation.agreed.ecn row.incarnation.ecn row.incarnation.send.max
+  sack_dups : next.incarnation.send_cold.sack_dups = 0#u8
 
-/-- The additional SACK pass can enter recovery once the scoreboard marks the first segment lost. -/
+/-- The initial SACK duplicate-ACK counter bump step in `enter_sack_recovery` is total and
+preserves `ColdMaskSound` and `COLD_DEFERRED`. -/
+theorem enter_sack_dup_step_total (row : conn.Conn B E) (newSack : Bool)
+    (maskSound : ColdMaskSound row) :
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
+      ColdMaskSound row1 ∧
+      (row1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  by_cases hcond : row.incarnation.congestion.recovery = .None ∧
+      row.incarnation.send.iss < row.incarnation.send.una ∧
+      row.incarnation.send.una < row.incarnation.send.max ∧
+      newSack = true
+  · obtain ⟨hnone, hiss, hflt, hnew⟩ := hcond
+    by_cases hlt : row.incarnation.send_cold.sack_dups < 3#u8
+    · obtain ⟨nextDups, hadd, _⟩ := ok_of_spec (UScalar.add_spec
+        (x := row.incarnation.send_cold.sack_dups) (y := 1#u8) (by
+          have hltv : row.incarnation.send_cold.sack_dups.val < 3 := hlt
+          have h1 : (1#u8).val = 1 := rfl
+          have hmax : UScalar.max .U8 = 255 := by rw [UScalar.max_def]; decide
+          omega))
+      obtain ⟨mask, hmask, hdef, hsound⟩ :=
+        refresh_cold_mask_spec iR iM eR eM (TcpEffect.enterSackDupRow row nextDups)
+      exact ⟨_, .bump_inc hnone hiss hflt hnew hlt hadd hmask, hsound, hdef⟩
+    · obtain ⟨mask, hmask, hdef, hsound⟩ :=
+        refresh_cold_mask_spec iR iM eR eM
+          (TcpEffect.enterSackDupRow row row.incarnation.send_cold.sack_dups)
+      exact ⟨_, .bump_cap hnone hiss hflt hnew (Nat.le_of_not_lt hlt) hmask, hsound, hdef⟩
+  · have hkeep : row.incarnation.congestion.recovery ≠ .None ∨
+        row.incarnation.send.una ≤ row.incarnation.send.iss ∨
+        row.incarnation.send.max ≤ row.incarnation.send.una ∨
+        newSack = false := by
+      by_cases h1 : row.incarnation.congestion.recovery = .None
+      · by_cases h2 : row.incarnation.send.iss < row.incarnation.send.una
+        · by_cases h3 : row.incarnation.send.una < row.incarnation.send.max
+          · by_cases h4 : newSack = true
+            · exact absurd ⟨h1, h2, h3, h4⟩ hcond
+            · exact Or.inr (Or.inr (Or.inr (Bool.eq_false_iff.mpr h4)))
+          · exact Or.inr (Or.inr (Or.inl (Nat.le_of_not_lt h3)))
+        · exact Or.inr (Or.inl (Nat.le_of_not_lt h2))
+      · exact Or.inl h1
+    exact ⟨row, .keep hkeep, maskSound, rfl⟩
+
+/-- The additional SACK pass can enter recovery once three ACKs with new SACK
+octets arrive or the scoreboard marks the first segment lost. -/
 theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
-    (ece ended : Bool) (maskSound : ColdMaskSound row)
+    (ece ended newSack : Bool) (maskSound : ColdMaskSound row)
     (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.incarnation.send.una.val)
     (ceiling : row.incarnation.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic) :
-    ∃ (next : conn.Conn B E) (edge : U64),
+    ∃ (next row1 : conn.Conn B E) (edge : U64),
+      TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
       assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge ∧
-      arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next ∧
+      arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next ∧
       next = { row with
         incarnation.congestion := next.incarnation.congestion,
         incarnation.cc := next.incarnation.cc, incarnation.send_cold := next.incarnation.send_cold,
@@ -224,101 +269,101 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       next.congestion.repair = row.congestion.repair ∧
       (let before := row.incarnation
-       let _after := next.incarnation
        let stops := before.congestion.recovery ≠ .None ∨ before.send.una.val - 1 < before.congestion.recover.val ∨
-         before.send.max.val ≤ before.send.una.val ∨ edge.val ≤ before.send.una.val
-       (stops → next = row) ∧ (¬ stops →
+         before.send.max.val ≤ before.send.una.val ∨
+         (row1.incarnation.send_cold.sack_dups.val < 3 ∧ edge.val ≤ before.send.una.val)
+       (stops → next = row1) ∧ (¬ stops →
          SackRecoveryEntryFields row next)) := by
   let old := row.incarnation
+  obtain ⟨row1, dupStep, maskSound1, def1⟩ := enter_sack_dup_step_total iR iM eR eM row newSack maskSound
+  obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
+  subst hrow1
   obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
     (TcpLayerSackInv.runsInv_mono board (Nat.le_succ _) (Nat.le_refl _)) ceiling old.congestion.mss congestionOk.1
   let stops := old.congestion.recovery ≠ .None ∨ old.send.una.val - 1 < old.congestion.recover.val ∨
-    old.send.max.val ≤ old.send.una.val ∨ edge.val ≤ old.send.una.val
+    old.send.max.val ≤ old.send.una.val ∨
+    (dups1.val < 3 ∧ edge.val ≤ old.send.una.val)
   by_cases stopped : stops
-  · exact ⟨row, edge, edgeRun, enter_sack_recovery_no_change iR iM eR eM row ece ended edge edgeRun stopped,
-      rfl, rfl, rfl, rfl, congestionOk, maskSound, rfl, rfl, fun _ => rfl,
+  · exact ⟨_, _, edge, dupStep, edgeRun,
+      enter_sack_recovery_no_change iR iM eR eM row _ ece ended newSack edge dupStep edgeRun stopped,
+      rfl, rfl, rfl, rfl, congestionOk, maskSound1, def1, rfl, fun _ => rfl,
       fun entered => (entered stopped).elim⟩
   have tests : old.congestion.recovery = .None ∧
       old.congestion.recover.val ≤ old.send.una.val - 1 ∧
-      old.send.una.val < old.send.max.val ∧ old.send.una.val < edge.val := by
-    simpa only [stops, not_or, not_ne_iff, not_lt, not_le] using stopped
+      old.send.una.val < old.send.max.val ∧
+      (3 ≤ dups1.val ∨ old.send.una.val < edge.val) := by
+    have h := stopped
+    simp only [stops, not_or, not_ne_iff, not_lt, not_le, not_and_or] at h
+    exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
   obtain ⟨previous, previousRun, previousValue⟩ := seq_sub0_spec old.send.una 1#u64
-  have afterLast : ¬ previous < old.congestion.recover := by
-    change ¬ previous.val < _
-    exact not_lt.mpr (by simpa [previousValue] using tests.2.1)
+  have pastRecover : old.congestion.recover ≤ previous := by
+    change old.congestion.recover.val ≤ previous.val
+    rw [previousValue]; exact tests.2.1
   obtain ⟨flight, flightRun, flightValue⟩ := seq_sub0_spec old.send.max old.send.una
   obtain ⟨dataFlight, dataRun, dataValue⟩ := seq_sub0_spec flight old.send_cold.limited_sent
   obtain ⟨recover, recoverRun, recoverValue⟩ := seq_sub0_spec old.send.max 1#u64
   have properFlight : congestion.flight old.send.una old.send.max = ok flight := flightRun
   have start : ∃ (cg : congestion.Congestion) (cc : conn.Cc),
-      (match row.settings.algorithm with
-        | .Reno => do
-            let threshold ← congestion.loss_threshold dataFlight old.congestion.mss
-            ok ({ old.congestion with recovery := .None, ssthresh := threshold }, old.cc)
-        | .Cubic => do
-            let (cg, cb) ← congestion.cubic_on_loss { old.congestion with recovery := .None }
-              old.cc.cubic dataFlight
-            ok (cg, ({ cubic := cb } : conn.Cc))) = ok (cg, cc) ∧
+      TcpEffect.EnterSackRecoveryCc { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } dataFlight cg cc ∧
       cg.mss = old.congestion.mss ∧ cg.repair = old.congestion.repair ∧ cg.ssthresh.val =
         lossThresholdFor (isCubic row.settings.algorithm) dataFlight.val old.congestion.mss.val := by
     cases algorithm : row.settings.algorithm with
     | Reno =>
       obtain ⟨threshold, run, value⟩ := loss_threshold_total_spec dataFlight old.congestion.mss congestionOk.1
-      exact ⟨{ old.congestion with recovery := .None, ssthresh := threshold }, old.cc,
-        by simp only [run, bind_ok], rfl, rfl, by simpa [isCubic, lossThresholdFor, lossThreshold] using value⟩
+      exact ⟨{ old.congestion with ssthresh := threshold }, old.cc,
+        .reno algorithm run,
+        rfl, rfl, by simpa [isCubic, lossThresholdFor, lossThreshold] using value⟩
     | Cubic =>
       obtain ⟨cg, cb, run, mss, _, _, repair, _, _, threshold, _⟩ := cubic_on_loss_total_spec
         { old.congestion with recovery := .None } old.cc.cubic dataFlight congestionOk.1
-      exact ⟨cg, { cubic := cb }, by simp only [run, bind_ok, uncurry_apply_pair], mss, repair,
-        by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
-  obtain ⟨cg, cc, startRun, mss, repair, threshold⟩ := start
-  have lowered : ∃ th0 : U64,
-      (if ece then do
-        let th0 ← seq.min64 cg.ssthresh old.congestion.ssthresh
-        ok { cg with ssthresh := th0 }
-       else ok cg) = ok { cg with ssthresh := th0 } ∧ th0.val ≤ cg.ssthresh.val := by
+      have hrecNone : { old.congestion with recovery := .None } = old.congestion := by
+        cases hc : old.congestion
+        have hr : old.congestion.recovery = .None := tests.1
+        rw [hc] at hr; cases hr; rfl
+      rw [hrecNone] at run
+      exact ⟨cg, { cubic := cb },
+        .cubic algorithm run,
+        mss, repair, by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
+  obtain ⟨cg, cc, ccStep, mss, repair, threshold⟩ := start
+  let cappedCg := TcpEffect.enterSackCapSsthresh { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } ece cg
+  have lowerBound : cappedCg.ssthresh.val ≤ cg.ssthresh.val := by
+    dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]
     cases ece
-    · exact ⟨cg.ssthresh, rfl, Nat.le_refl _⟩
-    · obtain ⟨t, tr, tv⟩ := TcpEffect.min64_exists cg.ssthresh old.congestion.ssthresh
-      exact ⟨t, by simp only [↓reduceIte, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
-  obtain ⟨th0, lowerRun, lowerBound⟩ := lowered
-  let exitRec : Option conn.RecoveryExit :=
-    if ended then some ⟨row.incarnation.congestion.cwnd, row.incarnation.congestion.ssthresh,
-      row.incarnation.congestion.mss⟩ else row.recovery_exit
-  have exitRun : (if ended then ok (some (⟨row.incarnation.congestion.cwnd,
-      row.incarnation.congestion.ssthresh, row.incarnation.congestion.mss⟩ : conn.RecoveryExit))
-      else ok row.recovery_exit) = ok exitRec := by
-    simp only [exitRec]
-    cases ended <;> rfl
-  let entered := { row with
-    incarnation.congestion := { cg with ssthresh := th0, cwnd := th0 }, incarnation.cc := cc,
-    recovery_exit := exitRec }
+    · exact Nat.le_refl _
+    · change (TcpEffect.lesser cg.ssthresh old.congestion.ssthresh).val ≤ cg.ssthresh.val
+      rw [TcpEffect.lesser_val]; exact Nat.min_le_left _ _
+  let entered := TcpEffect.enterSackPreCap { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } ece ended cg cc
   obtain ⟨window, th, cappedRun, _, cappedBound, _⟩ := cap_successive_loss_total iR iM eR eM entered
-    old.congestion (by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1)
+    old.congestion (by
+      change cappedCg.mss.val ≤ 65535
+      have hm : cappedCg.mss = cg.mss := by
+        dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]; cases ece <;> rfl
+      rw [hm, mss]; exact congestionOk.1)
   let capped := { entered with incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := th }
-  have clamped : ∃ window' : U64,
-      (if ece then do
-        let window' ← seq.min64 window old.congestion.cwnd
-        ok { capped with incarnation.congestion.cwnd := window' }
-       else ok capped) = ok { capped with incarnation.congestion.cwnd := window' } := by
-    cases ece
-    · exact ⟨window, rfl⟩
-    · obtain ⟨w, wr, _⟩ := TcpEffect.min64_exists window old.congestion.cwnd
-      exact ⟨w, by simp only [↓reduceIte, wr, bind_ok]⟩
-  obtain ⟨window', clampRun⟩ := clamped
-  let adjusted := { capped with incarnation.congestion.cwnd := window' }
-  let limited := (old.cold_mask &&& conn.COLD_LIMITED) != 0#u8
-  let clearedMask := if limited then old.cold_mask &&& ~~~conn.COLD_LIMITED else old.cold_mask
-  let clearedCold := if limited then { old.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 }
-    else old.send_cold
+  let adjusted := TcpEffect.enterSackCapCwnd { row with incarnation := { row.incarnation with cold_mask := mask1, send_cold := { row.incarnation.send_cold with sack_dups := dups1 } } } capped ece
+  let limited := (mask1 &&& conn.COLD_LIMITED) != 0#u8
+  let clearedMask := if limited then mask1 &&& ~~~conn.COLD_LIMITED else mask1
+  let clearedCold := if limited then { { old.send_cold with sack_dups := dups1 } with limited_sent := 0#u64, limited_credit := 0#u8 }
+    else { old.send_cold with sack_dups := dups1 }
   let cleared := { adjusted with incarnation.cold_mask := clearedMask, incarnation.send_cold := clearedCold }
   have clearRun : conn.Conn.clear_limited_transmit iR iM eR eM adjusted = ok cleared := by
     rewrite [conn.Conn.clear_limited_transmit_eq]
     simp only [lift, bind_ok]
+    have hcm : adjusted.incarnation.cold_mask = mask1 := by
+      dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
+      cases ece <;> rfl
+    have hsc : adjusted.incarnation.send_cold = { old.send_cold with sack_dups := dups1 } := by
+      dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
+      cases ece <;> rfl
+    change (if (adjusted.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8 then _ else _) = _
+    rw [hcm]
     change (if limited then _ else _) = _
-    split <;> rename_i branch <;>
-      simp only [cleared, clearedMask, clearedCold, branch, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  have clearDeferred : clearedMask.val &&& conn.COLD_DEFERRED.val = old.cold_mask.val &&& conn.COLD_DEFERRED.val := by
+    split <;> rename_i branch
+    · simp only [branch, ↓reduceIte, cleared, clearedMask, clearedCold, hcm, hsc]
+    · simp only [branch, Bool.false_eq_true, ↓reduceIte, cleared, clearedMask, clearedCold, hcm, hsc]
+      dsimp only [adjusted, TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
+      cases ece <;> rfl
+  have clearDeferred : clearedMask.val &&& conn.COLD_DEFERRED.val = mask1.val &&& conn.COLD_DEFERRED.val := by
     unfold clearedMask
     split
     · rw [UScalar.val_and, Nat.and_assoc]
@@ -327,54 +372,70 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         decide
       rw [separate]
     · rfl
-  let recovering := { cleared with
-    incarnation.congestion.recovery := .Fast,
-    incarnation.congestion.recover := recover, incarnation.send_cold.loss_flight := flight,
-    incarnation.send_cold.sack_resent := 0#u64 }
+  let recovering := TcpEffect.enterSackPreBudget cleared flight recover
   obtain ⟨budget, budgetRun, budgetBound⟩ :=
     init_recovery_budget_value_spec iR iM eR eM recovering flight old.send.una old.send.max
   let budgeted := { recovering with
     incarnation.send_cold.ep_seg_budget := budget,
     incarnation.send_cold.ep_seg_sent := 0#u64, incarnation.send_cold.ep_partial := .NotYet }
-  let accounted := { budgeted with
-    incarnation.resend := .First,
-    incarnation.ecn := TcpLayerArrive.sackEntryEcn budgeted.incarnation.agreed.ecn
-      budgeted.incarnation.ecn old.send.max,
-    incarnation.send_cold := { budgeted.incarnation.send_cold with rxt := old.send.una } }
+  let accounted := TcpEffect.enterSackPreRefresh row budgeted
   obtain ⟨newMask, maskRun, deferred, sound⟩ := refresh_cold_mask_spec iR iM eR eM accounted
   let next := { accounted with incarnation.cold_mask := newMask }
+  have hrun : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next := by
+    refine TcpEffect.enter_sack_recovery_of_run iR iM eR eM (.entered tests.1 dupStep previousRun pastRecover
+      tests.2.2.1 edgeRun tests.2.2.2 properFlight
+      dataRun ccStep cappedRun clearRun recoverRun budgetRun maskRun)
+  have hshape : next = { row with
+        incarnation.congestion := next.incarnation.congestion,
+        incarnation.cc := next.incarnation.cc, incarnation.send_cold := next.incarnation.send_cold,
+        incarnation.cold_mask := next.incarnation.cold_mask, incarnation.resend := next.incarnation.resend,
+        incarnation.ecn := next.incarnation.ecn, recovery_exit := next.recovery_exit } := by
+    dsimp only [next, accounted, TcpEffect.enterSackPreRefresh, budgeted, recovering,
+      TcpEffect.enterSackPreBudget, cleared, adjusted, TcpEffect.enterSackCapCwnd, capped,
+      entered, TcpEffect.enterSackPreCap]
+    cases ece <;> rfl
+  have ecnEq : next.incarnation.ecn =
+      TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max := by
+    dsimp only [next, accounted, TcpEffect.enterSackPreRefresh, TcpEffect.enterSackEcnState,
+      budgeted, recovering, TcpEffect.enterSackPreBudget, cleared, adjusted,
+      TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
+    cases ece <;> simp only [TcpLayerArrive.sackEntryEcn, old, Bool.false_eq_true, ↓reduceIte] <;> cases row.incarnation.agreed.ecn <;> rfl
   have ecnFields : next.ecn.enabled = row.ecn.enabled ∧ next.ecn.ece_owed = row.ecn.ece_owed ∧
       next.ecn.timer_hold = row.ecn.timer_hold := by
-    change (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).enabled = old.ecn.enabled ∧
-      (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).ece_owed = old.ecn.ece_owed ∧
-      (TcpLayerArrive.sackEntryEcn old.agreed.ecn old.ecn old.send.max).timer_hold = old.ecn.timer_hold
+    change next.incarnation.ecn.enabled = old.ecn.enabled ∧
+      next.incarnation.ecn.ece_owed = old.ecn.ece_owed ∧
+      next.incarnation.ecn.timer_hold = old.ecn.timer_hold
+    rw [ecnEq]
     unfold TcpLayerArrive.sackEntryEcn
-    split <;> exact ⟨rfl, rfl, rfl⟩
-  refine ⟨next, edge, edgeRun, ?_, rfl, ecnFields.1, ecnFields.2.1, ecnFields.2.2,
-    ?_, sound, deferred.trans clearDeferred, repair, ?_⟩
-  · have nonempty : ¬ old.send.max ≤ old.send.una := not_le.mpr tests.2.2.1
-    have lost : ¬ edge ≤ old.send.una := not_le.mpr tests.2.2.2
-    unfold arrive.Conn.enter_sack_recovery
-    simp only [show row.incarnation.congestion.recovery = .None from tests.1,
-      bind_ok, uncurry_apply_pair, ↓reduceIte]
-    rw [previousRun, bind_ok]
-    dsimp only [old] at afterLast nonempty edgeRun lost properFlight dataRun startRun recoverRun budgetRun
-    simp only [afterLast, Bool.false_eq_true, ↓reduceIte, nonempty, edgeRun, lost, exitRun, properFlight,
-      bind_ok, dataRun]
-    refine (congrArg (fun x => Std.bind x _) startRun).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
-    refine (congrArg (fun x => Std.bind x _) lowerRun).trans ?_
-    rw [bind_ok]
-    refine (congrArg (fun x => Std.bind x _) cappedRun).trans ?_
-    rw [bind_ok]
-    refine (congrArg (fun x => Std.bind x _) clampRun).trans ?_
-    rw [bind_ok]
-    refine (congrArg (fun x => Std.bind x _) clearRun).trans ?_
-    rw [bind_ok, recoverRun, bind_ok]
-    refine (congrArg (fun x => Std.bind x _) budgetRun).trans ?_
-    rw [bind_ok]
-    exact (TcpLayerArrive.sack_entry_refresh iR iM eR eM budgeted old.send.max old.send.una).trans maskRun
-  · refine ⟨by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1, ?_, ?_⟩
+    cases old.agreed.ecn <;> exact ⟨rfl, rfl, rfl⟩
+  have hdefAll : (newMask.val &&& conn.COLD_DEFERRED.val) =
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have h1 : (accounted.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (clearedMask.val &&& conn.COLD_DEFERRED.val) := rfl
+    have h2 : (mask1.val &&& conn.COLD_DEFERRED.val) =
+        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := def1
+    rw [deferred, h1, clearDeferred, h2]
+  have hm_eq : next.incarnation.congestion.mss = old.congestion.mss := by
+    have : cappedCg.mss = cg.mss := by
+      dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]; cases ece <;> rfl
+    have h2 : next.incarnation.congestion.mss = cappedCg.mss := by
+      dsimp only [next, accounted, TcpEffect.enterSackPreRefresh, budgeted, recovering,
+        TcpEffect.enterSackPreBudget, cleared, adjusted, TcpEffect.enterSackCapCwnd, capped,
+        entered, TcpEffect.enterSackPreCap]
+      cases ece <;> rfl
+    rw [h2, this, mss]
+  have hrep_eq : next.congestion.repair = row.congestion.repair := by
+    have : cappedCg.repair = cg.repair := by
+      dsimp only [cappedCg, TcpEffect.enterSackCapSsthresh]; cases ece <;> rfl
+    have h2 : next.incarnation.congestion.repair = cappedCg.repair := by
+      dsimp only [next, accounted, TcpEffect.enterSackPreRefresh, budgeted, recovering,
+        TcpEffect.enterSackPreBudget, cleared, adjusted, TcpEffect.enterSackCapCwnd, capped,
+        entered, TcpEffect.enterSackPreCap]
+      cases ece <;> rfl
+    exact h2.trans (this.trans repair)
+  refine ⟨next, _, edge, dupStep, edgeRun, hrun, hshape, ecnFields.1, ecnFields.2.1, ecnFields.2.2,
+    ?_, sound, hdefAll, hrep_eq, ?_⟩
+  · refine ⟨by rw [hm_eq]; exact congestionOk.1, ?_, ?_⟩
     · change seq.CYCLE.val ≤ recover.val
       rw [recoverValue]
       change seq.CYCLE.val ≤ old.send.max.val - 1
@@ -396,12 +457,16 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
           clearedCold.ts_offset = old.send_cold.ts_offset := by
         unfold clearedCold
         split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_, ?_,
-      h6.1, h6.2.1, h6.2.2.1, h6.2.2.2.1, h6.2.2.2.2.1, h6.2.2.2.2.2, rfl⟩
+    refine ⟨rfl, rfl, ?_, flightValue, hm_eq, rfl, rfl, ?_, ?_,
+      h6.1, h6.2.1, h6.2.2.1, h6.2.2.2.1, h6.2.2.2.2.1, h6.2.2.2.2.2, ecnEq, rfl⟩
     · change recover.val = old.send.max.val - 1
       rw [recoverValue]; rfl
-    · change th.val ≤ _
-      rw [← flightValue, ← dataValue, ← threshold]
+    · have hss : next.incarnation.congestion.ssthresh = th := by
+        dsimp only [next, accounted, TcpEffect.enterSackPreRefresh, budgeted, recovering,
+          TcpEffect.enterSackPreBudget, cleared, adjusted, TcpEffect.enterSackCapCwnd, capped,
+          entered, TcpEffect.enterSackPreCap]
+        cases ece <;> rfl
+      rw [hss, ← flightValue, ← dataValue, ← threshold]
       exact cappedBound.trans lowerBound
     · intro big
       obtain ⟨pos, bound⟩ := budgetBound big
@@ -410,14 +475,19 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         change clearedCold.largest_flight_segment = old.send_cold.largest_flight_segment
         unfold clearedCold
         split <;> rfl
+      have hsendR : recovering.incarnation.send = row.incarnation.send := by
+        dsimp only [recovering, TcpEffect.enterSackPreBudget, cleared, adjusted,
+          TcpEffect.enterSackCapCwnd, capped, entered, TcpEffect.enterSackPreCap]
+        cases ece <;> rfl
       rw [keepL] at pos
       rw [keepL, flightValue,
-        recoverySynLen_congr (d := recovering) (c := row) rfl,
-        recoveryFinLen_congr (d := recovering) (c := row) rfl] at bound
+        recoverySynLen_congr (d := recovering) (c := row) (congrArg conn.Sending.iss hsendR),
+        recoveryFinLen_congr (d := recovering) (c := row) (congrArg conn.Sending.fin hsendR)] at bound
       exact ⟨pos, bound⟩
 
-/-- A native entry into SACK recovery has loss evidence on the retained
-scoreboard even when the first outstanding octet itself is SACKed. -/
+/-- A native entry into SACK recovery has loss evidence either from three SACK
+duplicate ACKs or on the retained scoreboard even when the first outstanding
+octet itself is SACKed. -/
 structure SackRecoveryEntry (lwE : PoolProofs.Lawful eR eM)
     (row next : conn.Conn B E) : Prop where
   idle : row.congestion.recovery = .None
@@ -425,47 +495,61 @@ structure SackRecoveryEntry (lwE : PoolProofs.Lawful eR eM)
   flight : row.send.una.val < row.send.max.val
   fast : next.congestion.recovery = .Fast
   first_owed : next.resend = .First
-  loss : TcpProtoSpec.SackRecovery.isLost
-    (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-    row.congestion.mss.val row.send.una.val = true
+  loss : 3 ≤ row.send_cold.sack_dups.val ∨
+    TcpProtoSpec.SackRecovery.isLost
+      (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+      row.congestion.mss.val row.send.una.val = true
   send : next.send = row.send
   boundary : next.congestion.recover.val + 1 = row.send.max.val
   ecn : next.ecn = TcpLayerArrive.sackEntryEcn row.agreed.ecn row.ecn row.send.max
 
 theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
-    {row next : conn.Conn B E} {ece ended : Bool}
+    {row next : conn.Conn B E} {ece ended newSack : Bool}
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
-    (changed : next ≠ row) :
-    SackRecoveryEntry eR eM lwE row next := by
-  obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
-    enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next)
+    (changed : next.congestion.recovery ≠ row.congestion.recovery) :
+    ∃ row1, TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1 ∧
+      SackRecoveryEntry eR eM lwE row1 next := by
+  obtain ⟨out, row1, edge, dupStep, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
+    enter_sack_recovery_total iR iM eR eM lwE row ece ended newSack mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
   subst out
+  obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
+  subst hrow1
   have allowed : ¬ (row.congestion.recovery ≠ .None ∨
       row.send.una.val - 1 < row.congestion.recover.val ∨
-      row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val) :=
-    fun blocked => changed (stops blocked)
+      row.send.max.val ≤ row.send.una.val ∨
+      (dups1.val < 3 ∧ edge.val ≤ row.send.una.val)) := by
+    intro blocked
+    have hEq := stops blocked
+    rw [hEq] at changed
+    exact changed rfl
   have conditions : row.congestion.recovery = .None ∧
       row.congestion.recover.val ≤ row.send.una.val - 1 ∧
-      row.send.una.val < row.send.max.val ∧ row.send.una.val < edge.val := by
-    simpa only [not_or, not_ne_iff, not_lt, not_le] using allowed
+      row.send.una.val < row.send.max.val ∧
+      (3 ≤ dups1.val ∨ row.send.una.val < edge.val) := by
+    simpa only [not_or, not_ne_iff, not_lt, not_le, not_and_or] using allowed
   rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
   have boundary : next.congestion.recover.val + 1 = row.send.max.val := by
     have recovery := (enters allowed).recover
     change next.congestion.recover.val = row.send.max.val - 1 at recovery
     have positive := conditions.2.2.1
     omega
-  exact {
-    idle := conditions.1, guard := conditions.2.1, flight := conditions.2.2.1,
-    fast := (enters allowed).recovery, first_owed := (enters allowed).resend,
-    loss := TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
-      row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2,
-    send := by rw [shape], boundary := boundary, ecn := (enters allowed).ecn }
-
+  refine ⟨_, dupStep, {
+    idle := conditions.1,
+    guard := conditions.2.1,
+    flight := conditions.2.2.1,
+    fast := (enters allowed).recovery,
+    first_owed := (enters allowed).resend,
+    loss := conditions.2.2.2.imp_right (fun hlt =>
+      TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
+        row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart hlt),
+    send := by rw [shape],
+    boundary := boundary,
+    ecn := (enters allowed).ecn }⟩
 theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
     ∃ mask' credit' : U8,

@@ -99,7 +99,7 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
     (hadv : c.send.una.val < ack.val)
     (tail : CcKeep d c2) (hentered : c2.congestion.recovery = .Fast)
     {adv : Bool}
-    (branch : d = x ∨ (arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv = ok d ∧
+    (branch : d.congestion = x.congestion ∨ (∃ ns, arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv ns = ok d ∧
       TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
         x x.sacked d.congestion))
     (hfinX : x.send.fin = c.send.fin) :
@@ -120,11 +120,10 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
         x.congestion.mss⟩) ∧
       c2.settings = x.settings := by
   obtain ⟨tcong, tcold, -, texit, tset⟩ := tail
-  rcases branch with same | ⟨run, sec⟩
-  · subst same
-    rw [tcong, hrecX] at hentered
+  rcases branch with same | ⟨ns, run, sec⟩
+  · rw [tcong, same, hrecX] at hentered
     cases hentered
-  have hne : d ≠ x := by
+  have hne : d.congestion.recovery ≠ x.congestion.recovery := by
     intro same
     have h1 := sec.2.2.2.2.1
     rw [same, hrecX] at h1
@@ -136,7 +135,10 @@ theorem entry_core {c x d c2 : conn.Conn B E} {ece : Bool} {ack : U64}
   refine ⟨by rw [tcong]; exact s6, by rw [tcong, k1, hdupX], by rw [tcong, k2], by rw [tcong]; exact s7,
     ?_, s3, ?_, by rw [tcold]; exact k4, by rw [tcold]; exact k5, by rw [tcold]; exact k6, ?_,
     fun hadv' => by rw [texit]; exact k9 hadv',
-    by rw [tset]; exact (TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch hmssX run).2.2.1⟩
+    by
+      obtain ⟨_, _, _, _, hset, _⟩ :=
+        TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch hmssX run
+      exact tset.trans hset⟩
   · rw [huna] at s2
     omega
   · rw [tcold, k3, huna, hmax]
@@ -214,24 +216,26 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
       adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
+    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
-      entry_core (by rw [f3]; exact hmss) f1 f4 xuna xmax hadv tail hentered branch xfin
+      entry_core (by rw [f3]; exact hmss) f1 f4 xuna xmax hadv tail hentered branch' xfin
     refine ⟨hentered, r1.trans f3, r2, Or.inr (by rw [r3, f5]), r4, by rw [← f2]; exact r5, r6, r7,
       r8, fun _ => ⟨r9.trans f8, by rw [r10]; exact f9⟩, fun h => absurd hf h, r11,
-      x, xuna, xmax, xsk, f3, entry_sec f1 tail hentered branch, r9, r10, r12 rfl, r13⟩
+      x, xuna, xmax, xsk, f3, entry_sec f1 tail hentered branch', r9, r10, r12 rfl, r13⟩
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨ce, x, d, frame, -, round, xcong, xcold, xuna, xmax, -, xsk, tail, branch, -, xfin, -⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
+    have branch' : d.congestion = x.congestion ∨ _ := branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
       entry_core (by rw [xcong]; show ce.mss.val ≤ 65535; rw [m1]; exact hmss)
-        (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hentered branch xfin
+        (by rw [xcong]) (by rw [xcong]) xuna xmax hadv tail hentered branch' xfin
     refine ⟨hentered, by rw [r1, xcong]; exact m1, r2, ?_, r4,
       by rw [xcong] at r5; rw [← m2]; exact r5, r6, r7, r8, fun h => absurd h hf,
       fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11,
       x, xuna, xmax, xsk, by rw [xcong]; exact m1,
-      entry_sec (by rw [xcong]) tail hentered branch, r9, r10, r12 rfl, r13⟩
+      entry_sec (by rw [xcong]) tail hentered branch', r9, r10, r12 rfl, r13⟩
     rw [r3, xcong]
     rcases round with h | h
     · exact Or.inl (congrArg UScalar.val h)
@@ -259,14 +263,15 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         exact ⟨by rw [hs.1], by rw [hs.1], by rw [hs.1], by rw [hs.1],
           Or.inl (by rw [hs.1])⟩
     obtain ⟨g1, g2, g3, g4, g5⟩ := shape
+    have branch' := branch.imp And.left id
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
       entry_core (by rw [xcong, g1]; exact hmss)
-        (by rw [xcong]; exact g3) (by rw [xcong]; exact g4) xuna xmax hadv tail hentered branch xfin
+        (by rw [xcong]; exact g3) (by rw [xcong]; exact g4) xuna xmax hadv tail hentered branch' xfin
     refine ⟨hentered, by rw [r1, xcong]; exact g1, r2, by rw [r3, xcong]; exact g5, r4,
       by rw [xcong, g2] at r5; exact r5, r6, r7, r8, fun h => absurd h hf,
       fun _ => ⟨r9.trans xcold.2.2.2.1, r10.trans xcold.2.2.2.2⟩, r11,
       x, xuna, xmax, xsk, by rw [xcong]; exact g1,
-      entry_sec (by rw [xcong]; exact g3) tail hentered branch, r9, r10, r12 rfl, r13⟩
+      entry_sec (by rw [xcong]; exact g3) tail hentered branch', r9, r10, r12 rfl, r13⟩
 
 #print axioms adv_entry_row
 
@@ -320,7 +325,7 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
     obtain ⟨_, _, _, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
-    have hdx : d = x := epoch (fun e => (hepo e).1) hact
+    have hdx : d.congestion = x.congestion := (epoch (fun e => (hepo e).1) hact).1
     have hcg : cg.recovery = .None := by
       rcases step with hopen | ⟨-, hshape⟩
       · obtain ⟨heq, -, -, -, -⟩ := open_ack_step hopen

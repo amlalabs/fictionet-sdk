@@ -179,88 +179,70 @@ theorem take_window_tk {x d : conn.Conn B E} {p u a w : U64}
 /-- The SACK entry into fast recovery keeps the retransmission timer, the RTT
 state and the state. -/
 theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
+    {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt ∧ d.state = x.state := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have k1 : TailKeep x s1 ∧ s1.state = x.state := by
-      unfold arrive.Conn.cap_successive_loss at hs1
-      split at hs1
-      · rw [← ok_inj hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      · iterate 6 (obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1)
-        rw [← ok_inj hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-    have k2 : TailKeep s1 s2 ∧ s2.state = s1.state := by
-      split at hs2
-      · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
-        rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      · rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-    have k3 : TailKeep s2 s3 ∧ s3.state = s2.state := by
-      rewrite [conn.Conn.clear_limited_transmit_eq] at hs3
-      simp only [lift, bind_ok] at hs3
-      split at hs3 <;> rw [← ok_inj hs3] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-    have k4 := init_recovery_budget_tk hs4
-    have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ hs4).2.1
-    replace h :=
-      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
-    have k5 := refresh_cold_mask_tk (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-    have s5st := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ h).2.1
-    have k04 : TailKeep x s4 :=
+  match TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | .inRecovery _ => exact ⟨rfl, rfl, rfl⟩
+  | .beforeRecover _ dup _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
+  | .noFlight _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
+  | .noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; rw [hs]; exact ⟨rfl, rfl, rfl⟩
+  | .entered (self1 := s1) (self2 := s2) (self4 := s4) (self5 := s5) (dupStep := dup)
+      (capOk := capOk) (clearOk := clearOk) (budgetOk := budgetOk) (refreshOk := refreshOk) .. =>
+    obtain ⟨_, _, hs1⟩ := dup.exists_shape
+    have k1 : TailKeep x s2 ∧ s2.state = x.state := by
+      unfold arrive.Conn.cap_successive_loss at capOk
+      split at capOk
+      · rw [← ok_inj capOk]; dsimp only [TcpEffect.enterSackPreCap]; rw [hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      · iterate 6 (obtain ⟨_, _, capOk⟩ := bind_ok_inv capOk)
+        rw [← ok_inj capOk]; dsimp only [TcpEffect.enterSackPreCap]; rw [hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    have k2 : TailKeep s2 (TcpEffect.enterSackCapCwnd s1 s2 ece) ∧
+        (TcpEffect.enterSackCapCwnd s1 s2 ece).state = s2.state := by
+      dsimp only [TcpEffect.enterSackCapCwnd]; cases ece <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    have k3 : TailKeep (TcpEffect.enterSackCapCwnd s1 s2 ece) s4 ∧
+        s4.state = (TcpEffect.enterSackCapCwnd s1 s2 ece).state := by
+      rewrite [conn.Conn.clear_limited_transmit_eq] at clearOk
+      simp only [lift, bind_ok] at clearOk
+      split at clearOk <;> rw [← ok_inj clearOk] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    have k4 := init_recovery_budget_tk budgetOk
+    have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ budgetOk).2.1
+    have k5 := refresh_cold_mask_tk (iR := iR) (iM := iM) (eR := eR) (eM := eM) refreshOk
+    have s5st := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ refreshOk).2.1
+    have k04 : TailKeep x s5 :=
       k1.1.trans (k2.1.trans (k3.1.trans (TailKeep.trans ⟨rfl, rfl, rfl⟩ k4)))
     exact ⟨k5.2.1.trans k04.2.1, k5.2.2.trans k04.2.2,
       s5st.trans (s4st.trans (k3.2.trans (k2.2.trans k1.2)))⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
 /-- The SACK entry into fast recovery keeps the state, the retransmission timer
 and the RTT state, and either keeps the ECN state (no entry) or enters
 (`TcpLayerTopDataGeneralGoSameAckFields.EcnEntry`: with ECN on, CWR owed and
 `reduced_until` at SND.MAX, RFC 3168 section 6.1.2). -/
 theorem enter_sack_recovery_tk {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
-    (d = x ∨ (TcpLayerTopDataGeneralGoSameAckFields.EcnEntry x d ∧
-      d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt)) ∧ d.state = x.state := by
+    {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
+    ((TcpLayerTopDataGeneralGoSameAckFields.EcnKeep x d ∧ d.congestion = x.congestion ∧
+        d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt) ∨
+      (TcpLayerTopDataGeneralGoSameAckFields.EcnEntry x d ∧
+        d.timers.retransmit = x.timers.retransmit ∧ d.rtt = x.rtt)) ∧ d.state = x.state := by
   obtain ⟨tm, rt, st⟩ := enter_sack_recovery_timer_rtt h
   refine ⟨?_, st⟩
-  rcases (TcpLayerTopDataGeneralGoSameAckFields.enter_sack_recovery_ecn h).1 with k | k
-  · exact Or.inl k
+  rcases (TcpLayerTopDataGeneralGoSameAckFields.enter_sack_recovery_ecn h).1 with ⟨ke, kc⟩ | k
+  · exact Or.inl ⟨ke, kc, tm, rt⟩
   · exact Or.inr ⟨k, tm, rt⟩
 
 /-- The SACK entry changes the row only with data in flight (RFC 6675
 section 5: SND.UNA below SND.MAX). -/
 theorem enter_sack_recovery_una {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
+    {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     d = x ∨ x.send.una.val < x.send.max.val := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · exact Or.inl (ok_inj h).symm
-    split at h
-    · exact Or.inl (ok_inj h).symm
-    rename_i hge
-    exact Or.inr (Nat.lt_of_not_le (show ¬ x.send.max.val ≤ x.send.una.val from hge))
-  · exact Or.inl (ok_inj h).symm
+  cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | inRecovery _ => exact Or.inl rfl
+  | beforeRecover _ dup _ _ =>
+    cases dup with
+    | bump_inc _ _ hlt _ _ _ _ => exact Or.inr hlt
+    | bump_cap _ _ hlt _ _ _ => exact Or.inr hlt
+    | keep _ => exact Or.inl rfl
+  | noFlight _ _ _ _ => exact Or.inl rfl
+  | noLostEdge _ _ _ _ hlt _ _ _ => exact Or.inr hlt
+  | entered _ _ _ _ hlt _ _ _ _ _ _ _ _ _ _ => exact Or.inr hlt
 
 /-- The marker the SACK entry into fast recovery (RFC 6675 section 5) leaves
 on the advancing ACK to `ack` as a window reduction under ECN (RFC 3168
@@ -275,10 +257,10 @@ def SackEntryMark (c c2 : conn.Conn B E) (ack : U64) : Prop :=
 
 /-- The SACK entry keeps the timer hold. -/
 theorem enter_sack_recovery_hold {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
+    {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
     d.ecn.timer_hold = x.ecn.timer_hold := by
-  rcases (enter_sack_recovery_tk h).1 with k | ⟨k, -⟩
-  · rw [k]
+  rcases (enter_sack_recovery_tk h).1 with ⟨k, -⟩ | ⟨k, -⟩
+  · exact congrArg conn.EcnState.timer_hold k.1
   · rw [k.1]
     unfold TcpLayerArrive.sackEntryEcn
     split <;> rfl

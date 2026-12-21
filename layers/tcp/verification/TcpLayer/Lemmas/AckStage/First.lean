@@ -587,44 +587,18 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
       · exact absurd (entered rf) nf3
       · rw [fsame nf3, eq3 rf, rxt2, k1.rxt_kept]
 
-/-- `enter_sack_recovery` changes nothing, or writes `HighRxt = SND.UNA`. -/
-theorem enter_sack_rxt (x d : conn.Conn B E) (ece adv : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv = ok d) :
-    d = x ∨ d.send_cold.rxt = x.send.una := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
-  have hr : r = x.incarnation.congestion.recovery ∧
-      (b = true ↔ x.incarnation.congestion.recovery = .None) := by
-    cases hx : x.incarnation.congestion.recovery <;> rw [hx] at hrb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> simp
-  obtain ⟨hr1, hb⟩ := hr
-  subst hr1
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
-  · exact Or.inl (ok_inj h).symm
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact Or.inl (ok_inj h).symm
-  split at h
-  · exact Or.inl (ok_inj h).symm
-  obtain ⟨i1, _, h⟩ := bind_ok_inv h
-  split at h
-  · exact Or.inl (ok_inj h).symm
-  obtain ⟨o, _, h⟩ := bind_ok_inv h
-  obtain ⟨flight, _, h⟩ := bind_ok_inv h
-  obtain ⟨df, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c, c1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨c2, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  obtain ⟨self3, h3, h⟩ := bind_ok_inv h
-  obtain ⟨i2, _, h⟩ := bind_ok_inv h
-  obtain ⟨self4, h4, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e, b1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨es, _, h⟩ := bind_ok_inv h
-  obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ d h
-  exact Or.inr rfl
+/-- `enter_sack_recovery` keeps recovery, or writes `HighRxt = SND.UNA`. -/
+theorem enter_sack_rxt (x d : conn.Conn B E) (ece adv newSack : Bool)
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece adv newSack = ok d) :
+    d.congestion.recovery = x.congestion.recovery ∨ d.send_cold.rxt = x.send.una := by
+  cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | inRecovery _ => exact Or.inl rfl
+  | beforeRecover _ dup _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
+  | noFlight _ _ _ _ => exact Or.inl rfl
+  | noLostEdge _ dup _ _ _ _ _ _ => obtain ⟨_, _, hs⟩ := dup.exists_shape; exact Or.inl (by rw [hs])
+  | entered _ _ _ _ _ _ _ _ _ _ _ _ _ _ href =>
+    obtain ⟨m, rfl, -⟩ := refresh_gate iR iM eR eM _ d href
+    exact Or.inr rfl
 
 end Steps
 
@@ -699,14 +673,17 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
   have selF : selected.incarnation.resend = .First := by rw [← rRes]; exact hf
   rcases outcome with same | entryFacts
   · -- no SACK entry
-    have kr' : RK acked row := by rw [← same]; exact kr
-    have selF' : acked.incarnation.resend = .First := by rw [← same]; exact selF
+    have kr' : RK acked row :=
+      { rxt_kept := kr.rxt_kept.trans (congrArg (·.rxt) same.send_cold),
+        resend_kept := kr.resend_kept.trans same.resend,
+        recovery_kept := kr.recovery_kept.trans (congrArg (·.recovery) same.congestion) }
+    have selF' : acked.incarnation.resend = .First := same.resend.symm.trans selF
     by_cases adv : before.send.una.val < ack.val
     · have fa := advance_una_inner_first iR iM eR eM _ _ _ _ _ (advSpec adv).1
       obtain ⟨rx, -⟩ := advance_una_inner_retx iR iM eR eM _ _ _ _ _ (advSpec adv).1
       have aU : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using aUna
       refine Or.inr ⟨kr'.rxt_kept.trans (rx.trans kp.rxt_kept),
-        by rw [rowCong, same, (advSpec adv).2.1], Or.inr ⟨adv, ?_⟩⟩
+        by rw [rowCong, same.congestion, (advSpec adv).2.1], Or.inr ⟨adv, ?_⟩⟩
       rcases fa selF' with ⟨f, e⟩ | ⟨nf, e⟩
       · refine Or.inl ⟨kr'.recovery_kept.trans f, e.imp (fun e' => by rw [← kp.resend_kept]; exact e')
           (fun le => ?_)⟩
@@ -738,20 +715,21 @@ theorem AckSackStage.first {lwE : PoolProofs.Lawful eR eM} {before row : conn.Co
             subst e
             exact ⟨id, rfl⟩
         exact Or.inr ⟨kr'.rxt_kept.trans (kept.2.trans kp.rxt_kept),
-          by rw [rowCong, same, recoverK]; exact frame.recover_kept,
+          by rw [rowCong, same.congestion, recoverK]; exact frame.recover_kept,
           Or.inl ⟨adv, by rw [← kp.resend_kept]; exact kept.1 selF', kr'.recovery_kept.trans (recovK.trans kp.recovery_kept)⟩⟩
-  · have noneRec := entryFacts.recovery.idle
-    have guard := entryFacts.recovery.guard
-    have flight := entryFacts.recovery.flight
-    have fast := entryFacts.recovery.fast
-    have first := entryFacts.recovery.first_owed
-    have sendEq := entryFacts.recovery.send
-    have recEnd := entryFacts.recovery.boundary
+  · obtain ⟨_, preKept, rec⟩ := entryFacts.recovery
+    have noneRec : acked.congestion.recovery = .None :=
+      (congrArg (·.recovery) preKept.congestion).symm.trans rec.idle
+    have guard : acked.congestion.recover.val ≤ acked.send.una.val - 1 := by
+      have g := rec.guard; rw [preKept.congestion, preKept.send] at g; exact g
+    have fast := rec.fast
     -- the SACK loss entry
-    have rx : selected = acked ∨ selected.send_cold.rxt = acked.send.una := by
-      rcases ite3 sackRun with e | e
-      · exact enter_sack_rxt iR iM eR eM _ _ _ _ e
-      · exact Or.inl (ok_inj e).symm
+    have rx : selected.congestion.recovery = acked.congestion.recovery ∨
+        selected.send_cold.rxt = acked.send.una := by
+      obtain ⟨ns, sackRun'⟩ := sackRun
+      rcases ite3 sackRun' with e | e
+      · exact enter_sack_rxt iR iM eR eM _ _ _ _ ns e
+      · exact Or.inl (congrArg (fun r => r.congestion.recovery) (ok_inj e).symm)
     have rx' : selected.send_cold.rxt = acked.send.una := by
       rcases rx with e | e
       · rw [e] at fast

@@ -206,7 +206,8 @@ def WaitingBackoff {B E : Type}
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
       incarnation.congestion.recover := marked.incarnation.send.una,
-      incarnation.keep_alive_owed := conn.KeepAlive.No }
+      incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.send_cold.sack_dups := 0#u8 }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ackOwed : Bool)
       (ackAt ka ut idle wake : U64),
@@ -248,7 +249,8 @@ theorem retransmit_rto_waiting {B E : Type}
     { marked with
       incarnation.rtt := rtt
       incarnation.congestion.recover := marked.incarnation.send.una
-      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss))
+      incarnation.send_cold.sack_dups := 0#u8 }
   change rto.val = min rtt.rto.val seq.FAR.val at rtoValue
   have far : 60000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
   rw [Nat.min_eq_left (le_trans rttCap far)] at rtoValue
@@ -265,7 +267,8 @@ theorem retransmit_rto_waiting {B E : Type}
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
       incarnation.congestion.recover := marked.incarnation.send.una,
-      incarnation.keep_alive_owed := conn.KeepAlive.No }
+      incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.send_cold.sack_dups := 0#u8 }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
@@ -273,7 +276,8 @@ theorem retransmit_rto_waiting {B E : Type}
       { marked with
         incarnation.rtt := rtt
         incarnation.congestion.recover := marked.incarnation.send.una
-        incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) } := by
+        incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss))
+        incarnation.send_cold.sack_dups := 0#u8 } := by
     rfl
   have armedEq : TcpEffect.backoffArmed marked now syn rtt rto = backed := by
     rfl

@@ -145,19 +145,21 @@ theorem sent_cold_preserves {B E : Type}
     have hsc0_f : sc0.ts_offset = r2.incarnation.send_cold.ts_offset ∧
         (sc0.path_mss, sc0.first_syn_ack) = (r2.incarnation.send_cold.path_mss, r2.incarnation.send_cold.first_syn_ack) ∧
         sc0.urgent_active = r2.incarnation.send_cold.urgent_active ∧
-        sc0.prev_loss_end = r2.incarnation.send_cold.prev_loss_end := by
+        sc0.prev_loss_end = r2.incarnation.send_cold.prev_loss_end ∧
+        sc0.sack_dups = r2.incarnation.send_cold.sack_dups := by
       obtain ⟨t0, ht0, htf, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
         r2.incarnation.send_cold r2.incarnation.send.una r2.incarnation.send.iss pl.seq prev_max end1
         r2.incarnation.send.window (pl.flags &&& arrive.SYN) _
       obtain rfl := ok_inj (ht0.symm.trans hsc0)
-      exact ⟨by rw [htf], by rw [htf], by rw [htf], by rw [htf]⟩
+      exact ⟨by rw [htf], by rw [htf], by rw [htf], by rw [htf], by rw [htf]⟩
     obtain ⟨_, _, hz⟩ := bind_ok_inv hz
     obtain ⟨sc1, hsc1, hz⟩ := bind_ok_inv hz
     have hsc1_f : sc1.ts_offset = sc0.ts_offset ∧ (sc1.path_mss, sc1.first_syn_ack) = (sc0.path_mss, sc0.first_syn_ack) ∧
-        sc1.urgent_active = sc0.urgent_active ∧ sc1.prev_loss_end = sc0.prev_loss_end := by
+        sc1.urgent_active = sc0.urgent_active ∧ sc1.prev_loss_end = sc0.prev_loss_end ∧
+        sc1.sack_dups = sc0.sack_dups := by
       split at hsc1
-      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, hz⟩ := bind_ok_inv hz
     obtain ⟨i4, hi4, hz⟩ := bind_ok_inv hz
     have hi4_nz : (i4 != 0#u64) = true → (sc1.prev_loss_end != 0#u64) = true := by
@@ -180,14 +182,17 @@ theorem sent_cold_preserves {B E : Type}
         sc_fin.ts_offset = sc1.ts_offset → (sc_fin.path_mss, sc_fin.first_syn_ack) = (sc1.path_mss, sc1.first_syn_ack) →
         sc_fin.urgent_active = sc1.urgent_active →
         ((sc_fin.prev_loss_end != 0#u64) = true → (sc1.prev_loss_end != 0#u64) = true) →
+        sc_fin.sack_dups = sc1.sack_dups →
         SentColdPres now x z := by
-      intro sc_fin hzeq htso' hpm' hua' hple'
+      intro sc_fin hzeq htso' hpm' hua' hple' hsd'
       subst hzeq
       have hua_r2 : sc_fin.urgent_active = r2.incarnation.send_cold.urgent_active :=
         hua'.trans (hsc1_f.2.2.1.trans hsc0_f.2.2.1)
+      have hsd_r2 : sc_fin.sack_dups = r2.incarnation.send_cold.sack_dups :=
+        hsd'.trans (hsc1_f.2.2.2.2.trans hsc0_f.2.2.2.2)
       have hple_r2 : (sc_fin.prev_loss_end != 0#u64) = true →
           (r2.incarnation.send_cold.prev_loss_end != 0#u64) = true := by
-        intro h; have h1 := hple' h; rwa [hsc1_f.2.2.2, hsc0_f.2.2.2] at h1
+        intro h; have h1 := hple' h; rwa [hsc1_f.2.2.2.1, hsc0_f.2.2.2.1] at h1
       have ha_eqs : PreparedSendRowKept x a := by
         rw [← hax]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -213,7 +218,7 @@ theorem sent_cold_preserves {B E : Type}
             unfold coldRx at hcr ⊢
             dsimp only [conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
               conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold] at hcr ⊢
-            rw [hrc_eq, hua_r2, hplzf] at hcr
+            rw [hrc_eq, hua_r2, hplzf, hsd_r2] at hcr
             cases hplr : (r2.incarnation.send_cold.prev_loss_end != 0#u64)
             · simpa only [Bool.false_or, Bool.or_false] using hcr
             · simp only [Bool.true_or, Bool.or_true],
@@ -252,25 +257,27 @@ theorem sent_cold_preserves {B E : Type}
         by rw [f13, eHandoff, ha_eqs.retrans]⟩
     split at hz
     · split at hz
-      · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
-      · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
-    · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
+      · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz rfl
+      · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz rfl
+    · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz rfl
   obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM hy
   have hsc_lim :
       let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max counted
       sc.ts_offset = x.incarnation.send_cold.ts_offset ∧
       (sc.path_mss, sc.first_syn_ack) = (x.incarnation.send_cold.path_mss, x.incarnation.send_cold.first_syn_ack) ∧
       sc.urgent_active = x.incarnation.send_cold.urgent_active ∧
-      sc.prev_loss_end = x.incarnation.send_cold.prev_loss_end := ⟨rfl, rfl, rfl, rfl⟩
+      sc.prev_loss_end = x.incarnation.send_cold.prev_loss_end ∧
+      sc.sack_dups = x.incarnation.send_cold.sack_dups := ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hcms_sc : ∀ (sc_in : conn.SendCold),
       sc_in.urgent_active = x.incarnation.send_cold.urgent_active →
       sc_in.prev_loss_end = x.incarnation.send_cold.prev_loss_end →
+      sc_in.sack_dups = x.incarnation.send_cold.sack_dups →
       ColdMaskSound { x with incarnation.send_cold := sc_in } := by
-    intro sc_in hua hple
+    intro sc_in hua hple hsd
     refine ⟨fun hct => hcmsx.1 ?_, fun hcr => hcmsx.2 ?_⟩
     · simpa only [coldTx, hua, hple, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn,
         conn.Conn.agreed, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.state, conn.Conn.send] using hct
-    · simpa only [coldRx, hua, hple, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
+    · simpa only [coldRx, hua, hple, hsd, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
         conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold] using hcr
   have hsc_restore : ∀ (sc_in : conn.SendCold),
       { { x with incarnation.send_cold := sc_in } with incarnation.send_cold := x.incarnation.send_cold } = x := by
@@ -281,13 +288,13 @@ theorem sent_cold_preserves {B E : Type}
   split at hy
   · split at hy
     · obtain rfl := ok_inj hy
-      exact ⟨hcms_sc counted hsc_lim.2.2.1 hsc_lim.2.2.2,
+      exact ⟨hcms_sc counted hsc_lim.2.2.1 hsc_lim.2.2.2.1 hsc_lim.2.2.2.2,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsc_lim.1, hsc_lim.2.1, rfl, rfl, rfl, rfl, rfl, id, id, rfl⟩
     · exact hsc_tail { x with incarnation.send_cold := counted } y
-        (hcms_sc counted hsc_lim.2.2.1 hsc_lim.2.2.2) hsc_lim.1 hsc_lim.2.1 (hsc_restore counted) hy
+        (hcms_sc counted hsc_lim.2.2.1 hsc_lim.2.2.2.1 hsc_lim.2.2.2.2) hsc_lim.1 hsc_lim.2.1 (hsc_restore counted) hy
   · exact hsc_tail { x with incarnation.send_cold := sc } y
-      (hcms_sc sc hsc_lim.2.2.1 hsc_lim.2.2.2) hsc_lim.1 hsc_lim.2.1 (hsc_restore sc) hy
+      (hcms_sc sc hsc_lim.2.2.1 hsc_lim.2.2.2.1 hsc_lim.2.2.2.2) hsc_lim.1 hsc_lim.2.1 (hsc_restore sc) hy
 
 theorem sent_cold_cwr {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

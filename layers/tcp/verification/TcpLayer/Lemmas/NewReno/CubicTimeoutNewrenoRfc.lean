@@ -362,7 +362,7 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flig
           { x.incarnation.send_cold with
             prev_loss_start := ack, prev_loss_end := endEst,
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
-            ep_seg_sent := 0#u64 } } := by
+            ep_seg_sent := 0#u64, sack_dups := 0#u8 } } := by
   obtain ⟨_, c, d1, _, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.incarnation.congestion c acked ack flight hfull hc
   obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1

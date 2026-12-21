@@ -123,9 +123,9 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       call, reno, noEntry, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
-    have same := noEntry oldAlgorithm active
-    subst after
-    have finalCongestion := tail.1.trans beforeCong
+    obtain ⟨sameCong, -, -, sameCc⟩ := noEntry oldAlgorithm active
+    have finalCongestion := (tail.1.trans sameCong).trans beforeCong
+    have finalCc : c2.cc = before.cc := tailCc.trans sameCc
     have quiet : c2.congestion.recovery ≠ .Fast := by
       have normal : cg.recovery = .None := by
         rcases step with regular | ⟨_, cubic⟩
@@ -137,13 +137,13 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       exact nofun
     have algorithm : c.settings.algorithm = .Cubic := by
       cases alg : c.settings.algorithm
-      · rw [tailCc, reno alg] at active
+      · rw [finalCc, reno alg] at active
         have cubic := oldAlgorithm active
         rw [alg] at cubic
         cases cubic
       · rfl
     obtain ⟨count, ack', rtt', now', app', run⟩ := call algorithm
-    rw [← finalCongestion, ← tailCc] at run
+    rw [← finalCongestion, ← finalCc] at run
     by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
     · have hnfHy : (TcpEffect.hyAcked c.congestion ack c.send.max pass r).recovery ≠ .Fast := by
         rw [hyAcked_recovery]; exact nonFast

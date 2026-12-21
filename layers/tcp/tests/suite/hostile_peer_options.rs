@@ -711,3 +711,63 @@ fn paws_wraps_and_invalidates_after_24_days() {
         }
     }
 }
+
+/// The first of four segments of 100 octets is lost, and the other three
+/// arrive: whether their duplicate ACKs had it resent at once. `sent`
+/// octets arrived before them.
+fn small_segment_lost_after(sent: usize) -> bool {
+    let (mut a, mut b) = (made(1, 65536, 1000), made(1, 65536, 900_000));
+    // An MSS under 1,095 octets: the initial window is four segments.
+    a.set_device_mtu(1000);
+    b.set_device_mtu(1000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let (local_address, remote_address) = fictionet_layer_tcp::addresses_of(&A_TO_B);
+    let open = fictionet_interface_streams::tcp::TcpHostCall::OpenActive {
+        row: 0,
+        local_address,
+        local_port: 10000,
+        remote_address,
+        remote_port: 80,
+    };
+    let _ = a.host_call(1, open);
+    a.rows[0].set_nagle(false);
+    settle(&mut a, &mut b, 1);
+    // The peer's scaled window is known, so its next ACK is a duplicate.
+    crate::common::row_send(&mut b, 0, &[9]).unwrap();
+    crate::common::row_send(&mut a, 0, &vec![4; sent]).unwrap();
+    settle(&mut a, &mut b, 2);
+    let n = b.rows[0].recv_buffer.len;
+    b.rows[0].consume(n);
+    a.fire_timers(500);
+    b.fire_timers(500);
+    settle(&mut a, &mut b, 500);
+
+    let mut out = vec![0u8; 2000];
+    let mut segments = Vec::new();
+    for k in 0..4u8 {
+        crate::common::row_send(&mut a, 0, &[k; 100]).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 1000).expect("a segment");
+        segments.push(out[..n].to_vec());
+    }
+    for segment in &segments[1..] {
+        let _ = b.take(&A_TO_B, segment, Syns::Taken, 1010);
+        let (n, _) = crate::common::pull(&mut b, &mut out, 1010).expect("a duplicate ACK");
+        let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1020);
+    }
+    let congestion = a.rows[0].incarnation.congestion;
+    assert_eq!(congestion.duplicate_acks, 3, "after {sent}");
+    let mut resent = false;
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1020) {
+        resent |= out[4..8] == segments[0][4..8] && n > 4 * (out[12] >> 4) as usize;
+    }
+    resent
+}
+
+/// The third duplicate ACK resends the segment at SND.UNA (RFC 6675 section
+/// 5 step 1), also when it is the connection's first segment and less than
+/// two segments' octets are SACKed above it.
+#[test]
+fn a_third_duplicate_ack_resends_the_first_data_segment() {
+    assert!(small_segment_lost_after(1), "a later segment");
+    assert!(small_segment_lost_after(0), "the first segment");
+}

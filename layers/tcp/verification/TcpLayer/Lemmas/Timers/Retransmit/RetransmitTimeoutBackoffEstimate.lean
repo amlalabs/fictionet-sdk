@@ -281,7 +281,7 @@ theorem retransmit_timeout_spec {B E : Type}
             incarnation.send_cold := { rowR1.send_cold with
               prev_loss_start := pls', prev_loss_end := ple',
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
-              ep_seg_sent := 0#u64 },
+              ep_seg_sent := 0#u64, sack_dups := 0#u8 },
             sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
             incarnation.cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) := by
   dsimp only

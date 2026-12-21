@@ -248,7 +248,7 @@ theorem retransmitTimingOk_agreed_same (p : RtoProfile) {tr : List (Entry Messag
     | simpa only [RetransmitTimingAtSend, sameCut, fastRetransmit_same a a' h1, retransmits_same a a' h1,
         lossEpisode_same a a' h1, episodeRetransmitted_same a a' h1,
         sackIsLost_same a a' h1, sndState_agreed_same a a' (proj r) h1,
-        dupAcks_same a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
+        dupAcks_same a a' h1, sackDupAcks_same a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_same a a' p h1, isProbe_same a a' h1,
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_same a a' h1,
         take_sackIsLost a a' h1, take_retransmits a a' h1,

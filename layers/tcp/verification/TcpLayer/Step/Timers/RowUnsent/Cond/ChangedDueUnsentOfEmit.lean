@@ -503,7 +503,8 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
       | Fast =>
         rcases h.2.2.2.first_owed four hf hmax with h1 | ⟨n1, -⟩
         · exact Or.inl h1
-        · exact absurd hr n1⟩⟩
+        · exact absurd hr n1,
+    h.2.2.2.sack_dups_le, h.2.2.2.sack_dups_idle⟩⟩
 
 theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}

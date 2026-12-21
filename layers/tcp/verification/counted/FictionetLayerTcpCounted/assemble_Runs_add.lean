@@ -49,8 +49,8 @@ def arrive.Conn.ingest_sack_blocks_loop
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
-  (i : Std.Usize) (learned : Bool) :
+  (inspect_new : Bool) (new_una : Std.U64) (limit : Std.Usize) (last : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool) :
   C (conn.Sending × (assemble.Runs E) × Bool × Bool)
   := counted_do
   if i < limit
@@ -63,29 +63,28 @@ def arrive.Conn.ingest_sack_blocks_loop
       if ((left > s.una) && (left < right)) && (right <= s.max)
       then
         counted_do
-        let (r2, is_new) ←
-          if inspect_new
+        let (r2, learned2) ←
+          if (inspect_new && (¬ learned)) && (left > new_una)
           then
-            if learned
-            then _root_.Counted.C.pure (r, false)
-            else
-              counted_do
-              let i1 ← seq.max64 left r.dropped
-              let (i2, i3) ←
-                assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst r i1 right
-              _root_.Counted.C.pure (r, i2 < i3)
-          else _root_.Counted.C.pure (r, false)
-        let (b, r3) ←
+            counted_do
+            let i1 ← seq.max64 left r.dropped
+            let (i2, i3) ←
+              assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst r i1 right
+            let b ← if i2 < i3
+                      then _root_.Counted.C.pure true
+                      else _root_.Counted.C.pure learned
+            _root_.Counted.C.pure (r, b)
+          else _root_.Counted.C.pure (r, learned)
+        let (_, r3) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst r2 left right
-        _root_.Counted.C.pure (r3, covered || ((left <= last) && (last < right)), learned || (b &&
-          is_new))
+        _root_.Counted.C.pure (r3, covered || ((left <= last) && (last < right)), learned2)
       else _root_.Counted.C.pure (r, covered, learned)
     let i1 ← _root_.Counted.lift (i + 1#usize)
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last covered1
-      i1 learned1
+      coreconvertAsMutESliceRunInst s r1 sack inspect_new new_una limit last
+      covered1 i1 learned1
   else _root_.Counted.C.pure (s, r, covered, learned)
 partial_fixpoint
 
@@ -96,7 +95,7 @@ def arrive.Conn.ingest_sack_blocks
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) (inspect_new : Bool) :
+  (sack_len : Std.U8) (inspect_new : Bool) (new_una : Std.U64) :
   C (Bool × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
@@ -107,8 +106,8 @@ def arrive.Conn.ingest_sack_blocks
   let (s, r, covered, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.incarnation.send self.sacked sack
-      inspect_new limit self.incarnation.send_cold.ep_last_seq false 0#usize
-      false
+      inspect_new new_una limit self.incarnation.send_cold.ep_last_seq false
+      0#usize false
   let (r1, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)
@@ -210,6 +209,12 @@ def arrive.Conn.accept_ack
       if (sack_len > 0#u8) && b1
       then
         counted_do
+        let (r, b2) ←
+          match self.incarnation.congestion.recovery with
+          | congestion.Recovery.None => _root_.Counted.C.pure (congestion.Recovery.None, false)
+          | congestion.Recovery.Fast => _root_.Counted.C.pure (congestion.Recovery.Fast, true)
+          | congestion.Recovery.Timeout =>
+            _root_.Counted.C.pure (congestion.Recovery.Timeout, false)
         let (new_sack1, self2) ←
           arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -223,11 +228,14 @@ def arrive.Conn.accept_ack
                       with
                       state := s,
                       agreed := { self.incarnation.agreed with sack := s1 },
-                      send := { self.incarnation.send with max_window := i1 }
+                      send := { self.incarnation.send with max_window := i1 },
+                      congestion :=
+                        { self.incarnation.congestion with recovery := r }
                   },
                 recovery_exit := none
-            } sack sack_len ((ack = self.incarnation.send.una) &&
-            (self.incarnation.congestion.duplicate_acks < 2#u64))
+            } sack sack_len (((self.incarnation.send.una <= ack) && (ack <=
+            self.incarnation.send.max)) && ((¬ b2) || (ack >
+            self.incarnation.congestion.recover))) ack
         _root_.Counted.C.pure (self2, new_sack1)
       else
         _root_.Counted.C.pure
@@ -306,7 +314,7 @@ def arrive.Conn.accept_ack
             arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self3 (b2 && b3)
-              (self2.incarnation.send.una < ack)
+              (self2.incarnation.send.una < ack) new_sack
           else _root_.Counted.C.pure self3
         else _root_.Counted.C.pure self3
       else _root_.Counted.C.pure self3
@@ -474,9 +482,9 @@ theorem arrive.Conn.ingest_sack_blocks_loop.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
-  (i : Std.Usize) (learned : Bool)  :
-    Up (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) := by
+  (inspect_new : Bool) (new_una : Std.U64) (limit : Std.Usize) (last : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool)  :
+    Up (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) := by
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.first_hole.up
@@ -484,7 +492,7 @@ theorem arrive.Conn.ingest_sack_blocks_loop.up
   apply (up_iff_okThen _ _).mpr
   revert r covered i learned
   apply fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop.fixpoint_induct (motive := fun countedF => ∀ r covered i learned,
-    OkThen (countedF r covered i learned) (fun countedR => ∃ countedC, (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned).run = ok (countedR, countedC)))
+    OkThen (countedF r covered i learned) (fun countedR => ∃ countedC, (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned).run = ok (countedR, countedC)))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -500,9 +508,9 @@ theorem arrive.Conn.ingest_sack_blocks_loop.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
-  (i : Std.Usize) (learned : Bool)  :
-    Down (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) := by
+  (inspect_new : Bool) (new_una : Std.U64) (limit : Std.Usize) (last : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool)  :
+    Down (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) := by
   have := @fictionet_layer_tcp.Counted.seq.lift_seq.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.first_hole.down
@@ -510,7 +518,7 @@ theorem arrive.Conn.ingest_sack_blocks_loop.down
   apply (down_iff_okThen _ _).mpr
   revert r covered i learned
   apply arrive.Conn.ingest_sack_blocks_loop.fixpoint_induct (motive := fun countedG => ∀ r covered i learned,
-    OkThen (countedG r covered i learned).run (fun countedP => fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned = ok countedP.1))
+    OkThen (countedG r covered i learned).run (fun countedP => fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned = ok countedP.1))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -526,10 +534,10 @@ theorem arrive.Conn.ingest_sack_blocks_loop.erase
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
-  (i : Std.Usize) (learned : Bool)  :
-    Erases (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) :=
-  Erases.of (arrive.Conn.ingest_sack_blocks_loop.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new limit last covered i learned)
+  (inspect_new : Bool) (new_una : Std.U64) (limit : Std.Usize) (last : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool)  :
+    Erases (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) :=
+  Erases.of (arrive.Conn.ingest_sack_blocks_loop.up coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned) (arrive.Conn.ingest_sack_blocks_loop.down coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst s r sack inspect_new new_una limit last covered i learned)
 
 theorem arrive.Conn.ingest_sack_blocks.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -538,8 +546,8 @@ theorem arrive.Conn.ingest_sack_blocks.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) (inspect_new : Bool)  :
-    Up (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) := by
+  (sack_len : Std.U8) (inspect_new : Bool) (new_una : Std.U64)  :
+    Up (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ingest_sack_blocks_loop.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ep_round_check.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
@@ -553,8 +561,8 @@ theorem arrive.Conn.ingest_sack_blocks.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) (inspect_new : Bool)  :
-    Down (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) := by
+  (sack_len : Std.U8) (inspect_new : Bool) (new_una : Std.U64)  :
+    Down (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ingest_sack_blocks_loop.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.ep_round_check.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
@@ -568,9 +576,9 @@ theorem arrive.Conn.ingest_sack_blocks.erase
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) (inspect_new : Bool)  :
-    Erases (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) :=
-  Erases.of (arrive.Conn.ingest_sack_blocks.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) (arrive.Conn.ingest_sack_blocks.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new)
+  (sack_len : Std.U8) (inspect_new : Bool) (new_una : Std.U64)  :
+    Erases (fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) :=
+  Erases.of (arrive.Conn.ingest_sack_blocks.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) (arrive.Conn.ingest_sack_blocks.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una)
 
 theorem arrive.Conn.accept_ack.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

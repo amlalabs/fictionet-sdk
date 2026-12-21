@@ -781,11 +781,11 @@ theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U
       congestion := rfl, initial_window_bit := rfl }
 
 theorem ingest_loop_send (s : conn.Sending)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (limit : Usize)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (newUna : U64) (limit : Usize)
     (last : U64) : ∀ (n : Nat) (i : Usize) (r : assemble.Runs E) (cov l : Bool)
       (out : conn.Sending × assemble.Runs E × Bool × Bool),
       limit.val - i.val = n →
-      arrive.Conn.ingest_sack_blocks_loop eR eM s r sack insp limit last cov i l = ok out →
+      arrive.Conn.ingest_sack_blocks_loop eR eM s r sack insp newUna limit last cov i l = ok out →
       out.1 = s := by
   intro n
   induction n with

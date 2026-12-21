@@ -17,15 +17,16 @@ theorem arrive.Conn.ingest_sack_blocks_loop.grows {E : Type _}
         assemble.Run))
     (s : conn.Sending) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect_new : Bool)
+    (new_una : Std.U64)
     (limit : Std.Usize) (last : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool)
     (out : conn.Sending × assemble.Runs E × Bool × Bool) (c : Nat)
-    (h : (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new limit last covered i
+    (h : (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
       learned).run = ok (out, c)) :
     out.2.1.len.val ≤ r.len.val + (limit.val - i.val) := by
   suffices H : ∀ (k : Nat) (s : conn.Sending) (r : assemble.Runs E) (covered : Bool)
       (i : Std.Usize) (learned : Bool) (out : conn.Sending × assemble.Runs E × Bool × Bool)
       (c : Nat), limit.val - i.val = k →
-      (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new limit last covered i
+      (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
         learned).run = ok (out, c) →
       out.2.1.len.val ≤ r.len.val + (limit.val - i.val) from H _ s r covered i learned out c rfl h
   intro k
@@ -48,13 +49,14 @@ theorem arrive.Conn.ingest_sack_blocks_loop.keeps {E : Type _}
         assemble.Run))
     (s : conn.Sending) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect_new : Bool)
+    (new_una : Std.U64)
     (limit : Std.Usize) (last : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool)
     (out : conn.Sending × assemble.Runs E × Bool × Bool) (c : Nat)
     (hl : limit.val - i.val ≤ 4)
-    (h : (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new limit last covered i
+    (h : (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
       learned).run = ok (out, c)) :
     RunsGrows r out.2.1 4 := by
-  have := arrive.Conn.ingest_sack_blocks_loop.grows i1 i2 s r sack inspect_new limit last covered
+  have := arrive.Conn.ingest_sack_blocks_loop.grows i1 i2 s r sack inspect_new new_una limit last covered
     i learned out c h
   unfold RunsGrows
   omega

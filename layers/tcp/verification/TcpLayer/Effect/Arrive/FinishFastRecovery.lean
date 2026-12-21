@@ -49,7 +49,8 @@ def finishFastRecovery (self : conn.Conn B E) (ack : U64) : conn.Conn B E :=
             prev_loss_end := finishFastRecoveryEnd self ack,
             sack_resent := 0#u64,
             ep_seg_budget := 0#u64,
-            ep_seg_sent := 0#u64 } } }
+            ep_seg_sent := 0#u64,
+            sack_dups := 0#u8 } } }
 
 /-- The effect lemma of `Conn::finish_fast_recovery`, the only proof that
 unfolds it. -/
@@ -83,7 +84,8 @@ theorem finish_fast_recovery_open_eq {self : conn.Conn B E} {ack : U64}
                       self.incarnation.send.max,
                   sack_resent := 0#u64,
                   ep_seg_budget := 0#u64,
-                  ep_seg_sent := 0#u64 } } } := by
+                  ep_seg_sent := 0#u64,
+                  sack_dups := 0#u8 } } } := by
   rw [finish_fast_recovery_eq]
   unfold finishFastRecovery finishFastRecoveryEnd
   simp only [hlt, ↓reduceIte]
@@ -105,7 +107,8 @@ theorem finish_fast_recovery_drained_eq {self : conn.Conn B E} {ack : U64}
                   prev_loss_end := 0#u64,
                   sack_resent := 0#u64,
                   ep_seg_budget := 0#u64,
-                  ep_seg_sent := 0#u64 } } } := by
+                  ep_seg_sent := 0#u64,
+                  sack_dups := 0#u8 } } } := by
   rw [finish_fast_recovery_eq]
   unfold finishFastRecovery finishFastRecoveryEnd
   have hnot : ¬ ack < self.incarnation.send.max := Nat.not_lt_of_le hle

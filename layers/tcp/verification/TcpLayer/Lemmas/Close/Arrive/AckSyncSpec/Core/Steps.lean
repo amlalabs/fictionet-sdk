@@ -331,7 +331,7 @@ theorem accept_ack_step5_zwp_acked
     · subst e1 e2 e3 e4
       have hcms4 : ColdMaskSound self4 :=
         coldMaskSound_of_window_nz h3_cms rfl rfl rfl rfl rfl rfl rfl rfl
-          (fun h => absurd h hw4_nz) rfl rfl rfl rfl rfl rfl rfl
+          (fun h => absurd h hw4_nz) rfl rfl rfl rfl rfl rfl rfl rfl
       exact ⟨self3.cold_mask, self3.probe_answered, self4.outstanding_since, self3.retrans,
         by simp only [hz, Bool.false_eq_true, ↓reduceIte]; rfl,
         h3_def, hcms4, h3_r2sm, h3_ps, h3_nao, Or.inl rfl, Or.inl rfl, Or.inl rfl,

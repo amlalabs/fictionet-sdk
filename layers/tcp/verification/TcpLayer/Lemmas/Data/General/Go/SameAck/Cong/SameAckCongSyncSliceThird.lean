@@ -685,13 +685,17 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   have hisdup : isDuplicateAck inc.agreed inc.proto x = true :=
     (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hak).mpr
       ⟨ht, hfinB, hfl, gh, gl⟩
-  have h43 : self4 = self3 := by
-    rcases hentry4 with h | ⟨enone, -⟩
+  obtain ⟨dups4, mask4, h43⟩ : ∃ dups mask, self4 = { self3 with
+      incarnation := { self3.incarnation with
+        cold_mask := mask,
+        send_cold := { self3.send_cold with sack_dups := dups } } } := by
+    rcases hentry4 with h | ⟨_, dup, enone, -⟩
     · exact h
-    · rw [d7] at enone; cases enone
+    · obtain ⟨_, _, hs⟩ := dup.exists_shape
+      rw [hs, d7] at enone; cases enone
   subst h43
-  have hc'cong : c'.congestion = self4.congestion := vcong.trans hc2cong
-  have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
+  have hc'cong : c'.congestion = self3.congestion := vcong.trans hc2cong
+  have hc'cold : c'.send_cold = { self3.send_cold with sack_dups := dups4 } := vcold.trans hc2cold
   have hlog := third_dup_log_facts hm hft hestL hnew hisdup ⟨g1, g2, g3⟩ (m := m)
   refine same_ack_cong_sync_third
     (ur := TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)))
@@ -782,12 +786,16 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
     refine ⟨by rw [frecov]; exact g1, by rw [fdup]; exact g2, by rw [frec, huna2]; exact g3⟩
   obtain ⟨-, -, -, -, _, d7, d8, _⟩ := duplicate_first_cold (by rw [fmss]; exact env.cong.1)
     (by rw [hhas2]; exact gh) (by rw [hlast2]; exact gl) hguard2 (hdupC ⟨ht, hfinB, hfl⟩)
-  have h43 : self4 = self3 := by
-    rcases hentry4 with h | ⟨enone, -⟩
+  obtain ⟨dups4, mask4, h43⟩ : ∃ dups mask, self4 = { self3 with
+      incarnation := { self3.incarnation with
+        cold_mask := mask,
+        send_cold := { self3.send_cold with sack_dups := dups } } } := by
+    rcases hentry4 with h | ⟨_, dup, enone, -⟩
     · exact h
-    · rw [d7] at enone; cases enone
+    · obtain ⟨_, _, hs⟩ := dup.exists_shape
+      rw [hs, d7] at enone; cases enone
   subst h43
-  have hc'cold : c'.send_cold = self4.send_cold := vcold.trans hc2cold
+  have hc'cold : c'.send_cold = { self3.send_cold with sack_dups := dups4 } := vcold.trans hc2cold
   refine ⟨by rw [hc2cong]; exact d7, ?_⟩
   intro hgt
   rw [hc'cold] at hgt ⊢

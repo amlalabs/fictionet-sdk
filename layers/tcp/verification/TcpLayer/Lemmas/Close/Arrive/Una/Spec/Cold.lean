@@ -205,7 +205,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   let c0 : conn.Conn B E := { cleared with
     incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
     reopen := reopened,
-    incarnation.send_cold := { cold with urgent_active := uact },
+    incarnation.send_cold := { cold with urgent_active := uact, sack_dups := 0#u8 },
     sacked := sk }
   obtain ⟨rtt', minRtt, ka1, pass, r, hsamp, -, hbound', on, off, observed⟩ :=
     sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound hiss
@@ -405,7 +405,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       exact ⟨{ cg2 with round_end := self2.incarnation.send.max },
         { sc2 with
           prev_loss_start := ack, prev_loss_end := window, sack_resent := 0#u64,
-          ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 },
+          ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, sack_dups := 0#u8 },
         run, hwf2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · split
       · refine ⟨cg2, { sc2 with prev_loss_end := 0#u64 }, ?_, hwf2,

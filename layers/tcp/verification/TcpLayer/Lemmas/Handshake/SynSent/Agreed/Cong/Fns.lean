@@ -184,6 +184,31 @@ theorem dupAcks_eqA : dupAcks a tr = dupAcks a' tr := by
   have hq := np_prefixes h hpe
   simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq]
 
+theorem sackDupAcks_zero : sackDupAcks a tr = 0 := by
+  have aux : ∀ {q : List (Entry Message)}, NoProc (proj q) → sackDupAcks a q = 0 := by
+    intro q
+    induction q using List.reverseRecOn with
+    | nil => intro _; rfl
+    | append_singleton q e ih =>
+      intro hq'
+      have hq : NoProc (proj q) := fun x hx =>
+        hq' x (by simp only [proj, rxs, List.filterMap_append, List.mem_append] at hx ⊢; exact Or.inl hx)
+      have hih := ih hq
+      unfold sackDupAcks at hih ⊢
+      rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil, hih]
+      cases e with
+      | received r m =>
+        have hr : (r.d.action == .process) = false :=
+          beq_false_of_ne (hq' r (by simp [proj, Entry.event?, rxs, Event.rx?]))
+        have hsd : isSackDupAck a q r = false := by unfold isSackDupAck; simp [hr]
+        simp [hsd]
+      | timerExpired _ => rfl
+      | _ => rfl
+  exact aux h
+
+theorem sackDupAcks_eqA : sackDupAcks a tr = sackDupAcks a' tr := by
+  rw [sackDupAcks_zero a h, sackDupAcks_zero a' h]
+
 theorem inRecovery_eqA : inRecovery a tr = inRecovery a' tr := by
   unfold inRecovery
   apply foldl_congr_mem

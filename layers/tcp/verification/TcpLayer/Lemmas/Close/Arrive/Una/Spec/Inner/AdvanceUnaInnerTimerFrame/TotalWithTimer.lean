@@ -399,7 +399,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       have hsk0 : c.sacked.len.val = 0 := by omega
       have hftw0 : c.reopen.from_tw = false := hcrx.1.1.1.1.1.2
       have hnot_fast : (match c.incarnation.congestion.recovery with | .Fast => true | _ => false) = false :=
-        hcrx.1.1.1.1.1.1.1.2
+        hcrx.1.1.1.1.1.1.1.1.2
       have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked (ack.val + 1) c.incarnation.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
       obtain ⟨rtt', minRtt, ka, pass, rs, hsamp, -, hbd', on, off, observed⟩ :=
@@ -442,7 +442,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
               rw [hrec_none]
               intro h
               cases h)
-            rfl rfl rfl rfl rfl rfl id rfl rfl
+            rfl rfl rfl rfl rfl rfl id rfl rfl id
         refine ⟨{ s2 with incarnation.congestion := cg },
           (fun ht => absurd ht hcold),
           (fun _ => ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS.trans hrec, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
@@ -719,6 +719,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
   have hcms' : ColdMaskSound c' := by
     rw [hc'_eq]
     exact coldMaskSound_of_fields h_cms1 rfl rfl rfl rfl coldActive coldLoss id id rfl rfl rfl rfl rfl rfl hr1a rfl rfl
+      (by dsimp only [tailCold, fullAck]; split <;> exact id)
   have hrun_all : arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok c' := by
     unfold arrive.Conn.advance_una_inner
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fin_at))).trans ?_

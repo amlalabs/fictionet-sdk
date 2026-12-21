@@ -95,8 +95,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
         EcnEntry self3 c2) ∧
       self1.cc = c.cc ∧ self1.settings = c.settings ∧
-      (c2.congestion = self3.congestion ∨ ∃ (e ended : Bool) (d : conn.Conn B E),
-        arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended = ok d ∧ e = ece ∧
+      (c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
+        arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧ e = ece ∧
         c2.congestion = d.congestion) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
@@ -131,14 +131,21 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss ∧
         self1.settings = c.settings := by
       split at h1
-      · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+      · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
+        have hr0e : r0 = c.congestion.recovery := by
+          cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
+        subst hr0e
+        simp only [uncurry_apply_pair] at h1
+        obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
         obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-            sack sack_len _ hsacked hlim
+                incarnation.send := { c.send with max_window := mw },
+                incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+                recovery_exit := none } : conn.Conn B E)
+            sack sack_len _ a hsacked hlim
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
@@ -232,28 +239,28 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
         (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
           EcnEntry self3 c2) ∧
-        (c2.congestion = self3.congestion ∨ ∃ (e ended : Bool) (d : conn.Conn B E),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended = ok d ∧
+        (c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
+          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
           e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) ∧ c2.congestion = d.congestion) := by
       obtain ⟨self9, h9, hgo⟩ := bind_ok_inv hgo
-      have e9c : self9 = self3 ∨ ∃ (e ended : Bool),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended = ok self9 ∧
+      have e9c : self9 = self3 ∨ ∃ (e ended ns : Bool),
+          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok self9 ∧
           e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) := by
         split at h9
         · split at h9
           · split at h9
-            · exact Or.inr ⟨_, _, h9, rfl⟩
+            · exact Or.inr ⟨_, _, _, h9, rfl⟩
             · exact Or.inl (ok_inj h9).symm
           · exact Or.inl (ok_inj h9).symm
         · exact Or.inl (ok_inj h9).symm
-      have e9 : (self9 = self3 ∨ EcnEntry self3 self9) ∧ self9.state = self3.state := by
+      have e9 : ((EcnKeep self3 self9 ∧ self9.congestion = self3.congestion) ∨ EcnEntry self3 self9) ∧ self9.state = self3.state := by
         split at h9
         · split at h9
           · split at h9
             · exact enter_sack_recovery_ecn h9
-            · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
-          · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
-        · rw [← ok_inj h9]; exact ⟨Or.inl rfl, rfl⟩
+            · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+          · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+        · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
       have hst9 : self9.state = c.state := e9.2.trans hst3
       obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
       have s4 : self4.state = c.state := by
@@ -298,17 +305,17 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         rw [(TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1, e6.2.2, c5, c4]
       have rc : c2.congestion.recovery = self9.congestion.recovery :=
         congrArg congestion.Congestion.recovery rcc
-      have hcc : c2.congestion = self3.congestion ∨ ∃ (e ended : Bool) (d : conn.Conn B E),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended = ok d ∧
+      have hcc : c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
+          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
           e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) ∧ c2.congestion = d.congestion := by
-        rcases e9c with k | ⟨e, ended, he, hee⟩
+        rcases e9c with k | ⟨e, ended, ns, he, hee⟩
         · exact Or.inl (rcc.trans (congrArg (·.congestion) k))
-        · exact Or.inr ⟨e, ended, self9, he, hee, rcc⟩
+        · exact Or.inr ⟨e, ended, ns, self9, he, hee, rcc⟩
       rcases after_ack_go_ecn hgo with hk | ⟨hcl, htw⟩
       · have k96 : EcnKeep self9 c2 := ((e4.trans e5).trans e6.1).trans hk
-        rcases e9.1 with k | k
-        · exact ⟨Or.inl (Or.inl ⟨k ▸ k96, rcc.trans (congrArg (·.congestion) k)⟩),
-            fun _ hne => absurd (rc.trans (congrArg (·.congestion.recovery) k)) hne, hcc⟩
+        rcases e9.1 with ⟨k, hc9⟩ | k
+        · exact ⟨Or.inl (Or.inl ⟨k.trans k96, rcc.trans hc9⟩),
+            fun _ hne => absurd (rc.trans (congrArg (·.recovery) hc9)) hne, hcc⟩
         · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc, hcc⟩
       · exact ⟨Or.inr ⟨(e6.2.1.trans s5).symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
     rw [hece]

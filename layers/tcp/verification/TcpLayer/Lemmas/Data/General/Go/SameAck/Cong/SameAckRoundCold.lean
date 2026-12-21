@@ -239,8 +239,13 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece newSack = ok self3) ∧
       (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val) → self3 = self2) ∧
-      (self4 = self3 ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
-        self3 self3.sacked self4.congestion) ∧
+      ((∃ dups mask, self4 = { self3 with
+          incarnation := { self3.incarnation with
+            cold_mask := mask,
+            send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
+        ∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+          TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+            r3 r3.sacked self4.congestion) ∧
       c2.send_cold = self4.send_cold ∧ c2.congestion = self4.congestion ∧
       ((c.cc.cubic.epoch_active = true →
         c.settings.algorithm = .Cubic ∧ c.congestion.recovery ≠ .Fast) →
@@ -286,13 +291,20 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val ∧
       ColdFrame c self1 := by
     split at h1
-    · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+    · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
+      have hr0e : r0 = c.congestion.recovery := by
+        cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
+      subst hr0e
+      simp only [uncurry_apply_pair] at h1
+      obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
       obtain ⟨l1, sk, segs, mask, hrun, hboard, -, -, hsound⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-              incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-          sack sack_len _ hsacked hlim
+              incarnation.send := { c.send with max_window := mw },
+              incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+              recovery_exit := none } : conn.Conn B E)
+          sack sack_len _ c.send.una hsacked hlim
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
@@ -366,13 +378,20 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hkeep1 : self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin ∧
       self1.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
     split at h1
-    · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+    · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
+      have hr0e : r0 = c.congestion.recovery := by
+        cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
+      subst hr0e
+      simp only [uncurry_apply_pair] at h1
+      obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
       obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-              incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-          sack sack_len _ hsacked hlim
+              incarnation.send := { c.send with max_window := mw },
+              incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+              recovery_exit := none } : conn.Conn B E)
+          sack sack_len _ c.send.una hsacked hlim
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
@@ -415,19 +434,37 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   -- and the scoreboard
   obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
   have hentry : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-      (self4 = self3 ∨ (SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
-        (self4.cc.cubic.epoch_active = false ∨
-          (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
-    have keep (h : self4 = self3) : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-        (self4 = self3 ∨ (SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion ∧
-        (self4.cc.cubic.epoch_active = false ∨
-          (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
-      subst h; exact ⟨rfl, rfl, Or.inl rfl⟩
+      ((∃ dups mask, self4 = { self3 with
+          incarnation := { self3.incarnation with
+            cold_mask := mask,
+            send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
+        ((∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+            TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+              r3 r3.sacked self4.congestion) ∧
+          (self4.cc.cubic.epoch_active = false ∨
+            (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
+    have keep (h : self4 = self3) :
+        self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
+        ((∃ dups mask, self4 = { self3 with
+            incarnation := { self3.incarnation with
+              cold_mask := mask,
+              send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
+          ((∃ r3, TcpEffect.EnterSackDupStep iR iM eR eM self3 newSack r3 ∧
+              TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+                r3 r3.sacked self4.congestion) ∧
+            (self4.cc.cubic.epoch_active = false ∨
+              (self3.settings.algorithm = .Reno ∧ self4.cc.cubic = self3.cc.cubic)))) := by
+      subst h; exact ⟨rfl, rfl, Or.inl ⟨self4.send_cold.sack_dups, self4.cold_mask, rfl⟩⟩
     split at h4
     · split at h4
       · split at h4
-        · obtain ⟨ksacked, -, -, kstate, kout⟩ := TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch hstage.1 h4
-          exact ⟨kstate, ksacked, kout⟩
+        · obtain ⟨row1, dupStep, ksacked, -, -, kstate, kout⟩ :=
+            TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch hstage.1 h4
+          rcases kout with kout | ⟨ksec, kep⟩
+          · obtain ⟨dups0, mask0, hrow1⟩ := dupStep.exists_shape
+            rw [kout, hrow1]
+            exact ⟨rfl, rfl, Or.inl ⟨dups0, mask0, rfl⟩⟩
+          · exact ⟨kstate, ksacked, Or.inr ⟨⟨row1, dupStep, ksec⟩, kep⟩⟩
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
     · exact keep (ok_inj h4).symm
@@ -476,8 +513,8 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       rw [hrest.2.2.2] at active
       exact active
     have epoch4 : self4.cc.cubic = self3.cc.cubic := by
-      rcases hentryEpoch with equal | stopped | ⟨_, eq⟩
-      · rw [equal]
+      rcases hentryEpoch with ⟨_, _, h4eq⟩ | stopped | ⟨_, eq⟩
+      · rw [h4eq]
       · rw [stopped] at active4
         cases active4
       · exact eq
@@ -489,9 +526,9 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       intro stopped; rw [stopped] at active2; cases active2)
     have active0 : c.cc.cubic.epoch_active = true := by rwa [← epoch2]
     obtain ⟨cubic, notFast⟩ := before active0
-    have same4 : self4 = self3 := by
-      rcases hentryEpoch with eq | stopped | ⟨reno, _⟩
-      · exact eq
+    have same4 : self4.congestion = self3.congestion := by
+      rcases hentryEpoch with ⟨_, _, h4eq⟩ | stopped | ⟨reno, _⟩
+      · rw [h4eq]
       · rw [stopped] at active4
         cases active4
       · rw [hstage.2, cubic] at reno

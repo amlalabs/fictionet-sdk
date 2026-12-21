@@ -328,7 +328,7 @@ theorem deferred_backoff_branch
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14, listener_port := mLp,
           reset := m15, congestion := by rw [← m16, ← m2], cc := m17, agreed := m18,
-          send_cold := by rw [hmarkedSc, rr.send_cold]
+          send_cold := by show { marked.send_cold with sack_dups := 0#u8 } = _; rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
           sacked := m24, karn := m25, resend := m26, ecn := by simp [m27, m2], probes_unanswered := m28,
           last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
@@ -354,7 +354,7 @@ theorem deferred_backoff_branch
       · rw [hwf.cold_mask]
         exact hcmMarked.1.2 (by
           unfold coldRx at hr ⊢
-          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rw [hafter] at hr <;> exact hr)
+          rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> (rw [hafter] at hr; dsimp only [conn.Conn.send_cold] at hr ⊢; simp only [show (0#u8).val = 0 from rfl, Nat.lt_irrefl, decide_false, Bool.or_false] at hr; cases hsd : decide (0 < marked.incarnation.send_cold.sack_dups.val) <;> simp only [hsd, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false] at hr ⊢ ; exact hr))
     set nm := slotRecordId at_ row
     set p := endsToPair row.ends
     let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
@@ -589,6 +589,7 @@ theorem deferred_backoff_branch
         let backed : conn.Conn Bf Rn := { marked with
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
           incarnation.congestion.recover := marked.incarnation.send.una,
+          incarnation.send_cold.sack_dups := 0#u8,
           incarnation.timers.retransmit := deadline, incarnation.rtt := rtt',
           incarnation.keep_alive_owed := ko,
           incarnation.ack_owed := ackOwed,

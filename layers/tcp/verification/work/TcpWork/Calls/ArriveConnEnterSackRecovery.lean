@@ -25,9 +25,9 @@ theorem arrive.Conn.enter_sack_recovery.work {B : Type _} {E : Type _} (coreconv
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ece_block : Bool)
-  (advancing_ack : Bool)
+  (advancing_ack : Bool) (new_sack : Bool)
     (NE NS NF L : Nat) (hS : self.sacked.len.val + 0 ≤ NS) :
-    Bounded (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack) (arrive.Conn.enter_sack_recovery.K NE NS NF L) := by
+    Bounded (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) (arrive.Conn.enter_sack_recovery.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
   have _params : Params NE NS NF L := trivial

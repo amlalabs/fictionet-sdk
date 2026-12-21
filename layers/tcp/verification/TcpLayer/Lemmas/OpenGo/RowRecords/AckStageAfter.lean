@@ -548,8 +548,18 @@ theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack 
       · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
       · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
           (hrec.2.1.closing_no_text e same) same
+    have hsd : c.send_cold.sack_dups.val < 3 := by
+      by_cases hlt : c.send.iss.val < c.send.max.val
+      · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+          change (sndState inc.agreed inc.proto).synAcked = false
+          rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
+        have hle := hrec.2.2.2.sack_dups_le hst.four
+        rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
+        omega
+      · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
+        rw [h0]; decide
     obtain ⟨-, -, -, -, kept, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws)
-      hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv
+      hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv hsd
     exact Nat.le_of_eq (congrArg UScalar.val kept).symm
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in

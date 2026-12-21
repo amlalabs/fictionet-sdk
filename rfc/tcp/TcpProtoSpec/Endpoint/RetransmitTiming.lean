@@ -197,7 +197,7 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
           ((episodeRetransmitted a pe.1 y = false ∧
             (sackIsLost a pe.1 y = true ∨
              (x.seg.firstDataSeq = (sndState a q).una ∧
-               (3 ≤ dupAcks a pe.1 ∨
+               (3 ≤ dupAcks a pe.1 ∨ 3 ≤ sackDupAcks a pe.1 ∨
                 ∃ k t z, k < pe.1.length ∧ pe.1[k]? = some (.lossDetected t z) ∧
                   (lossEpisode a (pe.1.take k)).1.isNone = true ∧
                   (∀ j, k < j → j ≤ pe.1.length → (lossEpisode a (pe.1.take j)).1.isSome = true) ∧
@@ -237,7 +237,7 @@ def RetransmitTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
       ((episodeRetransmitted a tr y = false ∧
         (sackIsLost a tr y = true ∨
          (x.seg.firstDataSeq = (sndState a q).una ∧
-           (3 ≤ dupAcks a tr ∨
+           (3 ≤ dupAcks a tr ∨ 3 ≤ sackDupAcks a tr ∨
             ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
               (lossEpisode a (tr.take k)).1.isNone = true ∧
               (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧

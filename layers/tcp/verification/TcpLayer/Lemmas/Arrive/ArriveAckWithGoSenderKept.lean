@@ -60,10 +60,12 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
     have recordedStorage : ackReceiveStorage full recorded = ackReceiveStorage full x := by
       split at recordedRun
-      · obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
+      · obtain ⟨⟨_, _⟩, _, recordedRun⟩ := bind_ok_inv recordedRun
+        simp only [uncurry_apply_pair] at recordedRun
+        obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
         simp only [uncurry_apply_pair] at recordedRun
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        have storage := ingest_sack_ack_storage iR iM eR eM full _ _ _ _ _ _ ingestRun
+        have storage := ingest_sack_ack_storage iR iM eR eM full _ _ _ _ _ _ _ ingestRun
         exact storage
       · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
         rfl
@@ -89,7 +91,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       split at enterRun
       · split at enterRun
         · split at enterRun
-          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ _ enterRun).trans advanceStorage
+          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ _ _ enterRun).trans advanceStorage
           · rw [← ok_inj enterRun]; exact advanceStorage
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage

@@ -336,6 +336,9 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
     c1.reopen.from_tw = c.reopen.from_tw
   /-- `sent` keeps the listener port. -/
   listener_port_eq : c1.listener_port = c.listener_port := by first | rfl | assumption
+  /-- `sent` keeps the SACK duplicate-ACK counter. -/
+  send_cold_sack_dups_eq :
+    c1.incarnation.send_cold.sack_dups = c.incarnation.send_cold.sack_dups := by first | rfl | assumption
 
 macro "sent_core_rfl" : tactic =>
   `(tactic| constructor <;> first | rfl | exact Or.inl rfl | exact fun _ => rfl)

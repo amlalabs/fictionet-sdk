@@ -187,8 +187,8 @@ and the cold mask only, leaves the cold mask sound and keeps the scoreboard
 within [SND.UNA, SND.MAX]. -/
 theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {insp learned : Bool}
-    (h : arrive.Conn.ingest_sack_blocks bR bM eR eM r sack sack_len insp = ok (learned, r'))
+    {insp learned : Bool} {newUna : U64}
+    (h : arrive.Conn.ingest_sack_blocks bR bM eR eM r sack sack_len insp newUna = ok (learned, r'))
     (hinv : TcpLayerSackInv.SackBoardInv lwE r)
     (hlim : r.incarnation.send.una.val < seq.LIMIT.val) :
     r'.congestion = r.congestion ∧
@@ -199,7 +199,7 @@ theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn 
       r'.ecn = r.ecn := by
   obtain ⟨learned', sk, segments, mask, hrun, board, -, -, sound⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE r sack sack_len
-      insp hinv hlim
+      insp newUna hinv hlim
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, sound, rfl, rfl, rfl, board, rfl⟩

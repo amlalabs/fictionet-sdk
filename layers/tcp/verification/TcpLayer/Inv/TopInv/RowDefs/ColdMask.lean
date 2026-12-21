@@ -37,6 +37,7 @@ def coldRx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   (row.send_cold.prev_loss_end != 0#u64) ||
   (match row.congestion.recovery with | .Fast => true | _ => false) ||
   (0 < row.sacked.len.val) ||
+  (0 < row.send_cold.sack_dups.val) ||
   row.reopen.from_tw ||
   row.retrans.r1_advised ||
   row.ecn.timer_hold ||

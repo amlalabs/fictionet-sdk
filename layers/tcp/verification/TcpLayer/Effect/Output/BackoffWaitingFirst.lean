@@ -46,7 +46,8 @@ abbrev backoffPreRto (self : conn.Conn B E) (syn : Bool) (t : fictionet_core.rtt
   { self with incarnation := { self.incarnation with
       congestion := { self.incarnation.congestion with recover := self.incarnation.send.una },
       rtt := t,
-      ecn := { self.incarnation.ecn with reduced_until := backoffReducedUntil self syn } } }
+      ecn := { self.incarnation.ecn with reduced_until := backoffReducedUntil self syn },
+      send_cold := { self.incarnation.send_cold with sack_dups := 0#u8 } } }
 
 /-- Row with `keep_alive_owed := No` and `retransmit := now.saturating_add rto`. -/
 abbrev backoffArmed (self : conn.Conn B E) (now : U64) (syn : Bool)
@@ -56,7 +57,8 @@ abbrev backoffArmed (self : conn.Conn B E) (now : U64) (syn : Bool)
       timers := { self.incarnation.timers with retransmit := core.num.U64.saturating_add now rto },
       congestion := { self.incarnation.congestion with recover := self.incarnation.send.una },
       rtt := t,
-      ecn := { self.incarnation.ecn with reduced_until := backoffReducedUntil self syn } } }
+      ecn := { self.incarnation.ecn with reduced_until := backoffReducedUntil self syn },
+      send_cold := { self.incarnation.send_cold with sack_dups := 0#u8 } } }
 
 /-- What a run of `backoff_waiting_first` answers. -/
 inductive BackoffWaitingFirstRun (self : conn.Conn B E) (now : U64) (syn : Bool) :

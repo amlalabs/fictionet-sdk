@@ -495,11 +495,12 @@ theorem sent_cold_core {B E : Type}
       sc.urgent_active = r.incarnation.send_cold.urgent_active →
       sc.active_ts_offer = r.incarnation.send_cold.active_ts_offer →
       sc.crossing = r.incarnation.send_cold.crossing →
+      sc.sack_dups = r.incarnation.send_cold.sack_dups →
       TcpLayerTopTimersEmitSent.sentColdTail bR bM eR eM
         { r with incarnation := { r.incarnation with send_cold := sc } } pl pm ex now = ok out →
       (out.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) →
       SentCorePreserved r out ∧ out.flight = r.flight ∧ out.send.max = r.send.max := by
-    intro sc out hurg hurga hato hcro ht _
+    intro sc out hurg hurga hato hcro hsd ht _
     unfold TcpLayerTopTimersEmitSent.sentColdTail at ht
     obtain ⟨s1, hs1, ht⟩ := bind_ok_inv ht
     obtain ⟨hs1_p, hs1Flight, hs1Max⟩ : SentCorePreserved r s1 ∧
@@ -510,7 +511,8 @@ theorem sent_cold_core {B E : Type}
           send_cold_urgent_eq := hurg,
           send_cold_urgent_active_eq := hurga,
           send_cold_active_ts_offer_eq := hato,
-          send_cold_crossing_eq := hcro }
+          send_cold_crossing_eq := hcro,
+          send_cold_sack_dups_eq := hsd }
       split at hs1
       · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at hs1
         obtain rfl := ok_inj hs1
@@ -552,20 +554,22 @@ theorem sent_cold_core {B E : Type}
     have hsc0_u : sc0.urgent = s2.incarnation.send_cold.urgent ∧
         sc0.urgent_active = s2.incarnation.send_cold.urgent_active ∧
         sc0.active_ts_offer = s2.incarnation.send_cold.active_ts_offer ∧
-        sc0.crossing = s2.incarnation.send_cold.crossing := by
+        sc0.crossing = s2.incarnation.send_cold.crossing ∧
+        sc0.sack_dups = s2.incarnation.send_cold.sack_dups := by
       split at hsc0
       · obtain ⟨_, _, hsc0⟩ := bind_ok_inv hsc0; obtain ⟨_, _, hsc0⟩ := bind_ok_inv hsc0
-        obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl⟩
+        obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc0; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨sc1, hsc1, ht⟩ := bind_ok_inv ht
     have hsc1_u : sc1.urgent = sc0.urgent ∧ sc1.urgent_active = sc0.urgent_active ∧
-        sc1.active_ts_offer = sc0.active_ts_offer ∧ sc1.crossing = sc0.crossing := by
+        sc1.active_ts_offer = sc0.active_ts_offer ∧ sc1.crossing = sc0.crossing ∧
+        sc1.sack_dups = sc0.sack_dups := by
       split at hsc1
-      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨urgent0, active0, offer0, crossing0⟩ := hsc0_u
-    obtain ⟨urgent1, active1, offer1, crossing1⟩ := hsc1_u
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨urgent0, active0, offer0, crossing0, dups0⟩ := hsc0_u
+    obtain ⟨urgent1, active1, offer1, crossing1, dups1⟩ := hsc1_u
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨i4, _, ht⟩ := bind_ok_inv ht
     obtain ⟨⟨st_s, _⟩, hst_s, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair] at ht
@@ -576,7 +580,8 @@ theorem sent_cold_core {B E : Type}
         (hu1 : sc_f.urgent = sc1.urgent)
         (hu2 : sc_f.urgent_active = sc1.urgent_active)
         (hu3 : sc_f.active_ts_offer = sc1.active_ts_offer)
-        (hu4 : sc_f.crossing = sc1.crossing) :
+        (hu4 : sc_f.crossing = sc1.crossing)
+        (hu5 : sc_f.sack_dups = sc1.sack_dups) :
         SentCorePreserved r
           { s2 with incarnation := { s2.incarnation with
               agreed := { s2.incarnation.agreed with stamps := st_s },
@@ -593,12 +598,13 @@ theorem sent_cold_core {B E : Type}
         send_cold_urgent_eq := hu1.trans (urgent1.trans urgent0),
         send_cold_urgent_active_eq := hu2.trans (active1.trans active0),
         send_cold_active_ts_offer_eq := hu3.trans (offer1.trans offer0),
-        send_cold_crossing_eq := hu4.trans (crossing1.trans crossing0) }, hs2Flight, hs2Max⟩
+        send_cold_crossing_eq := hu4.trans (crossing1.trans crossing0),
+        send_cold_sack_dups_eq := hu5.trans (dups1.trans dups0) }, hs2Flight, hs2Max⟩
     split at ht
     · split at ht
-      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
-      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
-    · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
+      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl rfl
+      · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl rfl
+    · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl rfl
   have preserved : SentCorePreserved r r' ∧ r'.flight = r.flight ∧ r'.send.max = r.send.max := by
     have hrun := hr'
     rw [TcpLayerTopTimersEmitSent.sent_cold_eq bR bM eR eM r pl pm ex now hcnt] at hrun
@@ -609,8 +615,8 @@ theorem sent_cold_core {B E : Type}
     · split at hrun
       · obtain rfl := ok_inj hrun
         exact ⟨by sent_core_rfl, rfl, rfl⟩
-      · exact htail sc_cnt r' rfl rfl rfl rfl hrun hdef
-    · exact htail sc_lim r' rfl rfl rfl rfl hrun hdef
+      · exact htail sc_cnt r' rfl rfl rfl rfl rfl hrun hdef
+    · exact htail sc_lim r' rfl rfl rfl rfl rfl hrun hdef
 
   obtain ⟨core, flight, lastSent⟩ := preserved
   exact ⟨r', hr', core, hcong, flight, lastSent⟩

@@ -704,7 +704,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
     unfold TcpLayerTopInv.coldRx
     change (conn.SendCold.EMPTY.urgent_active || (conn.SendCold.EMPTY.prev_loss_end != 0#u64) ||
       (match preSynRcvd.incarnation.congestion.recovery with | .Fast => true | _ => false) ||
-      decide (0 < (0#usize : Usize).val) || preSynRcvd.reopen.from_tw || false ||
+      decide (0 < (0#usize : Usize).val) || decide (0 < conn.SendCold.EMPTY.sack_dups.val) || preSynRcvd.reopen.from_tw || false ||
       preSynRcvd.incarnation.ecn.timer_hold ||
       (match preSynRcvd.incarnation.agreed.ecn with | .On => true | .Off => false) ||
       (match preSynRcvd.settings.algorithm with | .Reno => false | .Cubic => true) ||

@@ -299,6 +299,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             c' = { synR1Row c with
               incarnation.rtt := rtt1,
               incarnation.congestion.recover := c.send.iss,
+              incarnation.send_cold.sack_dups := 0#u8,
               incarnation.ecn.reduced_until :=
                 TcpLayerTier1.waitingFirstReducedUntil c.send true,
               incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -463,10 +464,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       ({ R1x with
         incarnation.rtt := rtt1,
         incarnation.congestion.recover := c.incarnation.send.iss,
+        incarnation.send_cold.sack_dups := 0#u8,
         incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true } : conn.Conn B E)
     let armed : conn.Conn B E := { R1x with
       incarnation.rtt := rtt1,
       incarnation.congestion.recover := c.incarnation.send.iss,
+      incarnation.send_cold.sack_dups := 0#u8,
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
       incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto },
       incarnation.keep_alive_owed := conn.KeepAlive.No }

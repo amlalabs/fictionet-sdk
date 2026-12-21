@@ -651,7 +651,13 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       rw [hag, hlog, sackedBlocksSinceRto_snoc, sackedBlocksSinceRto_snoc]
       simp [sackHistStep, hact]) rfl (Nat.le_refl _) rfl
       (fun four hf hmax => (h.2.2.2.first_owed four hf hmax).elim
-        (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)⟩
+        (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)
+      (fun four => by
+        rw [hag, hlog,
+          TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (by intro _ _ h0; cases h0) (by intro _ h0; cases h0),
+          TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ (by intro h0; rw [h0] at hact; cases hact)]
+        exact h.2.2.2.sack_dups_le four)
+      (Nat.le_refl _)⟩
 
 /-- `RecordsInv` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

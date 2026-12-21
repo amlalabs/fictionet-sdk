@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.EnterSackRecovery
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -457,78 +458,57 @@ theorem after_ack_go_ecn {x d : conn.Conn B E}
 (no entry), or enters
 (`EcnEntry`): a row with no recovery moves to fast recovery and, with ECN on,
 owes CWR with `reduced_until` at SND.MAX (RFC 3168 section 6.1.2). -/
-theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
-    (d = x ∨ EcnEntry x d) ∧ d.state = x.state := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rename_i hb
-    have hnone : x.incarnation.congestion.recovery = .None := by
-      revert hrb
-      cases x.incarnation.congestion.recovery <;> intro hrb
-      · rfl
-      all_goals
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hrb)
-        cases hb
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
-    split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have k1 : EcnKeep x s1 ∧ s1.state = x.state := by
-      unfold arrive.Conn.cap_successive_loss at hs1
-      split at hs1
-      · rw [← ok_inj hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      · iterate 6 (obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1)
-        rw [← ok_inj hs1]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-    have k2 : EcnKeep s1 s2 ∧ s2.state = s1.state := by
-      split at hs2
-      · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
-        rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      · rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-    have k3 : EcnKeep s2 s3 ∧ s3.state = s2.state := by
-      rewrite [conn.Conn.clear_limited_transmit_eq] at hs3
-      simp only [lift, bind_ok] at hs3
-      split at hs3 <;> rw [← ok_inj hs3] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-    have k4 := (init_recovery_budget_ecn hs4).1
-    have c4 := init_recovery_budget_congestion hs4
-    have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ hs4).2.1
-    replace h :=
-      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
-    have k5 := refresh_cold_mask_ecn (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-    have c5 := refresh_cold_mask_congestion (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-    have s5st := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ h).2.1
-    have k03 : EcnKeep x s4 :=
-      k1.1.trans (k2.1.trans (k3.1.trans (EcnKeep.trans ⟨rfl, rfl, rfl⟩ k4)))
-    have qa : s4.incarnation.agreed = x.incarnation.agreed := k03.2.2
-    have qe : s4.incarnation.ecn = x.incarnation.ecn := k03.1
-    refine ⟨Or.inr ⟨k5.1.trans ?_, k5.2.1.trans k03.2.1, k5.2.2.trans k03.2.2, hnone, ?_⟩,
-      s5st.trans (s4st.trans (k3.2.trans (k2.2.trans k1.2)))⟩
-    · change TcpLayerArrive.sackEntryEcn s4.incarnation.agreed.ecn s4.incarnation.ecn
-          x.incarnation.send.max =
-        TcpLayerArrive.sackEntryEcn x.incarnation.agreed.ecn x.incarnation.ecn
-          x.incarnation.send.max
-      rw [qa, qe]
-    · show d.incarnation.congestion.recovery = .Fast
-      rw [c5]
-      show s4.incarnation.congestion.recovery = .Fast
-      rw [c4]
-  · rw [← ok_inj h]; exact ⟨Or.inl rfl, rfl⟩
+theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece ended newSack : Bool}
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) :
+    ((EcnKeep x d ∧ d.congestion = x.congestion) ∨ EcnEntry x d) ∧ d.state = x.state := by
+  cases TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | inRecovery _ => exact ⟨Or.inl ⟨EcnKeep.refl x, rfl⟩, rfl⟩
+  | beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; subst hr1
+    exact ⟨Or.inl ⟨⟨rfl, rfl, rfl⟩, rfl⟩, rfl⟩
+  | noFlight _ _ _ _ => exact ⟨Or.inl ⟨EcnKeep.refl x, rfl⟩, rfl⟩
+  | noLostEdge _ dupStep _ _ _ _ _ _ =>
+    obtain ⟨_, _, hr1⟩ := dupStep.exists_shape; subst hr1
+    exact ⟨Or.inl ⟨⟨rfl, rfl, rfl⟩, rfl⟩, rfl⟩
+  | @entered _ _ flight _ maxPrev _ _ self1 self2 self4 self5 _ hr dupStep _ _ _ _ _ _ _ _ capRun clearRun _ budgetRun refreshRun =>
+    obtain ⟨dups1, mask1, hr1⟩ := dupStep.exists_shape
+    subst hr1
+    let row1' : conn.Conn B E := { x with
+      incarnation := { x.incarnation with
+        cold_mask := mask1,
+        send_cold := { x.incarnation.send_cold with sack_dups := dups1 } } }
+    have k1 : EcnKeep x self2 ∧ self2.state = x.state := by
+      unfold arrive.Conn.cap_successive_loss at capRun
+      split at capRun
+      · rw [← ok_inj capRun]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      · iterate 3 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+        obtain ⟨⟨_, _⟩, _, capRun⟩ := bind_ok_inv capRun
+        simp only [uncurry_apply_pair] at capRun
+        iterate 2 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+        rw [← ok_inj capRun]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    have k2 : EcnKeep x (TcpEffect.enterSackCapCwnd row1' self2 ece) ∧
+        (TcpEffect.enterSackCapCwnd row1' self2 ece).state = x.state := by
+      cases ece <;> simpa [TcpEffect.enterSackCapCwnd, EcnKeep] using k1
+    have k3 : EcnKeep x self4 ∧ self4.state = x.state := by
+      rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
+      simp only [lift, bind_ok] at clearRun
+      split at clearRun <;> rw [← ok_inj clearRun] <;> exact k2
+    obtain ⟨_, bshape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
+      iR iM eR eM _ _ x.incarnation.send.una x.incarnation.send.max
+    rw [bshape] at budgetRun
+    obtain rfl := ok_inj budgetRun
+    obtain ⟨_, mrun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
+    rw [mrun] at refreshRun
+    obtain rfl := ok_inj refreshRun
+    have hEcn : (TcpEffect.enterSackEcnState x (TcpEffect.enterSackPreBudget self4 flight maxPrev)) =
+        TcpLayerArrive.sackEntryEcn x.agreed.ecn x.ecn x.send.max := by
+      unfold TcpEffect.enterSackEcnState TcpLayerArrive.sackEntryEcn TcpEffect.enterSackPreBudget
+      dsimp only
+      have ha : self4.incarnation.agreed = x.incarnation.agreed := k3.1.2.2
+      have he : self4.incarnation.ecn = x.incarnation.ecn := k3.1.1
+      rw [ha, he]
+      cases x.incarnation.agreed.ecn <;> rfl
+    exact ⟨Or.inr ⟨hEcn, k3.1.2.1, k3.1.2.2, hr, rfl⟩, k3.2⟩
 
 open TcpLayerTopCloseArriveAckSpec (handle_ece_hold EcnHoldSource)
 

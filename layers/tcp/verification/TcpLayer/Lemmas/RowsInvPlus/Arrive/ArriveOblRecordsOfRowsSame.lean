@@ -720,7 +720,11 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
            rw [List.mem_singleton] at he; subst he; cases heq; rw [hact]; exact nofun))
      rfl le_rfl rfl
      (TcpLayerTopRowSack.FirstOwed.frame_drop h.2.2.2.first_owed id id rfl rfl id
-       (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))⟩
+       (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))
+     (fun four => by
+       rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ (by rw [hact]; exact nofun)]
+       exact h.2.2.2.sack_dups_le four)
+     (Nat.le_refl _)⟩
 
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}

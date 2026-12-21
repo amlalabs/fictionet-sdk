@@ -257,6 +257,10 @@ theorem rowRecords_synRecv_retry
       (fun _ _ _ => Or.inr ⟨fresh.not_fast, by
         show row.send.iss.val ≤ row.send.una.val
         rw [una]⟩)
+      (fun four => by
+        rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
+        exact sack.sack_dups_le four)
+      (Nat.le_refl _)
 
 /-- The R1 facts of the rewound row: those of the answered row, which do not read SND.NXT, and
 the advice clause, which the rewind (SND.NXT = SND.UNA) makes read the log. -/

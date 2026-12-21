@@ -443,7 +443,11 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     hrec1.2.2.2.of_same_hist id rfl (fun _ => by
       rw [hag2, hent2, sackedBlocksSinceRto_snoc]; rfl) rfl (Nat.le_refl _) rfl
       (fun four hf hmax => (hrec1.2.2.2.first_owed four hf hmax).elim
-        (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)⟩
+        (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
+      (fun four => by
+        rw [hag2, hent2, TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)]
+        exact hrec1.2.2.2.sack_dups_le four)
+      (Nat.le_refl _)⟩
 
 end NonProcAndRstRecords
 

@@ -164,6 +164,11 @@ theorem rowRecords_synRecv_retry_advice
       (fun _ _ _ => Or.inr ⟨fresh.not_fast, by
         show row.send.iss.val ≤ row.send.una.val
         rw [una]⟩)
+      (fun four => by
+        rw [hag2, hag, hlog2, TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h),
+          hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
+        exact sack.sack_dups_le four)
+      (Nat.le_refl _)
 
 #print axioms rowRecovery_synRecv_retry_advice
 #print axioms rowRecords_synRecv_retry_advice

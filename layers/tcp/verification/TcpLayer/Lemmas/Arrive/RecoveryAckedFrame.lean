@@ -232,7 +232,8 @@ theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
         incarnation.send_cold.prev_loss_end := endEst,
         incarnation.send_cold.sack_resent := 0#u64,
         incarnation.send_cold.ep_seg_budget := 0#u64,
-        incarnation.send_cold.ep_seg_sent := 0#u64 } ∧
+        incarnation.send_cold.ep_seg_sent := 0#u64,
+        incarnation.send_cold.sack_dups := 0#u8 } ∧
       (x.incarnation.send.max.val ≤ ack.val → endEst = 0#u64) := by
   unfold arrive.Conn.finish_fast_recovery at h
   split at h
@@ -460,9 +461,9 @@ theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
 theorem ingest_sack_loop_send
     (s s' : conn.Sending) (r r' : assemble.Runs E)
     (a : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspectNew : Bool)
-    (limit : Usize) (last : U64) (covered learned covered' learned' : Bool) (i : Usize)
-    (fuel : Nat) (hfuel : limit.val - i.val ≤ fuel)
-    (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew limit last
+    (newUna : U64) (limit : Usize) (last : U64) (covered learned covered' learned' : Bool)
+    (i : Usize) (fuel : Nat) (hfuel : limit.val - i.val ≤ fuel)
+    (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew newUna limit last
       covered i learned = ok (s', r', covered', learned')) :
     s' = s := by
   induction fuel generalizing r covered learned i with

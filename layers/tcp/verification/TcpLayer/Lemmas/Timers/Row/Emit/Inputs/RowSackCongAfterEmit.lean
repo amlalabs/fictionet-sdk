@@ -528,6 +528,7 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
       subst he
       intro hc; cases hc)
     hcore.send_una_eq hmax (by rw [hcore.sacked_eq])
+    (Nat.le_of_eq (congrArg UScalar.val hcore.send_cold_sack_dups_eq))
 
 end FrameAndRecords
 

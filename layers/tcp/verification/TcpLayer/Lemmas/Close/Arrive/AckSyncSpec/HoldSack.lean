@@ -114,7 +114,10 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
             ∃ (learned : Bool) (c1 : conn.Conn B E),
               arrive.Conn.ingest_sack_blocks iR iM eR eM
                 ({ x with incarnation.send := { x.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-                sack sack_len ((ack = x.send.una) && (x.congestion.duplicate_acks < 2#u64)) =
+                sack sack_len
+                (((x.send.una ≤ ack) && (ack ≤ x.send.max)) &&
+                  ((!(match x.congestion.recovery with | .Fast => true | _ => false)) ||
+                    (ack > x.congestion.recover))) ack =
                 ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
         (¬ x.send.una.val < ack.val → r.sacked = sk1) ∧
         (x.send.una.val < ack.val →
@@ -136,7 +139,7 @@ private theorem ack_hold_sack_of_stage {c x r c' : conn.Conn B E} {step : arrive
           sk1 = c.sacked) ∨
         (((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = true ∧
           ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
-            arrive.Conn.ingest_sack_blocks iR iM eR eM row sack sack_len inspect =
+            arrive.Conn.ingest_sack_blocks iR iM eR eM row sack sack_len inspect ack =
               ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
       (¬ c.send.una.val < ack.val → c'.sacked = sk1) ∧
       (c.send.una.val < ack.val →
@@ -226,7 +229,7 @@ theorem arrive_ack_with_hold_sack
           sk1 = c.sacked) ∨
         (((sack_len > 0#u8) && (match c.agreed.sack with | .Off => false | .On => true)) = true ∧
           ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
-            arrive.Conn.ingest_sack_blocks iR iM eR eM row sack sack_len inspect =
+            arrive.Conn.ingest_sack_blocks iR iM eR eM row sack sack_len inspect ack =
               ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
       (¬ c.send.una.val < ack.val → c'.sacked = sk1) ∧
       (c.send.una.val < ack.val →

@@ -374,13 +374,13 @@ whether new data was learned and may reset the fast recovery round counter. -/
 theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-    (sack_len : U8) (inspect : Bool)
+    (sack_len : U8) (inspect : Bool) (new_una : U64)
     (hinv : TcpLayerSackInv.SackBoardInv lwE c)
     (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) :
     ∃ (learned : Bool) (sk : assemble.Runs E) (segments : U64) (mask : U8),
       let c' := { c with
         sacked := sk, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := mask }
-      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect = ok (learned, c') ∧
+      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect new_una = ok (learned, c') ∧
       TcpLayerSackInv.SackBoardInv lwE c' ∧
       (lwE.view sk.rows).length = (lwE.view c.sacked.rows).length ∧
       (mask.val &&& conn.COLD_DEFERRED.val) =
@@ -398,7 +398,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
         limit.val - j.val = k → j.val ≤ limit.val →
         TcpLayerSackInv.RunsInv lwE runs (sending.una.val + 1) sending.max.val →
         ∃ runs' covered' learned',
-          arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
+          arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect new_una limit
               last covered j learned = ok (sending, runs', covered', learned') ∧
           TcpLayerSackInv.RunsInv lwE runs' (sending.una.val + 1) sending.max.val ∧
           (lwE.view runs'.rows).length = (lwE.view runs.rows).length := by
@@ -433,24 +433,28 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
         have hhi : right.val ≤ sending.max.val := bounds.2
         obtain ⟨added, next, hadd, hnextinv, hcap⟩ :=
           runs_add_total eR eM lwE runs left right _ _ hruns hlo hhi
-        have hnew : ∃ isNew : Bool,
-            (if inspect then if learned then ok (runs, false) else do
+        have hnew : ∃ learned2 : Bool,
+            (if (inspect && decide (¬ learned = true)) && decide (left > new_una) then do
               let i1 ← seq.max64 left runs.dropped
               let (lo, hi) ← assemble.Runs.first_hole eR eM runs i1 right
-              ok (runs, lo < hi)
-            else ok (runs, false)) = ok (runs, isNew) := by
-          cases inspect <;> cases learned <;> try exact ⟨false, rfl⟩
-          have hmax : ∃ m, seq.max64 left runs.dropped = ok m := by
-            exact ⟨_, TcpEffect.max64_eq _ _⟩
-          obtain ⟨m, hm⟩ := hmax
-          obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs m right hruns.1
-          exact ⟨decide (lo < hi), by simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true,
-            hm, hhole, bind_ok, uncurry_apply_pair]⟩
-        obtain ⟨isNew, hisNew⟩ := hnew
+              let b ← if lo < hi then ok true else ok learned
+              ok (runs, b)
+            else ok (runs, learned)) = ok (runs, learned2) := by
+          by_cases hcond : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = true
+          · simp only [hcond, ↓reduceIte]
+            obtain ⟨m, hm⟩ : ∃ m, seq.max64 left runs.dropped = ok m := ⟨_, TcpEffect.max64_eq _ _⟩
+            obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs m right hruns.1
+            by_cases hlt2 : lo < hi
+            · exact ⟨true, by simp only [hm, bind_ok, hhole, uncurry_apply_pair, hlt2, ↓reduceIte]⟩
+            · exact ⟨learned, by simp only [hm, bind_ok, hhole, uncurry_apply_pair, hlt2, ↓reduceIte]⟩
+          · have hcondF : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = false :=
+              Bool.eq_false_iff.mpr hcond
+            exact ⟨learned, by simp only [hcondF, Bool.false_eq_true, ↓reduceIte]⟩
+        obtain ⟨learned2, hisNew⟩ := hnew
         obtain ⟨runs', covered', learned', hrec, hruns', hcap'⟩ :=
           ih j' next
             (covered || ((left <= last) && (last < right)))
-            (learned || (added && isNew)) (by omega) (by omega) hnextinv
+            learned2 (by omega) (by omega) hnextinv
         refine ⟨runs', covered', learned', ?_, hruns', hcap'.trans hcap⟩
         simp only [valid, ↓reduceIte, hisNew, bind_ok, hadd, uncurry_apply_pair, hnext, hrec]
       · obtain ⟨runs', covered', learned', hrec, hruns', hcap⟩ :=
@@ -489,7 +493,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
       { boarded with incarnation.congestion.recovery := mode } = boarded := by
     rw [← same]
   have follows :
-      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect =
+      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect new_una =
         Std.bind checked (fun next =>
           Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM next) (fun masked => ok (learned, masked))) := by
     unfold arrive.Conn.ingest_sack_blocks

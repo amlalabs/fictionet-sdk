@@ -268,7 +268,9 @@ theorem accept_ack_sync_detail_spec
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
                 let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initialRow sack sack_len
-                  ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+                  (((c.send.una ≤ ack) && (ack ≤ c.send.max)) &&
+                    ((!(match c.congestion.recovery with | .Fast => true | _ => false)) ||
+                      (ack > c.congestion.recover))) ack
                 ok (next, found)
               else ok (initialRow, false)
             if (match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -632,7 +634,7 @@ theorem accept_ack_sync_detail_spec
         have hcms' : ColdMaskSound c' := by
           rw [hc'_eq]
           exact coldMaskSound_of_state_change h6_cms rfl rfl rfl rfl rfl rfl rfl
-            (fun _ => by rw [h6_st, hst]) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (fun _ => by rw [h6_st, hst]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hc'_eq]; exact h5_def)
           congestion_wf := (by rw [hc'_eq]; exact h3_wf), rtt_bounded := (by rw [hc'_eq]; exact h3_bd)
@@ -693,7 +695,7 @@ theorem accept_ack_sync_detail_spec
         have hcms' : ColdMaskSound c' := by
           rw [hc'_eq]
           exact coldMaskSound_of_state_change h6_cms rfl rfl rfl rfl rfl rfl rfl
-            (fun _ => by rw [h6_st, hst]) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (fun _ => by rw [h6_st, hst]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hc'_eq]; exact h5_def)
           congestion_wf := (by rw [hc'_eq]; exact h3_wf), rtt_bounded := (by rw [hc'_eq]; exact h3_bd)
@@ -760,7 +762,7 @@ theorem accept_ack_sync_detail_spec
           rw [hc'_eq]
           have htx_c : ColdMaskSound { r with incarnation.state := .Closed, incarnation.cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) } :=
             coldMaskSound_of_state_change h6_cms rfl rfl rfl rfl rfl rfl rfl
-              (fun h => by cases h) rfl rfl rfl rfl rfl rfl rfl htxrx.1 htxrx.2
+              (fun h => by cases h) rfl rfl rfl rfl rfl rfl rfl htxrx.1 htxrx.2 rfl
           constructor
           · intro htx; exact htx_c.1 htx
           · intro hrx

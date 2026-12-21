@@ -76,7 +76,8 @@ theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
             incarnation.send_cold :=
               { d1.incarnation.send_cold with
                 prev_loss_start := ack, prev_loss_end := endEst,
-                sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 } }) := by
+                sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64,
+                sack_dups := 0#u8 } }) := by
   unfold arrive.Conn.recovery_ack at h
   obtain ⟨ep, hep, h⟩ := bind_ok_inv h
   obtain ⟨epSent, rfl⟩ := ep_round_ack_result iR iM eR eM x ep ack hep
@@ -437,14 +438,14 @@ theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
 
 theorem ingest_sack_ack_storage (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
-    (inspect b : Bool)
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect = ok (b, d)) :
+    (inspect : Bool) (newUna : U64) (b : Bool)
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect newUna = ok (b, d)) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.ingest_sack_blocks at h
   simp only [lift, bind_ok] at h
   obtain ⟨limit, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨s', _, _, _⟩, loop, h⟩ := bind_ok_inv h
-  obtain rfl := ingest_sack_loop_send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ limit.val (Nat.sub_le _ _) loop
+  obtain rfl := ingest_sack_loop_send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ limit.val (Nat.sub_le _ _) loop
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h

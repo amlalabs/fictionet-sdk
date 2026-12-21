@@ -355,10 +355,21 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
       · rw [← hcr] at hfast; exact absurd hfast n_nf
     exact ⟨hrng.1, hrng.2, n_mss, n_nf, n_cwnd, by rw [n_prev, hcong0.prev_loss_zero], n_ep,
       fun _ => ⟨n_dup, hrecover⟩, fun h0 => absurd hadv h0⟩
-  · obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep, -⟩ :=
+  · have hft : HasFourTuple c.state := by rw [hcl]; trivial
+    have hsd : c.send_cold.sack_dups.val < 3 := by
+      by_cases hlt : c.send.iss.val < c.send.max.val
+      · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+          change (sndState inc.agreed inc.proto).synAcked = false
+          rw [(H.match0.snd_sync hft hlt).2.2.2.1, hS]; simp
+        have hle := H.recs.2.2.2.sack_dups_le hft
+        rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
+        omega
+      · have h0 := H.recs.2.2.2.sack_dups_idle hft (by rw [hS]; omega)
+        rw [h0]; decide
+    obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep, -⟩ :=
       TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) H.go (Or.inr hcl) hS
         H.env.sacked H.env.cong H.env.max_lim H.env.una_le_max hmax2 H.lift hrng.1
-        (Nat.le_of_not_lt hadv)
+        (Nat.le_of_not_lt hadv) hsd
     exact ⟨hrng.1, hrng.2, d_mss, by rw [d_rec]; exact hcong0.not_fast, d_cwnd, d_prev, d_ep,
       fun h0 => absurd h0 hadv, fun _ => d_rec⟩
 

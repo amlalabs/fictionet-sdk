@@ -19,9 +19,10 @@ variable {B E : Type}
 
 private theorem ingest_sack_waiter {row next : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {inspect learned : Bool}
-    (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect = ok (learned, next)) :
+    {newUna : U64}
+    (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect newUna = ok (learned, next)) :
     Keeps next row := by
-  cases (ingest_sack_blocks_effect iR iM eR eM row sack len inspect _).mp run with
+  cases (ingest_sack_blocks_effect iR iM eR eM row sack len inspect newUna _).mp run with
   | @run blocks covered _ _ _ refresh =>
     have shaped : Keeps (ingestSackPreRefresh row blocks covered) row := by
       unfold ingestSackPreRefresh
@@ -47,21 +48,29 @@ private theorem handle_ece_waiter {row next : conn.Conn B E}
     have kept := refresh_cold_mask_waiter refresh
     exact kept
 
+private theorem enter_sack_dup_step_waiter {row next : conn.Conn B E} {newSack : Bool}
+    (h : EnterSackDupStep iR iM eR eM row newSack next) : Keeps next row := by
+  obtain ⟨_, _, rfl⟩ := h.exists_shape
+  keeps_row
+
 private theorem enter_sack_recovery_waiter {row next : conn.Conn B E}
-    {eceBlock advancing : Bool}
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing = ok next) :
+    {eceBlock advancing newSack : Bool}
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
     Keeps next row := by
-  cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing next).mp run with
-  | inRecovery | beforeRecover | noFlight | noLostEdge => keeps_row
-  | @entered _ _ _ _ _ _ _ capped _ _ _ _ _ _ _ _ _ _ _ _ cap clear _ budget refresh =>
+  cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
+  | inRecovery | noFlight => keeps_row
+  | beforeRecover _ dupStep _ _ => exact enter_sack_dup_step_waiter dupStep
+  | noLostEdge _ dupStep _ _ _ _ _ _ => exact enter_sack_dup_step_waiter dupStep
+  | @entered _ _ _ _ _ _ _ row1 capped _ _ _ _ dupStep _ _ _ _ _ _ _ _ cap clear _ budget refresh =>
+    have dupKeeps := enter_sack_dup_step_waiter dupStep
     have first := cap_successive_loss_keeps cap
     have second := Keeps.of_frame (TcpLayerArrive.clear_limited_storage_frame iR iM eR eM true _ _ clear)
     have third := init_recovery_budget_keeps budget
     have fourth := refresh_cold_mask_waiter refresh
-    have capKeeps : Keeps (enterSackCapCwnd row capped eceBlock) capped := by
+    have capKeeps : Keeps (enterSackCapCwnd row1 capped eceBlock) capped := by
       unfold enterSackCapCwnd
       split <;> keeps_row
-    exact fourth.trans (third.trans (second.trans (capKeeps.trans first)))
+    exact fourth.trans (third.trans (second.trans (capKeeps.trans (first.trans dupKeeps))))
 
 theorem accept_ack_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ack : U64} {out : arrive.Step}

@@ -21,13 +21,13 @@ variable {B E : Type}
 
 theorem ingest_sack_blocks_flight (lwE : PoolProofs.Lawful eR eM) {c c' : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {inspect learned : Bool}
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect = ok (learned, c'))
+    {inspect learned : Bool} {newUna : U64}
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect newUna = ok (learned, c'))
     (hinv : TcpLayerSackInv.SackBoardInv lwE c)
     (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) :
     c'.flight = c.flight := by
   obtain ⟨learned', sk, segments, mask, hrun, -⟩ :=
-    ingest_sack_blocks_total_spec iR iM eR eM lwE c sack sack_len inspect hinv huna_lim
+    ingest_sack_blocks_total_spec iR iM eR eM lwE c sack sack_len inspect newUna hinv huna_lim
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
   rfl

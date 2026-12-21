@@ -536,6 +536,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   deferred_bit_eq := h2.deferred_bit_eq.trans h1.deferred_bit_eq
   neg_advice_eq := h2.neg_advice_eq.trans h1.neg_advice_eq
   send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
+  send_cold_sack_dups_eq := h2.send_cold_sack_dups_eq.trans h1.send_cold_sack_dups_eq
   repair_eq := h2.repair_eq.trans h1.repair_eq
   cubic_eq := h2.cubic_eq.trans h1.cubic_eq
   isn_chosen_at_eq := h2.isn_chosen_at_eq.trans h1.isn_chosen_at_eq

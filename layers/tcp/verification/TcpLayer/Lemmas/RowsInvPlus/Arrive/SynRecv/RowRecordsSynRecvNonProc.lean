@@ -510,7 +510,11 @@ theorem rowRecords_synRecv_nonProc
      rw [hag, hlog, sackedBlocksSinceRto_snoc]
      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
      (fun four hf hmax => (old.2.2.2.first_owed four hf hmax).elim
-       (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)⟩
+       (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
+     (fun four => by
+       rw [hag, hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
+       exact old.2.2.2.sack_dups_le four)
+     (Nat.le_refl _)⟩
 
 theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     (tx : Tx) (more : SendMore) (hq : QuietRst tx) :

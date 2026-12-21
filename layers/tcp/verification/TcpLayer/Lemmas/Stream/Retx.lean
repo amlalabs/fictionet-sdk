@@ -443,9 +443,10 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
                 omega
             rw [zUna, hfresh] at hz
             cases hz
-      · rcases hd with d | ⟨k, t, z, hk, hkt, hnone, hopen, hlost, huna⟩
+      · rcases hd with d | sd | ⟨k, t, z, hk, hkt, hnone, hopen, hlost, huna⟩
         · exact Or.inl d
-        · exact Or.inr ⟨k, t, z, hk, hkt, hnone, hopen, hlost, huna⟩
+        · exact Or.inr (Or.inl sd)
+        · exact Or.inr (Or.inr ⟨k, t, z, hk, hkt, hnone, hopen, hlost, huna⟩)
     · right
       obtain ⟨j, r, m', hj, hjr, hjo, hjn, hju, hjs⟩ := hp
       exact ⟨hfirst, j, r, m', hj, hjr, hjo, hjn, hju, fun i s n hji hi hs => hjs i s n hji hi hs _⟩

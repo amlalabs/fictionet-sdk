@@ -108,9 +108,10 @@ theorem refresh_cold_mask_eval {B E : Type}
       simp [Bool.or_assoc]
     congr 8
   have hrx_eq :
-      (((((((((c.incarnation.send_cold.urgent_active || (c.incarnation.send_cold.prev_loss_end != 0#u64)) ||
+      ((((((((((c.incarnation.send_cold.urgent_active || (c.incarnation.send_cold.prev_loss_end != 0#u64)) ||
         (match c.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
-        decide (c.sacked.len > 0#usize)) || c.reopen.from_tw) || c.incarnation.retrans.r1_advised) ||
+        decide (c.sacked.len > 0#usize)) || decide (c.incarnation.send_cold.sack_dups > 0#u8)) ||
+        c.reopen.from_tw) || c.incarnation.retrans.r1_advised) ||
         c.incarnation.ecn.timer_hold) ||
         (match c.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
         decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true)) ||
@@ -121,7 +122,11 @@ theorem refresh_cold_mask_eval {B E : Type}
       cases c.settings.algorithm <;> rfl
     have hsack_eq : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) := by
       show decide ((0#usize).val < c.sacked.len.val) = decide (0 < c.sacked.len.val); rfl
-    rw [halg_not, hsack_eq]; rfl
+    have hsd_eq : decide (c.incarnation.send_cold.sack_dups > 0#u8) =
+        decide (0 < c.incarnation.send_cold.sack_dups.val) := by
+      show decide ((0#u8).val < c.incarnation.send_cold.sack_dups.val) =
+        decide (0 < c.incarnation.send_cold.sack_dups.val); rfl
+    rw [halg_not, hsack_eq, hsd_eq]; rfl
   obtain ⟨i2, hi2, hdef, hkept⟩ := cold_mask_shl_preserved (coldTx c) (coldRx c) c.incarnation.cold_mask
   simp only [htx_eq, hrx_eq, lift, bind_ok, hi2]
   exact ⟨i2, rfl, rfl, hdef, hkept⟩

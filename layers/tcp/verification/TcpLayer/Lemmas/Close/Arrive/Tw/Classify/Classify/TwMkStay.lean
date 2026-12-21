@@ -257,7 +257,8 @@ theorem tw_mk_stay {Bf Rn : Type}
       (congrArg assemble.Runs.len hcore.sacked) hcore.reopen_from_tw
       (congrArg (fun r => r.r1_advised) hcore.retrans) hcore.recv_cold_urg
       (congrArg conn.Agreed.stamps hcore.agreed) (congrArg conn.SendCold.prev_loss_end hcore.send_cold)
-      (congrArg (fun g => g.recovery) hcore.congestion) hcore.state hcore.send_window)
+      (congrArg (fun g => g.recovery) hcore.congestion) hcore.state hcore.send_window
+      (congrArg conn.SendCold.sack_dups hcore.send_cold))
     (hc1_idle.2.2.2.imp (hcore.keep_alive_owed.trans ·) (hcore.keep_alive_owed.trans ·))
     ⟨by rw [hcore.keep_alive_from]; exact hc1_times.1, by rw [hcore.last_heard]; exact hc1_times.2.2⟩
     hmw_eq hmw_le hch_le he_ec_imp hts_s how_m how_r hack_m hretx_e hack_e hper_e htw_e hid_f hwk

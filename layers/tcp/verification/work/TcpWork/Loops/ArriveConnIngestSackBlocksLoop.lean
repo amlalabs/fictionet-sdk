@@ -21,9 +21,10 @@ theorem arrive.Conn.ingest_sack_blocks_loop_rounds_le_of {E : Type _}
         assemble.Run))
     (s : conn.Sending) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect_new : Bool)
+    (new_una : Std.U64)
     (limit : Std.Usize) (last : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool)
     (N : Nat) (fits : r.len.val + (limit.val - i.val) ≤ N) :
-    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new limit last covered i
+    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
         learned)
       ((limit.val - i.val) * (11 + 2 * seq.lift_seq.cost + 3 * seq.max64.cost + 6 * N)) := by
   generalize hk : limit.val - i.val = k at fits
@@ -41,12 +42,13 @@ theorem arrive.Conn.ingest_sack_blocks_loop_rounds_le {E : Type _}
         assemble.Run))
     (s : conn.Sending) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect_new : Bool)
+    (new_una : Std.U64)
     (limit : Std.Usize) (last : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool) :
-    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new limit last covered i
+    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
         learned)
       ((limit.val - i.val) * (11 + 2 * seq.lift_seq.cost + 3 * seq.max64.cost +
         6 * (r.len.val + (limit.val - i.val)))) :=
-  arrive.Conn.ingest_sack_blocks_loop_rounds_le_of i1 i2 s r sack inspect_new limit last covered i
+  arrive.Conn.ingest_sack_blocks_loop_rounds_le_of i1 i2 s r sack inspect_new new_una limit last covered i
     learned _ (Nat.le_refl _)
 
 end fictionet_layer_tcp.Counted

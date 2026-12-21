@@ -365,46 +365,35 @@ theorem cap_successive_loss_rk {B E : Type}
     iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← ok_inj h]; exact RetKeep.refl _
 
-open TcpLayerArrive (bind_ok_inv ok_inj) in
 theorem enter_sack_recovery_rk {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {x d : conn.Conn B E} {ece : Bool}
-    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) : RetKeep x d := by
-  unfold arrive.Conn.enter_sack_recovery at h
-  obtain ⟨⟨r, b⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact RetKeep.refl _
-    split at h
-    · rw [← ok_inj h]; exact RetKeep.refl _
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact RetKeep.refl _
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have k1 := cap_successive_loss_rk hs1
-    obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-    have k2 : RetKeep s1 s2 := by
-      split at hs2
-      · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
-        rw [← ok_inj hs2]; exact RetKeep.refl _
-      · rw [← ok_inj hs2]; exact RetKeep.refl _
-    obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-    have k3 := clear_limited_transmit_rk hs3
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-    have k4 := init_recovery_budget_rk hs4
-    replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
-    have k5 := refresh_cold_mask_rk h
-    exact k1.trans (k2.trans (k3.trans (k4.trans k5)))
-  · rw [← ok_inj h]; exact RetKeep.refl _
+    {x d : conn.Conn B E} {ece ended newSack : Bool}
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) : RetKeep x d := by
+  match TcpEffect.enter_sack_recovery_to_run iR iM eR eM h with
+  | .inRecovery _ => exact RetKeep.refl _
+  | .beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+    rw [hs]; exact RetKeep.refl _
+  | .noFlight _ _ _ _ => exact RetKeep.refl _
+  | .noLostEdge _ dupStep _ _ _ _ _ _ =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+    rw [hs]; exact RetKeep.refl _
+  | .entered (self1 := s1) (self2 := s2) (self4 := s4) (self5 := s5)
+      _ dupStep _ _ _ _ _ _ _ _ capOk clearOk _ budgetOk refreshOk =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape
+    have k0 : RetKeep x s1 := by rw [hs]; exact RetKeep.refl _
+    have k1a := cap_successive_loss_rk capOk
+    have k1 : RetKeep s1 s2 := k1a
+    have k2 : RetKeep s2 (TcpEffect.enterSackCapCwnd s1 s2 ece) := by
+      unfold TcpEffect.enterSackCapCwnd
+      split <;> exact RetKeep.refl _
+    have k3 : RetKeep (TcpEffect.enterSackCapCwnd s1 s2 ece) s4 := clear_limited_transmit_rk clearOk
+    have k4a := init_recovery_budget_rk budgetOk
+    have k4 : RetKeep s4 s5 := k4a
+    have k5a := refresh_cold_mask_rk refreshOk
+    have k5 : RetKeep s5 d := k5a
+    exact k0.trans (k1.trans (k2.trans (k3.trans (k4.trans k5))))
 
 /-- The quiet ACK classes without the third duplicate ACK give them without its FIN-free form (a
 FIN|ACK is never a duplicate ACK). -/

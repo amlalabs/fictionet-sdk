@@ -309,7 +309,9 @@ def arrive.Conn.duplicate
                           {
                             self4.incarnation.send_cold
                               with
-                              loss_flight := flight, sack_resent := 0#u64
+                              loss_flight := flight,
+                              sack_resent := 0#u64,
+                              sack_dups := 0#u8
                           }
                     }
               }
@@ -328,7 +330,9 @@ def arrive.Conn.duplicate
                           {
                             self4.incarnation.send_cold
                               with
-                              loss_flight := flight, sack_resent := 0#u64
+                              loss_flight := flight,
+                              sack_resent := 0#u64,
+                              sack_dups := 0#u8
                           }
                     }
               } flight self1.incarnation.send.una self1.incarnation.send.max

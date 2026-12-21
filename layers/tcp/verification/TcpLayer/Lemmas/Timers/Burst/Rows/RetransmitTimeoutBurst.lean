@@ -163,7 +163,8 @@ theorem retransmit_timeout_burst {B E : Type}
     let marked : conn.Conn B E := { TcpLayerRetransmitTimeout.advised before with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil
         (TcpLayerRetransmitTimeout.advised before).send (TcpLayerRetransmitTimeout.synUnacked before)
-      incarnation.congestion.recover := before.incarnation.send.una }
+      incarnation.congestion.recover := before.incarnation.send.una,
+      incarnation.send_cold.sack_dups := 0#u8 }
     let deadline := core.num.U64.saturating_add now rto
     let backed : conn.Conn B E :=
       { marked with

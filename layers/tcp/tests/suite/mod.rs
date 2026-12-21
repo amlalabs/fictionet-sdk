@@ -90,6 +90,7 @@ mod rst_timestamps_small_device_mtu_syn_sent;
 mod rto_ecn_reduction;
 mod sack_blocks_before_established;
 mod sack_board_full;
+mod sack_dup_acks;
 mod sack_first_block_newest;
 mod sack_straddle_una;
 mod seat_and_unseat;

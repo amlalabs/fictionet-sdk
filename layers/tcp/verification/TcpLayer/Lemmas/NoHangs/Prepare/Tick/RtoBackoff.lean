@@ -53,7 +53,8 @@ theorem backoff_idle_weight {B E : Type}
     iR iM eR eM (TcpEffect.backoffArmed (rtoBase row) now syn t rto) out now rfl finish
   let marked : conn.Conn B E := { rtoBase row with
     incarnation.ecn.reduced_until := TcpEffect.backoffReducedUntil (rtoBase row) syn
-    incarnation.congestion.recover := (rtoBase row).incarnation.send.una }
+    incarnation.congestion.recover := (rtoBase row).incarnation.send.una
+    incarnation.send_cold.sack_dups := 0#u8 }
   let marked' : conn.Conn B E :=
     { marked with
       incarnation.ack_owed := ackOwed,

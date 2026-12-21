@@ -245,7 +245,7 @@ theorem ack_cwndLe
         · obtain ⟨-, -, -, -, -, ss, -, -, -, -, cw⟩ := part (Nat.le_of_not_lt over)
           exact ⟨by omega, by omega⟩
       rw [tail.1]
-      rcases branch with same | ⟨-, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨_, _, entered⟩
       · rw [same]; exact ble
       · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
     · by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
@@ -262,7 +262,7 @@ theorem ack_cwndLe
           rw [bcong]
           exact ⟨by show ce.cwnd.val ≤ _; omega, by show ce.ssthresh.val ≤ _; omega⟩
         rw [tail.1]
-        rcases branch with same | ⟨-, entered⟩
+        rcases branch with ⟨_, _, same⟩ | ⟨_, _, entered⟩
         · rw [same]; exact ble
         · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
       · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
@@ -298,7 +298,7 @@ theorem ack_cwndLe
           rw [bcong]
           exact ⟨cgLe.1, cgLe.2.1.trans old.2⟩
         rw [tail.1]
-        rcases branch with same | ⟨-, entered⟩
+        rcases branch with ⟨same, -⟩ | ⟨-, -, entered⟩
         · rw [same]; exact ble
         · exact entryLe before _ after.congestion (by rw [bu, bm]; omega) bmss entered
   · have nadv : ack.val ≤ c.send.una.val := Nat.le_of_not_lt advA
@@ -316,11 +316,12 @@ theorem ack_cwndLe
       obtain ⟨source, guard⟩ := same.mpr entry
       obtain ⟨-, -, -, fresh, -⟩ := dupOut
       obtain ⟨-, -, -, -, fast, -, -, ss, cw, -⟩ := fresh source guard
-      have sel : selected = acked := by
+      have sel : selected.congestion = acked.congestion := by
         rcases outcome with s | entryFacts
-        · exact s
-        · have idle := entryFacts.recovery.idle
-          rw [fast] at idle; cases idle
+        · exact s.congestion
+        · obtain ⟨pre, hpre, hrec'⟩ := entryFacts.recovery
+          have idle := hrec'.idle
+          rw [hpre.congestion, fast] at idle; cases idle
       have pmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.mss_kept]; exact mss
       have bound := Nat.le_trans ss (lossThresholdFor_le _ _ _ (by rw [pu, pm]; omega) pmss)
       rw [cong, rcong, sel]
@@ -423,6 +424,7 @@ private theorem entry_evidence {a : Agreed} {tr burst : List (Entry Msg)}
       y = (sndState a (proj (tr ++ .received rx more :: burst))).una)
     (valid : LossDetectedOk a (tr ++ .received rx more :: burst)) :
     3 ≤ dupAcks a (tr ++ .received rx more :: burst) ∨
+      3 ≤ sackDupAcks a (tr ++ .received rx more :: burst) ∨
       EntryLost a (tr ++ .received rx more :: burst) := by
   obtain ⟨before, t, y, after, rfl, clean⟩ := split_first_loss burst lost
   let base := tr ++ [.received rx more]
@@ -459,10 +461,18 @@ private theorem entry_evidence {a : Agreed} {tr burst : List (Entry Msg)}
     rw [traceEq, append_reaction_of_snoc (dupAcks a) (dupAcks_snoc_reaction a)]
     intro e member
     exact allReactions e (List.mem_append_right _ member)
-  change 3 ≤ dupAcks a complete ∨ EntryLost a complete
+  have sackDupSame : sackDupAcks a complete = sackDupAcks a preLoss := by
+    rw [traceEq, TcpLayerTopRowSackDup.sackDupAcks_append_neutral]
+    intro e member
+    rcases reactions e (List.mem_append_right _ member) with
+      ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      exact ⟨fun _ _ => nofun, fun _ => nofun⟩
+  change 3 ≤ dupAcks a complete ∨ 3 ≤ sackDupAcks a complete ∨ EntryLost a complete
   rcases lossOk.2.1 with ⟨_, hdup | hlost⟩ | ⟨_, hfast⟩ | ⟨hopen, -⟩
-  · left; rw [dupSame]; exact hdup.1
-  · right
+  · rcases hdup.1 with hd | hsd
+    · left; rw [dupSame]; exact hd
+    · right; left; rw [sackDupSame]; exact hsd
+  · right; right
     refine ⟨preLoss.length, t, y, (List.getElem?_eq_some_iff.mp atLoss).1, atLoss, ?_, ?_, ?_, ?_⟩
     · simp [takePrefix, prefixClosed]
     · intro j hj hbound
@@ -616,6 +626,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           ((episodeRetransmitted inc'.agreed (entries inc'.log)
                 (UInt32.ofNat c2.send.una.val) = false ∧
               (3 ≤ dupAcks inc'.agreed (entries inc'.log) ∨
+                3 ≤ sackDupAcks inc'.agreed (entries inc'.log) ∨
                 TcpLayerTopRowSack.EntryLost inc'.agreed (entries inc'.log))) ∨
             TcpLayerTopRowSack.PartialSince inc'.agreed (entries inc'.log))) :=
       fun noneRx lossIn est' => by
@@ -703,7 +714,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
             (Nat.le_refl _)
           rwa [List.take_length] at h
         · rw [hagreed, hlog, sameUna]
-          rcases hev with ⟨hfresh, hd | he⟩ | hp
+          rcases hev with ⟨hfresh, hd | hsd | he⟩ | hp
           · refine Or.inl ⟨?_, Or.inl ?_⟩
             · cases h : episodeRetransmitted inc.agreed
                   (entries inc.log ++ Entry.received x m :: es) (UInt32.ofNat c.send.una.val) with
@@ -719,7 +730,25 @@ theorem ack_firstOwed (k : TailKeep c2 c')
                 TcpLayerTopDataProcSnd.dupAcks_snoc_rx, oldAck]
               simp only [Bool.false_eq_true, ↓reduceIte]
               split <;> omega
-          · refine Or.inl ⟨?_, Or.inr (TcpLayerTopRowSackFirst.entryLost_append hsnd openNew he)⟩
+          · refine Or.inl ⟨?_, Or.inr (Or.inl ?_)⟩
+            · cases h : episodeRetransmitted inc.agreed
+                  (entries inc.log ++ Entry.received x m :: es) (UInt32.ofNat c.send.una.val) with
+              | false => rfl
+              | true =>
+                have h0 := (TcpLayerTopRowRecovery.episodeRetransmitted_append_nosent nosent h).1
+                rw [hfresh] at h0
+                cases h0
+            · rw [show entries inc.log ++ Entry.received x m :: es =
+                  (entries inc.log ++ [Entry.received x m]) ++ es by simp,
+                TcpLayerTopRowSackDup.sackDupAcks_append_neutral inc.agreed _ es
+                  (fun e he => by
+                    rcases hes e he with
+                      ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+                      exact ⟨fun _ _ => nofun, fun _ => nofun⟩)]
+              exact Nat.le_trans hsd
+                (TcpLayerTopRowSackDup.sackDupAcks_le_snoc_received_of_not_acksNew
+                  inc.agreed (entries inc.log) x m oldAck)
+          · refine Or.inl ⟨?_, Or.inr (Or.inr (TcpLayerTopRowSackFirst.entryLost_append hsnd openNew he))⟩
             cases h : episodeRetransmitted inc.agreed
                 (entries inc.log ++ Entry.received x m :: es) (UInt32.ofNat c.send.una.val) with
             | false => rfl
@@ -950,6 +979,8 @@ theorem go_records {net : TcpProtoSpec.Network}
         (by rw [k.cong]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
         (fun _ => by rw [k.send]) (by rw [k.cold]) hsacked (by rw [k.cong]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
+      (fun _ => by rw [k.cold]; exact hs2.sack_dups_le four2)
+      (Nat.le_of_eq (by rw [k.cold]))
 
 end Go
 end TcpLayerTopOpenGoRowRecords

@@ -627,14 +627,20 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         self1.has_rx_ack_window = c.has_rx_ack_window ∧
         self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss := by
       split at h1
-      · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+      · obtain ⟨⟨r1, b_r1⟩, hr1, h1⟩ := bind_ok_inv h1
+        have hr1e : r1 = c.congestion.recovery := by
+          cases hk : c.congestion.recovery <;> rw [hk] at hr1 <;> exact (Prod.mk.inj (ok_inj hr1)).1.symm
+        subst hr1e
+        obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
         obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-            sack sack_len _ hsacked hlim
+                incarnation.send := { c.send with max_window := mw },
+                incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+                recovery_exit := none } : conn.Conn B E)
+            sack sack_len _ position hsacked hlim
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
@@ -747,18 +753,24 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
     have hmss3 : self3.congestion.mss.val ≤ 65535 := by rw [hms3]; exact hwf.1
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
     have hentry : self4.state = self3.state ∧
-        (self4 = self3 ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
-          self3 self3.sacked self4.congestion) := by
+        (self4.congestion = self3.congestion ∨
+          ∃ row1 : conn.Conn B E, row1.congestion = self3.congestion ∧
+            TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+              row1 row1.sacked self4.congestion) := by
       have keep (h : self4 = self3) : self4.state = self3.state ∧
-          (self4 = self3 ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
-            self3 self3.sacked self4.congestion) := by
+          (self4.congestion = self3.congestion ∨
+            ∃ row1 : conn.Conn B E, row1.congestion = self3.congestion ∧
+              TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+                row1 row1.sacked self4.congestion) := by
         subst h; exact ⟨rfl, Or.inl rfl⟩
       split at h4
       · split at h4
         · split at h4
-          · obtain ⟨-, -, -, kstate, kout⟩ :=
+          · obtain ⟨row1, dup, -, -, -, kstate, kout⟩ :=
               TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong hmss3 h4
-            exact ⟨kstate, kout⟩
+            obtain ⟨_, _, hrow1⟩ := dup.exists_shape
+            have hrc : row1.congestion = self3.congestion := by rw [hrow1]
+            exact ⟨kstate, kout.imp (fun h => by rw [h, hrc]) (fun h => ⟨row1, hrc, h⟩)⟩
           · exact keep (ok_inj h4).symm
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
@@ -786,11 +798,11 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       obtain ⟨a1, -, -⟩ :=
         TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo
       exact a1.trans (e7.1.trans (e6.trans e5))
-    rcases hentry.2 with rfl | hsec
-    · rw [hrest]; exact ⟨hcw3, hss3⟩
+    rcases hentry.2 with hsame | ⟨row1, hrc, hsec⟩
+    · rw [hrest, hsame]; exact ⟨hcw3, hss3⟩
     · exfalso
       obtain ⟨enone, -, -, -, efast, -⟩ := hsec
-      rw [hrec3] at enone
+      rw [hrc, hrec3] at enone
       rw [← hrest, hkept, enone] at efast
       cases efast
 
@@ -856,9 +868,16 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain rfl := TcpLayerArrive.ok_inj hl0
   have hlo : c.send.una.val - c.send.max_window.val ≤ ack.val :=
     (TcpEffect.AckInside.of_out hout (by intro h; cases h)).window_low
+  have hsd : c.send_cold.sack_dups.val < 3 := by
+    have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+      change (sndState inc.agreed inc.proto).synAcked = false
+      rw [(hmatch0.snd_sync hft hissMax).2.2.2.1, hui]; simp
+    have hle := hrec.2.2.2.sack_dups_le hft
+    rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
+    omega
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hgo (Or.inl hfw1) hui
-      env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted hlo unadvanced
+      env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted hlo unadvanced hsd
   exact ⟨hfw1, hissMax, hmax2, hnf, d_rec, d_ep.1⟩
 
 end DischargedSubObligations

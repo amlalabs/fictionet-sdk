@@ -119,6 +119,9 @@ theorem seated_final_rowSackCong
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)
     (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
+    (fun _ => TcpLayerTopRowsInvPlusArriveSynRecvRowRecords.synRecv_go_sack_dups_zero g.state g.wf g.recv.hlo g.recv.hwnd
+      g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack g.goVerdict g.recv.hrfin
+      g.recv.hnoKept hbytes g.go hrun (congrArg UScalar.val g.facts.una) (Nat.le_of_eq g.facts.max))
   apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
   change sackAgreed (openInc inc p a r rm s sm y ym es).proto = false
   rw [openInc_proto op.listenClean]

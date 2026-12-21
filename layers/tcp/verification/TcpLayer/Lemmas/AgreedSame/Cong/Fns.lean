@@ -183,6 +183,9 @@ theorem dupAcks_eqA : dupAcks a tr = dupAcks a' tr := by
   have hq := np_prefixes h hpe
   simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq]
 
+theorem sackDupAcks_eqA : sackDupAcks a tr = sackDupAcks a' tr :=
+  TcpLayerTopAgreedSameRttFns.sackDupAcks_same a a' h
+
 theorem inRecovery_eqA : inRecovery a tr = inRecovery a' tr := by
   unfold inRecovery
   apply foldl_congr_mem

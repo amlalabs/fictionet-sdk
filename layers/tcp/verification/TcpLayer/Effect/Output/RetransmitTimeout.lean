@@ -158,7 +158,8 @@ def sendCold (c : conn.Conn B E) (st en : U64) : conn.SendCold :=
     prev_loss_end := en
     sack_resent := 0#u64
     ep_seg_budget := 0#u64
-    ep_seg_sent := 0#u64 }
+    ep_seg_sent := 0#u64
+    sack_dups := 0#u8 }
 
 /-- The incarnation `flight_beyond_probe` reads: Karn's sample dropped, the
 ECN timer hold released, and the cold send state as `sendCold`. -/

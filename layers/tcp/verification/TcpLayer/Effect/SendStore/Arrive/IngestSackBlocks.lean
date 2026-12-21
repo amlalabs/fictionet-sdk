@@ -26,9 +26,10 @@ theorem «fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks»
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : Std.U8}
     {inspect_new : Bool}
+    {new_una : Std.U64}
     {x0 : Bool}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new = ok (x0, r)) :
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
   store_read _root_.TcpEffect.ingest_sack_blocks_effect
 

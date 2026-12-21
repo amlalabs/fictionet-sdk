@@ -36,6 +36,7 @@ theorem conn.SendCold.EMPTY_eq
     ep_seg_sent := 0#u64,
     limited_sent := 0#u64,
     limited_credit := 0#u8,
+    sack_dups := 0#u8,
     iw_sent := 0#u64,
     ep_last_seq := 0#u64,
     ep_min_until := 0#u64,

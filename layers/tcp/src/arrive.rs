@@ -637,6 +637,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack: &[SackBlock; 4],
         sack_len: u8,
         inspect_new: bool,
+        new_una: u64,
     ) -> bool {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
@@ -652,18 +653,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (left < right)
                 & (right <= self.incarnation.send.max)
             {
-                // New SACK information needs a hole at or past `dropped`:
-                // below it the scoreboard may have had no place for a block
-                // the peer already reported (RFC 5681 section 3.2 step 1).
-                let is_new = if inspect_new && !learned {
+                // New SACK information needs a hole at or past `dropped` and
+                // strictly above `new_una` (the ACK's new HighACK): below
+                // `dropped` the scoreboard may have had no place for a block
+                // the peer already reported (RFC 6675 section 2).
+                if inspect_new & !learned & (left > new_una) {
                     let hole = self
                         .sacked
                         .first_hole(max64(left, self.sacked.dropped), right);
-                    hole.0 < hole.1
-                } else {
-                    false
-                };
-                learned |= self.sacked.add(left, right) & is_new;
+                    if hole.0 < hole.1 {
+                        learned = true;
+                    }
+                }
+                let _ = self.sacked.add(left, right);
                 // A block holds the whole run a segment arrived in.
                 covered |= (left <= last) & (last < right);
             }
@@ -783,18 +785,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.ssthresh, cwnd);
     }
 
-    /// SACK can identify the first outstanding segment as lost before
-    /// three duplicate ACKs arrive (RFC 6675 section 5).
+    /// SACK enters loss recovery when three ACKs carrying new SACK octets have
+    /// arrived or the scoreboard marks SND.UNA lost (RFC 6675 section 5, steps
+    /// 1 and 2, guarded by section 5.1 against re-entry below `recover`).
     #[cold]
     #[inline(never)]
-    fn enter_sack_recovery(&mut self, ece_block: bool, advancing_ack: bool) {
+    fn enter_sack_recovery(&mut self, ece_block: bool, advancing_ack: bool, new_sack: bool) {
         let una = self.incarnation.send.una;
         let next = self.incarnation.send.max;
         let old = self.incarnation.congestion;
+        if matches!(old.recovery, Recovery::None)
+            & (una > self.incarnation.send.iss)
+            & (una < next)
+            & new_sack
+        {
+            if self.incarnation.send_cold.sack_dups < 3 {
+                self.incarnation.send_cold.sack_dups += 1;
+            }
+            self.refresh_cold_mask();
+        }
         if !matches!(old.recovery, Recovery::None)
             || sub0(una, 1) < old.recover
             || una >= next
-            || self.sacked.lost_edge(old.mss) <= una
+            || ((self.incarnation.send_cold.sack_dups < 3)
+                & (self.sacked.lost_edge(old.mss) <= una))
         {
             return;
         }
@@ -840,6 +854,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.recover = sub0(next, 1);
         self.incarnation.send_cold.loss_flight = flight;
         self.incarnation.send_cold.sack_resent = 0;
+        self.incarnation.send_cold.sack_dups = 0;
         self.init_recovery_budget(flight, una, next);
         self.incarnation.send_cold.rxt = una;
         self.incarnation.resend = Resend::First;
@@ -1503,9 +1518,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let has_sack = (sack_len > 0) & matches!(self.incarnation.agreed.sack, Sack::On);
         let new_sack = if has_sack {
-            let inspect_new = (ack == self.incarnation.send.una)
-                & (self.incarnation.congestion.duplicate_acks < 2);
-            self.ingest_sack_blocks(sack, sack_len, inspect_new)
+            let inspect_new = (self.incarnation.send.una <= ack)
+                & (ack <= self.incarnation.send.max)
+                & (!matches!(self.incarnation.congestion.recovery, Recovery::Fast)
+                    | (ack > self.incarnation.congestion.recover));
+            self.ingest_sack_blocks(sack, sack_len, inspect_new, ack)
         } else {
             false
         };
@@ -1528,7 +1545,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
-            self.enter_sack_recovery(ece_block, una < ack);
+            self.enter_sack_recovery(ece_block, una < ack, new_sack);
         }
         self.incarnation.has_rx_ack_window = true;
         self.incarnation.last_rx_ack_window = seg.window;
@@ -1712,6 +1729,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.urgent_active = false;
         }
         self.sacked.prune_below(ack);
+        self.incarnation.send_cold.sack_dups = 0;
         self.reopen.from_tw = false;
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
@@ -1914,6 +1932,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.round_end = max;
         let cold = &mut self.incarnation.send_cold;
         cold.sack_resent = 0;
+        cold.sack_dups = 0;
         cold.ep_seg_budget = 0;
         cold.ep_seg_sent = 0;
         cold.prev_loss_start = ack;
@@ -2139,6 +2158,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.clear_limited_transmit();
             self.incarnation.send_cold.loss_flight = flight;
             self.incarnation.send_cold.sack_resent = 0;
+            self.incarnation.send_cold.sack_dups = 0;
             if !was_fast {
                 self.init_recovery_budget(flight, una, next);
             }

@@ -611,16 +611,15 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   obtain ⟨aRxt, aLost, aRec⟩ := ka
   refine ⟨?_, fun hb => kr.lostP ?_⟩
   · rcases outcome with same | entryFacts
-    · subst same
-      rcases aRxt with e | nf
-      · exact Or.inl (kr.rxt_kept.trans (e.trans kp.rxt_kept))
+    · rcases aRxt with e | nf
+      · exact Or.inl (kr.rxt_kept.trans ((by rw [same.send_cold] : selected.send_cold.rxt = acked.send_cold.rxt).trans (e.trans kp.rxt_kept)))
       · exact Or.inr (Or.inl (fun f => nf (kp.recovery_kept.trans f)))
-    · have none := entryFacts.recovery.idle
-      have guard := entryFacts.recovery.guard
-      have flight := entryFacts.recovery.flight
-      have fast := entryFacts.recovery.fast
-      have first := entryFacts.recovery.first_owed
-      have recEnd := entryFacts.recovery.boundary
+    · obtain ⟨_, preKept, rec⟩ := entryFacts.recovery
+      have guard := rec.guard
+      have flight := rec.flight
+      have recEnd := rec.boundary
+      rw [preKept.congestion, preKept.send] at guard
+      rw [preKept.send] at flight recEnd
       rcases aRec with e | nf
       · right; right
         rw [rowRecover]
@@ -637,10 +636,10 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         omega
       · exact Or.inr (Or.inl (fun f => nf (kp.recovery_kept.trans f)))
   · rcases outcome with same | entryFacts
-    · subst same; exact aLost (kp.lostP hb)
-    · have first := entryFacts.recovery.first_owed
+    · intro l; rw [same.congestion]; exact aLost (kp.lostP hb) (same.resend.symm.trans l)
+    · obtain ⟨_, _, rec⟩ := entryFacts.recovery
       intro l; change selected.incarnation.resend = .Lost at l
-      have first' : selected.incarnation.resend = .First := first
+      have first' : selected.incarnation.resend = .First := rec.first_owed
       rw [first'] at l; cases l
 
 end Stage

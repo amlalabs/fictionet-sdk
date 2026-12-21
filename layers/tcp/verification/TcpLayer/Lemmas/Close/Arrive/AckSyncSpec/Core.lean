@@ -118,7 +118,9 @@ theorem accept_ack_stage_core
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do
                 let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initialRow sack sack_len
-                  ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+                  (((c.send.una ≤ ack) && (ack ≤ c.send.max)) &&
+                    ((!(match c.congestion.recovery with | .Fast => true | _ => false)) ||
+                      (ack > c.congestion.recover))) ack
                 ok (next, found)
               else ok (initialRow, false)
             if (match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -252,7 +254,10 @@ theorem accept_ack_stage_core
             ∃ (learned : Bool) (c1 : conn.Conn B E),
               arrive.Conn.ingest_sack_blocks iR iM eR eM
                 ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-                sack sack_len ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64)) =
+                sack sack_len
+                (((c.send.una ≤ ack) && (ack ≤ c.send.max)) &&
+                  ((!(match c.congestion.recovery with | .Fast => true | _ => false)) ||
+                    (ack > c.congestion.recover))) ack =
                 ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
         (¬ c.send.una.val < ack.val → r.sacked = sk1) ∧
         (c.send.una.val < ack.val →
@@ -285,15 +290,17 @@ theorem accept_ack_stage_core
     -- Step 1: SACK ingestion
     let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' }, recovery_exit := none }
     have hcms0 : ColdMaskSound c0 :=
-      coldMaskSound_of_window_nz hcms rfl rfl rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl rfl
+      coldMaskSound_of_window_nz hcms rfl rfl rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl rfl rfl
     set sack_on : Bool := match c.agreed.sack with | .Off => false | .On => true
-    let inspectNew : Bool := (ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64)
+    set inFast : Bool := match c.congestion.recovery with | .Fast => true | _ => false
+    let inspectNew : Bool :=
+      ((c.send.una ≤ ack) && (ack ≤ c.send.max)) && ((!inFast) || (ack > c.congestion.recover))
     have hs1 : ∃ (learned : Bool) (sk1 : assemble.Runs E) (segments : U64) (cm1 : U8),
         let row := { c0 with
           sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
         (if (sack_len > 0#u8) && sack_on then
           do
-            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack
             ok (next, found)
          else ok (c0, false)) = ok (row, learned) ∧
         TcpLayerSackInv.RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val ∧
@@ -303,11 +310,11 @@ theorem accept_ack_stage_core
         ((((sack_len > 0#u8) && sack_on) = false ∧ sk1 = c.sacked) ∨
           (((sack_len > 0#u8) && sack_on) = true ∧
             ∃ c1 : conn.Conn B E,
-              arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew =
+              arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack =
                 ok (learned, c1) ∧ sk1 = c1.sacked)) := by
       by_cases hsl : (sack_len > 0#u8) && sack_on
       · obtain ⟨found, sk1, segments, cm1, hing, hinv1, hcap1, hdef1, hcms1⟩ :=
-          ingest_sack_blocks_total_spec iR iM eR eM lwE c0 sack sack_len inspectNew hsacked huna_lim
+          ingest_sack_blocks_total_spec iR iM eR eM lwE c0 sack sack_len inspectNew ack hsacked huna_lim
         exact ⟨found, sk1, segments, cm1,
           by simp only [hsl, ↓reduceIte, hing, bind_ok, uncurry_apply_pair], hinv1, hcap1, hdef1, hcms1,
           Or.inr ⟨hsl, _, hing, rfl⟩⟩
@@ -389,7 +396,7 @@ theorem accept_ack_stage_core
       recoveryKept, keptEnabled, keptEceOwed, keptTimerHold,
       keptUrgent, keptActive, keptPath, keptBytesAt, keptBytes, keptOffset, sackRepair, sackMss⟩ :=
       ack_sack_stage_spec iR iM eR eM lwE acked self2.send.una ack
-        ((sack_len > 0#u8) && sack_on) ece_on (decide (self2.incarnation.send.una < ack)) ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
+        ((sack_len > 0#u8) && sack_on) ece_on (decide (self2.incarnation.send.una < ack)) learned ackedMask h3_sk ackedFloor ackedCeiling ackedCongestion
     let self3 := { acked with
       incarnation.cold_mask := cm3, incarnation.congestion := cg3, incarnation.cc := cc3,
       incarnation.send_cold := sc3, incarnation.resend := resend3, incarnation.ecn := ecn3,
@@ -450,7 +457,19 @@ theorem accept_ack_stage_core
       · dsimp only [sack_on]; cases c.agreed.sack <;> rfl
       simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (self1, learned))).trans ?_
-      · exact hs1_ok
+      · by_cases hsl : (sack_len > 0#u8) && sack_on
+        · simp only [hsl, ↓reduceIte] at hs1_ok ⊢
+          have hrec : (match c.incarnation.congestion.recovery with
+              | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+              | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+              | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)) =
+              ok (c.incarnation.congestion.recovery, inFast) := by
+            dsimp only [inFast]; cases c.incarnation.congestion.recovery <;> rfl
+          refine (congrArg (fun x => Std.bind x _) hrec).trans ?_
+          simp only [bind_ok, uncurry_apply_pair]
+          have hnot : decide (¬ inFast = true) = !inFast := by cases inFast <;> rfl
+          simpa only [inspectNew, hnot] using hs1_ok
+        · simpa only [hsl, Bool.false_eq_true, ↓reduceIte] using hs1_ok
       simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.agreed.ecn, ecn_on))).trans ?_
       · dsimp only [self1, c0, ecn_on]; cases c.agreed.ecn <;> rfl
@@ -478,14 +497,14 @@ theorem accept_ack_stage_core
     have postEceRun : (do
         let (prepared, _) ← if (sack_len > 0#u8) && sack_on then
           do
-            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack
             ok (next, found)
           else ok (c0, false)
         if ece_on then arrive.Conn.handle_ece iR iM eR eM prepared else ok prepared) = ok self2 := by
       simp only [hs1_ok, bind_ok, uncurry_apply_pair]
       exact hs2_ok
     have h6_cms : ColdMaskSound self6 :=
-      coldMaskSound_of_window_nz h5_cms rfl rfl rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl rfl
+      coldMaskSound_of_window_nz h5_cms rfl rfl rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl rfl rfl
     have h6_fin : self6.send.fin = c.send.fin := h3_fin
     have h6_una : self6.send.una = (if c.send.una.val < ack.val then ack else c.send.una) := h3_una
     have h6_una_val : self6.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -792,9 +811,9 @@ theorem accept_ack_stage_core
         obtain ⟨⟨f, n⟩, run, done⟩ := TcpLayerArrive.bind_ok_inv hs1_ok
         obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj done)
         obtain ⟨-, -, -, g4, g5, -, g7⟩ :=
-          TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ run
+          TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ _ run
         exact ⟨⟨g4, Or.inr ⟨{
-          input := c0, inspect := _, learned := _, output := _, una := rfl, max := rfl,
+          input := c0, inspect := _, newUna := ack, learned := _, output := _, una := rfl, max := rfl,
           sack_on := sackOn, clock := rfl, repair := rfl, cold := rfl, run := run, count := rfl }⟩⟩, g5, g7⟩
       · obtain ⟨e, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs1_ok)
         have count := (congrArg (fun r : conn.Conn B E => r.send_cold.ep_seg_sent) e).symm
@@ -814,12 +833,12 @@ theorem accept_ack_stage_core
         rw [yes] at flag
         cases flag
       · rw [yes] at run
-        exact ⟨inspectNew, c0, ingested, rfl, rfl, rfl, run⟩
+        exact ⟨inspectNew, ack, c0, ingested, rfl, rfl, rfl, run⟩
     have stageSack : AckSackStage iR iM eR eM lwE c self6 seg ack sack sack_len := by
       refine ⟨self2, acked, self3, {
         ece_frame := h2_frame, prepared_una := rfl, prepared_max := rfl,
-        advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := recoveryRun,
-        sack_outcome := ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
+        advancing := nativeAdvance, nonadvancing := ackedDuplicate, sack_run := ⟨learned, recoveryRun⟩,
+        sack_outcome := ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ learned ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun,
         acked_una := h3_una, acked_max := h3_max, row_congestion := rfl, same_duplicate_entry := ?_,
         ece_input := ⟨{ input := self1, ecn := rfl, una := rfl, max := rfl, fin := rfl, run := hs2_ok }⟩,
@@ -924,14 +943,12 @@ theorem accept_ack_stage_core
       change resend3 = c.incarnation.resend ∧ sc3.timer_resent_end = c.send_cold.timer_resent_end ∧
         cg3.recovery = c.congestion.recovery
       change cg3.recovery ≠ .Fast at notFast
-      rcases ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
+      rcases ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ learned ackedMask h3_sk
           ackedFloor ackedCeiling ackedCongestion recoveryRun with same | entered
-      · have e1 : resend3 = acked.incarnation.resend :=
-          congrArg (fun x : conn.Conn B E => x.incarnation.resend) same
-        have e2 : cg3 = acked.incarnation.congestion :=
-          congrArg (fun x : conn.Conn B E => x.incarnation.congestion) same
-        have e3 : sc3 = acked.incarnation.send_cold :=
-          congrArg (fun x : conn.Conn B E => x.incarnation.send_cold) same
+      · have e1 : resend3 = acked.incarnation.resend := same.resend
+        have e2 : cg3 = acked.incarnation.congestion := same.congestion
+        have e3 : sc3.timer_resent_end = acked.send_cold.timer_resent_end :=
+          congrArg (·.timer_resent_end) same.send_cold
         rw [e2] at notFast
         rw [e1, e3, e2]
         by_cases hd : duplicateAckTest self2 seg ack = true
@@ -957,7 +974,8 @@ theorem accept_ack_stage_core
           exact ⟨f1, f2, (keptRec notGuard).2.trans h2_frame.recovery_kept⟩
         · rw [(h3_dupRun hnadv).2 hd]
           exact ⟨rfl, rfl, h2_frame.recovery_kept⟩
-      · exact absurd entered.recovery.fast notFast
+      · obtain ⟨_, _, rec⟩ := entered.recovery
+        exact absurd rec.fast notFast
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, postFlight, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,
       (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, rfl, h2_frame,

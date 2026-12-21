@@ -201,7 +201,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         unaLimit henv.cong nsr ntw acked hack lifted advA hle cf henv.cold hsum
     refine ⟨?_, fun fast recover => ⟨cf, ?_⟩⟩
     · rw [tail.1]
-      rcases branch with same | ⟨-, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨-, -, entered⟩
       · rw [same]
         by_cases over : c.congestion.recover.val < ack.val
         · rw [(full over).1]; intro h; cases h
@@ -210,7 +210,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
     · rw [una2]
       refine Nat.le_of_not_lt fun over => ?_
       have fa := full over
-      rcases branch with same | ⟨-, entered⟩
+      rcases branch with ⟨_, _, same⟩ | ⟨-, -, entered⟩
       · rw [tail.1, same, fa.1] at fast
         cases fast
       · exact noEntry before after.congestion bu bm fa.2.1 entered (by rw [← tail.1]; exact recover)
@@ -219,7 +219,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         before.send.max = c.send.max → before.congestion.recovery = .None →
         before.congestion.recover = c.congestion.recover →
         TcpLayerTopDataGeneralGoAdvCong.CcKeep after c2 →
-        (after = before ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong
+        (after.congestion = before.congestion ∨ TcpLayerTopDataGeneralGoReactCong.SackEntryCong
           (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
           (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) before before.sacked after.congestion) →
         c2.congestion.recovery ≠ .Timeout ∧
@@ -238,7 +238,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
           unaLimit henv.cong nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           echo.1 echo.2
       exact quiet before after bu bm (by rw [bcong]) (by rw [bcong]; exact frame.recover_kept) tail
-        (branch.imp id fun e => e.2)
+        (branch.imp (fun ⟨_, _, h⟩ => by rw [h]) fun ⟨_, _, e⟩ => e)
     · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
         cases enabled : c.agreed.ecn
         · exact Or.inl rfl
@@ -256,7 +256,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         · have hs := sh.of_hyAcked
           exact ⟨by rw [hs.1], by rw [hs.1]⟩
       exact quiet before after bu bm (by rw [bcong]; exact cgNone.1) (by rw [bcong]; exact cgNone.2)
-        tail (branch.imp id fun e => e.2)
+        tail (branch.imp (fun h => h.1) fun ⟨_, _, e⟩ => e)
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- An ACK of new data that keeps `recover` (so no SACK entry) is in fast recovery afterwards
@@ -304,9 +304,19 @@ theorem iss_recovery_kept (notAdv : c2.send.una = c.send.una)
     · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
     · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
         (hrec.2.1.closing_no_text e same) same
+  have hsd : c.send_cold.sack_dups.val < 3 := by
+    by_cases hlt : c.send.iss.val < c.send.max.val
+    · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+        change (sndState inc.agreed inc.proto).synAcked = false
+        rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
+      have hle := hrec.2.2.2.sack_dups_le hst.four
+      rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
+      omega
+    · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
+      rw [h0]; decide
   -- `accept_ack` alone runs there and keeps the recovery state (`fw1_iss_dup_cong`)
   obtain ⟨-, kept, -, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hack
-    closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv
+    closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2 lifted lo nadv hsd
   exact kept
 
 omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
@@ -349,9 +359,19 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
     · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
         (hrec.2.1.closing_no_text e same) same
+  have hsd : c.send_cold.sack_dups.val < 3 := by
+    by_cases hlt : c.send.iss.val < c.send.max.val
+    · have hnsyn : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+        change (sndState inc.agreed inc.proto).synAcked = false
+        rw [(hm.snd_sync hst.four hlt).2.2.2.1, same]; simp
+      have hle := hrec.2.2.2.sack_dups_le hst.four
+      rw [TcpLayerTopHandshakeSynRecvGoCong.sackDupAcks_zero_of_not_synAcked _ _ hnsyn] at hle
+      omega
+    · have h0 := hrec.2.2.2.sack_dups_idle hst.four (by rw [same]; omega)
+      rw [h0]; decide
   obtain ⟨-, -, -, -, -, guard, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
     (runsLaw laws) hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2
-    lifted lo nadv
+    lifted lo nadv hsd
   have old := hrec.2.1.iss_guard (by
     rcases closeRow with e | e
     · exact Or.inr (Or.inr (Or.inl e))
@@ -542,7 +562,8 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
     rw [rk, ek, prepRu cf]
     exact hrec.2.1.fast_recover_lt_ru hst.four on cf
   rcases outcome with same | entryFacts
-  · subst same
+  · rw [same.congestion] at cg2
+    rw [same.ecn] at ru2
     by_cases adv : c.send.una.val < ack.val
     · have una2 : c2.send.una = ack := by simp only [una, adv, ↓reduceIte]
       have k2 : c2.congestion.recover = c.congestion.recover := by
@@ -551,7 +572,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
         (by rw [una2]; exact adv) k2 fast).1
       exact kept cf k2 (by rw [ru2, advEcn adv])
     · have hn := dupRun adv
-      have prepFast (rr : selected.congestion.recovery = prepared.congestion.recovery) :
+      have prepFast (rr : acked.congestion.recovery = prepared.congestion.recovery) :
           c.congestion.recovery = .Fast := by
         rw [← frame.recovery_kept, ← rr, ← cg2]; exact fast
       by_cases dt : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared sg ack = true
@@ -579,12 +600,13 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
       · have e := hn.2 dt
         have cf := prepFast (by rw [e])
         exact kept cf (by rw [cg2, e]; exact frame.recover_kept) (by rw [ru2, e])
-  · have point := entryFacts.recovery.boundary
-    have secn := entryFacts.recovery.ecn
-    have hon : acked.agreed.ecn = .On := by rw [ackedAg]; exact on
+  · obtain ⟨pre, hkeptPre, hentPre⟩ := entryFacts.recovery
+    have point := hentPre.boundary
+    have secn := hentPre.ecn
+    have hon : pre.agreed.ecn = .On := by rw [hkeptPre.agreed, ackedAg]; exact on
     rw [hon] at secn
     rw [ru2, secn, cg2]
-    show selected.congestion.recover.val < acked.send.max.val
+    show selected.congestion.recover.val < pre.send.max.val
     omega
 
 omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in

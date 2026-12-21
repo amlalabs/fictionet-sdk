@@ -185,37 +185,54 @@ theorem runs_lost_edge_total {E : Type}
   have hedge := (TcpEffect.lost_edge_effect (lwE.view r.rows) r.len mss r.dropped edge).mpr hrun
   exact ⟨edge, (TcpEffect.runs_lost_edge_effect eR eM r mss edge).mpr (.mk (lwE.as_ref r.rows) hedge), hle⟩
 
-/-- Entering SACK recovery leaves the row alone when the native loss test stops. -/
+/-- Entering SACK recovery leaves the post-dup-step row alone when the native loss test stops. -/
 theorem enter_sack_recovery_no_change {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (ece ended : Bool) (edge : U64)
+    (row row1 : conn.Conn B E) (ece ended newSack : Bool) (edge : U64)
+    (dupStep : TcpEffect.EnterSackDupStep iR iM eR eM row newSack row1)
     (edgeRun : assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge)
     (stops : row.incarnation.congestion.recovery ≠ .None ∨
       row.incarnation.send.una.val - 1 < row.incarnation.congestion.recover.val ∨
       row.incarnation.send.max.val ≤ row.incarnation.send.una.val ∨
-      edge.val ≤ row.incarnation.send.una.val) :
-    arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok row := by
-  refine (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended row).mpr ?_
+      (row1.incarnation.send_cold.sack_dups.val < 3 ∧ edge.val ≤ row.incarnation.send.una.val)) :
+    arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok row1 := by
+  refine (TcpEffect.enter_sack_recovery_effect iR iM eR eM row ece ended newSack row1).mpr ?_
   by_cases hrec : row.incarnation.congestion.recovery = .None
   · obtain ⟨previous, previousRun, previousValue⟩ :=
       TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.una 1#u64
     by_cases hprev : previous < row.incarnation.congestion.recover
-    · exact .beforeRecover hrec previousRun hprev
+    · exact .beforeRecover hrec dupStep previousRun hprev
     · have hpast : row.incarnation.congestion.recover ≤ previous := Nat.le_of_not_lt hprev
       by_cases hempty : row.incarnation.send.max ≤ row.incarnation.send.una
-      · exact .noFlight hrec previousRun hpast hempty
+      · have hrowEq : row1 = row := by
+          cases dupStep with
+          | bump_inc _ _ hlt => exact absurd hlt (not_lt.mpr hempty)
+          | bump_cap _ _ hlt => exact absurd hlt (not_lt.mpr hempty)
+          | keep _ => rfl
+        rw [hrowEq]
+        exact .noFlight hrec previousRun hpast hempty
       · have hflight : row.incarnation.send.una < row.incarnation.send.max :=
           Nat.lt_of_not_le hempty
-        have hnoLost : edge ≤ row.incarnation.send.una := by
+        have hcond : row1.incarnation.send_cold.sack_dups < 3#u8 ∧
+            edge ≤ row.incarnation.send.una := by
           rcases stops with other | before | noneLeft | atEdge
           · exact absurd hrec other
           · exact absurd (show previous.val < row.incarnation.congestion.recover.val by
               simpa [previousValue] using before) hprev
           · exact absurd noneLeft hempty
           · exact atEdge
-        exact .noLostEdge hrec previousRun hpast hflight edgeRun hnoLost
-  · exact .inRecovery hrec
+        obtain ⟨_, _, hr1⟩ := dupStep.exists_shape
+        have edgeRun1 : assemble.Runs.lost_edge eR eM row1.sacked row.incarnation.congestion.mss = ok edge := by
+          rw [hr1]; exact edgeRun
+        exact .noLostEdge hrec dupStep previousRun hpast hflight edgeRun1 hcond.1 hcond.2
+  · have hrowEq : row1 = row := by
+      cases dupStep with
+      | bump_inc hnone => exact absurd hnone hrec
+      | bump_cap hnone => exact absurd hnone hrec
+      | keep _ => rfl
+    rw [hrowEq]
+    exact .inRecovery hrec
 
 private theorem hole_pipe_total (fr to_ edge rxt : U64)
     (hle : fr.val ≤ to_.val) (hdiff : to_.val - fr.val ≤ seq.LIMIT.val) :

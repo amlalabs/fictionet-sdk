@@ -235,10 +235,12 @@ theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
     have recordedStorage : Kc recorded = Kc x := by
       split at recordedRun
-      · obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
+      · obtain ⟨⟨_, _⟩, _, recordedRun⟩ := bind_ok_inv recordedRun
+        simp only [uncurry_apply_pair] at recordedRun
+        obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
         simp only [uncurry_apply_pair] at recordedRun
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        exact (ingest_sack_kc iR iM eR eM _ _ _ _ _ _ ingestRun :)
+        exact (ingest_sack_kc iR iM eR eM _ _ _ _ _ _ _ ingestRun :)
       · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
         rfl
     simp only [uncurry_apply_pair] at h

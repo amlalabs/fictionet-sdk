@@ -826,6 +826,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
             rw [hnext_rto, kept .sendUna (by decide)]
             by_cases hui : r.send.una = r.send.iss <;> simp [hui])
+        (fun _ => fields.sack_dups_zero)
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step

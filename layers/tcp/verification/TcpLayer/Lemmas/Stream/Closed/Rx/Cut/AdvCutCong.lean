@@ -284,7 +284,7 @@ theorem same_ack_cut_cong (lwE : PoolProofs.Lawful eR eM)
       (c.send.max.val - c.send.una.val) c.congestion.mss.val := by
     unfold cutCwnd; split <;> exact Nat.le_max_right _ _
   -- the SACK entry, when it runs
-  rcases hcc with hk | ⟨e, ended, d, hrun, he, hc2⟩
+  rcases hcc with hk | ⟨e, ended, ns, d, hrun, he, hc2⟩
   · rw [hk]
     exact ⟨s3f.1, by have := s3f.2.1; omega, s3f.2.2.trans ss2⟩
   · subst he
@@ -366,10 +366,10 @@ theorem same_ack_quiet_cwnd_ge (lwE : PoolProofs.Lawful eR eM)
     · rw [hnodup0 (fun ha hb => hd ⟨ha, hb⟩), s2c]
       exact Or.inl le_rfl
   -- the SACK entry: the recovery state is kept, so a run of it kept the row
-  rcases hcc with hk | ⟨e, ended, d, hrun, -, hc2⟩
+  rcases hcc with hk | ⟨e, ended, ns, d, hrun, -, hc2⟩
   · rw [hk]; exact s3f
   · obtain ⟨same | entry, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.enter_sack_recovery_ecn hrun
-    · rw [hc2, same]; exact s3f
+    · rw [hc2, same.2]; exact s3f
     · -- an entry into fast recovery would change the recovery state the ACK check kept
       exfalso
       obtain ⟨-, -, -, hnone, hfast⟩ := entry
@@ -421,7 +421,7 @@ theorem adv_cut_cong (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨cm, cw, css⟩ := cut (fun h => h.elim hg1 hg2) hne
   have hmssB : bE.congestion.mss.val ≤ 65535 := by rw [beforeCong]; show ce.mss.val ≤ _; rw [cm]; exact hwf.1
   rw [tail.1]
-  rcases branch with same | ⟨run, -⟩
+  rcases branch with ⟨_, _, same⟩ | ⟨_, run, -⟩
   · rw [same, beforeCong]
     exact ⟨cm, cw, css⟩
   · obtain ⟨n1, n2, n3⟩ := enter_sack_recovery_ece_le hmssB run

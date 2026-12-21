@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -331,6 +333,26 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         change sackAgreed inc.proto = false
         rw [hproto]
         rfl))
+      (fun _ => by
+        have hsd : row'.send_cold.sack_dups = 0#u8 := by
+          cases TcpEffect.open_active_with_mtu_to_run bR bM eR eM hoa with
+          | @opened _ _ _ _ _ _ _ _ _ _ _ _ _ _ startSending _ refreshColdMask =>
+            obtain ⟨_, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
+            obtain rfl := ok_inj (refreshColdMask.symm.trans hmask)
+            rw [TcpEffect.start_sending_eq] at startSending
+            iterate 10 (obtain ⟨_, _, startSending⟩ := bind_ok_inv startSending)
+            simp only [lift, bind_ok] at startSending
+            obtain ⟨settled, hset, startSending⟩ := bind_ok_inv startSending
+            obtain ⟨idled, hid, startSending⟩ := bind_ok_inv startSending
+            obtain ⟨_, hmk⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM idled
+            obtain rfl := ok_inj (startSending.symm.trans hmk)
+            rw [TcpEffect.start_idle_eq] at hid
+            obtain rfl := (ok_inj hid).symm
+            rw [TcpLayerSettleIdle.settle_idle_eq] at hset
+            obtain rfl := (ok_inj hset).symm
+            change conn.SendCold.EMPTY.sack_dups = 0#u8
+            rw [conn.SendCold.EMPTY_eq]
+        exact hsd)
   exact LastRecords.snoc (init := []) ⟨hrec, hreads, hpath, hsack⟩
     (fun _ waiting => by rw [hrts_st] at waiting; cases waiting)
     (TcpLayerPathRetry.RowRetry.snoc fun _ =>

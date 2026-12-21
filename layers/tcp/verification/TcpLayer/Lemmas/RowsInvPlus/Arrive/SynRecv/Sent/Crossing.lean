@@ -298,7 +298,13 @@ theorem pathSack_crossing
       exact path.cong_send four live) (csendTw := fun tw => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at tw; cases tw) (opening := fun syn => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at syn; cases syn) (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_ ?_, sack.of_same_hist id rfl ?_ rfl
     (Nat.le_refl _) rfl
     (fun four hf hmax => (sack.first_owed four hf hmax).elim
-      (fun fast => absurd fast.1 notFast) Or.inr)⟩
+      (fun fast => absurd fast.1 notFast) Or.inr)
+    (fun four => by
+      change row.send_cold.sack_dups.val ≤ sackDupAcks a' (entries (crossingInc inc a' x m).log)
+      rw [crossingInc_entries, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne,
+        ← TcpLayerTopAgreedSameRttFns.sackDupAcks_same (h := hS)]
+      exact sack.sack_dups_le four)
+    (Nat.le_refl _)⟩
   · intro four live far
     have old := path.mss_path four live far
     change k.cmss.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val

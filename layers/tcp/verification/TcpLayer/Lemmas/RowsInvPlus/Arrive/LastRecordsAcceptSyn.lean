@@ -439,7 +439,7 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
     (hproto' : inc'.proto = [.received rx]) :
     RowSackCong (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, hcold, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -451,6 +451,7 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       change sackAgreed inc'.proto = false
       rw [hproto']
       exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
+    (fun _ => by change row'.send_cold.sack_dups = 0#u8; rw [hcold, conn.SendCold.EMPTY_eq])
 
 /-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -599,7 +600,7 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   refine ⟨rowRecovery_frame recovery [] (by rr_parts_by []) RFld.all
       (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
     path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
-    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed⟩
+    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed sack.sack_dups_le (Nat.le_refl _)⟩
   refine RowReads.frame reads [.reopenFromTw] (by parts_same) [] (by xparts_same)
     RObs.all (RObs.kept_of_eq rfl _) [.SynReceived] (by
       change accepted.state ∈ [.SynReceived]

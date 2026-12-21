@@ -69,7 +69,7 @@ open TcpLayerTopCloseArriveAckSpec in
 /-- The SACK and ECE steps before the duplicate decision keep the last
 window the row heard. -/
 theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
-    {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg} {inspect : Bool}
+    {c before : conn.Conn B E} {mw newUna : U64} {seg : arrive.Seg} {inspect : Bool}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
@@ -78,7 +78,7 @@ theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
         let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
           do
-            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len inspect
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len inspect newUna
             ok (next, found)
           else ok (initial, false)
         if (match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -97,7 +97,7 @@ theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
     · simp only [hA, ↓reduceIte] at hp
       obtain ⟨found, sk, segments, cm, h, -⟩ := ingest_sack_blocks_total_spec iR iM eR eM lwE
         ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-        sack sack_len inspect hsacked hlim
+        sack sack_len inspect newUna hsacked hlim
       rw [h, bind_ok] at hp
       simp only [uncurry_apply_pair] at hp
       have same := (Prod.mk.inj (TcpLayerArrive.ok_inj hp)).1
@@ -127,7 +127,7 @@ test's `DuplicateFirstGuard` exactly when the old row does: those steps keep
 the window heard (`prepared_window`), SND.UNA, the recovery state, the
 recovery point and the duplicate count (`EceAckFrame`). On any state. -/
 theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
-    {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg} {inspect : Bool}
+    {c before : conn.Conn B E} {mw newUna : U64} {seg : arrive.Seg} {inspect : Bool}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
@@ -136,7 +136,7 @@ theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
         let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
           do
-            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len inspect
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len inspect newUna
             ok (next, found)
           else ok (initial, false)
         if (match c.agreed.ecn with | .Off => false | .On => true) &&

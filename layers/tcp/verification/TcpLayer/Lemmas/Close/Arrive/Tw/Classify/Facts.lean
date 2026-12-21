@@ -432,7 +432,8 @@ theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     (hag_s : c2.agreed.stamps = c1.agreed.stamps)
     (hple : c2.send_cold.prev_loss_end = c1.send_cold.prev_loss_end)
     (hrec : c2.congestion.recovery = c1.congestion.recovery)
-    (hst : c2.state = c1.state) (hwin : c2.send.window = c1.send.window) :
+    (hst : c2.state = c1.state) (hwin : c2.send.window = c1.send.window)
+    (hdups : c2.send_cold.sack_dups = c1.send_cold.sack_dups) :
     ColdMaskSound c2 := by
   apply coldMaskSound_of_mono hs1 hcm
   · intro h
@@ -443,7 +444,7 @@ theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
       cases c1.ecn.ece_owed <;> simp
   · intro h
     unfold coldRx at h ⊢
-    rw [hsu, hple, hrec, hsck, hftw, hr1, hag_e, hcc, hru] at h
+    rw [hsu, hple, hrec, hsck, hftw, hr1, hag_e, hcc, hru, hdups] at h
     revert h he_th
     cases c2.ecn.timer_hold <;> cases c1.ecn.timer_hold <;> simp
 

@@ -759,7 +759,7 @@ theorem ack_lt_credit (k : TailKeep c2 c')
         cases setting : c.agreed.sack
         · exact (off setting).elim
         · rfl
-      obtain ⟨inspect, seed, ingested, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
+      obtain ⟨inspect, newUna, seed, ingested, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
       have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
       have cycle : 4294967296 ≤ c.send.una.val := by
         have value : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -792,14 +792,14 @@ theorem ack_lt_credit (k : TailKeep c2 c')
           seed.sacked.dropped.val (TcpLayerSackInv.boardOf ((runsLaw laws).view seed.sacked.rows) seed.sacked.len)
           history := by rw [seedSack, seedUna, seedMax]; exact boardHistory
       obtain ⟨_, _, _, _, witness⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist _ _ (runsLaw laws)
-        seed ingested sack sack_len inspect ingest length (by rw [seedSack, seedUna, seedMax]; exact henv.sacked)
+        seed ingested sack sack_len inspect newUna ingest length (by rw [seedSack, seedUna, seedMax]; exact henv.sacked)
         (by rw [seedUna]; exact cycle)
         (by rw [seedUna]; exact Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim)
         (by rw [seedUna, seedMax]; exact henv.una_le_max)
         (by rw [seedUna, seedMax]; exact span) seedHistory
       have hole := witness rfl
       rw [seedSack, seedUna, seedMax, fromWire] at hole
-      obtain ⟨block, inOption, p, marker, start, stop, absent⟩ := hole
+      obtain ⟨block, inOption, p, marker, start, stop, absent, -⟩ := hole
       obtain ⟨member, valid⟩ := List.mem_filter.mp inOption
       have newBlock := TcpLayerTopRowSackNative.sack_hole_is_new span boardHistory valid start stop marker absent
       simp only [newSack, duplicate, ↓reduceIte, List.any_eq_true]

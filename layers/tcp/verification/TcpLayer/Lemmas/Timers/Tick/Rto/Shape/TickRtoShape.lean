@@ -773,7 +773,8 @@ theorem tick_rto_shape_with_estimate
             last_keep_alive_eq := lkaI
             limited_zero := limitedZero
             iw_eq := iwKept
-            iw_sent_eq := iwSent }
+            iw_sent_eq := iwSent
+            sack_dups_zero := rfl }
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -865,7 +866,8 @@ theorem tick_rto_shape_with_estimate
             last_keep_alive_eq := lkaI
             limited_zero := limitedZero
             iw_eq := iwKept
-            iw_sent_eq := iwSent }
+            iw_sent_eq := iwSent
+            sack_dups_zero := rfl }
       · exact ackHandled.imp (fun timer => timer.trans idleAckTimer) id
       intro part outside
       cases part

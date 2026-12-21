@@ -601,6 +601,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
               proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
             unfold proj; simp [List.filterMap_append, Entry.event?]]
           rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
+      (Nat.le_of_eq (by rw [ha_shape]))
 
 
 end TcpLayerSizeRefusal

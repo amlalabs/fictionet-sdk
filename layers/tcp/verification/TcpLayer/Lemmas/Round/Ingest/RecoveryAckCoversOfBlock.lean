@@ -45,7 +45,7 @@ open TcpLayerTopAckStageGate (ep_round_check_reason ep_round_ack_reason)
 the flag it returns is set only if it was set, or one of the blocks the spec finds valid
 holds `last`. -/
 theorem ingest_loop_covered (sending : conn.Sending)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect : Bool)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect : Bool) (newUna : U64)
     (limit : Usize) (last : U64) (hlimit : limit.val ≤ 4)
     (hU : 4294967296 ≤ sending.una.val) (hulim : sending.una.val < seq.LIMIT.val)
     (hUM : sending.una.val ≤ sending.max.val)
@@ -53,7 +53,7 @@ theorem ingest_loop_covered (sending : conn.Sending)
     ∀ k (j : Usize) (runs : assemble.Runs E) (covered learned : Bool)
       (s' : conn.Sending) (runs' : assemble.Runs E) (covered' learned' : Bool),
       limit.val - j.val = k → j.val ≤ limit.val →
-      arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
+      arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect newUna limit
           last covered j learned = ok (s', runs', covered', learned') →
       s' = sending ∧
         (covered' = true → covered = true ∨
@@ -168,8 +168,8 @@ option's blocks that the spec finds valid against SND.UNA and SND.MAX holds the 
 send. -/
 theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (inspect : Bool) {learned : Bool}
-    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len inspect = ok (learned, d))
+    (inspect : Bool) (newUna : U64) {learned : Bool}
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len inspect newUna = ok (learned, d))
     (hlen : sack_len.val ≤ 4)
     (hU : 4294967296 ≤ x.send.una.val) (hulim : x.send.una.val < seq.LIMIT.val)
     (hUM : x.send.una.val ≤ x.send.max.val)
@@ -214,7 +214,7 @@ theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
   have h0 : (0#usize).val = 0 := rfl
   obtain ⟨⟨s1, r1, cv, lr⟩, hloop, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  obtain ⟨hs1, hcov⟩ := ingest_loop_covered x.incarnation.send sack inspect limit
+  obtain ⟨hs1, hcov⟩ := ingest_loop_covered x.incarnation.send sack inspect newUna limit
     x.incarnation.send_cold.ep_last_seq (by omega) hU hulim hUM hspan
     limit.val 0#usize x.sacked false false s1 r1 cv lr (by rw [h0]; simp) (Nat.zero_le _) hloop
   subst hs1

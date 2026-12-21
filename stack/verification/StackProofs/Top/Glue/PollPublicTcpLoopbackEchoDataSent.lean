@@ -123,10 +123,11 @@ theorem loopback_sent_cold_sound (before after : LoopbackTcpRow)
       exact active
     · rw [off] at active
       unfold TcpLayerTopInv.coldRx at active ⊢
-      change (((((((((before.incarnation.send_cold.urgent_active ||
+      change ((((((((((before.incarnation.send_cold.urgent_active ||
         (before.incarnation.send_cold.prev_loss_end != 0#u64)) ||
         (match before.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
-        (0 < before.sacked.len.val)) || before.reopen.from_tw) || before.incarnation.retrans.r1_advised) ||
+        (0 < before.sacked.len.val)) ||
+        (0 < before.incarnation.send_cold.sack_dups.val)) || before.reopen.from_tw) || before.incarnation.retrans.r1_advised) ||
         before.incarnation.ecn.timer_hold) ||
         (match before.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
         (match before.settings.algorithm with | .Reno => false | .Cubic => true)) ||

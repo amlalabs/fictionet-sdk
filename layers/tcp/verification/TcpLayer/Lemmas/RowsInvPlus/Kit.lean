@@ -94,10 +94,11 @@ structure SendColdKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   resent : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end
   round_until : row'.send_cold.ep_round_until = row.send_cold.ep_round_until
   round_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq
+  sack_dups : row'.send_cold.sack_dups = row.send_cold.sack_dups
 
 theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
-  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
+  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
 
 /-- A quiet entry adds no arrival to the log. -/
 theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopRowRecovery.Quiet e) :
@@ -361,6 +362,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) (ss := fun h => by rwa [state] at h) log noPath
   · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send board resendEq
       (by rw [congestion]) rxtEq (by rw [congestion])
+      (Nat.le_of_eq (congrArg UScalar.val sendCold.sack_dups))
 
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

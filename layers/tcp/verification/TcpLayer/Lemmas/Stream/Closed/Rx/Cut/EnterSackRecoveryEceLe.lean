@@ -148,104 +148,70 @@ theorem cap_successive_loss_cwnd {x d : conn.Conn B E} {una cw th : U64}
 /-- **`enter_sack_recovery` under ECN-Echo raises neither cwnd nor ssthresh** and keeps SMSS
 (`arrive.rs`: ssthresh := min(ssthresh, old ssthresh), cwnd := min(cwnd, old cwnd) after the
 successive-loss cap). Read from the translated code. -/
-theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended : Bool}
+theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended newSack : Bool}
     (hmss : row.congestion.mss.val ≤ 65535)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row true ended = ok next) :
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row true ended newSack = ok next) :
     next.congestion.mss = row.congestion.mss ∧
       next.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
       next.congestion.ssthresh.val ≤ row.congestion.ssthresh.val := by
-  unfold arrive.Conn.enter_sack_recovery at run
-  have kept (h : next = row) :
-      next.congestion.mss = row.congestion.mss ∧
-      next.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
-      next.congestion.ssthresh.val ≤ row.congestion.ssthresh.val := by
-    subst h; exact ⟨rfl, le_rfl, le_rfl⟩
-  cases hr : row.incarnation.congestion.recovery with
-  | Fast =>
-    simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-    exact kept (ok_inj run).symm
-  | Timeout =>
-    simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-    exact kept (ok_inj run).symm
-  | None =>
-  simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
-  obtain ⟨prev, prevRun, -⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.una 1#u64
-  rw [prevRun, bind_ok] at run
-  by_cases reached : prev < row.incarnation.congestion.recover
-  · simp only [reached, ↓reduceIte] at run
-    exact kept (ok_inj run).symm
-  simp only [reached, ↓reduceIte] at run
-  by_cases empty : row.incarnation.send.una >= row.incarnation.send.max
-  · simp only [empty, ↓reduceIte] at run
-    exact kept (ok_inj run).symm
-  simp only [empty, ↓reduceIte] at run
-  obtain ⟨edge, edgeRun, run⟩ := bind_ok_inv run
-  by_cases atEdge : edge ≤ row.incarnation.send.una
-  · simp only [atEdge, ↓reduceIte] at run
-    exact kept (ok_inj run).symm
-  simp only [atEdge, ↓reduceIte] at run
-  obtain ⟨exitRec, -, run⟩ := bind_ok_inv run
-  obtain ⟨flight, flightRun, run⟩ := bind_ok_inv run
-  obtain ⟨dataFlight, dataRun, run⟩ := bind_ok_inv run
-  obtain ⟨⟨cg, cc⟩, startRun, run⟩ := bind_ok_inv run
-  obtain ⟨capped, thresholdRun, run⟩ := bind_ok_inv run
-  obtain ⟨self1, capRun, run⟩ := bind_ok_inv run
-  obtain ⟨self2, eceRun, run⟩ := bind_ok_inv run
-  obtain ⟨self3, clearRun, run⟩ := bind_ok_inv run
-  obtain ⟨rec, recRun, run⟩ := bind_ok_inv run
-  obtain ⟨self4, budgetRun, finalRun⟩ := bind_ok_inv run
-  have startMss : cg.mss = row.congestion.mss := by
-    cases algorithm : row.settings.algorithm <;> rw [algorithm] at startRun
-    · obtain ⟨threshold, thRun, -⟩ :=
-        TcpLayerTopCloseArriveAckSpec.loss_threshold_total_spec dataFlight
-          row.incarnation.congestion.mss hmss
-      rw [thRun, bind_ok] at startRun
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj startRun)
-      rfl
-    · obtain ⟨cg', cb', lossRun, lossMss, -⟩ :=
-        TcpLayerTopCloseArriveCcSpec.cubic_on_loss_total_spec
-          { row.incarnation.congestion with recovery := congestion.Recovery.None }
-          row.incarnation.cc.cubic dataFlight hmss
-      rw [lossRun, bind_ok] at startRun
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj startRun)
-      exact lossMss
-  obtain ⟨t, tRun, thresholdRun⟩ := bind_ok_inv thresholdRun
-  obtain rfl := (ok_inj thresholdRun).symm
-  have tle : t.val ≤ row.congestion.ssthresh.val := by
-    rw [TcpEffect.min64_val tRun]; exact Nat.min_le_right _ _
-  obtain ⟨c1mss, c1ss⟩ := cap_successive_loss_le capRun
-  obtain ⟨cw, cwRun, eceRun⟩ := bind_ok_inv eceRun
-  obtain rfl := (ok_inj eceRun).symm
-  have cwle : cw.val ≤ row.congestion.cwnd.val := by
-    rw [TcpEffect.min64_val cwRun]; exact Nat.min_le_right _ _
-  have clearCong : self3.congestion = { self1.congestion with cwnd := cw } := by
-    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
-    simp only [lift, bind_ok] at clearRun
-    split at clearRun <;> rw [← ok_inj clearRun]
-  obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
-    iR iM eR eM
-    { self3 with
-      incarnation.congestion := { self3.incarnation.congestion with
-        recovery := congestion.Recovery.Fast, recover := rec },
-      incarnation.send_cold := { self3.incarnation.send_cold with
-        loss_flight := flight, sack_resent := 0#u64 } }
-    flight row.incarnation.send.una row.incarnation.send.max
-  rw [budgetShape] at budgetRun
-  have e4 := ok_inj budgetRun
-  replace finalRun := (TcpLayerArrive.sack_entry_refresh iR iM eR eM self4 row.incarnation.send.max row.incarnation.send.una).symm.trans finalRun
-  obtain ⟨mask, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-    { self4 with
-      incarnation.resend := conn.Resend.First,
-      incarnation.ecn := TcpLayerArrive.sackEntryEcn self4.incarnation.agreed.ecn
-        self4.incarnation.ecn row.incarnation.send.max,
-      incarnation.send_cold := { self4.incarnation.send_cold with rxt := row.incarnation.send.una } }
-  rw [maskRun] at finalRun
-  obtain rfl := (ok_inj finalRun).symm
-  subst e4
-  change self3.congestion.mss = _ ∧ self3.congestion.cwnd.val ≤ _ ∧ self3.congestion.ssthresh.val ≤ _
-  rw [clearCong]
-  refine ⟨c1mss.trans startMss, cwle, c1ss.trans tle⟩
+  match TcpEffect.enter_sack_recovery_to_run iR iM eR eM run with
+  | .inRecovery _ => exact ⟨rfl, le_rfl, le_rfl⟩
+  | .beforeRecover _ dupStep _ _ =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
+  | .noFlight _ _ _ _ => exact ⟨rfl, le_rfl, le_rfl⟩
+  | .noLostEdge _ dupStep _ _ _ _ _ _ =>
+    obtain ⟨_, _, hs⟩ := dupStep.exists_shape; rw [hs]; exact ⟨rfl, le_rfl, le_rfl⟩
+  | .entered (dataFlight := dataFlight) (c := cg) (cc := cc1) (self1 := row1) (self2 := self1) (self4 := self3) (self5 := self4)
+      _ dupStep _ _ _ _ _ _ _ ccStep capRun clearRun _ budgetRun finalRun =>
+    obtain ⟨_, _, hrow1⟩ := dupStep.exists_shape
+    subst hrow1
+    have startMss : cg.mss = row.congestion.mss := by
+      cases ccStep with
+      | reno _ _ => rfl
+      | cubic _ lossRun =>
+        obtain ⟨cg', cb', lossRun', lossMss, -⟩ :=
+          TcpLayerTopCloseArriveCcSpec.cubic_on_loss_total_spec
+            row.incarnation.congestion
+            row.incarnation.cc.cubic dataFlight hmss
+        rw [lossRun'] at lossRun
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj lossRun)
+        exact lossMss
+    have tle : (TcpEffect.enterSackCapSsthresh row true cg).ssthresh.val ≤ row.congestion.ssthresh.val := by
+      unfold TcpEffect.enterSackCapSsthresh TcpEffect.lesser
+      simp only [ite_true]
+      split_ifs with h
+      · exact Nat.le_of_lt h
+      · exact le_rfl
+    obtain ⟨c1mss, c1ss⟩ := cap_successive_loss_le capRun
+    have cwle : (TcpEffect.enterSackCapCwnd row self1 true).congestion.cwnd.val ≤ row.congestion.cwnd.val := by
+      unfold TcpEffect.enterSackCapCwnd TcpEffect.lesser
+      simp only [ite_true]
+      split_ifs with h
+      · exact Nat.le_of_lt h
+      · exact le_rfl
+    have clearCong : self3.congestion = (TcpEffect.enterSackCapCwnd row self1 true).congestion := by
+      rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
+      simp only [lift, bind_ok] at clearRun
+      split at clearRun <;> (rw [← ok_inj clearRun]; rfl)
+    obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec
+      iR iM eR eM _ _ row.incarnation.send.una row.incarnation.send.max
+    rw [budgetShape] at budgetRun
+    have e4 := ok_inj budgetRun
+    obtain ⟨mask, maskRun, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+      (TcpEffect.enterSackPreRefresh row self4)
+    rw [maskRun] at finalRun
+    obtain rfl := (ok_inj finalRun).symm
+    subst e4
+    change self3.congestion.mss = _ ∧ self3.congestion.cwnd.val ≤ _ ∧ self3.congestion.ssthresh.val ≤ _
+    rw [clearCong]
+    have hcmss1 : (TcpEffect.enterSackCapCwnd row self1 true).congestion.mss = self1.congestion.mss := by
+      unfold TcpEffect.enterSackCapCwnd; rfl
+    have hcss1 : (TcpEffect.enterSackCapCwnd row self1 true).congestion.ssthresh = self1.congestion.ssthresh := by
+      unfold TcpEffect.enterSackCapCwnd; rfl
+    rw [hcmss1, hcss1]
+    have hpreMss : (TcpEffect.enterSackPreCap row true ended cg cc1).congestion.mss = cg.mss := by
+      unfold TcpEffect.enterSackPreCap TcpEffect.enterSackCapSsthresh; rfl
+    refine ⟨(c1mss.trans hpreMss).trans startMss, cwle, c1ss.trans tle⟩
 
 #print axioms enter_sack_recovery_ece_le
 

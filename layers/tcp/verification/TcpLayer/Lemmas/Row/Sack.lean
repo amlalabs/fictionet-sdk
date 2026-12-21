@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
+import TcpLayer.Lemmas.Row.Sack.DupAcks
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 
@@ -105,7 +106,9 @@ def FirstOwed {Bf Rn : Type}
       (lossEpisode inc.agreed (entries inc.log)).1.isSome = true ∧
       row.send_cold.rxt.val ≤ row.send.una.val ∧
       ((episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = false ∧
-          (3 ≤ dupAcks inc.agreed (entries inc.log) ∨ EntryLost inc.agreed (entries inc.log))) ∨
+          (3 ≤ dupAcks inc.agreed (entries inc.log) ∨
+           3 ≤ sackDupAcks inc.agreed (entries inc.log) ∨
+           EntryLost inc.agreed (entries inc.log))) ∨
         PartialSince inc.agreed (entries inc.log))) ∨
     (row.congestion.recovery ≠ .Fast ∧ row.send.next.val ≤ row.send.una.val)
 
@@ -182,6 +185,13 @@ structure RowSackCong {Bf Rn : Type}
       (sackedBlocksSinceRto inc.agreed (entries inc.log))
   /-- The pending-First rule (`FirstOwed`). -/
   first_owed : FirstOwed lwE row inc
+  /-- Native SACK duplicate-ACK counter is at most the specification's `sackDupAcks`
+  (RFC 6675 sections 2, 5). -/
+  sack_dups_le : HasFourTuple row.state →
+    row.send_cold.sack_dups.val ≤ sackDupAcks inc.agreed (entries inc.log)
+  /-- When nothing is outstanding, the native SACK duplicate-ACK counter is zero. -/
+  sack_dups_idle : HasFourTuple row.state →
+    row.send.max.val ≤ row.send.una.val → row.send_cold.sack_dups = 0#u8
 
 /-- Entries with no retransmission timeout and no processed arrival leave the
 history as it is (`sackHistStep` changes it only on those). -/
@@ -268,8 +278,18 @@ theorem RowSackCong.of_same_hist {Bf Rn : Type}
         sackedBlocksSinceRto inc.agreed (entries inc.log))
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
     (hD : row'.sacked.dropped = row.sacked.dropped)
-    (first : FirstOwed lwE row' inc') : RowSackCong lwE row' inc' where
+    (first : FirstOwed lwE row' inc')
+    (dups : HasFourTuple row'.state →
+      row'.send_cold.sack_dups.val ≤ sackDupAcks inc'.agreed (entries inc'.log))
+    (dups_le : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
+    RowSackCong lwE row' inc' where
   first_owed := first
+  sack_dups_le := dups
+  sack_dups_idle := fun four hidle => UScalar.eq_of_val_eq (by
+    have h0 := congrArg UScalar.val (h.sack_dups_idle (st four) (by rw [← hU]; exact Nat.le_trans hM hidle))
+    change row'.send_cold.sack_dups.val = 0
+    have h0' : row.send_cold.sack_dups.val = 0 := h0
+    omega)
   sack_board := fun four => by
     rw [board]
     intro r hr p lo hi
@@ -308,8 +328,12 @@ theorem RowSackCong.of_hist_nil {Bf Rn : Type}
     (hnil : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
     (hnil' : HasFourTuple row'.state →
       sackedBlocksSinceRto inc'.agreed (entries inc'.log) = [])
-    (first : FirstOwed lwE row' inc') : RowSackCong lwE row' inc' where
+    (first : FirstOwed lwE row' inc')
+    (dups0 : HasFourTuple row'.state → row'.send_cold.sack_dups = 0#u8) :
+    RowSackCong lwE row' inc' where
   first_owed := first
+  sack_dups_le := fun four => by rw [dups0 four]; exact Nat.zero_le _
+  sack_dups_idle := fun four _ => dups0 four
   sack_board := fun four => by
     rw [board]
     intro r hr p lo hi
@@ -346,13 +370,19 @@ theorem RowSackCong.of_append {Bf Rn : Type}
     (hr : ∀ e ∈ es, ∀ x m, e ≠ .received x m)
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
     (hD : row'.sacked.dropped = row.sacked.dropped)
-    (first : FirstOwed lwE row' inc') : RowSackCong lwE row' inc' :=
+    (first : FirstOwed lwE row' inc')
+    (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
+    RowSackCong lwE row' inc' :=
   h.of_same_hist st board
     (fun _ => by
       rw [hent, hag]
       exact sackedBlocks_append inc.agreed (entries inc.log) es hq
         (fun e he x m heq => absurd heq (hr e he x m)))
     hU hM hD first
+    (fun four => hdups.trans (by
+      rw [hent, hag, TcpLayerTopRowSackDup.sackDupAcks_append_neutral inc.agreed (entries inc.log) es
+        (fun e he => ⟨hr e he, hq e he⟩)]
+      exact h.sack_dups_le (st four))) hdups
 
 /-- A row whose board is empty and whose history is empty (a new connection,
 a retransmission timeout) holds the clause. -/
@@ -361,9 +391,12 @@ theorem RowSackCong.of_empty {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (empty : row.sacked.len.val = 0)
     (hist : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
-    (first : FirstOwed lwE row inc) :
+    (first : FirstOwed lwE row inc)
+    (dups0 : HasFourTuple row.state → row.send_cold.sack_dups = 0#u8) :
     RowSackCong lwE row inc where
   first_owed := first
+  sack_dups_le := fun four => by rw [dups0 four]; exact Nat.zero_le _
+  sack_dups_idle := fun four _ => dups0 four
   sack_board := fun _ => by
     have : boardOf (lwE.view row.sacked.rows) row.sacked.len = [] := by
       simp [boardOf, empty]
@@ -628,6 +661,8 @@ theorem RowSackCong.of_idle {Bf Rn : Type}
   sack_hist := fun four => (h four).elim
   sack_crossed := fun four => (h four).elim
   first_owed := fun four => (h four).elim
+  sack_dups_le := fun four => (h four).elim
+  sack_dups_idle := fun four => (h four).elim
 
 #print axioms sackedBlocks_append
 #print axioms RowSackCong.of_append

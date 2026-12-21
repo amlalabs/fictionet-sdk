@@ -498,6 +498,10 @@ pub struct SendCold {
     pub(crate) limited_sent: u64,
     /// New segments still allowed by the first two duplicate ACKs.
     pub(crate) limited_credit: u8,
+    /// RFC 6675 section 2/5 `DupAcks` (capped at 3): incoming ACKs carrying
+    /// new SACK octets above SND.UNA since the last advancing ACK or timeout,
+    /// while outside fast recovery.
+    pub(crate) sack_dups: u8,
     /// Segments of new text sent while SND.UNA = ISS + 1, before any ACK of
     /// new data: the initial window's segment count (RFC 5681 section 3.1).
     pub(crate) iw_sent: u64,
@@ -561,6 +565,7 @@ impl SendCold {
         ep_seg_sent: 0,
         limited_sent: 0,
         limited_credit: 0,
+        sack_dups: 0,
         iw_sent: 0,
         ep_last_seq: 0,
         ep_min_until: 0,
@@ -1503,6 +1508,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | (self.incarnation.send_cold.prev_loss_end != 0)
             | in_fast
             | (self.sacked.len > 0)
+            | (self.incarnation.send_cold.sack_dups > 0)
             | self.reopen.from_tw
             | self.incarnation.retrans.r1_advised
             | self.incarnation.ecn.timer_hold

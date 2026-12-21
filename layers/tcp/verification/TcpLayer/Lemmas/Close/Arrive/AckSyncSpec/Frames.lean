@@ -89,7 +89,8 @@ theorem coldMaskSound_of_window_nz {c c' : conn.Conn B E}
     (h12 : c'.sacked.len = c.sacked.len) (h13 : c'.reopen.from_tw = c.reopen.from_tw)
     (h14 : c'.retrans.r1_advised = c.retrans.r1_advised)
     (h15 : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled)
-    (h16 : c'.cold_mask = c.cold_mask) :
+    (h16 : c'.cold_mask = c.cold_mask)
+    (hdups : c'.send_cold.sack_dups = c.send_cold.sack_dups) :
     ColdMaskSound c' := by
   constructor
   · intro htx
@@ -102,7 +103,7 @@ theorem coldMaskSound_of_window_nz {c c' : conn.Conn B E}
   · intro hrx
     rw [h16]; apply hc.2
     unfold coldRx at hrx ⊢
-    rwa [h5, h6, h7, h12, h13, h14, h3, h4, h11, h15] at hrx
+    rwa [h5, h6, h7, h12, h13, h14, h3, h4, h11, h15, hdups] at hrx
 
 theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
     (hc : ColdMaskSound c)
@@ -118,7 +119,8 @@ theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
     (h14 : c'.retrans.r1_advised = c.retrans.r1_advised)
     (h15 : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled)
     (h16 : (c'.cold_mask.val &&& conn.COLD_TX.val) = (c.cold_mask.val &&& conn.COLD_TX.val))
-    (h17 : (c'.cold_mask.val &&& conn.COLD_RX.val) = (c.cold_mask.val &&& conn.COLD_RX.val)) :
+    (h17 : (c'.cold_mask.val &&& conn.COLD_RX.val) = (c.cold_mask.val &&& conn.COLD_RX.val))
+    (hdups : c'.send_cold.sack_dups = c.send_cold.sack_dups) :
     ColdMaskSound c' := by
   constructor
   · intro htx
@@ -131,7 +133,7 @@ theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
   · intro hrx
     rw [h17]; apply hc.2
     unfold coldRx at hrx ⊢
-    rwa [h5, h6, h7, h12, h13, h14, h3, h4, h11, h15] at hrx
+    rwa [h5, h6, h7, h12, h13, h14, h3, h4, h11, h15, hdups] at hrx
 
 theorem mask_tx_rx_of_clear_close_bits (m : U8) :
     ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧

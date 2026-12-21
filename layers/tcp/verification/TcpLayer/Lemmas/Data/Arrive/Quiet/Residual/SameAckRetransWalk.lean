@@ -252,14 +252,21 @@ theorem same_ack_retrans_walk {B E : Type}
     simp only [uncurry_apply_pair] at hgo
     have rk1 : RetKeep c self1 := by
       split at h1
-      · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
+      · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
+        have hr0e : r0 = c.congestion.recovery := by
+          cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
+        subst hr0e
+        simp only [uncurry_apply_pair] at h1
+        obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
         obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
             ({ c with
                 incarnation.state := c.incarnation.state,
                 incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-            sack sack_len _ hsacked hlim
+                incarnation.send := { c.send with max_window := mw },
+                incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
+                recovery_exit := none } : conn.Conn B E)
+            sack sack_len _ a hsacked hlim
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)

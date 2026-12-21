@@ -443,6 +443,10 @@ theorem rowRecords_synRecv_ecn_release
       (fun _ => by
         rw [hag, hent]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
+      (fun _ => by
+        have c := old.2.1.syn_recv_unheld hsr
+        rw [hbr.timer_held] at c
+        cases c)
   exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, hstSr⟩
 
 #print axioms rowRecords_synRecv_ecn_release

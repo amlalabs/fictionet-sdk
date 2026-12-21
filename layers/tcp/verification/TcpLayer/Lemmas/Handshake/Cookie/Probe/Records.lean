@@ -285,6 +285,7 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
     have noSack : r.seg.hasSackPermitted = false := by rw [ctx.op.synSeg]; rfl
     refine RowSackCong.of_empty hslen (fun _ => ?_)
       (FirstOwed.of_not_first (by change c0.incarnation.resend ≠ .First; rw [hresend0]; nofun))
+      (fun _ => by rw [hcold0]; simp [conn.SendCold.EMPTY_eq])
     apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
     change sackAgreed incB.proto = false
     rw [hprotoB]

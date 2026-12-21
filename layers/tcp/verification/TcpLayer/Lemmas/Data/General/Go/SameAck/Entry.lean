@@ -163,13 +163,42 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have hv3 : c3.recover = c.congestion.recover := hc3.2.1.trans frec
   have hm3 : c3.mss = c.congestion.mss := hc3.2.2.1.trans fmss
   have hre3 : c3.round_end = cg.round_end := hc3.2.2.2
-  rcases hentry with ⟨hsame, -⟩ | ⟨r3, -, pre, sec, d, ece, _adv, run, hc2cong, hc2cold⟩
+  rcases hentry with ⟨hsame, -⟩ | ⟨r3, -, pre, sec, r3_pre, d, ece, _adv, ns, dupStep, run, hc2cong, hc2cold, -⟩
   · exact absurd (by rw [hsame, hr3]) hentered
   have pcong : r3.congestion = c3 := pre.2.2.2.1
   obtain ⟨enone, ecover, -, -, efast, emss, erec, -⟩ := id sec
-  have hmss3 : r3.congestion.mss.val ≤ 65535 := by rw [pcong, hm3]; exact env.cong.1
-  obtain ⟨k1, k2, k3, k4, k5, k6, k7⟩ :=
-    TcpLayerTopDataGeneralGoAdvCongCc.same_ack_entry_facts hmss3 pre sec run hc2cong hc2cold
+  obtain ⟨_, _, hr3eq⟩ := dupStep.exists_shape
+  have pre_pre : TcpLayerTopDataGeneralGoReactCong.PreEntry c r3_pre c3 c2.sacked := by
+    rw [hr3eq] at pre; exact pre
+  have hmss3_pre : r3_pre.congestion.mss.val ≤ 65535 := by rw [pre_pre.2.2.2.1, hm3]; exact env.cong.1
+  have hne3 : d.congestion.recovery ≠ r3_pre.congestion.recovery := by
+    intro same
+    have h0 : r3_pre.congestion.recovery = .None := by rw [hr3eq] at enone; exact enone
+    rw [hc2cong, same, h0] at efast
+    cases efast
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, -⟩ :=
+    TcpLayerTopDataGeneralGoAdvCongCc.enter_sack_recovery_entered hmss3_pre run hne3
+  obtain ⟨pu, pm, -, pcong_pre, ppls, pple, -, piss, pfin, plfs⟩ := pre_pre
+  have k1 : c2.congestion.duplicate_acks = c3.duplicate_acks := by rw [hc2cong, e1, pcong_pre]
+  have k2 : c2.congestion.round_end = c3.round_end := by rw [hc2cong, e2, pcong_pre]
+  have k3 : c2.send_cold.loss_flight.val = c.send.max.val - c.send.una.val := by rw [hc2cold, e3, pu, pm]
+  have k4 : c2.send_cold.ep_seg_sent.val = 0 := by rw [hc2cold]; exact e4
+  have k5 : c2.send_cold.prev_loss_start = c.send_cold.prev_loss_start := by rw [hc2cold, e5, ppls]
+  have k6 : c2.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by rw [hc2cold, e6, pple]
+  have k7 : 1 < c2.send_cold.ep_seg_budget.val →
+      0 < c.send_cold.largest_flight_segment.val ∧
+      c2.send_cold.ep_seg_budget.val ≤ max ((((c.send.max.val - c.send.una.val) -
+        (TcpLayerTopCloseArriveCcSpec.recoverySynLen c c.send.una c.send.max +
+          TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
+        c.send_cold.largest_flight_segment.val - 1) /
+          c.send_cold.largest_flight_segment.val) / 2) 1 := by
+    intro hgt
+    rw [hc2cold] at hgt ⊢
+    obtain ⟨hpos, hb⟩ := e7 hgt
+    rw [pu, pm, TcpLayerTopCloseArriveCcSpec.recoverySynLen_congr piss,
+      TcpLayerTopCloseArriveCcSpec.recoveryFinLen_congr pfin, plfs] at hb
+    rw [plfs] at hpos
+    exact ⟨hpos, hb⟩
   -- the row was outside fast recovery, with no post-RTO recovery point
   have hnf : c.congestion.recovery ≠ .Fast := by
     rw [← hr3, ← pcong, enone]; intro h; cases h

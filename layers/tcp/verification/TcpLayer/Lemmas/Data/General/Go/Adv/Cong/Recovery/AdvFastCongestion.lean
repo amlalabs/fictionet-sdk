@@ -111,8 +111,11 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
-      (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece true = ok afterEntry ∧
+      ((∃ dups mask, afterEntry = { beforeEntry with
+          incarnation := { beforeEntry.incarnation with
+            cold_mask := mask,
+            send_cold := { beforeEntry.send_cold with sack_dups := dups } } }) ∨
+        (∃ ns, arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece true ns = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
@@ -145,7 +148,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         have rk := ingest_sack_blocks_round ingest_ok
         obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-            (TcpEffect.acceptAckStart c offered) sack sack_len _ hsacked hlim
+            (TcpEffect.acceptAckStart c offered) sack sack_len _ ack hsacked hlim
         rw [hrun] at ingest_ok
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingest_ok)
         exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, sound.2, rfl, rk,
@@ -268,20 +271,30 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       · have hq := full3 (by omega)
         unfold FullAck at hq
         rw [hq.2.2.1]; exact hwfc.1
+    have hsd3 : self3.send_cold.sack_dups = 0#u8 := by
+      refine advance_una_inner_sack_dups_zero h3 ?_
+      cases ece_step <;> [exact Or.inl rfl; exact Or.inr s1Rx]
     have entry : self4.state = self3.state ∧ self4.send = self3.send ∧ self4.sacked = self3.sacked ∧
-        (self4 = self3 ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true = ok self4 ∧
+        ((∃ dups mask, self4 = { self3 with
+            incarnation := { self3.incarnation with
+              cold_mask := mask,
+              send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
+        (∃ ns, arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true ns = ok self4 ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             self3 self3.sacked self4.congestion)) ∧
         (self4.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) := by
       have keep (same : self4 = self3) : self4.state = self3.state ∧
-          self4.send = self3.send ∧ self4.sacked = self3.sacked ∧ (self4 = self3 ∨
-            (arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true = ok self4 ∧
+          self4.send = self3.send ∧ self4.sacked = self3.sacked ∧
+          ((∃ dups mask, self4 = { self3 with
+              incarnation := { self3.incarnation with
+                cold_mask := mask,
+                send_cold := { self3.send_cold with sack_dups := dups } } }) ∨
+            (∃ ns, arrive.Conn.enter_sack_recovery iR iM eR eM self3 eceBlock true ns = ok self4 ∧
               TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
                 self3 self3.sacked self4.congestion)) ∧
-          (self4.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) :=
-        ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same,
-          Or.inl same, fun active => by rwa [same] at active⟩
+          (self4.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) := by
+        subst same
+        exact ⟨rfl, rfl, rfl, Or.inl ⟨self4.send_cold.sack_dups, self4.cold_mask, rfl⟩, id⟩
       cases recovery_step with
       | enter _ _ _ _ enter_ok =>
         have hadv2 : decide (self2.incarnation.send.una < ack) = true := by
@@ -290,15 +303,45 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
           rw [congrArg conn.Sending.una p2send, s1Una]
           exact hadv
         rw [hadv2] at enter_ok
-        obtain ⟨sacked, send, _, state, outcome⟩ :=
+        obtain ⟨row1, dupStep, sacked, send, _, state, outcome⟩ :=
           TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong_with_epoch entryMss enter_ok
-        refine ⟨state, send, sacked, outcome.imp id (fun taken => ⟨enter_ok, taken.1⟩), ?_⟩
-        intro active
-        rcases outcome with same | ⟨_, stopped | ⟨_, cc⟩⟩
-        · rwa [same] at active
-        · rw [stopped] at active
-          cases active
-        · rwa [cc] at active
+        obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
+        have hdups1Le : row1.send_cold.sack_dups.val ≤ 1 := by
+          cases dupStep with
+          | keep _ => rw [hsd3]; decide
+          | @bump_inc nextDups _ _ _ _ _ _ hadd hrefresh =>
+            obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+              (TcpEffect.enterSackDupRow self3 nextDups)
+            have hrow1_eq := ok_inj (hrefresh.symm.trans hm0)
+            have hv : nextDups.val = self3.send_cold.sack_dups.val + (1#u8 : U8).val := by
+              have e := UScalar.add_equiv self3.send_cold.sack_dups 1#u8
+              rw [hadd] at e
+              simp only [Result.match.ok] at e
+              exact e.2.1
+            have h0 : self3.send_cold.sack_dups.val = 0 := congrArg UScalar.val hsd3
+            have h1v : (1#u8 : U8).val = 1 := rfl
+            rw [hrow1_eq]; change nextDups.val ≤ 1; omega
+          | @bump_cap _ _ _ _ _ _ hrefresh =>
+            obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+              (TcpEffect.enterSackDupRow self3 self3.incarnation.send_cold.sack_dups)
+            rw [ok_inj (hrefresh.symm.trans hm0)]
+            change self3.send_cold.sack_dups.val ≤ 1
+            rw [hsd3]; decide
+        rcases outcome with same | ⟨sec1, ep1⟩
+        · rw [same, hrow1]
+          exact ⟨rfl, rfl, rfl, Or.inl ⟨dups1, mask1, rfl⟩, id⟩
+        · have secSelf3 : TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+              self3 self3.sacked self4.congestion := by
+            obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := sec1
+            have hnot3 : ¬ 3 ≤ row1.send_cold.sack_dups.val := by omega
+            have hedge := s4.resolve_left hnot3
+            rw [hrow1] at s1 s2 s3 hedge s6 s7 s8 s10
+            exact ⟨s1, s2, s3, Or.inr hedge, s5, s6, s7, s8, s9, s10⟩
+          refine ⟨state, send, sacked, Or.inr ⟨newSack, enter_ok, secSelf3⟩, ?_⟩
+          intro active
+          rcases ep1 with stopped | ⟨_, cc⟩
+          · rw [stopped] at active; cases active
+          · rwa [cc] at active
       | keep _ => exact keep rfl
     have hrest : CcKeep self4 c2 ∧ c2.sacked = self4.sacked ∧ c2.cc = self4.cc := by
       have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
@@ -362,10 +405,11 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨ece, before, after, part, full, round, -, -, -, -, tail, branch, _⟩ :=
     adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
       hiu hgo hlift hadv hle hf hcms hsum
-  rcases branch with same | ⟨-, entered⟩
-  · subst after
-    exact ⟨fun h => PartialAck.cc_right (part h) tail, fun h => FullAck.cc_right (full h) tail,
-      fun h => RoundKeep.trans (round h) (RoundKeep.of_eq (congrArg (·.ep_seg_sent) tail.2.1))⟩
+  rcases branch with ⟨dups, mask, same⟩ | ⟨_, -, entered⟩
+  · exact ⟨fun h => PartialAck.cc_right (by rw [same]; exact part h) tail,
+      fun h => FullAck.cc_right (by rw [same]; exact full h) tail,
+      fun h => RoundKeep.trans (round h)
+        (RoundKeep.of_eq ((congrArg (·.ep_seg_sent) tail.2.1).trans (by rw [same])))⟩
   · have hfast2 : c2.congestion.recovery = .Fast :=
       (congrArg congestion.Congestion.recovery tail.1).trans entered.2.2.2.2.1
     refine ⟨fun h => ?_, fun h => absurd (quiet hfast2) (by omega), fun h => ?_⟩

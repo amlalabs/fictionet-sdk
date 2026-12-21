@@ -69,7 +69,9 @@ def output.Conn.backoff_waiting_first
                       recover := self.incarnation.send.una
                   },
                 rtt := t,
-                ecn := { self.incarnation.ecn with reduced_until := i }
+                ecn := { self.incarnation.ecn with reduced_until := i },
+                send_cold :=
+                  { self.incarnation.send_cold with sack_dups := 0#u8 }
             }
       }
   let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i1))
@@ -93,7 +95,9 @@ def output.Conn.backoff_waiting_first
                       recover := self.incarnation.send.una
                   },
                 rtt := t,
-                ecn := { self.incarnation.ecn with reduced_until := i }
+                ecn := { self.incarnation.ecn with reduced_until := i },
+                send_cold :=
+                  { self.incarnation.send_cold with sack_dups := 0#u8 }
             }
       }
   if b
@@ -118,7 +122,9 @@ def output.Conn.backoff_waiting_first
                         recover := self.incarnation.send.una
                     },
                   rtt := t,
-                  ecn := { self.incarnation.ecn with reduced_until := i }
+                  ecn := { self.incarnation.ecn with reduced_until := i },
+                  send_cold :=
+                    { self.incarnation.send_cold with sack_dups := 0#u8 }
               }
         }
     let b1 ← seq.reached self1.incarnation.keep_alive_at now
@@ -150,7 +156,9 @@ def output.Conn.backoff_waiting_first
                       recover := self.incarnation.send.una
                   },
                 rtt := t,
-                ecn := { self.incarnation.ecn with reduced_until := i }
+                ecn := { self.incarnation.ecn with reduced_until := i },
+                send_cold :=
+                  { self.incarnation.send_cold with sack_dups := 0#u8 }
             }
       }
 
@@ -387,7 +395,8 @@ def output.Conn.retransmit_timeout
                     prev_loss_end := i3,
                     sack_resent := 0#u64,
                     ep_seg_budget := 0#u64,
-                    ep_seg_sent := 0#u64
+                    ep_seg_sent := 0#u64,
+                    sack_dups := 0#u8
                 }
           }
       let (a, c, b5, i4, c1, s2) ←
@@ -482,7 +491,8 @@ def output.Conn.retransmit_timeout
                           prev_loss_end := i3,
                           sack_resent := 0#u64,
                           ep_seg_budget := 0#u64,
-                          ep_seg_sent := 0#u64
+                          ep_seg_sent := 0#u64,
+                          sack_dups := 0#u8
                       },
                     cc := c1
                 },

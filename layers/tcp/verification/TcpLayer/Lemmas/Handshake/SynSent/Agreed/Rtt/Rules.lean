@@ -241,7 +241,7 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
     | simpa only [RetransmitTimingAtSend, sameCut, fastRetransmit_noProc a a' h1, retransmits_noProc a a' h1,
         lossEpisode_noProc a a' h1, episodeRetransmitted_noProc a a' h1,
         sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
-        dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
+        dupAcks_noProc a a' h1, sackDupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_noProc a a' p h1, isProbe_noProc a a' h1,
         take_streamSend a a' h1, take_earliestOutstanding a a' h1, lastTxOf_noProc a a' h1,
         take_sackIsLost a a' h1, take_retransmits a a' h1,

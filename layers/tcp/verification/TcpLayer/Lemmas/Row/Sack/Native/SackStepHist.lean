@@ -47,10 +47,10 @@ nothing when no block is read. -/
 theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (mw : U64)
     (hr : ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ r = c.sacked) ∨
-      (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
+      (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (newUna : U64) (c1 : conn.Conn B E),
         arrive.Conn.ingest_sack_blocks iR iM eR eM
           ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
-          sack sack_len inspect = ok (learned, c1) ∧ r = c1.sacked))
+          sack sack_len inspect newUna = ok (learned, c1) ∧ r = c1.sacked))
     (hlen : sack_len.val ≤ 4)
     (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
@@ -65,11 +65,11 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
     RunsInv lwE r (c.send.una.val + 1) c.send.max.val ∧
       HistOk c.send.una.val c.send.max.val r.dropped.val (boardOf (lwE.view r.rows) r.len)
         (H ++ added) := by
-  rcases hr with ⟨why, rfl⟩ | ⟨on, inspect, learned, c1, hing, rfl⟩
+  rcases hr with ⟨why, rfl⟩ | ⟨on, inspect, learned, newUna, c1, hing, rfl⟩
   · rw [hnone why, List.append_nil]
     exact ⟨hinv, hok⟩
   · obtain ⟨-, hinv', hok', -⟩ :=
-      ingest_sack_blocks_hist iR iM lwE _ c1 sack sack_len inspect hing hlen hinv hU hulim hUM hspan hok
+      ingest_sack_blocks_hist iR iM lwE _ c1 sack sack_len inspect newUna hing hlen hinv hU hulim hUM hspan hok
     rw [← hadd on]
     exact ⟨hinv', hok'⟩
 
