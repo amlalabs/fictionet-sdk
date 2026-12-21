@@ -111,7 +111,7 @@ theorem ip_end_slot_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rw [show (withSixLimIp s x lim).host.now = s.host.now from rfl, hc, bind_ok, bind_ok]
   -- `frame_steps` without its closing `rfl`, which would unfold `v4.timed_out` on both sides.
   repeat (first
-    | (simp only [Std.bind_assoc, bind_ok, IpLayerTop.ite_bind])
+    | (simp only [bind_ok, IpLayerTop.ite_bind])
     | (apply IpLayerTop.bind_congr_fun; intro _)
     | (apply IpLayerTop.ite_same <;> intro _)
     | split)
