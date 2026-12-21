@@ -56,6 +56,8 @@ structure SeatedFacts (c : conn.Conn Bf Rn) : Prop where
   ecn : c.agreed.ecn = .Off
   timerAck : c.timers.ack = seq.FAR
   timerPersist : c.timers.persist = seq.FAR
+  timerRetransmit : c.timers.retransmit = core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)
+  rto : c.rtt.rto.val = 1000
   recovery : c.congestion.recovery = .None
   congMss : c.congestion.mss = c.agreed.send_mss
   cwnd : c.congestion.cwnd.val = initialWindow c.congestion.mss.val
@@ -82,12 +84,17 @@ theorem mssTable_pos (v : IpVersion) (i : Nat) (hi : i < 4) : 0 < (Cookie.mssTab
 
 /-- The MSS a confirmation confirms is positive. -/
 theorem confirms_pos {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment} {m : Nat}
-    (h : Cookie.confirms tag net t x = some m) : 0 < m := by
+    {irs : UInt32} (h : Cookie.confirms tag net t x = some (m, irs)) : 0 < m := by
   unfold Cookie.confirms at h
   dsimp only at h
   split at h
-  · cases h
-    exact mssTable_pos _ _ (Nat.mod_lt _ (by decide))
+  · split at h
+    · cases h
+      exact mssTable_pos _ _ (Nat.mod_lt _ (by decide))
+    · split at h
+      · cases h
+        exact mssTable_pos _ _ (Nat.mod_lt _ (by decide))
+      · cases h
   · cases h
 
 section
@@ -95,26 +102,26 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
 
 /-- The accepted row has the cold send fields `start_sending` clears. -/
 theorem Run.acceptedCold
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     accepted.send_cold = conn.SendCold.EMPTY := by
   obtain ⟨c', ⟨hrun, -⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } (some peerMss)
-      none fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
+      none fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu
   obtain rfl := Library.ok_inj (hrun.symm.trans run.accept)
   exact hcold
 
 /-- The accepted row agrees a positive send MSS. -/
 theorem Run.sendMssNeZero
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     accepted.agreed.send_mss ≠ 0#u64 := by
   intro zero
@@ -125,7 +132,7 @@ theorem Run.sendMssNeZero
 
 /-- The accepted row has ECN off: the rebuilt <SYN> carries no CWR. -/
 theorem Run.ecnOff
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     accepted.agreed.ecn = .Off := by
   cases h : accepted.agreed.ecn with
@@ -133,16 +140,16 @@ theorem Run.ecnOff
   | On =>
     obtain ⟨-, cwr⟩ := run.acceptedFacts.ecn h
     rw [TcpLayerArrive.has_cwr] at cwr
-    have hv : (TcpEffect.rebuiltSynSeg sg).flags = arrive.SYN := rfl
+    have hv : (TcpEffect.rebuiltSynSeg sg peerIsn).flags = arrive.SYN := rfl
     rw [hv] at cwr
     simp [arrive.SYN_eq] at cwr
     exact absurd cwr (by decide)
 
 /-- The seated row's fields. -/
 theorem Run.seatedFacts
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    SeatedFacts (TcpEffect.cookieSynAckSent seatedRow sent) := by
+    SeatedFacts (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
   obtain ⟨start, -, hsent, hc⟩ := run.closed
   rw [hc]
   have facts := run.rowFacts
@@ -183,6 +190,11 @@ theorem Run.seatedFacts
       ecn := run.ecnOff
       timerAck := timerAck
       timerPersist := timerPersist
+      timerRetransmit := by
+        show core.num.U64.saturating_add eff (TcpEffect.rtoMs accepted) =
+          core.num.U64.saturating_add accepted.now (TcpEffect.rtoMs accepted)
+        rw [facts.now_eq]
+      rto := acc.rto
       recovery := acc.recovery
       congMss := acc.congestionMss
       cwnd := acc.cwnd

@@ -60,22 +60,22 @@ theorem seat_ack_recvOk
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
-    {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16}
+    {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
     {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address}
     {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore}
     {si : SegmentIn} {x : Segment} {q : List UInt32} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
     {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    (ctx : SeatCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
+    (ctx : SeatCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
       seatedRow sent nm inc net tag localMss p a r rm s sm
-      (ackRx (TcpEffect.cookieSynAckSent seatedRow sent) eff.val si x q)
+      (ackRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x q)
       bytes sack sackLen ce reply c')
     (hrecv : Received net si.bytes (.accept x)) :
     RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]
-      (ackRx (TcpEffect.cookieSynAckSent seatedRow sent) eff.val si x q) := by
+      (ackRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x q) := by
   obtain ⟨run, op, -, localPort, ack, clock⟩ := ctx
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
+  set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hc
   set y := ackRx c eff.val si x q with hy
   have sh := op.shape
   -- the seated row
@@ -85,13 +85,13 @@ theorem seat_ack_recvOk
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) run.listening run.accept run.seatIss
       run.synAckEnd
   obtain ⟨wf, -⟩ := seated_slotWfWith run
-    (matched := (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0) id
+    (matched := (TcpEffect.cookieSynAckSent seatedRow sent eff).generation.val > 0) id
   have recv := seated_receive run
-  have env := seated_synRecvEnv run op
+  have env := seated_synRecvEnv run op.toSeating
   have facts := run.seatedFacts
   -- the <ACK> on the seated row (part (d))
   obtain ⟨hverd, hgv, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
-    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
+    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd op.acked rfl wf
       ack.bits op.ackSeg sack sackLen
   have hxt : eff.val = c.now.val := by rw [now0]
   -- the fifth check: SND.UNA < SEG.ACK = SND.NXT
@@ -129,7 +129,7 @@ theorem seat_ack_recvOk
       recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hgv recv.hrfin
       recv.hnoKept ack.fit hgo ack.run (x := y) (m := si.ip) (es := []) rfl ack.data rfl
       ack.verdict ack.rcvNxt ack.rcvWnd ack.queued (fun _ h => by cases h)
-      (by rw [op.proto]; exact TcpLayerCookieTrace.established_rsy a sh)).1
+      (by rw [op.proto]; exact TcpLayerCookieTrace.established_rsy a sh op.ackTaken)).1
     rw [op.proto] at h
     exact h
   have hecn : ecnRequired [Event.received r, .sent s] = false := by

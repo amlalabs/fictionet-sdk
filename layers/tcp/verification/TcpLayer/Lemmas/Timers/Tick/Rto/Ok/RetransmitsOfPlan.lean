@@ -338,7 +338,7 @@ theorem karn_sync_backoff {row : conn.Conn Bf Rn}
   · intro h
     rw [active] at h
     cases h
-  intro _ _ i s more _ read _ _ y _ _ _
+  intro _ _ i s more _ read _ _ _ y _ _ _
   have old : i < (entries inc.log).length := by
     by_contra outside
     have suffix : (rtoBackoffEntries t cong cr na rep : List (Entry Msg))[i - (entries inc.log).length]? =

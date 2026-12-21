@@ -79,15 +79,15 @@ theorem seated_final_procRowOk
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff free : U64} {sg : arrive.Seg} {ends : conn.Ends}
-    {peerMss : U16} {accepted seatedRow c' : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
+    {peerMss : U16} {peerIsn : U32} {accepted seatedRow c' : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
     {inc : Inc Msg} {net net' : Network} {tag : Cookie.Tag} {localMss : Nat}
     {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore}
     {y : Rx} {ym : RecvMore} {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     -- the seat (part (a)) and the record's side
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (hnm : slotRecordId at_ row = nm)
     (localPort : ends.local_port = row.ends.local_port)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
@@ -100,20 +100,20 @@ theorem seated_final_procRowOk
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
     -- the record's decision on `y` and the reaction entries
     (hdata : ∀ i, i < sg.text.val →
       y.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hacc : y.d.verdict = rxVerd (TcpEffect.cookieSynAckSent seatedRow sent) y.seg)
-    (hnxt : y.d.rcvNxt = UInt32.ofNat (TcpEffect.cookieSynAckSent seatedRow sent).recv.next.val)
-    (hrwnd : y.d.rcvWnd = (TcpEffect.cookieSynAckSent seatedRow sent).recv.edge.val -
-      (TcpEffect.cookieSynAckSent seatedRow sent).recv.next.val)
+    (hacc : y.d.verdict = rxVerd (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg)
+    (hnxt : y.d.rcvNxt = UInt32.ofNat (TcpEffect.cookieSynAckSent seatedRow sent eff).recv.next.val)
+    (hrwnd : y.d.rcvWnd = (TcpEffect.cookieSynAckSent seatedRow sent eff).recv.edge.val -
+      (TcpEffect.cookieSynAckSent seatedRow sent eff).recv.next.val)
     (hq : y.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList)
-    (htsv : y.d.tsVal = rxTsVal (TcpEffect.cookieSynAckSent seatedRow sent) y.seg)
-    (hinv : y.d.invalidate = rxInv (TcpEffect.cookieSynAckSent seatedRow sent) y.seg)
-    (hinw : y.d.inWindow = rxInWin (TcpEffect.cookieSynAckSent seatedRow sent) y.seg)
+    (htsv : y.d.tsVal = rxTsVal (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg)
+    (hinv : y.d.invalidate = rxInv (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg)
+    (hinw : y.d.inWindow = rxInWin (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
       ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
@@ -127,7 +127,7 @@ theorem seated_final_procRowOk
       (procInc (seatInc inc p a r rm s sm) (.received y ym :: es)))
     (hclk : eff.val ≤ s'.clock.val)
     (hclock : eff.val < seq.FAR.val)
-    (hxp : y.d.throttled = rxReplyPaced (TcpEffect.cookieSynAckSent seatedRow sent) y.seg
+    (hxp : y.d.throttled = rxReplyPaced (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg
       .process := by rfl) :
     ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm s sm y ym es) := by
@@ -137,28 +137,28 @@ theorem seated_final_procRowOk
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) run.listening run.accept run.seatIss
       run.synAckEnd
-  have hid : slotRecordId at_ (TcpEffect.cookieSynAckSent seatedRow sent) = nm := by
+  have hid : slotRecordId at_ (TcpEffect.cookieSynAckSent seatedRow sent eff) = nm := by
     rw [← hnm]; unfold slotRecordId; rw [gen0]
   obtain ⟨wf, hgen⟩ := seated_slotWfWith run
-    (matched := (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0) id
+    (matched := (TcpEffect.cookieSynAckSent seatedRow sent eff).generation.val > 0) id
   have recv := seated_receive run
   have timers := seated_timers run
-  have logs := seated_log run op (l' := seatCalls l nm p r rm s sm) (nm' := nm)
-  have env := seated_synRecvEnv run op
+  have logs := seated_log run op.toSeating (l' := seatCalls l nm p r rm s sm) (nm' := nm)
+  have env := seated_synRecvEnv run op.toSeating
   have hproto := op.proto
-  have hst : (TcpEffect.cookieSynAckSent seatedRow sent).state = .SynReceived := st0
-  have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state := by
+  have hst : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := st0
+  have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state := by
     rw [hst]; trivial
   -- the <ACK> (part (d))
   obtain ⟨-, hverd, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
-    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
+    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd op.acked rfl wf
       bits op.ackSeg sack sackLen
   have hid' : slotRecordId at_ c' = nm := by
     rw [← hid]; unfold slotRecordId
     rw [(TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
       recv.hroom recv.hnot op.ackSeg hrst hsyn hack (fun _ => recv.hfin0) hverd recv.hrfin
       recv.hnoKept hbytes hgo hrun).generation]
-  have hxt : y.t = (TcpEffect.cookieSynAckSent seatedRow sent).now.val := by
+  have hxt : y.t = (TcpEffect.cookieSynAckSent seatedRow sent eff).now.val := by
     rw [op.ackAt, now0]
   -- no CLOSE on the wire in the seated log: listener entries and the rebuilt pair
   have hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries (seatInc inc p a r rm s sm).log := by
@@ -180,7 +180,7 @@ theorem seated_final_procRowOk
       Ev.isRebuilt = _
     rw [List.any_append, TcpLayerCookie.any_isRebuilt_map_entry, Bool.or_false]
   -- the ECN hold clause of the final row: the seated row holds no ECN timer
-  have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent) s'.clock := by
+  have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent eff) s'.clock := by
     intro _ _ hold _
     rw [(run.seatedFacts).timerHold] at hold
     cases hold
@@ -199,7 +199,7 @@ theorem seated_final_procRowOk
       recv.hnoKept hbytes hgo hrun prior hrto0 hrto1 (Nat.le_refl _) (by rw [now0]; exact hclk)
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     (l := seatCalls l nm p r rm s sm) (rest := rest) (at_ := at_)
-    (c := TcpEffect.cookieSynAckSent seatedRow sent) (c' := c') (inc := seatInc inc p a r rm s sm)
+    (c := TcpEffect.cookieSynAckSent seatedRow sent eff) (c' := c') (inc := seatInc inc p a r rm s sm)
     (s' := s') (clk := s'.clock) (x := y) (m := ym) (es := es)
     htr st0 wf (by rw [hid]; exact seated_butKarn run op localPort)
     (fun h => absurd (h.symm.trans run.karnOff) Bool.noConfusion) hgen

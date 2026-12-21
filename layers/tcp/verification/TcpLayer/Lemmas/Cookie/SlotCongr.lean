@@ -55,7 +55,7 @@ theorem persistent_listener_slot_congr {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Two hosts with the same cookie key and the same last cookie time answer
 the same `cookie_of`. -/
 theorem cookie_of_congr {mem : memory.Memory M Bf Rn Rw Ow} {s1 s2 : Tcp M Bf Rn Rw Ow}
-    {ends : conn.Ends} {seg : arrive.Seg} {now : U64} {r : Option U16}
+    {ends : conn.Ends} {seg : arrive.Seg} {now : U64} {r : Option (U16 × U32)}
     (cookies : s2.cookies = s1.cookies) (sentAt : s2.cookieSentAt = s1.cookieSentAt)
     (h : cookie.Tcp.cookie_of mem s1 ends seg now = ok r) :
     cookie.Tcp.cookie_of mem s2 ends seg now = ok r := by
@@ -67,5 +67,9 @@ theorem cookie_of_congr {mem : memory.Memory M Bf Rn Rw Ow} {s1 s2 : Tcp M Bf Rn
   | noKey sent flags fresh noCodec => exact .noKey (sentAt.trans sent) flags fresh (cookies.trans noCodec)
   | validated sent flags fresh keyed validate =>
     exact .validated (sentAt.trans sent) flags fresh (cookies.trans keyed) validate
+  | probed sent flags fresh keyed miss hit =>
+    exact .probed (sentAt.trans sent) flags fresh (cookies.trans keyed) miss hit
+  | invalid sent flags fresh keyed miss1 miss2 =>
+    exact .invalid (sentAt.trans sent) flags fresh (cookies.trans keyed) miss1 miss2
 
 end TcpLayerCookieCongr

@@ -185,8 +185,8 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
       have timeEq : row.karn.sent_at = c.karn.sent_at := by rw [marker, native.2.1]
       rw [una, seqEq, timeEq, maxSeq]
       exact ⟨beyond, upper, i, sent, more, index, entry, time, stream, once, occupies⟩
-    · intro ts stopped i sent more index entry stream once y lower upper occupies
-      exact inactiveBefore (stamps ▸ ts) (inactive ts stopped) i sent more index entry stream once y
+    · intro ts stopped i sent more index entry cookie stream once y lower upper occupies
+      exact inactiveBefore (stamps ▸ ts) (inactive ts stopped) i sent more index entry cookie stream once y
         (by rw [una] at lower; exact advancing.trans lower)
         (by rw [maxSeq] at upper; exact upper) occupies
   have kept : FieldKept deviceMtu .karn_sync nm l l' inc (procInc inc [.received x m]) :=
@@ -216,7 +216,7 @@ theorem karn_cleared_by_rtt_reaction (lwB : PoolProofs.Lawful iR iM)
     intro active
     cases active
   · rw [procInc_entries, ← List.singleton_append, ← List.append_assoc]
-    intro _ _ i sent more _ entry _ _ _ _ _ _
+    intro _ _ i sent more _ entry _ _ _ _ _ _ _
     let prefixLog := entries inc.log ++ [Entry.received x m]
     have sendBefore : i < prefixLog.length := by
       by_contra late
@@ -270,7 +270,7 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     rw [hclear'] at h
     cases h
   · rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ← List.append_assoc]
-    intro _ _ i sx more _ hsent _ _ _ _ _ _
+    intro _ _ i sx more _ hsent _ _ _ _ _ _ _
     obtain ⟨k, hik, hlen, hk⟩ := hwitness i sx more hsent
     exact Or.inr ⟨k, .lossDetected x.t _, hik, hlen, hk, trivial⟩
 

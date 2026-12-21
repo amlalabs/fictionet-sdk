@@ -43,14 +43,14 @@ theorem cookie_seat_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
     (awaiting : listening tr = true)
     (before : ∀ e ∈ tr, e.time ≤ y.t)
     -- The <ACK> confirms a cookie; the rebuilt segments are the ones it determines, at its time.
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     -- The protocol log meets the RFC 9293 event rules.
     (valid : ValidTraceUntimed cfgOf secret net tolPpm a [.received r, .sent s, .received y])
     -- What the record decided, and what IP passed with the segments.
-    (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
+    (synTaken : r.d.action = .process)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
     (synRoute : r.arrival.returnRoute = none)
     (synAddr : rm.localAddress = net.localAddress) (synAckAddr : sm.localAddress = net.localAddress)
@@ -58,7 +58,7 @@ theorem cookie_seat_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
     (synThrottle : r.d.hostThrottled = false ∧ r.d.throttled = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
         (tr ++ [.received r rm, .sent s sm]) false staleOffer handedOff true := by
-  have sh := shape_of confirms synSeg synAckSeg synTaken ackTaken
+  have sh := shape_of confirms synSeg synAckSeg synTaken
   have valid2 : ValidTraceUntimed cfgOf secret net tolPpm a [.received r, .sent s] :=
     validTraceUntimed_take 2 valid
   obtain ⟨hShape, hTimes, hCfgV, hTsEq, -, hRttClear, hRetx, -, -, -, -, hR2, -, hKeep, hCong, -, hCwnd, -, -, -, -, -, hSendUrg, -, hUser, hOpen, hPush, -, hIp, -, -, -, hSendData, hSendAfter, hFinAfter, hAbortCall, hRecvData, -, hRefused, -, hLossDet, hSynReq, -, -, -, -, -, -⟩ := listen

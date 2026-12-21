@@ -933,17 +933,17 @@ event occurs nowhere else. -/
 def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
     (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i nm x r m, log[i]? = some (.conn nm x) → x.ev = .rebuilt (.received r m) →
-    ∃ p tag net s sm y my peerMss localMss l,
+    ∃ p tag net s sm y my peerMss irs localMss l,
       cookies = some tag ∧ network p = some net ∧ x.pair = some p ∧
       log[i + 1]? = some (.conn nm ⟨some p, none, .rebuilt (.sent s sm)⟩) ∧
       log[i + 2]? = some (.conn nm ⟨some p, none, .entry (.received y my)⟩) ∧
       r.t = y.t ∧ s.t = y.t ∧
-      Cookie.confirms tag net y.t y.seg = some peerMss ∧
+      Cookie.confirms tag net y.t y.seg = some (peerMss, irs) ∧
       p ∉ (held cs (log.take i)).tcbs ∧
       Holds cs (log.take i) nm (.listen l) ∧ l.takes p ∧
-      r.seg = Cookie.rebuiltSyn net y.seg peerMss ∧ r.d.action = .process ∧
+      r.seg = Cookie.rebuiltSyn net y.seg irs peerMss ∧ r.d.action = .process ∧
       ListenOpens r.arrival ∧
-      s.seg = Cookie.rebuiltSynAck net y.seg localMss ∧
+      s.seg = Cookie.rebuiltSynAck net y.seg irs localMss ∧
       r.arrival = { y.arrival with segment := r.seg } ∧ m = my) ∧
   (∀ i nm x e, log[i]? = some (.conn nm x) → x.ev = .rebuilt e →
     (∃ r m, e = .received r m) ∨

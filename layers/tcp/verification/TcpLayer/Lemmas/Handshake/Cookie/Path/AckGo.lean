@@ -100,19 +100,20 @@ theorem seated_ack_go
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
-    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent)
+    (acked : peerIsn = core.num.U32.wrapping_sub sg.seq 1#u32)
+    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent now)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {seg : Segment} (hseg : SegRel sg seg)
@@ -147,7 +148,13 @@ theorem seated_ack_go
   have hui : c.send.una = c.send.iss := by rw [hc]; exact hui0
   have hnxt : c.send.next.val = c.send.iss.val + 1 := by rw [hc]; exact hnxt0
   have hmax : c.send.max = c.send.next := by rw [hc]; exact hmax0
-  have hirs : c.recv.irs.val = seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 := by rw [hc]; exact hirs0
+  have hirs : c.recv.irs.val = seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 := by
+    rw [hc, hirs0, acked, core.num.U32.wrapping_sub_val_eq]
+    have hb : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simp [UScalarTy.numBits] at this; exact this
+    have h1 : (1#u32).val = 1 := rfl
+    have hsz : UScalar.size UScalarTy.U32 = 4294967296 := by simp [U32.size, U32.numBits]
+    rw [h1, hsz]
+    omega
   have hrnxt : c.recv.next.val = c.recv.irs.val + 1 := by rw [hc]; exact hrnxt0
   have hedge : c.recv.edge = c.recv.next := by rw [hc]; exact hedge0
   have hstamps : c.agreed.stamps = .Off := by rw [hc]; exact hstamps0

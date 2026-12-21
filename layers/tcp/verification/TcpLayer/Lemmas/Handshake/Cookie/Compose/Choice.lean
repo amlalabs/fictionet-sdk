@@ -43,23 +43,23 @@ set_option autoImplicit false
 namespace TcpLayerCookieCompose
 
 /-- The rebuilt <SYN> before framing: `Cookie.rebuiltSyn` frames it. -/
-def synPre (x : Segment) (peerMss : Nat) : Segment :=
-  { header := { x.header with seq := x.header.seq - 1, ack := 0, flags := Cookie.synOnly, urgent := 0 },
+def synPre (x : Segment) (isn : UInt32) (peerMss : Nat) : Segment :=
+  { header := { x.header with seq := isn, ack := 0, flags := Cookie.synOnly, urgent := 0 },
     options := [.mss (UInt16.ofNat peerMss)], data := [] }
 
-theorem rebuiltSyn_eq (net : Network) (x : Segment) (peerMss : Nat) :
-    Cookie.rebuiltSyn net x peerMss = WireRoundTrip.sent net (synPre x peerMss) := rfl
+theorem rebuiltSyn_eq (net : Network) (x : Segment) (isn : UInt32) (peerMss : Nat) :
+    Cookie.rebuiltSyn net x isn peerMss = WireRoundTrip.sent net (synPre x isn peerMss) := rfl
 
 /-- The rebuilt <SYN,ACK> before framing: `Cookie.rebuiltSynAck` frames it. -/
-def synAckPre (x : Segment) (localMss : Nat) : Segment :=
+def synAckPre (x : Segment) (isn : UInt32) (localMss : Nat) : Segment :=
   { header := { x.header with
       srcPort := x.header.dstPort, dstPort := x.header.srcPort,
-      seq := x.header.ack - 1, ack := x.header.seq, flags := Cookie.synAckOnly, window := 0,
+      seq := x.header.ack - 1, ack := isn + 1, flags := Cookie.synAckOnly, window := 0,
       urgent := 0 },
     options := [.mss (UInt16.ofNat localMss)], data := [] }
 
-theorem rebuiltSynAck_eq (net : Network) (x : Segment) (localMss : Nat) :
-    Cookie.rebuiltSynAck net x localMss = WireRoundTrip.sent net (synAckPre x localMss) := rfl
+theorem rebuiltSynAck_eq (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) :
+    Cookie.rebuiltSynAck net x isn localMss = WireRoundTrip.sent net (synAckPre x isn localMss) := rfl
 
 /-- What IP handed up with the <ACK>'s octets, the octets read as `x`. -/
 def ackArrival (x : Segment) (si : SegmentIn) : Arrival :=
@@ -73,18 +73,18 @@ def ackArrival (x : Segment) (si : SegmentIn) : Arrival :=
 
 /-- The rebuilt <SYN> as the record takes it in LISTEN at `t`: it arrives as
 the <ACK> `x` did (`si`), with the rebuilt segment. -/
-def synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss : Nat) : Rx :=
+def synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32) (peerMss : Nat) : Rx :=
   { t := t
-    bytes := WireRoundTrip.encode net (synPre x peerMss)
-    arrival := { ackArrival x si with segment := Cookie.rebuiltSyn net x peerMss }
+    bytes := WireRoundTrip.encode net (synPre x isn peerMss)
+    arrival := { ackArrival x si with segment := Cookie.rebuiltSyn net x isn peerMss }
     d := { rcvNxt := 0, rcvWnd := 0, inWindow := true, tsVal := none, invalidate := false,
            verdict := .accept, action := .process, ceHonored := false } }
 
 /-- The rebuilt <SYN,ACK> at `t`: window 0, no IP options, nothing held. -/
-def synAckTx (t : Nat) (net : Network) (x : Segment) (localMss : Nat) : Tx :=
+def synAckTx (t : Nat) (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) : Tx :=
   { t := t
-    bytes := WireRoundTrip.encode net (synAckPre x localMss)
-    seg := Cookie.rebuiltSynAck net x localMss
+    bytes := WireRoundTrip.encode net (synAckPre x isn localMss)
+    seg := Cookie.rebuiltSynAck net x isn localMss
     ect := false
     loc := { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
 

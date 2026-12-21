@@ -179,7 +179,7 @@ theorem cookieOpensOk_none_iff (log : List (HostEv Message)) (cs : Nat → List 
     have received_none : ∀ (j : Nat) (y : Tagged Message) (r : Rx) (m : RecvMore),
         log[j]? = some (HostEv.conn nm y) → y.ev ≠ Ev.rebuilt (.received r m) := by
       intro j y r m at_j is_rebuilt
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, none_eq, _⟩ := opens j nm y r m at_j is_rebuilt
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, none_eq, _⟩ := opens j nm y r m at_j is_rebuilt
       cases none_eq
     rcases elsewhere i nm x e at_i rebuilt with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, _, x', r, m, before, is_received⟩
     · exact received_none i x r m at_i rebuilt

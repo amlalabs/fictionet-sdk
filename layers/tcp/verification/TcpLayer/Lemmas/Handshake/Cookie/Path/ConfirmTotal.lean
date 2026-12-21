@@ -80,10 +80,22 @@ theorem cookie_of_total (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arrive
         cases keyed : s.cookies with
         | none => exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr (.noKey sent flags fresh keyed)⟩
         | some codec =>
-          obtain ⟨r, validate⟩ := validate_total codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
+          obtain ⟨r1, validate1⟩ := validate_total codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
             (core.num.U32.wrapping_sub seg.ack 1#u32) now
-          exact ⟨r, (cookie_of_effect mem s ends seg now _).mpr
-            (.validated sent flags fresh keyed validate)⟩
+          cases r1 with
+          | some mss =>
+            exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr
+              (.validated sent flags fresh keyed validate1)⟩
+          | none =>
+            obtain ⟨r2, validate2⟩ := validate_total codec ends seg.seq
+              (core.num.U32.wrapping_sub seg.ack 1#u32) now
+            cases r2 with
+            | some mss =>
+              exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr
+                (.probed sent flags fresh keyed validate1 validate2)⟩
+            | none =>
+              exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr
+                (.invalid sent flags fresh keyed validate1 validate2)⟩
     · exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr (.wrongFlags sent flags)⟩
 
 /-- `open_cookie_listener`, as the general path calls it at `mtu`, answers
@@ -113,7 +125,8 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
       obtain ⟨r, cookie⟩ := cookie_of_total mem s ends sg now
       cases r with
       | none => exact ⟨s, open_cookie_listener_of_run mem (.noCookie key bits read state readEnds cookie)⟩
-      | some peerMss =>
+      | some p =>
+        rcases p with ⟨peerMss, peerIsn⟩
         by_cases route : deviceMss ends.network (confirmMtu s mtu) = 0#u64
         · exact ⟨s, open_cookie_listener_of_run mem
             (.noRoute key bits read state readEnds cookie route)⟩
@@ -127,7 +140,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
           TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) row (some peerMss)
-            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now (confirmMtu s mtu)
+            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now (confirmMtu s mtu)
         obtain ⟨held, heldOk, -⟩ := TcpLayerAcceptable.ok_of_spec
           (UScalar.sub_spec (x := Slice.len ((TcpLayerTopInv.bufLaw laws).view
             (cookieEdged accepted).recv_buffer.storage)) (y := (cookieEdged accepted).recv_buffer.len)

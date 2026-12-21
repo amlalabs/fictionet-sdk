@@ -33,7 +33,7 @@ def OpensClosed (pre : List (HostEv Msg)) : Prop :=
 theorem opensClosed_of {cookies : Option Cookie.Tag} {pre : List (HostEv Msg)}
     {cs : Nat → List (Inc Msg)} (h : CookieOpensOk cookies pre cs) : OpensClosed pre := by
   intro i nm x r m hi hx
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, two, _⟩ := h.1 i nm x r m hi hx
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, two, _⟩ := h.1 i nm x r m hi hx
   exact (List.getElem?_eq_some_iff.mp two).1
 
 section Positions
@@ -86,7 +86,7 @@ theorem cookieOpensOk_drop_non_conn {cookies : Option Cookie.Tag} (hnc : ∀ n x
   refine ⟨?_, ?_⟩
   · intro i nm x r m hi hx
     by_cases hlt : i < pre.length
-    · obtain ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+    · obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩ :=
         opens i nm x r m ((ins_get_lt pre post he hlt).trans hi) hx
       have h1 : i + 1 < pre.length := by
@@ -98,17 +98,17 @@ theorem cookieOpensOk_drop_non_conn {cookies : Option Cookie.Tag} (hnc : ∀ n x
       rw [ins_get_lt pre post he h1] at one
       rw [ins_get_lt pre post he h2] at two
       rw [ins_take_le pre post he (Nat.le_of_lt hlt)] at noTcb listens
-      exact ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      exact ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩
     · have hge : pre.length ≤ i := Nat.le_of_not_lt hlt
-      obtain ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩ :=
         opens (i + 1) nm x r m ((ins_get_ge pre post he hge).trans hi) hx
       rw [show i + 1 + 1 = (i + 1) + 1 from rfl, ins_get_ge pre post he (by omega)] at one
       rw [show i + 1 + 2 = (i + 2) + 1 by omega, ins_get_ge pre post he (by omega)] at two
       rw [held_take_ins hnc hge] at noTcb
       rw [holds_take_ins hnc hge] at listens
-      exact ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      exact ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩
   · intro i nm x e hi hx
     by_cases hlt : i < pre.length
@@ -148,20 +148,20 @@ theorem cookieOpensOk_insert_non_conn {cookies : Option Cookie.Tag} (hnc : ∀ n
       have inPre : pre[j]? = some (.conn nm x) := by
         rwa [List.getElem?_append_left hlt] at hj
       have h2 := closed j nm x r m inPre hx
-      obtain ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩ :=
         opens j nm x r m hj hx
       rw [← ins_get_lt pre post he (show j + 1 < pre.length by omega)] at one
       rw [← ins_get_lt pre post he h2] at two
       rw [← ins_take_le pre post he (Nat.le_of_lt hlt)] at noTcb listens
-      exact ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      exact ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩
     · rw [heq] at hj
       exact absurd hj (notConn nm x)
     · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
       have hge : pre.length ≤ i := by omega
       rw [ins_get_ge pre post he hge] at hj
-      obtain ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩ :=
         opens i nm x r m hj hx
       rw [← ins_get_ge pre post he (show pre.length ≤ i + 1 by omega)] at one
@@ -169,7 +169,7 @@ theorem cookieOpensOk_insert_non_conn {cookies : Option Cookie.Tag} (hnc : ∀ n
         show i + 2 + 1 = i + 1 + 2 by omega] at two
       rw [← held_take_ins hnc hge] at noTcb
       rw [← holds_take_ins hnc hge] at listens
-      exact ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, keyed, network, pair, one, two,
+      exact ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, keyed, network, pair, one, two,
         rt, st, confirms, noTcb, listens, takes, synSeg, action, listenOk, synAckSeg⟩
   · intro j nm x e hj hx
     rcases Nat.lt_trichotomy j pre.length with hlt | heq | hgt

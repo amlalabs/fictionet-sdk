@@ -96,7 +96,7 @@ theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e
   rw [hent]
   intro hft
   obtain ⟨hk1, hk2⟩ := h hft
-  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hck hss hso y hy1 hy2 hocc => ?_⟩
   · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
     refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,
       by rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss, ?_, hocc⟩
@@ -115,7 +115,7 @@ theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e
       exact hso j (by simp; omega) hji z mz (by rw [getElem?_snoc_lt hjlt]; exact hj)
         (by rw [take_snoc_of_le (Nat.le_of_lt hjlt)]; exact hss') y0 hy0 (fun l0 hl1 hl2 => by
           rw [take_snoc_of_le (by omega)]; exact hall l0 hl1 hl2)
-    rcases hk2 hoff hfa i s n hlt_i hi hss hso0 y hy1 hy2 hocc with
+    rcases hk2 hoff hfa i s n hlt_i hi (karnCookie_prefix hck) hss hso0 y hy1 hy2 hocc with
       ⟨k, t1, r, hik, hkl, hk⟩ | ⟨k, e0, hik, hkl, hk, hmatch_e⟩
     · exact Or.inl ⟨k, t1, r, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk⟩
     · refine Or.inr ⟨k, e0, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk, ?_⟩

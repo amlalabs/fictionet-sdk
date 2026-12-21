@@ -303,7 +303,7 @@ theorem tcp_persistent_listener_slot_rows {host : Host} {other : C}
 
 /-- Validating a cookie confirmation reads only `cookie_sent_at` and `cookies`. -/
 theorem tcp_cookie_of_rows {host : Host} {other : C}
-    (ends : conn.Ends) (seg : arrive.Seg) (now : U64) {mss : Option U16}
+    (ends : conn.Ends) (seg : arrive.Seg) (now : U64) {mss : Option (U16 × U32)}
     (run : cookie.Tcp.cookie_of tcp host ends seg now = ok mss) :
     cookie.Tcp.cookie_of tcp { host with rows := other } ends seg now = ok mss := by
   refine (TcpEffect.Cookie.cookie_of_effect tcp { host with rows := other } ends seg now mss).mpr ?_
@@ -314,6 +314,10 @@ theorem tcp_cookie_of_rows {host : Host} {other : C}
   | noKey sent flags fresh noCodec => exact .noKey sent flags fresh noCodec
   | validated sent flags fresh keyed validate =>
     exact .validated sent flags fresh keyed validate
+  | probed sent flags fresh keyed ackMiss probeHit =>
+    exact .probed sent flags fresh keyed ackMiss probeHit
+  | invalid sent flags fresh keyed ackMiss probeMiss =>
+    exact .invalid sent flags fresh keyed ackMiss probeMiss
 
 /-- `cookie_overflow` reads only rows via `persistent_listener_slot` and updates
 at most the owed ring, leaving row tables unchanged. -/
@@ -423,17 +427,17 @@ theorem tcp_confirm_cookie_rows (law : Machines.Storage.RowsLawful rowOps)
       at_ network decoded seg syns now mtu { host with rows := putRight none }).mpr
       (.vacant key bits ((same.row at_).symm.trans slot) state readEnds
         (tcp_cookie_of_rows _ _ _ cookie) route admitted rightBorrow)
-  | @seated codec row listener accepted seatedRow ends peerMss back free sent key bits slot state
+  | @seated codec row listener accepted seatedRow ends peerMss peerIsn back free sent key bits slot state
       readEnds cookie route admitted slotMut acceptSyn room seatIss synAckEnd =>
     obtain ⟨value, putLeft, putRight, leftBorrow, rightBorrow, agreeBack⟩ := same.borrow law at_
     obtain ⟨hVal, hBack⟩ := Prod.mk.inj (Library.ok_inj (slotMut.symm.trans leftBorrow))
     subst hVal
     subst hBack
-    refine ⟨putRight (some (TcpEffect.cookieSynAckSent seatedRow sent)), ?_,
-      agreeBack (TcpEffect.cookieSynAckSent seatedRow sent)⟩
+    refine ⟨putRight (some (TcpEffect.cookieSynAckSent seatedRow sent now)), ?_,
+      agreeBack (TcpEffect.cookieSynAckSent seatedRow sent now)⟩
     exact (TcpEffect.open_cookie_listener_effect tcp { host with rows := other }
       at_ network decoded seg syns now mtu
-      { host with rows := putRight (some (TcpEffect.cookieSynAckSent seatedRow sent)) }).mpr
+      { host with rows := putRight (some (TcpEffect.cookieSynAckSent seatedRow sent now)) }).mpr
       (.seated key bits ((same.row at_).symm.trans slot) state readEnds
         (tcp_cookie_of_rows _ _ _ cookie) route admitted rightBorrow acceptSyn room seatIss
         synAckEnd)

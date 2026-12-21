@@ -45,14 +45,14 @@ theorem cookie_seat_trace_of_listen {OldSecret Secret Message : Type}
     (timestamps : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr bound = some address → net.localAddress = address)
     -- The <ACK> confirms a cookie; the rebuilt segments are the ones it determines, at its time.
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     -- The protocol log meets the RFC 9293 event rules.
     (valid : ValidTraceUntimed cfgOf secret net 0 a [.received r, .sent s, .received y])
     -- What the record decided, and what IP passed with the segments.
-    (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
+    (synTaken : r.d.action = .process)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
     (synRoute : r.arrival.returnRoute = none)
     (synAddr : rm.localAddress = net.localAddress) (synAckAddr : sm.localAddress = net.localAddress)
@@ -66,7 +66,7 @@ theorem cookie_seat_trace_of_listen {OldSecret Secret Message : Type}
       oldCfgOf oldSecret cfgOf secret oldNet net oldAgreed a cfg bound tr checked
       (proj_listen listenOnly) clean validNil timestamps localBound
   exact cookie_seat_trace cfgOf secret net 0 cfg a tr tag peerMss localMss r rm s sm y moved
-    listenOnly awaiting before confirms synSeg synAckSeg synAt synAckAt valid synTaken ackTaken
+    listenOnly awaiting before confirms synSeg synAckSeg synAt synAckAt valid synTaken
     synPassive synFresh synRoute synAddr synAckAddr ttl synThrottle
 
 end TcpLayerCookieTrace

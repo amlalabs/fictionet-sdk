@@ -100,12 +100,12 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     Tcp.find_for mem s net sp dp = ok (some i) ∧
     ∀ (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (syns : Syns) (now : U64)
       (mtu : U32)
-      (codec : cookie.CookieCodec) (peerMss : U16) (route : U64) (s' : Tcp M Bf Rn Rw Ow),
+      (codec : cookie.CookieCodec) (peerMss : U16) (peerIsn : U32) (route : U64) (s' : Tcp M Bf Rn Rw Ow),
       Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst →
       decoded.fields.source_port = sp → decoded.fields.destination_port = dp →
       s.cookies = some codec →
       sg.flags &&& ((arrive.SYN ||| arrive.ACK) ||| arrive.RST) = arrive.ACK →
-      cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss) →
+      cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)) →
       conn.device_mss ends.network (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok route →
       route ≠ 0#u64 →
       syn_ignored_at syns net = ok false →
@@ -119,7 +119,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
           mem.coreconvertAsMutSelf_RunsSliceRunInst r (some peerMss) none
           fictionet_proto_tcp.segment.Permitted.No
           { sg with
-            seq := core.num.U32.wrapping_sub sg.seq 1#u32,
+            seq := peerIsn,
             ack := 0#u32,
             flags := arrive.SYN,
             urgent := 0#u16,
@@ -136,15 +136,26 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
                 recv := { accepted.incarnation.recv with edge := accepted.incarnation.recv.next } } }
           (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow ∧
         seatedRow.incarnation.send.iss + 1#u64 = ok sent ∧
-        s' = { s with
-          rows := back (some
+        ∃ (rto : U64) (armed : conn.Conn Bf Rn),
+          conn.Conn.rto_ms mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst
             { seatedRow with
               incarnation :=
                 { seatedRow.incarnation with
-                  send := { seatedRow.incarnation.send with next := sent, max := sent } } }) } := by
+                  send := { seatedRow.incarnation.send with next := sent, max := sent } } } = ok rto ∧
+          conn.Conn.set_retransmit mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst
+            { seatedRow with
+              incarnation :=
+                { seatedRow.incarnation with
+                  send := { seatedRow.incarnation.send with next := sent, max := sent } } }
+            (core.num.U64.saturating_add now rto) = ok armed ∧
+          s' = { s with rows := back (some { armed with incarnation := { armed.incarnation with resend := conn.Resend.No } }) } := by
   refine ⟨find_for_lowest_listener_rfc s rs net sp dp ends hends arr count hcnt hlen hrow i r hi
     listens dispatch lowest, ?_⟩
-  intro decoded sg syns now mtu codec peerMss route s' lawful hsp hdp keyed bits cookie hroute nonzero
+  intro decoded sg syns now mtu codec peerMss peerIsn route s' lawful hsp hdp keyed bits cookie hroute nonzero
     admitted seat
   subst hsp hdp
   have iLen : i.val < rs.length := (List.getElem?_eq_some_iff.mp hi).1
@@ -178,7 +189,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
   | vacant _ _ _ _ _ _ _ _ slotMut =>
     rw [write] at slotMut
     cases Library.ok_inj slotMut
-  | @seated codec' row listener accepted seatedRow ends' peerMss' back free sent key _ slot _
+  | @seated codec' row listener accepted seatedRow ends' peerMss' peerIsn' back free sent key _ slot _
       readEnds cookie' _ _ slotMut acceptSyn room seatIss synAckEnd =>
     rw [hends] at readEnds
     cases Library.ok_inj readEnds
@@ -186,7 +197,17 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     cases Library.ok_inj cookie'
     rw [write] at slotMut
     cases Library.ok_inj slotMut
-    exact ⟨_, accepted, _, seatedRow, sent, write, acceptSyn, seatIss, synAckEnd, rfl⟩
+    let t0 := { seatedRow.incarnation.timers with
+      retransmit := core.num.U64.saturating_add now (TcpEffect.rtoMs seatedRow) }
+    let armed := { seatedRow with
+      incarnation :=
+        { seatedRow.incarnation with
+          send := { seatedRow.incarnation.send with next := sent, max := sent },
+          timers := { t0 with wake := TcpEffect.wakeOf t0 } } }
+    refine ⟨_, accepted, _, seatedRow, sent, write, acceptSyn, seatIss, synAckEnd,
+      TcpEffect.rtoMs seatedRow, armed, ?_, ?_, rfl⟩
+    · exact TcpEffect.rto_ms_eq _ _ _ _ _
+    · rw [conn.Conn.set_retransmit_eq, TcpEffect.settle_eq, bind_ok]
 
 #print axioms cookie_confirmation_lowest_listener_rfc
 

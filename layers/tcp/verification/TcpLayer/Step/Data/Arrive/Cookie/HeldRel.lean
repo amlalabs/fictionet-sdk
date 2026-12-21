@@ -123,14 +123,14 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.persistent_listener_slot mem B net decoded.fields.destination_port = ok (some at_) ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       ((TcpEffect.Cookie.synOnly sg ≠ arrive.SYN ∧
-          ∃ mss, cookie.Tcp.cookie_of mem B ends sg eff = ok (some mss)) ∨
+          ∃ mss isn, cookie.Tcp.cookie_of mem B ends sg eff = ok (some (mss, isn))) ∨
         (TcpEffect.Cookie.synOnly sg = arrive.SYN ∧ mapped_source net = ok true)) := by
-    rcases hdrop with ⟨codec, at_, ends, mss, keyed, slot, hends, notSyn, cookieRun⟩ |
+    rcases hdrop with ⟨codec, at_, ends, mss, isn, keyed, slot, hends, notSyn, cookieRun⟩ |
       ⟨codec, at_, ends, keyed, slot, hends, syn, isMapped⟩
     · exact ⟨codec, at_, ends, keyed,
         TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
           rfl (fun _ => rfl) slot, hends,
-        Or.inl ⟨notSyn, mss, TcpLayerCookieCongr.cookie_of_congr (s1 := { B with clock := eff }) (s2 := B)
+        Or.inl ⟨notSyn, mss, isn, TcpLayerCookieCongr.cookie_of_congr (s1 := { B with clock := eff }) (s2 := B)
           rfl rfl cookieRun⟩⟩
     · exact ⟨codec, at_, ends, keyed,
         TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
@@ -236,7 +236,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (by dsimp only [ev]; split <;> rfl)
     (fun cs hreads hrows => by
       obtain ⟨hnt, hnl⟩ := hno_match cs hreads hrows
-      rcases hbranch with ⟨notSyn, mss, cookieB⟩ | ⟨syn, isMapped⟩
+      rcases hbranch with ⟨notSyn, mss, isn, cookieB⟩ | ⟨syn, isMapped⟩
       · have hev : ev = .cookieHeld t arr := by dsimp only [ev]; rw [ite_eq_right notSyn]
         rw [hev]
         have okEv := cookieHeld_evOk hreads hrows net decoded.fields.source_port

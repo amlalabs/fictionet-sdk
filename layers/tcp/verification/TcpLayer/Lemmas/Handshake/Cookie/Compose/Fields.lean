@@ -96,24 +96,23 @@ theorem rtoRecoveryPoint_noTimer {M : Type} (a : Agreed) {tr : List (Entry M)}
   exact key _ (fun pe hpe => TcpLayerCookieTrace.prefixes_mem hpe)
 
 /-- The <ACK> acknowledges our SYN: SND.UNA after it is SEG.ACK. -/
-theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerCookieTrace.Shape r s y) :
+theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerCookieTrace.Shape r s y) (yt : y.d.action = .process) :
     (sndState a [.received r, .sent s, .received y]).una = y.seg.header.ack := by
   rw [show [Event.received r, .sent s, .received y] = [.received r, .sent s] ++ [.received y] from rfl,
     TcpLayerCookieTrace.sndState_snoc']
   obtain ⟨hiss, huna, hnxt, hsa⟩ := TcpLayerCookieTrace.sndState_rs a sh
   have hk : s.seg.header.seq + 1 = y.seg.header.ack := by rw [sh.s_seq]; simp
   unfold sndStep
-  simp only [sh.y_taken, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some,
-    ↓reduceIte]
+  simp only [yt, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some, ↓reduceIte]
   rw [huna, hnxt, hk, sh.s_seq, TcpLayerCookieTrace.lt32_pred, TcpLayerCookieTrace.le32_self']
   simp
 
 /-- **The final row's open fields.** -/
 theorem seatFieldsHyp : SeatFieldsHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
     seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx htr
   obtain ⟨run, op, named, localPort, ack, -⟩ := ctx
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
+  set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hc
   have sh := op.shape
   obtain ⟨st0, -, -, -, -, now0, -, -, -, -, hiss0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -123,13 +122,13 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
   have timers := seated_timers run
-  have logs := seated_log run op (l' := l) (nm' := nm)
-  have env := seated_synRecvEnv run op
+  have logs := seated_log run op.toSeating (l' := l) (nm' := nm)
+  have env := seated_synRecvEnv run op.toSeating
   have f := run.seatedFacts
   have hproto := op.proto
   have hm := TcpLayerCookieFinal.seated_butKarn run op localPort
   obtain ⟨-, hverd, ⟨hrst, hsyn, hackf⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
-    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
+    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd op.acked rfl wf
       ack.bits op.ackSeg sack sackLen
   obtain ⟨start0, -, -, hseat⟩ := run.closed
   -- SND.UNA after the <ACK>
@@ -138,7 +137,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
     ack.fit hgo ack.run
   obtain ⟨-, hu1, -⟩ := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_una_max kk recv.hui
     timers.hsynmax
-  have hsnd := sndState_rsy_una a sh
+  have hsnd := sndState_rsy_una a sh op.ackTaken
   have huna' : (sndState (seatInc inc p a r rm s sm).agreed
       ((seatInc inc p a r rm s sm).proto ++ [.received y])).una = UInt32.ofNat c'.send.una.val := by
     show (sndState a ((seatInc inc p a r rm s sm).proto ++ [.received y])).una = _
@@ -207,7 +206,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } accepted (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu
       run.listening run.accept
     have hest : established (seatInc inc p a r rm s sm).agreed
         (proj (entries inc.log ++ [Entry.received r rm] ++ [Entry.sent s sm])) = false := by

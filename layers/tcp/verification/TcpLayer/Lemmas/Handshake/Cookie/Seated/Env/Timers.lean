@@ -62,14 +62,14 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64}
 
 /-- The seated row meets the timer, idle, clock and SND.MAX premises. -/
 theorem seated_timers
-    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    SeatedTimers (TcpEffect.cookieSynAckSent seatedRow sent) := by
+    SeatedTimers (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
   obtain ⟨start, _, hsent, heq⟩ := run.closed
   rw [heq]
   have acc := run.acceptedFacts
@@ -89,7 +89,7 @@ theorem seated_timers
         refine ⟨?_, fun _ => t8, fun _ => ⟨t6, t7, t8⟩⟩
         show accepted.timers.idle.val = min accepted.keep_alive_at.val accepted.user_timeout_at.val
         rw [t5, t6, t7, Nat.min_self]
-      old_wake := t15
+      old_wake := TcpEffect.wakeOf_val _
       old_kam := acc.facts.keepAliveBound
       old_utm := acc.facts.userTimeoutBound
       old_iff := acc.facts.idlePolicy

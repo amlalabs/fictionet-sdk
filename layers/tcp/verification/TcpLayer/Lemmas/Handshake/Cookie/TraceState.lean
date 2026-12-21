@@ -28,38 +28,39 @@ open TcpProtoSpec
 
 /-! ## The rebuilt segments' fields -/
 
-theorem rebuiltSyn_flags (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).header.flags = Cookie.synOnly := rfl
-theorem rebuiltSyn_seq (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).header.seq = x.header.seq - 1 := rfl
-theorem rebuiltSyn_data (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).data = [] := rfl
-theorem rebuiltSyn_options (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).options = [.mss (UInt16.ofNat mss)] := rfl
-theorem rebuiltSyn_srcPort (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).header.srcPort = x.header.srcPort := rfl
-theorem rebuiltSyn_dstPort (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSyn net x mss).header.dstPort = x.header.dstPort := rfl
+theorem rebuiltSyn_flags (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).header.flags = Cookie.synOnly := rfl
+theorem rebuiltSyn_seq (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).header.seq = isn := rfl
+theorem rebuiltSyn_data (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).data = [] := rfl
+theorem rebuiltSyn_options (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).options = [.mss (UInt16.ofNat mss)] := rfl
+theorem rebuiltSyn_srcPort (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).header.srcPort = x.header.srcPort := rfl
+theorem rebuiltSyn_dstPort (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSyn net x isn mss).header.dstPort = x.header.dstPort := rfl
 
-theorem rebuiltSynAck_flags (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.flags = Cookie.synAckOnly := rfl
-theorem rebuiltSynAck_seq (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.seq = x.header.ack - 1 := rfl
-theorem rebuiltSynAck_ack (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.ack = x.header.seq := rfl
-theorem rebuiltSynAck_data (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).data = [] := rfl
-theorem rebuiltSynAck_options (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).options = [.mss (UInt16.ofNat mss)] := rfl
-theorem rebuiltSynAck_srcPort (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.srcPort = x.header.dstPort := rfl
-theorem rebuiltSynAck_dstPort (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.dstPort = x.header.srcPort := rfl
-theorem rebuiltSynAck_window (net : Network) (x : Segment) (mss : Nat) :
-    (Cookie.rebuiltSynAck net x mss).header.window = 0 := rfl
+theorem rebuiltSynAck_flags (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.flags = Cookie.synAckOnly := rfl
+theorem rebuiltSynAck_seq (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.seq = x.header.ack - 1 := rfl
+theorem rebuiltSynAck_ack (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.ack = isn + 1 := rfl
+theorem rebuiltSynAck_data (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).data = [] := rfl
+theorem rebuiltSynAck_options (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).options = [.mss (UInt16.ofNat mss)] := rfl
+theorem rebuiltSynAck_srcPort (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.srcPort = x.header.dstPort := rfl
+theorem rebuiltSynAck_dstPort (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.dstPort = x.header.srcPort := rfl
+theorem rebuiltSynAck_window (net : Network) (x : Segment) {isn : UInt32} (mss : Nat) :
+    (Cookie.rebuiltSynAck net x isn mss).header.window = 0 := rfl
 
 /-- A confirming <ACK> has ACK set and neither SYN nor RST. -/
-theorem confirms_flags {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment} {mss : Nat}
+theorem confirms_flags {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment}
+    {mss : Nat × UInt32}
     (h : Cookie.confirms tag net t x = some mss) :
     x.header.flags.ack = true ∧ x.header.flags.syn = false ∧ x.header.flags.rst = false := by
   unfold Cookie.confirms at h
@@ -67,7 +68,7 @@ theorem confirms_flags {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment
   split at h
   · rename_i hc
     simp only [Bool.and_eq_true] at hc
-    obtain ⟨⟨⟨h1, h2⟩, h3⟩, _⟩ := hc
+    obtain ⟨⟨h1, h2⟩, h3⟩ := hc
     exact ⟨h1, by simpa using h2, by simpa using h3⟩
   · cases h
 
@@ -89,13 +90,12 @@ structure Shape (r : Rx) (s : Tx) (y : Rx) : Prop where
   y_ack : y.seg.header.flags.ack = true
   y_syn : y.seg.header.flags.syn = false
   y_rst : y.seg.header.flags.rst = false
-  y_taken : y.d.action = .process
 
 theorem shape_of {tag : Cookie.Tag} {net : Network} {r : Rx} {s : Tx} {y : Rx}
-    {peerMss localMss : Nat} (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
-    (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process) : Shape r s y := by
+    {peerMss localMss : Nat} {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
+    (synTaken : r.d.action = .process) : Shape r s y := by
   obtain ⟨hack, hsyn, hrst⟩ := confirms_flags confirms
   exact
     { r_flags := by rw [synSeg]; rfl
@@ -108,8 +108,7 @@ theorem shape_of {tag : Cookie.Tag} {net : Network} {r : Rx} {s : Tx} {y : Rx}
       s_ts := by rw [synAckSeg]; rfl
       y_ack := hack
       y_syn := hsyn
-      y_rst := hrst
-      y_taken := ackTaken }
+      y_rst := hrst }
 
 /-! ## The send variables -/
 
@@ -170,7 +169,7 @@ theorem le32_self' (k : UInt32) : le32 k k = true := by
   simp [le32]
 
 /-- The <ACK> acknowledges our SYN: SND.UNA moves to SND.NXT. -/
-theorem sndState_rsy (a : Agreed) (sh : Shape r s y) :
+theorem sndState_rsy (a : Agreed) (sh : Shape r s y) (taken : y.d.action = .process) :
     (sndState a [.received r, .sent s, .received y]).iss = some s.seg.header.seq ∧
     (sndState a [.received r, .sent s, .received y]).synAcked = true := by
   rw [show [Event.received r, .sent s, .received y] = [.received r, .sent s] ++ [.received y] from rfl,
@@ -178,7 +177,7 @@ theorem sndState_rsy (a : Agreed) (sh : Shape r s y) :
   obtain ⟨hiss, huna, hnxt, hsa⟩ := sndState_rs a sh
   have hk : s.seg.header.seq + 1 = y.seg.header.ack := by rw [sh.s_seq]; simp
   unfold sndStep
-  simp only [sh.y_taken, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some,
+  simp only [taken, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some,
     ↓reduceIte]
   rw [huna, hnxt, hsa, hk, sh.s_seq, lt32_pred, le32_self']
   simp
@@ -210,9 +209,9 @@ theorem established_r (a : Agreed) (r : Rx) : established a [.received r] = fals
 theorem established_rs (a : Agreed) (sh : Shape r s y) : established a [.received r, .sent s] = false := by
   simp [established, (sndState_rs a sh).2.2.2]
 
-theorem established_rsy (a : Agreed) (sh : Shape r s y) :
+theorem established_rsy (a : Agreed) (sh : Shape r s y) (taken : y.d.action = .process) :
     established a [.received r, .sent s, .received y] = true := by
-  simp [established, peerSyn_rsy sh, (sndState_rsy a sh).2]
+  simp [established, peerSyn_rsy sh, (sndState_rsy a sh taken).2]
 
 theorem phase_r (a : Agreed) (sh : Shape r s y) : phase a [.received r] = .synReceived := by
   have hf : ourFinSeq [Event.received r] = none := by simp [ourFinSeq, txs, Event.tx?]
@@ -223,8 +222,8 @@ theorem phase_rs (a : Agreed) (sh : Shape r s y) : phase a [.received r, .sent s
   simp [phase, established_rs a sh, peerSyn_rs sh, ourFinSeq_rs sh]
 
 /-- ESTABLISHED (synchronized) after the <ACK>. -/
-theorem phase_rsy (a : Agreed) (sh : Shape r s y) :
+theorem phase_rsy (a : Agreed) (sh : Shape r s y) (taken : y.d.action = .process) :
     phase a [.received r, .sent s, .received y] = .synchronized := by
-  simp [phase, established_rsy a sh]
+  simp [phase, established_rsy a sh taken]
 
 end TcpLayerCookieTrace

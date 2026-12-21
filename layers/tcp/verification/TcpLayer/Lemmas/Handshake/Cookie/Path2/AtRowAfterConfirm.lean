@@ -56,7 +56,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     obtain rfl := Library.ok_inj read
     rw [slotMut] at write
     cases (Prod.mk.inj (Library.ok_inj write)).1
-  | @seated codec row listener accepted seatedRow ends peerMss back free sent key bits slot state
+  | @seated codec row listener accepted seatedRow ends peerMss peerIsn back free sent key bits slot state
       readEnds cookie route _ slotMut acceptSyn room seatIss synAckEnd =>
     right
     have same : listener = row := by
@@ -67,22 +67,22 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
       exact Option.some.inj (Prod.mk.inj (Library.ok_inj write)).1
     subst same
     have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        (back (some (TcpEffect.cookieSynAckSent seatedRow sent))) at_ =
-          ok (some (TcpEffect.cookieSynAckSent seatedRow sent)) := by
-      have := ((rows.2.1 _ _ _ _ slotMut (TcpEffect.cookieSynAckSent seatedRow sent)).2 at_)
+        (back (some (TcpEffect.cookieSynAckSent seatedRow sent eff))) at_ =
+          ok (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) := by
+      have := ((rows.2.1 _ _ _ _ slotMut (TcpEffect.cookieSynAckSent seatedRow sent eff)).2 at_)
       simpa using this
     obtain ⟨synRecv, -⟩ := TcpLayerCookieSeated.seated_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst buf state acceptSyn seatIss synAckEnd
     have noReset := TcpLayerCookieSeatedAck.seated_no_owed_reset_with_mtu buf state acceptSyn seatIss
-      synAckEnd bits (s := { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })
+      synAckEnd bits (s := { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) })
       read
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
-      { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } at_ net
+      { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) } at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32 _ read
       (by rw [synRecv]; nofun)
     have noOpening : TcpEffect.synResetWithoutDevice mem
-        { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } at_ sg
+        { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent eff)) } at_ sg
         decoded.options.mss = ok false := by
       rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ _ sg decoded.options.mss read
         (by rw [synRecv]; nofun)]

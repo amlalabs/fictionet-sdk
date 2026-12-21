@@ -239,7 +239,7 @@ theorem own_ext_no_received {Secret Message : Type}
         have hfull : (L_pre ++ toHostLog ext)[L_pre.length + j]? = some (.conn nm x) := by
           rw [List.getElem?_append_right (by omega)]
           simpa using hj
-        obtain ⟨p, _, _, _, _, y, my, _, _, _, _, _, _, _, hy2, _⟩ :=
+        obtain ⟨p, _, _, _, _, y, my, _, _, _, _, _, _, _, _, hy2, _⟩ :=
           hR2.2.cookieOpensOk.1 _ nm x r' m hfull hx_reb
         have hy2' : (toHostLog ext)[j + 2]? =
             some (.conn nm ⟨some p, none, .entry (.received y my)⟩) := by

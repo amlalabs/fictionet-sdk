@@ -25,14 +25,14 @@ namespace TcpLayerCookieSeatedPremises
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
-  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem seat_ecn_sync (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .ecn_sync := by
   intro _
   have hp := h.op.proto
   have sh := h.op.shape
@@ -63,9 +63,9 @@ theorem seat_ecn_sync (h : SEAT) :
     rw [hcwr] at he; cases he
   · exfalso
     change start.val < accepted.ecn.reduced_until.val ∨
-      (TcpLayerTier1.eceDataEnd (seatRow accepted ackOwed start sent).send).val ≤
+      (TcpLayerTier1.eceDataEnd (seatRow accepted ackOwed start sent eff).send).val ≤
         accepted.ecn.reduced_until.val at hr
-    rw [TcpLayerTier1.eceDataEnd_of_fin_none (show (seatRow accepted ackOwed start sent).send.fin = .None
+    rw [TcpLayerTier1.eceDataEnd_of_fin_none (show (seatRow accepted ackOwed start sent eff).send.fin = .None
       from h.acc.fin), hru] at hr
     exact hpos hr
   · dsimp only
@@ -88,9 +88,9 @@ theorem seat_ecn_sync (h : SEAT) :
       · rw [List.getElem?_eq_none (by simp; omega)] at hx; cases hx
   · exfalso
     change start.val < accepted.ecn.reduced_until.val ∨
-      (TcpLayerTier1.eceDataEnd (seatRow accepted ackOwed start sent).send).val ≤
+      (TcpLayerTier1.eceDataEnd (seatRow accepted ackOwed start sent eff).send).val ≤
         accepted.ecn.reduced_until.val at hr
-    rw [TcpLayerTier1.eceDataEnd_of_fin_none (show (seatRow accepted ackOwed start sent).send.fin = .None
+    rw [TcpLayerTier1.eceDataEnd_of_fin_none (show (seatRow accepted ackOwed start sent eff).send.fin = .None
       from h.acc.fin), hru] at hr
     exact hpos hr
   · show accepted.ecn.reduced_until.val ≤ _

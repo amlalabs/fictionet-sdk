@@ -793,7 +793,7 @@ theorem close_sync_rowMatch
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .karn_sync
     exact fun _ => by
       obtain ⟨k1, k2⟩ := hm.karn_sync hft_r
-      refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+      refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hck hss honce y hy1 hy2 hocc => ?_⟩
       · rw [hr1_eq'] at hact ⊢
         obtain ⟨ha, hb0, i, s0, n, hi, hget, hst_at, hss, honce, hocc⟩ := k1 hact
         refine ⟨ha, hb0, i, s0, n, by rw [hinc1_ent]; simp; omega,
@@ -811,7 +811,7 @@ theorem close_sync_rowMatch
         rw [List.getElem?_append_left hilt] at hget
         rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
         have honce0 := (sentOnce_snoc_close_iff inc.agreed (entries inc.log) t i hilt s0).mp honce
-        rcases k2 hst0 hact i s0 n hilt hget hss honce0 y hy1 hy2 hocc with
+        rcases k2 hst0 hact i s0 n hilt hget (karnCookie_prefix hck) hss honce0 y hy1 hy2 hocc with
           ⟨k, tk, rtt, hik, hklt, hgetk⟩ | ⟨k, evk, hik, hklt, hgetk, hmk⟩
         · exact Or.inl ⟨k, tk, rtt, hik, by simp; omega, by rw [List.getElem?_append_left hklt]; exact hgetk⟩
         · refine Or.inr ⟨k, evk, hik, by simp; omega, by rw [List.getElem?_append_left hklt]; exact hgetk, ?_⟩

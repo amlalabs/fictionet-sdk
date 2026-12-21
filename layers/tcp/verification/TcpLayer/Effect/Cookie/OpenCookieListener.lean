@@ -1,6 +1,9 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Conn.DeviceMss
+import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Conn.TimersSettle
 
 /-! # The cookie confirmation step of `take_general`, the one place proofs read it
 
@@ -49,9 +52,9 @@ def confirmMtu (s : Tcp M Bf Rn Rw Ow) (mtu : U32) : U32 :=
 
 /-- The SYN a cookie confirmation `sg` stands for: one before its sequence
 number, SYN only, the confirmation's window, nothing else. -/
-def rebuiltSynSeg (sg : arrive.Seg) : arrive.Seg :=
+def rebuiltSynSeg (sg : arrive.Seg) (peerIsn : U32) : arrive.Seg :=
   { sg with
-    seq := core.num.U32.wrapping_sub sg.seq 1#u32,
+    seq := peerIsn,
     ack := 0#u32,
     flags := arrive.SYN,
     urgent := 0#u16,
@@ -81,11 +84,17 @@ def cookieAnnounced (row : conn.Conn Bf Rn) (ackOwed : Bool) : conn.Conn Bf Rn :
         ack_owed := ackOwed,
         recv := { row.incarnation.recv with edge := row.incarnation.recv.next } } }
 
-/-- The seated row with its SYN,ACK sent: SND.NXT and SND.MAX at `sent`. -/
-def cookieSynAckSent (row : conn.Conn Bf Rn) (sent : U64) : conn.Conn Bf Rn :=
+/-- The seated row with its SYN,ACK sent (SND.NXT = SND.MAX = `sent`) and its
+retransmission timer armed at `now + rto_ms` (settled). -/
+def cookieSynAckSent (row : conn.Conn Bf Rn) (sent now : U64) : conn.Conn Bf Rn :=
+  let t0 := { row.incarnation.timers with
+    retransmit := core.num.U64.saturating_add now (rtoMs row) }
   { row with
     incarnation :=
-      { row.incarnation with send := { row.incarnation.send with next := sent, max := sent } } }
+      { row.incarnation with
+        resend := conn.Resend.No,
+        send := { row.incarnation.send with next := sent, max := sent },
+        timers := { t0 with wake := wakeOf t0 } } }
 
 /-- What a run of `open_cookie_listener` on the host `s` left: the host as it
 was (one constructor per reason), or the row `at_` seated. -/
@@ -121,32 +130,32 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok none) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu s
   /-- The route leaves no room for a segment. -/
-  | noRoute {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16}
+  | noRoute {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
       (key : s.cookies = some codec)
       (bits : confirmBits sg.flags = arrive.ACK)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (state : row.incarnation.state = .Listen)
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
-      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss))
+      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) = 0#u64) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu s
   /-- The SYN the cookie stood for is one TCP ignores (`syn_ignored_at`: IP's
   verdicts `syns`, the addresses of `network`). -/
   | synIgnored {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends}
-      {peerMss : U16}
+      {peerMss : U16} {peerIsn : U32}
       (key : s.cookies = some codec)
       (bits : confirmBits sg.flags = arrive.ACK)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (state : row.incarnation.state = .Listen)
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
-      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss))
+      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
       (ignored : syn_ignored_at syns network = ok true) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu s
   /-- The slot is empty when taken for writing: written back empty. -/
-  | vacant {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16}
+  | vacant {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
       {back : Option (conn.Conn Bf Rn) → Rw}
       (key : s.cookies = some codec)
       (bits : confirmBits sg.flags = arrive.ACK)
@@ -154,7 +163,7 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (state : row.incarnation.state = .Listen)
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
-      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss))
+      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
       (admitted : syn_ignored_at syns network = ok false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
@@ -164,14 +173,14 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
   with the cookie's MSS, announces its window, takes SEG.ACK - 1 as its ISS and
   has its SYN,ACK sent. -/
   | seated {codec : cookie.CookieCodec} {row listener accepted seatedRow : conn.Conn Bf Rn}
-      {ends : conn.Ends} {peerMss : U16} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
+      {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
       (key : s.cookies = some codec)
       (bits : confirmBits sg.flags = arrive.ACK)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (state : row.incarnation.state = .Listen)
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
-      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss))
+      (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
       (admitted : syn_ignored_at syns network = ok false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
@@ -179,7 +188,7 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-        fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now (confirmMtu s mtu) = ok accepted)
+        fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now (confirmMtu s mtu) = ok accepted)
       (room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (cookieEdged accepted) = ok free)
@@ -190,7 +199,7 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
       (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu
-        { s with rows := back (some (cookieSynAckSent seatedRow sent)) }
+        { s with rows := back (some (cookieSynAckSent seatedRow sent now)) }
 
 /-- A run of `confirm_cookie` is an `OpenCookieListenerRun`. -/
 theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
@@ -232,7 +241,9 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
           | none =>
             cases Library.ok_inj h
             exact .noCookie key bits slot state readEnds cookie
-          | some peerMss =>
+          | some p =>
+            rcases p with ⟨peerMss, peerIsn⟩
+            dsimp only at h
             obtain ⟨mss, readMss, h⟩ := Library.bind_ok_inv h
             cases Library.ok_inj ((device_mss_eq ends.network (confirmMtu s mtu)).symm.trans readMss)
             by_cases route : deviceMss ends.network (confirmMtu s mtu) = 0#u64
@@ -254,17 +265,16 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
                   cases Library.ok_inj h
                   exact .vacant key bits slot state readEnds cookie route readIgn slotMut
                 | some listener =>
-                  obtain ⟨i1, readI1, h⟩ := Library.bind_ok_inv h
-                  cases Library.ok_inj readI1
                   obtain ⟨accepted, acceptSyn, h⟩ := Library.bind_ok_inv h
                   obtain ⟨free, room, h⟩ := Library.bind_ok_inv h
                   obtain ⟨ackOwed, readOwed, h⟩ := Library.bind_ok_inv h
                   cases Library.ok_inj (((apply_ite ok _ _ _).trans readOwed :
                     (ok (cookieAckOwed accepted free) : Result Bool) = ok ackOwed))
-                  obtain ⟨i3, readI3, h⟩ := Library.bind_ok_inv h
-                  cases Library.ok_inj readI3
+                  obtain ⟨i2, readI2, h⟩ := Library.bind_ok_inv h
+                  cases Library.ok_inj readI2
                   obtain ⟨seatedRow, seatIss, h⟩ := Library.bind_ok_inv h
                   obtain ⟨sent, synAckEnd, h⟩ := Library.bind_ok_inv h
+                  simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq, settle_eq] at h
                   cases Library.ok_inj h
                   exact .seated key bits slot state readEnds cookie route readIgn slotMut acceptSyn room
                     seatIss synAckEnd
@@ -331,7 +341,9 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
+    dsimp only
     simp only [device_mss_eq, bind_ok, eq_true route, ↓reduceIte]
+    rfl
   | synIgnored key bits slot state readEnds cookie route ignored =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
     unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
@@ -339,6 +351,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
+    dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, ignored, ?_⟩
     simp only [↓reduceIte]
@@ -349,6 +362,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
+    dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -361,17 +375,19 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
+    dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, slotMut, ?_⟩
-    refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, acceptSyn, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, room, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨cookieAckOwed _ _, (apply_ite ok _ _ _).symm, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, seatIss, ?_⟩
-    exact Library.bind_eq_ok.mpr ⟨_, synAckEnd, rfl⟩
+    refine Library.bind_eq_ok.mpr ⟨_, synAckEnd, ?_⟩
+    simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq, settle_eq]
+    rfl
 
 /-- `confirm_cookie`, stated once: a run leaves `s'` exactly when
 `OpenCookieListenerRun` says so. -/

@@ -269,6 +269,7 @@ theorem path_reduction_karn_sync {B E : Type}
     (una : after.send.una = row.send.una) (max : after.send.max = row.send.max)
     (stamps : after.agreed.stamps = row.agreed.stamps)
     (log : entries next.log = entries old.log ++ suffix) (agreement : next.agreed = old.agreed)
+    (own : ∃ sfx, next.own = old.own ++ sfx)
     (noSends : ∀ entry ∈ suffix, ∀ send more, entry ≠ .sent send more) :
     TcpLayerTopFrame.Fld.karn_sync.holds deviceMtu lwB lwE l' nm after next := by
   have sentOnceKept (prior tail : List (Entry Msg))
@@ -297,14 +298,14 @@ theorem path_reduction_karn_sync {B E : Type}
       by rwa [List.getElem?_append_left before], time,
       by rwa [List.take_append_of_le_length (Nat.le_of_lt before)],
       (once i before send).mpr single, occupies⟩
-  · intro off disabled i send more inside read stream single y una max covers
+  · intro off disabled i send more inside read cookie stream single y una max covers
     have before : i < (entries old.log).length := by
       by_contra outside
       rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at read
       exact noSends _ (List.mem_of_getElem? read) send more rfl
     rw [List.getElem?_append_left before] at read
     rw [List.take_append_of_le_length (Nat.le_of_lt before)] at stream
-    rcases inactive off disabled i send more before read stream
+    rcases inactive off disabled i send more before read (by obtain ⟨sfx, e⟩ := own; rw [e] at cookie; exact karnCookie_prefix cookie) stream
         ((once i before send).mp single) y una max covers with
       ⟨k, time, sample, after, within, sampleRead⟩ |
       ⟨k, entry, after, within, cancelRead, cancels⟩

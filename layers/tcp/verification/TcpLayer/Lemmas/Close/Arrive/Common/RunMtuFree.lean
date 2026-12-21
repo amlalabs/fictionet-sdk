@@ -34,12 +34,13 @@ theorem confirm_cookie_mtu_free {g : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     cookie.Tcp.confirm_cookie mem g at_ network decoded sg syns now mtu' = ok t := by
   have back := fun t0 run =>
     (TcpEffect.open_cookie_listener_effect mem g at_ network decoded sg syns now mtu' t0).mpr run
-  have none_of {ends : conn.Ends} {peer : U16}
+  have none_of {ends : conn.Ends} {peer : U16 × U32}
       (b : TcpEffect.confirmBits sg.flags = arrive.ACK)
       (c : cookie.Tcp.cookie_of mem g ends sg now = ok (some peer)) : False := by
     rcases free with never | bits
     · cases (TcpEffect.Cookie.cookie_of_effect mem g ends sg now _).mp c with
       | validated sent => rw [never] at sent; cases sent
+      | probed sent => rw [never] at sent; cases sent
     · exact bits b
   cases (TcpEffect.open_cookie_listener_effect mem g at_ network decoded sg syns now mtu t).mp h with
   | noKey k => exact back _ (.noKey k)

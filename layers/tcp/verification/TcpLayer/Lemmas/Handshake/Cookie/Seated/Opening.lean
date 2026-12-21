@@ -56,10 +56,10 @@ variable {M Bf Rn Rw Ow : Type}
 last log `inc`, row `row`), the confirmation `y` (native `sg`, at `eff`, for
 `ends`), the rebuilt <SYN> `r` and <SYN,ACK> `s`, the pair `p` and the
 agreement `a`. -/
-structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+structure Seating (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
-    (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16)
+    (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32)
     (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
     (r : Rx) (rm : RecvMore) (s : Tx) (sm : SendMore) (y : Rx) : Prop where
   -- The record in LISTEN.
@@ -71,14 +71,13 @@ structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw O
   before : ∀ e ∈ entries inc.log, e.time ≤ eff.val
   localBound : ∀ address, boundToAddr row.bound = some address → net.localAddress = address
   -- The confirmation and the rebuilt segments.
-  confirms : Cookie.confirms tag net y.t y.seg = some peerMss.val
+  confirms : Cookie.confirms tag net y.t y.seg = some (peerMss.val, UInt32.ofBitVec peerIsn.bv)
   ackSeg : TcpLayerTopDataGeneralRxBridge.SegRel sg y.seg
-  synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss.val
-  synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss
+  synSeg : r.seg = Cookie.rebuiltSyn net y.seg (UInt32.ofBitVec peerIsn.bv) peerMss.val
+  synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg (UInt32.ofBitVec peerIsn.bv) localMss
   ackAt : y.t = eff.val
   synAt : r.t = y.t
   synAckAt : s.t = y.t
-  ackTaken : y.d.action = .process
   -- What the record decided on the rebuilt <SYN>, and the <SYN,ACK>'s send record.
   synTaken : r.d.action = .process
   synAccepted : r.d.verdict = .accept
@@ -99,22 +98,35 @@ structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw O
   agreedTs : a.tsOk = false
   agreedPaws : a.pawsEnabled = true
 
+/-- `Seating` for a confirming <ACK>: the cookie validated at ISN SEG.SEQ-1
+(`cookie_of`'s `validated` answer), and the record processed the <ACK>. -/
+structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+    (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32)
+    (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
+    (r : Rx) (rm : RecvMore) (s : Tx) (sm : SendMore) (y : Rx) : Prop
+    extends Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s
+      sm y where
+  acked : peerIsn = core.num.U32.wrapping_sub sg.seq 1#u32
+  ackTaken : y.d.action = .process
+
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx}
 
 /-- The segments' shape (P4's `Shape`). -/
-theorem Opening.shape
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+theorem Seating.shape
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     TcpLayerCookieTrace.Shape r s y :=
-  TcpLayerCookieTrace.shape_of op.confirms op.synSeg op.synAckSeg op.synTaken op.ackTaken
+  TcpLayerCookieTrace.shape_of op.confirms op.synSeg op.synAckSeg op.synTaken
 
 /-- The <SYN,ACK> announced window 0. -/
-theorem Opening.synAckWindow
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+theorem Seating.synAckWindow
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     s.seg.header.window = 0 := by
   rw [op.synAckSeg]; rfl
 
@@ -127,8 +139,8 @@ theorem seatInc_entries (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx)
   rfl
 
 /-- The seated log's protocol events: the rebuilt <SYN> and <SYN,ACK>. -/
-theorem Opening.proto
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+theorem Seating.proto
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     (seatInc inc p a r rm s sm).proto = [.received r, .sent s] := by
   show proj (entries (seatInc inc p a r rm s sm).log) = _
   rw [seatInc_entries, TcpLayerCookieTrace.proj_append']

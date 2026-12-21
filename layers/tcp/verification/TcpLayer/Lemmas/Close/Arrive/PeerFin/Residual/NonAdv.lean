@@ -485,7 +485,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
         change es[j]? = some (.sent s0 n0) at heq
         have hmem := List.mem_of_getElem? heq
         rcases hes _ hmem with ⟨_, _, h0⟩ | ⟨_, _, h0⟩ | ⟨_, _, h0⟩ | ⟨_, h0⟩ | ⟨_, _, h0⟩ <;> cases h0
-    refine ⟨fun hact => ?_, fun hoff hinact i s0 n0 hilt hget hss hso y hlo hhi hocc => ?_⟩
+    refine ⟨fun hact => ?_, fun hoff hinact i s0 n0 hilt hget hck hss hso y hlo hhi hocc => ?_⟩
     · obtain ⟨h1, h2, i, s0, n0, hi, hget, ht, hss, hso, hocc⟩ := hk1 hact
       refine ⟨h1, h2, i, s0, n0, Nat.lt_of_lt_of_le hi hlen_old, by rw [hget_old i hi]; exact hget,
         ht, by rw [htake_old i (Nat.le_of_lt hi)]; exact hss, ?_, hocc⟩
@@ -511,7 +511,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
           (fun l hl1 hl2 => by
             have hl_le : l ≤ (entries inc.log).length := by omega
             rw [htake_old l hl_le]; exact houts l hl1 hl2)
-      rcases hk2 hoff hinact i s0 n0 hi hget hss hso0 y hlo hhi hocc with
+      rcases hk2 hoff hinact i s0 n0 hi hget (karnCookie_prefix hck) hss hso0 y hlo hhi hocc with
         ⟨k, tk, rk, hik, hklt, hkget⟩ | ⟨k, ek, hik, hklt, hkget, hkind⟩
       · exact Or.inl ⟨k, tk, rk, hik, Nat.lt_of_lt_of_le hklt hlen_old, by rw [hget_old k hklt]; exact hkget⟩
       · refine Or.inr ⟨k, ek, hik, Nat.lt_of_lt_of_le hklt hlen_old, by rw [hget_old k hklt]; exact hkget, ?_⟩

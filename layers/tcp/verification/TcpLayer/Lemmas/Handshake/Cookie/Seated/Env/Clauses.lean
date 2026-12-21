@@ -29,20 +29,20 @@ variable {M Bf Rn Rw Ow : Type}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64}
 
 /-- The seated row meets the row clauses. -/
 theorem seated_rowClauses
-    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    RowClauses laws config key (TcpEffect.cookieSynAckSent seatedRow sent) := by
+    RowClauses laws config key (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
   obtain ⟨start, _, hsent, heq⟩ := run.closed
   rw [heq]
   have acc := run.acceptedFacts
-  have stOff : (seatRow accepted ackOwed start sent).agreed.stamps = .Off := run.stampsOff
-  have st : (seatRow accepted ackOwed start sent).state = .SynReceived := acc.facts.state
-  have sameNextRtt : (seatRow accepted ackOwed start sent).next_rtt_config = row.next_rtt_config :=
+  have stOff : (seatRow accepted ackOwed start sent eff).agreed.stamps = .Off := run.stampsOff
+  have st : (seatRow accepted ackOwed start sent eff).state = .SynReceived := acc.facts.state
+  have sameNextRtt : (seatRow accepted ackOwed start sent eff).next_rtt_config = row.next_rtt_config :=
     acc.nextRtt
   exact
     (run.rows.rows at_ row run.slot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
@@ -75,7 +75,7 @@ theorem seated_rowClauses
           · rw [st] at h; cases h
         case receiveShiftSync =>
           intro _
-          rw [st, show (seatRow accepted ackOwed start sent).agreed.scaling = .Off from acc.scaling]
+          rw [st, show (seatRow accepted ackOwed start sent eff).agreed.scaling = .Off from acc.scaling]
           exact acc.receiveShift
         case preSyncClean =>
           refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [st] at h <;> cases h

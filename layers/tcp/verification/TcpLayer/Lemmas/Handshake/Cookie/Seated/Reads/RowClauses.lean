@@ -149,4 +149,15 @@ theorem cwnd_floor : CwndFloor c := fun _ =>
 theorem closing_tw_early : ClosingTwEarly c := fun h =>
   (h.elim (f.not_state (by intro h; cases h)) (f.not_state (by intro h; cases h))).elim
 
+theorem rto_armed : RtoArmed c := by
+  intro _ _ _
+  by_cases h : c.timers.retransmit = seq.FAR
+  · right
+    have hsat := congrArg UScalar.val (h.symm.trans f.timerRetransmit)
+    rw [core.num.U64.saturating_add_val_eq, TcpEffect.rtoMs_val, f.rto, seq.FAR_val] at hsat
+    rw [f.rto, seq.FAR_val]
+    simp only [Nat.max_self] at hsat ⊢
+    omega
+  · exact Or.inl h
+
 end TcpLayerCookieSeatedPremises.SeatedFacts

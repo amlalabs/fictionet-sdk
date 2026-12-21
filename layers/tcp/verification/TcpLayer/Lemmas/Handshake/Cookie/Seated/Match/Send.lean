@@ -30,13 +30,13 @@ namespace TcpLayerCookieSeatedPremises
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
-  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
 
-theorem Seat.textStart_eq (h : SEAT) : textStart (seatRow accepted ackOwed start sent) = sent.val := by
+theorem Seat.textStart_eq (h : SEAT) : textStart (seatRow accepted ackOwed start sent eff) = sent.val := by
   unfold textStart
   show max start.val (start.val + 1) = sent.val
   have := h.sentVal; omega
@@ -58,7 +58,7 @@ theorem Seat.sentNew_zero (h : SEAT) : sentNew a (entries (seatInc inc p a r rm 
   simp [TcpLayerCookieTrace.newOctets_noData _ _ h.op.shape.s_data]
 
 theorem seat_sent_before (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_before := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .sent_before := by
   intro _ y h1 h2
   rw [h.textStart_eq] at h1 h2
   change y < min (sent.val + accepted.send_buffer.len.val) _ at h2
@@ -66,22 +66,22 @@ theorem seat_sent_before (h : SEAT) :
   simp at h2; omega
 
 theorem seat_written_eq (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .written_eq := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .written_eq := by
   intro _
   show TcpProtoSpec.written (entries (seatInc inc p a r rm s sm).log) =
     TcpProtoSpec.sentNew a (entries (seatInc inc p a r rm s sm).log) +
-      (textStart (seatRow accepted ackOwed start sent) + accepted.send_buffer.len.val -
-        max sent.val (textStart (seatRow accepted ackOwed start sent)))
+      (textStart (seatRow accepted ackOwed start sent eff) + accepted.send_buffer.len.val -
+        max sent.val (textStart (seatRow accepted ackOwed start sent eff)))
   unfold TcpProtoSpec.written
   rw [h.sendStream_nil, h.sentNew_zero, h.textStart_eq, h.acc.sendLen]
   simp
 
 theorem seat_send_buf_bytes (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .send_buf_bytes := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .send_buf_bytes := by
   intro _
   refine ⟨?_, fun k hk => ?_⟩
   · show (sendStream (entries (seatInc inc p a r rm s sm).log)).length =
-      textStart (seatRow accepted ackOwed start sent) - (start.val + 1) -
+      textStart (seatRow accepted ackOwed start sent eff) - (start.val + 1) -
         (match accepted.send.fin with | .Sent at' => if at'.val < start.val then 1 else 0 | _ => 0) +
         accepted.send_buffer.len.val
     rw [h.sendStream_nil, h.textStart_eq, h.acc.fin, h.acc.sendLen, h.sentVal]
@@ -97,7 +97,7 @@ theorem urgentEndOffset_snoc_sent (tr : List (Entry Msg)) (x : Tx) (m : SendMore
   rfl
 
 theorem seat_urgent_sync (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .urgent_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .urgent_sync := by
   intro _
   show match urgentEndOffset (entries (seatInc inc p a r rm s sm).log) with
     | none => accepted.send_cold.urgent_active = false
@@ -109,7 +109,7 @@ theorem seat_urgent_sync (h : SEAT) :
   exact h.acc.urgentActive
 
 theorem seat_stream_closed (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .stream_closed := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .stream_closed := by
   show StreamClosed deviceMtu (network p) a (entries (seatInc inc p a r rm s sm).log)
   have hok := h.op.clean.2.2.1
   exact StreamClosed.of_noCongEntries (by
@@ -129,7 +129,7 @@ theorem seat_stream_closed (h : SEAT) :
       · simp at hm)
 
 theorem seat_syn_recv_listen_carried (h : SEAT) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_listen_carried := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .syn_recv_listen_carried := by
   intro _ _
   have hlog : (seatInc inc p a r rm s sm).log =
       inc.log ++ [.rebuilt (.received r rm), .rebuilt (.sent s sm)] := by
@@ -156,7 +156,7 @@ theorem seat_syn_recv_listen_carried (h : SEAT) :
     rw [seatCalls, awaitsAt_seatCalls, h.acc.bound, h.acc.facts.ends_eq, h.localPort]
     exact listened.2.2.2.1
   · intro entry member
-    have hb : (seatRow accepted ackOwed start sent).bound = row.bound := h.acc.bound
+    have hb : (seatRow accepted ackOwed start sent eff).bound = row.bound := h.acc.bound
     rw [hb]
     exact listened.2.2.2.2.1 entry member
   · intro Secret cfgOf secret network agreed timestamps valid localBound
@@ -165,7 +165,7 @@ theorem seat_syn_recv_listen_carried (h : SEAT) :
       inc.agreed agreed tcpEndpointConfig row.bound (entries inc.log)
       htr_old h.op.clean.1 h.op.clean.2.2.1 valid timestamps
       (fun address bound => localBound address (by
-        have hb : (seatRow accepted ackOwed start sent).bound = row.bound := h.acc.bound
+        have hb : (seatRow accepted ackOwed start sent eff).bound = row.bound := h.acc.bound
         rwa [hb]))
 
 end TcpLayerCookieSeatedPremises

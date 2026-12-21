@@ -203,7 +203,10 @@ impl<M: Memory> Tcp<M> {
         })
     }
 
-    fn cookie_of(&self, ends: &Ends, seg: &Seg, now: u64) -> Option<u16> {
+    /// Returns the peer MSS and ISN a segment confirms under the active cookie
+    /// key: first tries `SEG.SEQ - 1` (the ACK of a handshake), then `SEG.SEQ`
+    /// (a zero-window probe at the IRS, as Linux's `tcp_xmit_probe_skb` sends).
+    fn cookie_of(&self, ends: &Ends, seg: &Seg, now: u64) -> Option<(u16, u32)> {
         let Some(sent_at) = self.cookie_sent_at else {
             return None;
         };
@@ -213,7 +216,15 @@ impl<M: Memory> Tcp<M> {
         let Some(codec) = &self.cookies else {
             return None;
         };
-        codec.validate(ends, seg.seq.wrapping_sub(1), seg.ack.wrapping_sub(1), now)
+        let token = seg.ack.wrapping_sub(1);
+        let after = seg.seq.wrapping_sub(1);
+        if let Some(mss) = codec.validate(ends, after, token, now) {
+            return Some((mss, after));
+        }
+        match codec.validate(ends, seg.seq, token, now) {
+            Some(mss) => Some((mss, seg.seq)),
+            None => None,
+        }
     }
 
     /// The cookie step of the general path on the row at `at`, before the
@@ -274,7 +285,7 @@ impl<M: Memory> Tcp<M> {
             decoded.fields.source_port,
             decoded.fields.destination_port,
         );
-        let Some(peer_mss) = self.cookie_of(&ends, seg, now) else {
+        let Some((peer_mss, peer_isn)) = self.cookie_of(&ends, seg, now) else {
             return;
         };
         if device_mss(&ends.network, mtu) == 0 {
@@ -290,7 +301,7 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         let syn = Seg {
-            seq: seg.seq.wrapping_sub(1),
+            seq: peer_isn,
             ack: 0,
             flags: SYN,
             window: seg.window,
@@ -310,6 +321,8 @@ impl<M: Memory> Tcp<M> {
         let sent = row.incarnation.send.iss + 1;
         row.incarnation.send.next = sent;
         row.incarnation.send.max = sent;
+        row.set_retransmit(now.saturating_add(row.rto_ms()));
+        row.incarnation.resend = crate::congestion::Resend::No;
     }
 }
 

@@ -25,7 +25,7 @@ def cookie.Tcp.cookie_of
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (ends : conn.Ends) (seg : arrive.Seg) (now : Std.U64) :
-  C (Option Std.U16)
+  C (Option (Std.U16 × Std.U32))
   := counted_do
   _root_.Counted.tick.{0}
   match self.cookie_sent_at with
@@ -45,9 +45,16 @@ def cookie.Tcp.cookie_of
         match self.cookies with
         | none => _root_.Counted.C.pure none
         | some codec =>
-          let i5 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.seq 1#u32))
-          let i6 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.ack 1#u32))
-          cookie.CookieCodec.validate codec ends i5 i6 now
+          let token ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.ack 1#u32))
+          let after1 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.seq 1#u32))
+          let o ← cookie.CookieCodec.validate codec ends after1 token now
+          match o with
+          | none =>
+            let o1 ← cookie.CookieCodec.validate codec ends seg.seq token now
+            match o1 with
+            | none => _root_.Counted.C.pure none
+            | some mss => _root_.Counted.C.pure (some (mss, seg.seq))
+          | some mss => _root_.Counted.C.pure (some (mss, after1))
 
 def cookie.Tcp.cookie_overflow
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

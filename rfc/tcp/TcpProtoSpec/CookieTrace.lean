@@ -41,8 +41,22 @@ def tag : Cookie.Tag := fun _ _ _ isn e _ => isn + 250 + UInt32.ofNat e
 /-- The active side's <ACK> that completes the handshake: `<SEQ=1001><ACK=5004>`. -/
 def ackSent : Tx := tx 12 (wire lp rp 1001 5004 16 65535 [] []) []
 
-/-- The <ACK> confirms the cookie of bucket 3 (MSS 1460) at 12 ms. -/
-theorem ack_confirms : Cookie.confirms tag peerNet 12 ackSent.seg = some 1460 := by
+/-- The <ACK> confirms the cookie of bucket 3 (MSS 1460) and the peer's ISN
+1000 (SEG.SEQ-1) at 12 ms. -/
+theorem ack_confirms : Cookie.confirms tag peerNet 12 ackSent.seg = some (1460, 1000) := by
+  decide +kernel
+
+/-- A window probe at the peer's ISN, `<SEQ=1000><ACK=5004>`, no text. -/
+def probeSent : Tx := tx 12 (wire lp rp 1000 5004 16 65535 [] []) []
+
+/-- The probe confirms the same cookie, with the ISN 1000 (SEG.SEQ): the
+token is not the one of ISN 999 (SEG.SEQ-1), and is the one of ISN 1000. -/
+theorem probe_confirms : Cookie.confirms tag peerNet 12 probeSent.seg = some (1460, 1000) := by
+  decide +kernel
+
+/-- An <ACK> two past the ISN, `<SEQ=1002><ACK=5004>`, confirms nothing. -/
+theorem twoPast_confirms_none :
+    Cookie.confirms tag peerNet 12 (tx 12 (wire lp rp 1002 5004 16 65535 [] []) []).seg = none := by
   decide +kernel
 
 /-- The cookie: the token of the pair, the peer's ISN 1000, epoch 0 and
@@ -51,12 +65,12 @@ theorem cookie_token : Cookie.token tag peerNet 80 12345 1000 (Cookie.epoch 12) 
   decide +kernel
 
 /-- The rebuilt <SYN>: the active side's <SYN> as it was sent. -/
-def synSeg : Segment := Cookie.rebuiltSyn peerNet ackSent.seg 1460
+def synSeg : Segment := Cookie.rebuiltSyn peerNet ackSent.seg 1000 1460
 
 theorem synSeg_eq : synSeg = openSyn.seg := by decide +kernel
 
 /-- The rebuilt <SYN,ACK>: `<SEQ=5003><ACK=1001><CTL=SYN,ACK><WND=0>`, MSS 1460. -/
-def synAckSeg : Segment := Cookie.rebuiltSynAck peerNet ackSent.seg 1460
+def synAckSeg : Segment := Cookie.rebuiltSynAck peerNet ackSent.seg 1000 1460
 
 def synAckBytes : Bytes := wire rp lp 5003 1001 18 0 mss1460 []
 

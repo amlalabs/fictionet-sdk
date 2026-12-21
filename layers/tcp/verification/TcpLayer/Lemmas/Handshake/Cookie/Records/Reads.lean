@@ -55,7 +55,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
   {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -63,19 +63,19 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- **The final row's reads** (see the module comment). -/
 theorem seated_final_rowReads
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
     {ym : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e) :
     TcpLayerTopRowReads.RowReads deviceMtu c' (openInc inc p a r rm s sm y ym es) := by
   obtain ⟨c2, g⟩ := seated_go run op bits hbytes hrun
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hcdef
+  set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hcdef
   set incB := seatInc inc p a r rm s sm with hincB
   set inc' := openInc inc p a r rm s sm y ym es with hinc'
   have k := g.keep
@@ -174,7 +174,7 @@ theorem seated_final_rowReads
     intro _
     have h : (c.retrans.probe_seen = true ↔ TcpLayerTopRowReads.effProbeAny incB.agreed incB.proto = true) ∧
         (c.probe_answered = conn.Answered.Yes → c.retrans.probe_seen = true) :=
-      seated_probe_sync run op hftE
+      seated_probe_sync run op.toSeating hftE
     have eff : TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto = TcpLayerTopRowReads.effProbeAny incB.agreed incB.proto := by
       rw [hag, hproto]
       exact TcpLayerTopOpenGoReads.eff_received_cwnd hcw
@@ -235,7 +235,7 @@ theorem seated_final_rowReads
     exact TcpLayerTopRowSynUnacked.head_append_cwnd hcw
       (TcpLayerTopRowSynUnacked.head_snoc_received_synced hps
         (fun answered => by rw [op.ackTaken] at answered; cases answered)
-        (seated_synack_head op hftE hntwE))
+        (seated_synack_head op.toSeating hftE hntwE))
   case closing_no_text => exact fun _ hu => absurd hu hpast
   case first_syn_ack =>
     intro _

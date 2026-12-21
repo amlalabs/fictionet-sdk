@@ -16,9 +16,11 @@ the host rebuilds the <SYN> and <SYN,ACK> it would have logged, from that
   epoch and a bucket; the sequence number is its low 30 bits above the two
   bucket bits.
 * `SynAckOk`: the <SYN,ACK> that answers a <SYN> without a record.
-* `confirms`: the peer MSS an <ACK> confirms at a time, if it confirms one.
+* `confirms`: the peer MSS and ISN an <ACK> confirms at a time, if it
+  confirms one: its SEG.SEQ is the ISN + 1 (an <ACK>) or the ISN (a window
+  probe).
 * `rebuiltSyn`, `rebuiltSynAck`: the handshake a record rebuilds from a
-  confirming <ACK>.
+  confirming <ACK> and the ISN it confirms.
 
 The host rules that use these (when a cookie may be sent, when a confirming
 <ACK> is held, how a record opens from one) are in the TCP host form
@@ -149,42 +151,56 @@ structure SynAckOk (tag : Tag) (net : Network) (mmsR : Nat) (t : Nat) (syn reply
   options : ∃ mss : UInt16, 0 < mss.toNat ∧ mss.toNat + 20 ≤ mmsR ∧ reply.options = [.mss mss]
   no_data : reply.data = []
 
-/-- Whether `c` is the token of the pair the <ACK> `x` came for, its
-SEG.SEQ-1 as the peer's ISN, the epoch `e` and the bucket in `c`'s low two
-bits. -/
-def tokenOf (tag : Tag) (net : Network) (x : Segment) (e : Nat) (c : UInt32) : Bool :=
-  c == token tag net x.header.dstPort x.header.srcPort (x.header.seq - 1) e
+/-- Whether `c` is the token of the pair the <ACK> `x` came for, the
+peer's ISN `isn`, the epoch `e` and the bucket in `c`'s low two bits. -/
+def tokenOf (tag : Tag) (net : Network) (x : Segment) (isn : UInt32) (e : Nat) (c : UInt32) :
+    Bool :=
+  c == token tag net x.header.dstPort x.header.srcPort isn e
     ⟨c.toNat % 4, Nat.mod_lt _ (by decide)⟩
 
-/-- The peer MSS an <ACK> confirms at time `t`: an ACK without SYN or RST
-whose SEG.ACK-1 is the token of its pair and SEG.SEQ-1 for this epoch or
-the one before (a cookie lives 60 to 120 s), read as the table value of the
-bucket in its low two bits. None when it confirms nothing. -/
-def confirms (tag : Tag) (net : Network) (t : Nat) (x : Segment) : Option Nat :=
+/-- Whether `c` is the token of the pair the <ACK> `x` came for and the
+peer's ISN `isn`, for the epoch of time `t` or the one before (a cookie
+lives 60 to 120 s). -/
+def tokenAt (tag : Tag) (net : Network) (t : Nat) (x : Segment) (isn : UInt32) (c : UInt32) :
+    Bool :=
+  tokenOf tag net x isn (epoch t) c || (0 < epoch t && tokenOf tag net x isn (epoch t - 1) c)
+
+/-- The peer MSS and ISN an <ACK> confirms at time `t`: an ACK without SYN
+or RST whose SEG.ACK-1 is the token of its pair and an ISN at this epoch or
+the one before, the MSS read as the table value of the bucket in its low two
+bits. The ISN is SEG.SEQ-1, the <ACK> of the handshake; failing that,
+SEG.SEQ, a window probe: the cookie <SYN,ACK> offers window 0, and a peer
+probes a closed window with no octet at SND.UNA-1, its ISN (Linux
+`tcp_xmit_probe_skb`; `cookie_v4_check` reads the cookie from SEG.ACK-1
+alone). None when it confirms nothing. -/
+def confirms (tag : Tag) (net : Network) (t : Nat) (x : Segment) : Option (Nat × UInt32) :=
   let f := x.header.flags
   let c := x.header.ack - 1
-  if f.ack && !f.syn && !f.rst &&
-      (tokenOf tag net x (epoch t) c || (0 < epoch t && tokenOf tag net x (epoch t - 1) c)) then
-    some ((mssTable net.version).getD (c.toNat % 4) 0)
+  let mss := (mssTable net.version).getD (c.toNat % 4) 0
+  if f.ack && !f.syn && !f.rst then
+    if tokenAt tag net t x (x.header.seq - 1) c then some (mss, x.header.seq - 1)
+    else if tokenAt tag net t x x.header.seq c then some (mss, x.header.seq)
+    else none
   else none
 
-/-- The <SYN> a record rebuilds from a confirming <ACK> `x`:
-`<SEQ=SEG.SEQ-1><CTL=SYN>` from the <ACK>'s ports, its window, the
-confirmed MSS as its only option, no text; framed over `net` as a segment
-that arrived. -/
-def rebuiltSyn (net : Network) (x : Segment) (peerMss : Nat) : Segment :=
+/-- The <SYN> a record rebuilds from a confirming <ACK> `x` and the ISN
+`isn` it confirms: `<SEQ=isn><CTL=SYN>` from the <ACK>'s ports, its window,
+the confirmed MSS as its only option, no text; framed over `net` as a
+segment that arrived. -/
+def rebuiltSyn (net : Network) (x : Segment) (isn : UInt32) (peerMss : Nat) : Segment :=
   WireRoundTrip.sent net
-    { header := { x.header with seq := x.header.seq - 1, ack := 0, flags := synOnly, urgent := 0 },
+    { header := { x.header with seq := isn, ack := 0, flags := synOnly, urgent := 0 },
       options := [.mss (UInt16.ofNat peerMss)], data := [] }
 
-/-- The <SYN,ACK> a record rebuilds from a confirming <ACK> `x`:
-`<SEQ=SEG.ACK-1><ACK=SEG.SEQ><CTL=SYN,ACK>` to the <ACK>'s source, window 0,
-this side's MSS as its only option, no text; framed over `net`. -/
-def rebuiltSynAck (net : Network) (x : Segment) (localMss : Nat) : Segment :=
+/-- The <SYN,ACK> a record rebuilds from a confirming <ACK> `x` and the ISN
+`isn` it confirms: `<SEQ=SEG.ACK-1><ACK=isn+1><CTL=SYN,ACK>` to the <ACK>'s
+source, window 0, this side's MSS as its only option, no text; framed over
+`net`. -/
+def rebuiltSynAck (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) : Segment :=
   WireRoundTrip.sent net
     { header := { x.header with
         srcPort := x.header.dstPort, dstPort := x.header.srcPort,
-        seq := x.header.ack - 1, ack := x.header.seq, flags := synAckOnly, window := 0,
+        seq := x.header.ack - 1, ack := isn + 1, flags := synAckOnly, window := 0,
         urgent := 0 },
       options := [.mss (UInt16.ofNat localMss)], data := [] }
 

@@ -27,42 +27,42 @@ variable {M Bf Rn Rw Ow : Type}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
 
 /-- `ka_off_probes` of the seated row. -/
 theorem seated_ka_off_probes
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).keep_alive_ms = seq.FAR → (TcpEffect.cookieSynAckSent seatedRow sent).probes_unanswered = 0#u8 :=
+    HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state → (TcpEffect.cookieSynAckSent seatedRow sent eff).keep_alive_ms = seq.FAR → (TcpEffect.cookieSynAckSent seatedRow sent eff).probes_unanswered = 0#u8 :=
   SeatedFacts.ka_off_probes (run.seatedFacts)
 
 /-- `probe_sync` of the seated row. -/
 theorem seated_probe_sync
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
-    HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state →
-                       ((TcpEffect.cookieSynAckSent seatedRow sent).retrans.probe_seen = true ↔
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state →
+                       ((TcpEffect.cookieSynAckSent seatedRow sent eff).retrans.probe_seen = true ↔
                          ((withPrefix (seatInc inc p a r rm s sm).proto).any fun pe => match pe.2 with
                            | .sent x => isEffProbe (seatInc inc p a r rm s sm).agreed pe.1 x.seg | _ => false) = true) ∧
-                       ((TcpEffect.cookieSynAckSent seatedRow sent).probe_answered = conn.Answered.Yes → (TcpEffect.cookieSynAckSent seatedRow sent).retrans.probe_seen = true) :=
+                       ((TcpEffect.cookieSynAckSent seatedRow sent eff).probe_answered = conn.Answered.Yes → (TcpEffect.cookieSynAckSent seatedRow sent eff).retrans.probe_seen = true) :=
   SeatedFacts.probe_sync (run.seatedFacts) op.shape op.proto
 
 /-- `synrecv_max` of the seated row. -/
 theorem seated_synrecv_max
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    SynRecvMaxLe (TcpEffect.cookieSynAckSent seatedRow sent) :=
+    SynRecvMaxLe (TcpEffect.cookieSynAckSent seatedRow sent eff) :=
   SeatedFacts.synrecv_max (run.seatedFacts)
 
 /-- `first_syn_ack` of the seated row. -/
 theorem seated_first_syn_ack
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
-    FirstSynAckOwed (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    FirstSynAckOwed (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
   SeatedFacts.first_syn_ack (run.seatedFacts) op.shape op.proto
 
 

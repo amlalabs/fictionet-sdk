@@ -434,7 +434,7 @@ theorem crossing_karn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
         ← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a' hnp' i s]
       exact hso
   · have hna' : row.karn.active = false := by rw [← hkoff hoffS]; exact hna
-    intro i s n hi hget hss hso y hy hlt hocc
+    intro i s n hi hget hck hss hso y hy hlt hocc
     have hil : i < (entries inc.log).length := by
       by_contra hge
       have hle : (entries inc.log).length ≤ i := Nat.le_of_not_lt hge
@@ -448,7 +448,7 @@ theorem crossing_karn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
         (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take hnp' i)] at hss
     rw [TcpLayerTopHandshakePreEstRxTrace.sentOnce_snoc_rx a' _ x m hil s,
       ← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a' hnp' i s] at hso
-    rcases k2 hstoff hna' i s n hil hget hss hso y (by rw [← huna]; exact hy)
+    rcases k2 hstoff hna' i s n hil hget (karnCookie_prefix hck) hss hso y (by rw [← huna]; exact hy)
         (by rw [← hmx]; exact hlt) hocc with
       ⟨k, t, r, hik, hk, hgk⟩ | ⟨k, e, hik, hk, hgk, he⟩
     · exact Or.inl ⟨k, t, r, hik, hlen k hk, by rw [List.getElem?_append_left hk]; exact hgk⟩

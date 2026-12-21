@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Send
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.State
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ecn
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Retrans
-import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.KarnFalse
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Karn
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Reads.Facts
 
 /-!
@@ -45,20 +45,20 @@ variable {M Bf Rn Rw Ow : Type}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {at_ : Usize} {seatedRow : conn.Conn Bf Rn}
   {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
-  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
 /-- The shared facts of the seated row's match, from the run, the record's
 side, the seat's numbers and the listener's port. -/
 theorem Run.seat
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296)
     (hsent : sent.val = start.val + 1)
     (localPort : ends.local_port = row.ends.local_port) :
-    Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y
+    Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y
       start sent :=
   { acc := run.acceptedFacts
     listening := run.listening
@@ -69,14 +69,14 @@ theorem Run.seat
     startVal := hstart
     sentVal := hsent }
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- **Every field of the seated row's match but `karn_sync`.** -/
 theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    ∀ f : Fld, f ≠ .karn_sync → SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm f := by
+    ∀ f : Fld, f ≠ .karn_sync → SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm f := by
   intro f hf
-  have off : ∀ g : Fld, g.offIn (seatRow accepted ackOwed start sent).state = true →
-      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm g :=
+  have off : ∀ g : Fld, g.offIn (seatRow accepted ackOwed start sent eff).state = true →
+      SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm g :=
     fun g hg => Fld.off_holds g hg
   cases f
   case in_names => exact seat_in_names h
@@ -170,25 +170,16 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
   case passive_binding_sync => exact seat_passive_binding_sync h
   case release_orphaned => exact seat_release_orphaned h
 
-/-- **The seated row does not match the seated log** (`karn_sync` fails), so
-the SYN-RECEIVED go lemmas' `hm` premise is false for it. -/
-theorem seat_not_rowMatchesInc (h : SEAT) :
-    ¬ RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
-      (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) :=
-  fun hm => seat_not_karn_sync h (rowMatchesInc_field hm .karn_sync)
-
-/-- The match holds exactly when `karn_sync` does. -/
-theorem seat_rowMatchesInc_iff (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
+/-- **The seated row matches the seated log.** -/
+theorem seat_rowMatchesInc (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
-        (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) ↔
-      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
-  refine ⟨fun hm => rowMatchesInc_field hm .karn_sync, fun hk => rowMatchesInc_ofFields fun f => ?_⟩
-  by_cases hf : f = .karn_sync
-  · subst hf; exact hk
-  · exact seat_field h r1 f hf
+      (seatRow accepted ackOwed start sent eff) (seatInc inc p a r rm s sm) :=
+  rowMatchesInc_ofFields fun f => by
+    by_cases hf : f = .karn_sync
+    · subst hf; exact seat_karn_sync h
+    · exact seat_field h r1 f hf
 
 #print axioms seat_field
-#print axioms seat_not_rowMatchesInc
-#print axioms seat_rowMatchesInc_iff
+#print axioms seat_rowMatchesInc
 
 end TcpLayerCookieSeatedPremises

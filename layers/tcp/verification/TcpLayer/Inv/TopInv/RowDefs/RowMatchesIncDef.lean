@@ -455,6 +455,10 @@ structure RowMatchesInc {Bf Rn : Type}
     ∀ y t0 r0, outstanding (sndState inc.agreed inc.proto) y = true →
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y = some (t0, r0) →
       r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto
+  /-- Karn's marker against the log (RFC 6298 section 3). Without Timestamps and with the
+  marker off, every outstanding octet of a segment sent once was followed by an RTT sample,
+  a loss signal or a retransmission, except the <SYN> of a cookie incarnation's rebuilt
+  <SYN,ACK>: the spec's own exception, `RttPerRttOkWith cookie` (DEVIATIONS 5). -/
   karn_sync         : HasFourTuple row.state →
     (row.karn.active = true →
       let tr := entries inc.log
@@ -467,6 +471,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.agreed.stamps = .Off → row.karn.active = false →
       let tr := entries inc.log
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+        (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
         streamSend inc.agreed (proj (tr.take i)) s.seg = true →
         sentOnce inc.agreed tr i s →
         ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
@@ -795,5 +800,16 @@ theorem syn_ack_ts_stamps_of_synSent {Bf Rn : Type}
   rw [hsyns] at hf
   exact ((hm.syn_ack_ts_stamps (by rw [hst]; trivial) s hf).1 hst).elim
 
+
+/-- The cookie premise of `karn_sync`'s second clause for a log whose own events extend
+`own`: a later log without a rebuilt event had none before. -/
+theorem karnCookie_prefix {own sfx : List (Ev Msg)} {b : Bool}
+    (h : (own ++ sfx).any Ev.isRebuilt = false ∨ b = false) :
+    own.any Ev.isRebuilt = false ∨ b = false := by
+  rcases h with h | h
+  · left
+    rw [List.any_append, Bool.or_eq_false_iff] at h
+    exact h.1
+  · exact Or.inr h
 
 end TcpLayerTopInv

@@ -108,17 +108,20 @@ theorem synAck_isSome {codec : cookie.CookieCodec} {ends : conn.Ends} {isn : U32
 
 /-- `cookie_of` answers an MSS exactly when a cookie was sent under 120 s
 ago, the segment's SYN, ACK and RST bits are ACK alone, the host has a key
-and `validate` answers an MSS for SEG.SEQ-1 and SEG.ACK-1. -/
+and `validate` answers an MSS for SEG.ACK-1 with ISN SEG.SEQ-1 (an ACK) or
+with ISN SEG.SEQ (a window probe). -/
 theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     {codec : cookie.CookieCodec} (keyed : s.cookies = some codec) {ends : conn.Ends}
-    {seg : arrive.Seg} {now : U64} {r : Option U16}
+    {seg : arrive.Seg} {now : U64} {r : Option (U16 × U32)}
     (run : cookie.Tcp.cookie_of mem s ends seg now = ok r) :
     r.isSome = true ↔
       ∃ sentAt, s.cookieSentAt = some sentAt ∧
         core.num.U64.saturating_sub now sentAt < 120000#u64 ∧
         seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK ∧
-        ∃ mss, cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
-          (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss) := by
+        ∃ mss, (cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
+          (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss) ∨
+          cookie.CookieCodec.validate codec ends seg.seq
+            (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss)) := by
   cases (cookie_of_effect mem s ends seg now r).mp run with
   | noCookieSent never =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -136,16 +139,19 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
     omega
   | noKey sent flags fresh noCodec =>
     rw [keyed] at noCodec; cases noCodec
-  | @validated sentAt codec' r sent flags fresh keyed' validate =>
+  | @validated sentAt codec' mss sent flags fresh keyed' validate =>
     rw [keyed] at keyed'; cases keyed'
-    constructor
-    · intro some_
-      obtain ⟨mss, rfl⟩ := Option.isSome_iff_exists.mp some_
-      exact ⟨sentAt, sent, fresh, flags, mss, validate⟩
-    · rintro ⟨t, h, -, -, mss, v⟩
-      rw [validate] at v
-      cases Library.ok_inj v
-      rfl
+    exact ⟨fun _ => ⟨sentAt, sent, fresh, flags, mss, .inl validate⟩, fun _ => rfl⟩
+  | @probed sentAt codec' mss sent flags fresh keyed' validate validateProbe =>
+    rw [keyed] at keyed'; cases keyed'
+    exact ⟨fun _ => ⟨sentAt, sent, fresh, flags, mss, .inr validateProbe⟩, fun _ => rfl⟩
+  | @invalid sentAt codec' sent flags fresh keyed' validate validateProbe =>
+    rw [keyed] at keyed'; cases keyed'
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro t _ _ _ mss v
+    rcases v with v | v
+    · rw [validate] at v; cases Library.ok_inj v
+    · rw [validateProbe] at v; cases Library.ok_inj v
 
 /-- `as_mut` of the owed ring is a function. -/
 theorem as_mut_same (mem : memory.Memory M Bf Rn Rw Ow) {o : Ow} {p p' : Slice Owed}

@@ -48,12 +48,12 @@ theorem overflow_dropped {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn
     {seg : arrive.Seg} {now : U64} {mtu : U32}
     (h : cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (some .Dropped, s2)) :
     s2 = s ∧
-      ((∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends) (mss : U16),
+      ((∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends) (mss : U16) (isn : U32),
         s.cookies = some codec ∧
         Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
         ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
         TcpEffect.Cookie.synOnly seg ≠ arrive.SYN ∧
-        cookie.Tcp.cookie_of mem s ends seg now = ok (some mss)) ∨
+        cookie.Tcp.cookie_of mem s ends seg now = ok (some (mss, isn))) ∨
       (∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends),
         s.cookies = some codec ∧
         Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
@@ -62,7 +62,7 @@ theorem overflow_dropped {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn
         mapped_source network = ok true)) := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu _).mp h with
   | held keyed slot endsOf notSyn cookie =>
-    exact ⟨rfl, .inl ⟨_, _, _, _, keyed, slot, endsOf, notSyn, cookie⟩⟩
+    exact ⟨rfl, .inl ⟨_, _, _, _, _, keyed, slot, endsOf, notSyn, cookie⟩⟩
   | mapped keyed slot endsOf syn isMapped =>
     exact ⟨rfl, .inr ⟨_, _, _, keyed, slot, endsOf, syn, isMapped⟩⟩
 
@@ -121,11 +121,11 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
-    (sg : arrive.Seg) (eff : U64) (codec : cookie.CookieCodec) {at_ : Usize} {mss : U16}
+    (sg : arrive.Seg) (eff : U64) (codec : cookie.CookieCodec) {at_ : Usize} {mss : U16} {isn : U32}
     (hends : ends_of net sp dp = ok ends)
     (hslot : Tcp.persistent_listener_slot mem s net dp = ok (some at_))
     (hkeyed : s.cookies = some codec)
-    (hcookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some mss))
+    (hcookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some (mss, isn)))
     (arr : Arriving) (t : Nat) (ht : t = eff.val)
     (hpair : arr.pair = endsToPair ends)
     (hnet : network arr.pair = some (TcpSegmentRfc.netOf ends.network))
@@ -146,17 +146,26 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       k | ⟨lw, mem_lw, takes⟩
     · rw [hpair]; exact k
     · exact absurd (hpair ▸ takes) (hnl lw mem_lw)
-  have confirms : Cookie.confirms (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) t
-      arr.seg = some mss.val := by
+  have confirms : ∃ irs, Cookie.confirms (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) t
+      arr.seg = some (mss.val, irs) := by
     cases (TcpEffect.Cookie.cookie_of_effect mem s ends sg eff _).mp hcookie with
     | validated sent flags fresh keyed validate =>
       rw [hkeyed] at keyed
       cases Option.some.inj keyed
       rw [ht]
-      exact TcpLayerCookieTag.confirms_of_validate codec ends arr.seg sg.seq sg.ack sg.flags eff mss
-        hsrc hdst hseq hack hfl flags validate
+      exact ⟨arr.seg.header.seq - 1,
+        TcpLayerCookieTag.confirms_of_validate codec ends arr.seg sg.seq sg.ack sg.flags eff mss
+          hsrc hdst hseq hack hfl flags validate⟩
+    | probed sent flags fresh keyed miss hit =>
+      rw [hkeyed] at keyed
+      cases Option.some.inj keyed
+      rw [ht]
+      exact ⟨arr.seg.header.seq,
+        TcpLayerCookieTag.confirms_of_validate_probe codec ends arr.seg sg.seq sg.ack sg.flags eff mss
+          hsrc hdst hseq hack hfl flags miss hit⟩
+  obtain ⟨_, hconf⟩ := confirms
   exact ⟨hloc, hacc, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR⟩,
-    TcpSegmentRfc.netOf ends.network, rfl, hnet, by rw [confirms]; rfl⟩
+    TcpSegmentRfc.netOf ends.network, rfl, hnet, by rw [hconf]; rfl⟩
 
 /-- The host form's rule for a bare `<SYN>` from an IPv4-mapped IPv6 source
 dropped on the cookie-overflow path (`HostForm.EvOk (.dropped t arr .mappedSyn)`). -/

@@ -58,12 +58,12 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
     (agree : ∀ i, i ≤ pre.length → ∀ nm, recordAt cs' (pre.take i) nm = recordAt cs (pre.take i) nm)
     (pairNet : network p = some net)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
     (noTcb : p ∉ (held cs' pre).tcbs)
     (listen : Holds cs' pre nm (.listen l)) (takes : l.takes p)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss) (synTaken : r.d.action = .process)
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss) (synTaken : r.d.action = .process)
     (opens : ListenOpens r.arrival)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (fresh : ∀ e ∈ rest, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
     CookieOpensOk (some tag) (pre ++ openEvents nm p r rm s sm y ym ++ rest) cs' := by
@@ -92,14 +92,14 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
   · intro i nm' x r' m' at_i rebuilt
     rcases split i with lt | rfl | rfl | rfl | le
     · rw [atPre i lt] at at_i
-      obtain ⟨p', tag', net', s', sm', y', my', peer', local', l', tagEq, pNet, xPair, next1, next2,
+      obtain ⟨p', tag', net', s', sm', y', my', peer', irs', local', l', tagEq, pNet, xPair, next1, next2,
           t1, t2, conf, noT, hold, tk, sSeg, sTaken, lOk, aSeg, arrEq, mEq⟩ :=
         oldOpens i nm' x r' m' at_i rebuilt
       have lt2 : i + 2 < pre.length := by
         by_contra ge
         rw [List.getElem?_eq_none (by omega)] at next2
         cases next2
-      refine ⟨p', tag', net', s', sm', y', my', peer', local', l', tagEq, pNet, xPair,
+      refine ⟨p', tag', net', s', sm', y', my', peer', irs', local', l', tagEq, pNet, xPair,
         by rw [atPre (i + 1) (by omega)]; exact next1, by rw [atPre (i + 2) lt2]; exact next2,
         t1, t2, conf, ?_, ?_, tk, sSeg, sTaken, lOk, aSeg, arrEq, mEq⟩
       · rw [takePre i lt.le, held_take_congr agree lt.le]; exact noT
@@ -111,7 +111,7 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
       obtain ⟨rfl, rfl⟩ := at_i
       simp only [Ev.rebuilt.injEq, Entry.received.injEq] at rebuilt
       obtain ⟨rfl, rfl⟩ := rebuilt
-      refine ⟨p, tag, net, s, sm, y, ym, peerMss, localMss, l, rfl, pairNet, rfl, ?_, ?_,
+      refine ⟨p, tag, net, s, sm, y, ym, peerMss, irs, localMss, l, rfl, pairNet, rfl, ?_, ?_,
         synAt, synAckAt, confirms, ?_, ?_, takes, synSeg, synTaken, opens, synAckSeg, arrivalEq,
         moreEq⟩
       · rw [atOpen 1 (by omega)]; rfl

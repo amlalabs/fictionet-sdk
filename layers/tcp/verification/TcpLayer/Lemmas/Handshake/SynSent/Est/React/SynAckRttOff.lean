@@ -517,7 +517,7 @@ theorem synAck_karn_none (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst 
   have hs := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match hm hst sent maxBound una
   have noProcE : NoProc (proj (entries inc.log)) := noProc
   have hunaEq : c.send.una.val = c.send.iss.val := congrArg UScalar.val una
-  intro i s n hi hget _ hss honce hsamp hcov
+  intro i s n hi hget hck hss honce hsamp hcov
   obtain ⟨y, hocc, hout, -⟩ := hcov
   have hssI : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true :=
     (TcpLayerTopHandshakeSynSentAgreedRttRules.take_streamSend inc.agreed a'
@@ -540,7 +540,7 @@ theorem synAck_karn_none (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst 
     exact sel ⟨hka, by show c.karn.seq.val ≤ ack.val; omega,
       by show c.karn.sent_at.val ≤ c.now.val; omega⟩
   · have hkf : c.karn.active = false := by simpa using hka
-    rcases (hm.karn_sync four).2 stampsOff hkf i s n hi hget hssI honceI yN (by omega)
+    rcases (hm.karn_sync four).2 stampsOff hkf i s n hi hget hck hssI honceI yN (by omega)
         (by omega) hoccN with ⟨k, t, r, -, -, hkr⟩ | ⟨k, e, hik, hk, hke, hmatch⟩
     · exact TcpLayerTopTimersTickRto.no_rtt_before_syn_ack inc.agreed (entries inc.log)
         htr.2.2.2.2.2.2.2.2.1 hs.synAcked t r (List.mem_of_getElem? hkr)

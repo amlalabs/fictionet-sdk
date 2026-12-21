@@ -58,25 +58,25 @@ theorem encodes_mss (net : Network) (seg : Segment) (m : UInt16)
     exact maxSegmentLen_ge net
 
 /-- **The rebuilt <SYN>'s octets are received as it.** -/
-theorem received_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss : Nat) :
-    Received net (synRx t net si x peerMss).bytes (.accept (synRx t net si x peerMss).seg) :=
+theorem received_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32) (peerMss : Nat) :
+    Received net (synRx t net si x isn peerMss).bytes (.accept (synRx t net si x isn peerMss).seg) :=
   (Wire.received_accept_iff_decode net _ _ _
-    (encodes_mss net (synPre x peerMss) _ rfl rfl).1).2 rfl
+    (encodes_mss net (synPre x isn peerMss) _ rfl rfl).1).2 rfl
 
 /-- **The rebuilt <SYN,ACK>'s octets are a correct encoding of it.** -/
-theorem encodes_synAckTx (t : Nat) (net : Network) (x : Segment) (localMss : Nat) :
-    Encodes net (synAckTx t net x localMss).seg (synAckTx t net x localMss).bytes :=
-  encodes_mss net (synAckPre x localMss) _ rfl rfl
+theorem encodes_synAckTx (t : Nat) (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) :
+    Encodes net (synAckTx t net x isn localMss).seg (synAckTx t net x isn localMss).bytes :=
+  encodes_mss net (synAckPre x isn localMss) _ rfl rfl
 
-theorem synAckTx_length (t : Nat) (net : Network) (x : Segment) (localMss : Nat) :
-    (synAckTx t net x localMss).bytes.length = 24 :=
-  encode_mss_length net (synAckPre x localMss) _ rfl rfl
+theorem synAckTx_length (t : Nat) (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) :
+    (synAckTx t net x isn localMss).bytes.length = 24 :=
+  encode_mss_length net (synAckPre x isn localMss) _ rfl rfl
 
 /-- The rebuilt <SYN> carries the cookie's MSS, which sets SendMSS at least
 `minSendMss` (RFC 9293 §3.7.1, MUST-15; `flooredMss`). -/
-theorem sendMss_synRx (v : IpVersion) (t : Nat) (net : Network) (si : SegmentIn) (x : Segment)
+theorem sendMss_synRx (v : IpVersion) (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32)
     (peerMss : Nat) (hlt : peerMss < 65536) :
-    SendMss v (synRx t net si x peerMss).seg (flooredMss peerMss) := by
+    SendMss v (synRx t net si x isn peerMss).seg (flooredMss peerMss) := by
   refine ⟨rfl, ?_⟩
   show flooredMss peerMss ∈ [(UInt16.ofNat peerMss).toNat].map flooredMss
   rw [UInt16.toNat_ofNat_of_lt' hlt]
@@ -86,27 +86,25 @@ theorem sendMss_synRx (v : IpVersion) (t : Nat) (net : Network) (si : SegmentIn)
 MUST-63): it arrives as the <ACK> did, and IP's record of the <ACK> says it
 was not addressed to a broadcast or multicast address and its source is
 valid and specified. -/
-theorem discardsSyn_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss : Nat)
+theorem discardsSyn_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32) (peerMss : Nat)
     (hb : si.facts.broadcastDestination = false) (hv : si.facts.sourceValid = true)
     (hu : si.facts.sourceUnspecified = false) :
-    discardsSyn (synRx t net si x peerMss).arrival = false := by
+    discardsSyn (synRx t net si x isn peerMss).arrival = false := by
   simp [discardsSyn, synRx, ackArrival, hb, hv, hu]
 
-theorem ports_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss : Nat) :
-    (synRx t net si x peerMss).seg.header.dstPort = x.header.dstPort ∧
-      (synRx t net si x peerMss).seg.header.srcPort = x.header.srcPort := ⟨rfl, rfl⟩
+theorem ports_synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32) (peerMss : Nat) :
+    (synRx t net si x isn peerMss).seg.header.dstPort = x.header.dstPort ∧
+      (synRx t net si x isn peerMss).seg.header.srcPort = x.header.srcPort := ⟨rfl, rfl⟩
 
-theorem ports_synAckTx (t : Nat) (net : Network) (x : Segment) (localMss : Nat) :
-    (synAckTx t net x localMss).seg.header.srcPort = x.header.dstPort ∧
-      (synAckTx t net x localMss).seg.header.dstPort = x.header.srcPort := ⟨rfl, rfl⟩
+theorem ports_synAckTx (t : Nat) (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) :
+    (synAckTx t net x isn localMss).seg.header.srcPort = x.header.dstPort ∧
+      (synAckTx t net x isn localMss).seg.header.dstPort = x.header.srcPort := ⟨rfl, rfl⟩
 
 /-- The rebuilt <SYN,ACK> acknowledges the rebuilt <SYN>: SEG.ACK = SEG.SEQ+1 of it. -/
-theorem synAckTx_ack (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss localMss : Nat) :
-    (synAckTx t net x localMss).seg.header.ack = (synRx t net si x peerMss).seg.header.seq + 1 := by
-  show x.header.seq = x.header.seq - 1 + 1
-  rw [UInt32.sub_add_cancel]
+theorem synAckTx_ack (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (isn : UInt32) (peerMss localMss : Nat) :
+    (synAckTx t net x isn localMss).seg.header.ack = (synRx t net si x isn peerMss).seg.header.seq + 1 := rfl
 
-theorem synAckTx_mssValues (t : Nat) (net : Network) (x : Segment) (localMss : Nat) :
-    (synAckTx t net x localMss).seg.mssValues = [(UInt16.ofNat localMss).toNat] := rfl
+theorem synAckTx_mssValues (t : Nat) (net : Network) (x : Segment) (isn : UInt32) (localMss : Nat) :
+    (synAckTx t net x isn localMss).seg.mssValues = [(UInt16.ofNat localMss).toNat] := rfl
 
 end TcpLayerCookieValid

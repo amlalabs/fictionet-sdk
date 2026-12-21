@@ -566,7 +566,7 @@ theorem synAck_karn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   simp only [Fld.holds]
   intro _
   refine ⟨fun ha => (by rw [hk] at ha; cases ha), fun _ _ => ?_⟩
-  intro _ _ _ _ _ _ _ y hy hlt _
+  intro _ _ _ _ _ _ _ _ y hy hlt _
   rw [heq] at hy
   exact absurd (Nat.lt_of_le_of_lt hy hlt) (Nat.lt_irrefl _)
 

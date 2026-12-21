@@ -565,7 +565,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       exact fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
-        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hck hss honce y hy1 hy2 hocc => ?_⟩
         · obtain ⟨h1, h2, i0, s0, n0, hi0, hget, hs_at, hss, honce, hocc⟩ := k1 ha
           exact ⟨h1, h2, i0, s0, n0, by simp; omega, by rwa [getElem?_snoc_lt hi0], hs_at,
             by rwa [take_snoc_le _ _ (by omega)],
@@ -575,7 +575,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
           rw [getElem?_snoc_lt hi0_lt] at hget
           rw [take_snoc_le _ _ (by omega)] at hss
           have honce' := (sentOnce_snoc_icmp inc.agreed (entries inc.log) t ie hi0_lt s0).mp honce
-          rcases k2 hoff hnf i0 s0 n0 hi0_lt hget hss honce' y hy1 hy2 hocc with
+          rcases k2 hoff hnf i0 s0 n0 hi0_lt hget (karnCookie_prefix hck) hss honce' y hy1 hy2 hocc with
             ⟨k0, tk, rk, hik, hklt, hgetk⟩ | ⟨k0, ek, hik, hklt, hgetk, hm⟩
           · exact Or.inl ⟨k0, tk, rk, hik, by simp; omega, by rwa [getElem?_snoc_lt hklt]⟩
           · refine Or.inr ⟨k0, ek, hik, by simp; omega, by rwa [getElem?_snoc_lt hklt], ?_⟩

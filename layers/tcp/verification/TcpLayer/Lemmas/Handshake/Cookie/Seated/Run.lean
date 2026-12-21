@@ -37,8 +37,8 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The seated row in closed form: the accepted row with its window edge at
 RCV.NXT, its ACK owed as `ackOwed`, every send sequence variable and the
 recovery point at `start` (`seat_iss`), then SND.NXT and SND.MAX at `sent`. -/
-def seatRow (accepted : conn.Conn Bf Rn) (ackOwed : Bool) (start sent : U64) : conn.Conn Bf Rn :=
-  TcpEffect.cookieSynAckSent (TcpEffect.seated (TcpEffect.cookieAnnounced accepted ackOwed) start) sent
+def seatRow (accepted : conn.Conn Bf Rn) (ackOwed : Bool) (start sent now : U64) : conn.Conn Bf Rn :=
+  TcpEffect.cookieSynAckSent (TcpEffect.seated (TcpEffect.cookieAnnounced accepted ackOwed) start) sent now
 
 /-- A run of `open_cookie_listener` that seats the confirmation `sg` on the
 row `row` in LISTEN at slot `at_` of the host `s`, read as the go lemmas need
@@ -48,7 +48,7 @@ structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg))
     (l : List (TcpProtoSpec.HostCalls.CallsEv Msg)) (at_ : Usize) (row : conn.Conn Bf Rn) (eff : U64)
-    (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (accepted : conn.Conn Bf Rn)
+    (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32) (accepted : conn.Conn Bf Rn)
     (ackOwed : Bool) (seatedRow : conn.Conn Bf Rn) (sent : U64) : Prop where
   rows : RowsInv mem laws config key cookieKey deviceMtu s cs l
   notBefore : NotBeforeInv deviceMtu mem laws s cs l
@@ -57,7 +57,7 @@ structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   accept : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } (some peerMss) none
-    fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu = ok accepted
+    fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu = ok accepted
   seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -71,12 +71,12 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64}
 
 /-- The accepted row's facts the ordinary listener SYN receipt installs. -/
 theorem Run.rowFacts
-    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row accepted ends eff :=
   TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf (cookieKey := cookieKey) (deviceMtu := deviceMtu) run.rows
@@ -85,12 +85,12 @@ theorem Run.rowFacts
 /-- The seated row in closed form: ISS at SEG.ACK-1 lifted by one cycle and
 the <SYN,ACK> sent, SND.NXT = SND.MAX = ISS + 1. -/
 theorem Run.closed
-    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
     ∃ start : U64,
       start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296 ∧
       sent.val = start.val + 1 ∧
-      TcpEffect.cookieSynAckSent seatedRow sent = seatRow accepted ackOwed start sent := by
+      TcpEffect.cookieSynAckSent seatedRow sent eff = seatRow accepted ackOwed start sent eff := by
   have u32Size : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
   have quietUrgent :

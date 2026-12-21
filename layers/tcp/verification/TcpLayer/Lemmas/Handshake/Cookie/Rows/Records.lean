@@ -60,7 +60,8 @@ theorem seated_recordsStep
     (hs2_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some c'))
     (hs2_ne : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hr'_gen : c'.generation = row.generation) (hest : c'.state = .Established)
+    (hr'_gen : c'.generation = row.generation) (hfour : HasFourTuple c'.state)
+    (hnfw2 : c'.state ≠ .FinWait2)
     -- The witness after the take: the host's reading (part b2), `RowsInv`
     -- (`seated_rowsInv`), `NotBeforeInv` and `DueInv` (part c).
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -97,10 +98,10 @@ theorem seated_recordsStep
       by_cases named : n ∈ names (toHostLog l)
       · exact .inl (by simp [TcpLayerCookieHost2.seatedLogs, hn, named])
       · exact .inr (by simp [TcpLayerCookieHost2.seatedLogs, hn, named]))
-    hslot hs2_at (fun _ => ?_) (fun _ => .of_four (by rw [hest]; trivial))
+    hslot hs2_at (fun _ => ?_) (fun _ => .of_four hfour)
   rw [TcpLayerCookieInv.recordId_eq hr'_gen]
   simp only [TcpLayerCookieHost2.seatedLogs, ↓reduceIte]
-  exact LastRecords.snoc hrecords (fun _ finWait2 => by rw [hest] at finWait2; cases finWait2) hretry
+  exact LastRecords.snoc hrecords (fun _ finWait2 => False.elim (hnfw2 finWait2)) hretry
 
 #print axioms seated_recordsStep
 

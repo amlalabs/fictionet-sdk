@@ -50,11 +50,11 @@ theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg}
-    {ends : conn.Ends} {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool}
+    {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool}
     {seatedRow : conn.Conn Bf Rn} {sent : U64}
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val + 20 ≤
+    (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.receive_mss.val + 20 ≤
       tcpDeviceMms .v4 deviceMtu.val := by
   obtain ⟨start, -, -, heq⟩ := run.closed
   rw [heq]
@@ -64,31 +64,31 @@ theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 /-- **The protocol log of a seated cookie open meets the event rules.** -/
 theorem seatValidHyp : SeatValidHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
     seatedRow sent nm inc net tag p si x q bytes sack sackLen ce reply c' ctx hrecv _hlocal _hopts
     _hroute hbcast hvalid hspec hgrp
   have sh := ctx.op.shape
   have hlm := seated_receiveMss_le ctx.run
   have hpm : peerMss.val < 65536 := by have := peerMss.hBounds; simpa using this
-  have hmss := sendMss_synRx net.version eff.val net si x peerMss.val hpm
+  have hmss := sendMss_synRx net.version eff.val net si x (UInt32.ofBitVec peerIsn.bv) peerMss.val hpm
   refine TcpLayerCookieHost.cookie_open_valid config.receive_bytes key net _ sh rfl rfl rfl rfl rfl rfl rfl
-    (received_synRx _ _ _ _ _) (discardsSyn_synRx _ _ _ _ _ hbcast hvalid hspec) hgrp hmss rfl
+    (received_synRx _ _ _ _ _ _) (discardsSyn_synRx _ _ _ _ _ _ hbcast hvalid hspec) hgrp hmss rfl
     rfl (fun cap h => by simp [tcpLocalConfigOf] at h) (Nat.le_refl _) (fun h => by cases h)
     ⟨TcpLayerTopTimersRowEmitResidual.isnClockOk_tcp _ _,
       TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp _⟩
     (agreedOk_rs net.version _ _ sh hmss rfl rfl rfl rfl)
     (sendOk_synAck config.receive_bytes key net _ sh rfl rfl (by rw [sh.r_data]; decide)
-      (synAckTx_ack _ _ _ _ _ _) ctx.run.range
+      (synAckTx_ack _ _ _ _ _ _ _) ctx.run.range
       (by
         intro v hv
         rw [synAckTx_mssValues, List.mem_singleton] at hv
         subst hv
-        have hmod : (UInt16.ofNat (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val).toNat ≤
-            (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val := by
+        have hmod : (UInt16.ofNat (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.receive_mss.val).toNat ≤
+            (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.receive_mss.val := by
           have := TcpProtoSpec.HostCalls.tcpDeviceMms_le .v4 deviceMtu.val
           rw [UInt16.toNat_ofNat_of_lt' (by show _ < 65536; omega)]
         omega)
-      rfl rfl rfl rfl rfl rfl rfl (encodes_synAckTx _ _ _ _)
+      rfl rfl rfl rfl rfl rfl rfl (encodes_synAckTx _ _ _ _ _)
       (by rw [synAckTx_length]))
     ⟨Nat.le_refl _, Nat.le_refl _⟩ ?_ (fun cap h => by simp [tcpLocalConfigOf] at h)
     (agreedOk_rsy net.version _ _ sh hmss rfl rfl rfl rfl)

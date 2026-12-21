@@ -1,6 +1,8 @@
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatsAt
 import TcpLayer.Step.Handshake.Arrive.Cookie.ListenSeatedWith
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Take
+import TcpLayer.Lemmas.Handshake.Cookie.Probe.Take
+import TcpLayer.Lemmas.Handshake.Cookie.Confirms
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Front
 
 /-!
@@ -43,6 +45,7 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu after L h)
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs L)
     (notBefore : NotBeforeInv deviceMtu mem laws after cs L)
+    (clockAfter : after.clock = clock)
     (advance : Tcp.step_clock mem start startNow = ok (clock, clocked))
     (lookup : ListenLookup mem clocked after net decoded clock at_)
     (slot : SlotSome mem after at_ row) (lis : row.state = .Listen)
@@ -52,11 +55,11 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (seated : SeatedRun mem after at_ net decoded sg syns clock deviceMtu) :
     ∃ r final, Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
       ok (r, final) := by
-  obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, back, free, sent, keyc, bits,
+  obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, peerIsn, back, free, sent, keyc, bits,
     slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
     synAckEnd⟩ := seated
   have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg syns clock
-      deviceMtu = ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :=
+      deviceMtu = ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :=
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
@@ -77,15 +80,20 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     rw [← same, hrow] at read
     exact (Option.some.inj (TcpLayerScoreboard.ok_inj read)).symm
   rw [hlistener] at slotMut acceptSyn
-  have run : Run mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss
+  have run : Run mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss peerIsn
       accepted (TcpEffect.cookieAckOwed accepted free) seatedRow sent :=
     ⟨rows, notBefore, slot, lis, by rw [TcpLayerCookieCompose.accept_now]; exact acceptSyn, seatIss,
       synAckEnd, rel.clock_inv.device_mtu_range⟩
   obtain ⟨x, -, -, hrel, hfit, -⟩ := TcpLayerCookieCompose.ack_segment dec segEq
-  obtain ⟨_sack, _sackLen, _ce1, _c1, _back3, _arrives, _est, _write3, taken⟩ :=
-    TcpLayerCookieCompose.seat_take (ce := ce) advance lookup dec segEq ign run confirm slotMut
-      readEnds bits hrel hfit
-  exact ⟨_, _, taken⟩
+  rcases TcpLayerCookieConfirms.isn_cases mem cookieOk with acked | probe
+  · obtain ⟨_sack, _sackLen, _ce1, _c1, _back3, _arrives, _est, _write3, taken⟩ :=
+      TcpLayerCookieCompose.seat_take (ce := ce) advance lookup dec segEq ign run acked confirm slotMut
+        readEnds bits hrel hfit
+    exact ⟨_, _, taken⟩
+  · obtain ⟨_sack, _sackLen, _ce1, _c1, _back3, _arrives, _nonProc, _owes, _ackOwed, _rowEq, _write3, taken⟩ :=
+      TcpLayerCookieProbe.probe_take (ce := ce) advance lookup dec segEq ign run probe confirm slotMut
+        readEnds bits hrel hfit (by rw [← clockAfter]; exact rel.clock_inv.clock_lt_far)
+    exact ⟨_, _, taken⟩
 
 /-- **An arrival the confirm hook seats returns** (RFC 4987 §3.6), whatever
 the network and the device MTU: the row's tick (`listenTick_with`) and the
@@ -106,12 +114,12 @@ theorem listen_seated_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     ∃ s', (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
   obtain ⟨sy, ce, at_, row, eff, s0, s2, sg, hfind, hslot, hlis, clock, equiv, tick, segEq, ign,
     seated, publicRun⟩ := seats
-  obtain ⟨events, hRel2, -, hclk0, lookup, hslot2, -, bump, -⟩ :=
+  obtain ⟨events, hRel2, hclkAfter, hclk0, lookup, hslot2, -, bump, -⟩ :=
     listenTick_with hRel clock equiv hfind hslot hlis tick reads rows notBefore due
   obtain ⟨-, cs', -, rows', notBefore', -, -⟩ :=
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   obtain ⟨r, final, run⟩ :=
-    seat_returns ce hRel2 rows' notBefore' hclk0 lookup hslot2 hlis decode segEq ign seated
+    seat_returns ce hRel2 rows' notBefore' hclkAfter hclk0 lookup hslot2 hlis decode segEq ign seated
   exact ⟨final, publicRun r final run⟩
 
 end TcpLayerCookieListenSplit

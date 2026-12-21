@@ -84,14 +84,14 @@ end Log
 
 /-- The <ACK> acknowledges our <SYN>: SND.UNA moves to ISS + 1. -/
 theorem sndState_rsy_una (a : Agreed) {r : Rx} {s : Tx} {y : Rx}
-    (sh : TcpLayerCookieTrace.Shape r s y) :
+    (sh : TcpLayerCookieTrace.Shape r s y) (ackTaken : y.d.action = .process) :
     (sndState a [.received r, .sent s, .received y]).una = s.seg.header.seq + 1 := by
   rw [show [Event.received r, .sent s, .received y] = [.received r, .sent s] ++ [.received y] from rfl,
     TcpLayerCookieTrace.sndState_snoc']
   obtain ⟨hiss, huna, hnxt, hsa⟩ := TcpLayerCookieTrace.sndState_rs a sh
   have hk : s.seg.header.seq + 1 = y.seg.header.ack := by rw [sh.s_seq]; simp
   unfold sndStep
-  simp only [sh.y_taken, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some,
+  simp only [ackTaken, sh.y_ack, hiss, beq_self_eq_true, Bool.true_and, Option.isSome_some,
     ↓reduceIte]
   have hlt : lt32 s.seg.header.seq (s.seg.header.seq + 1) = true := by
     have h := TcpLayerCookieTrace.lt32_pred (s.seg.header.seq + 1)

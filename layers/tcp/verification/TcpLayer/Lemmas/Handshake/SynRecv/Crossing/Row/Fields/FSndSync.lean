@@ -677,7 +677,7 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc devic
   have hkact : (finalRow row eff k).karn.active = row.karn.active := hka
   have hstamps : (finalRow row eff k).agreed.stamps = row.agreed.stamps := hst
   rw [hkact, hstamps]
-  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hck hss hso y hy1 hy2 hocc => ?_⟩
   · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
     have hso' := (TcpLayerTopAgreedSameRttRules.sentOnce_same _ _ hS i s).mp hso
     refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,
@@ -705,7 +705,7 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc devic
         (by rw [take_snoc_of_le (Nat.le_of_lt hjlt)]; exact hss') y0 hy0 (fun l0 hl1 hl2 => by
           rw [take_snoc_of_le (by omega)]; exact hall l0 hl1 hl2)
     have hso1 := (TcpLayerTopAgreedSameRttRules.sentOnce_same _ _ hS i s).mpr hso0
-    rcases hk2 hoff hfa i s n hlt_i hi hss hso1 y hy1 hy2 hocc with
+    rcases hk2 hoff hfa i s n hlt_i hi (karnCookie_prefix hck) hss hso1 y hy1 hy2 hocc with
       ⟨kk, t, r, hik, hkl, hk⟩ | ⟨kk, e0, hik, hkl, hk, hmatch_e⟩
     · exact Or.inl ⟨kk, t, r, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk⟩
     · refine Or.inr ⟨kk, e0, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk, ?_⟩

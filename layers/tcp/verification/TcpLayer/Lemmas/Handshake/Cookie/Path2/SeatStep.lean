@@ -132,13 +132,13 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
     (net : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (syns : Syns) (eff : U64) (mtu : U32) : Prop
   | mk {codec : cookie.CookieCodec} {row2 listener accepted seatedRow : conn.Conn Bf Rn}
-      {ends : conn.Ends} {peerMss : U16} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
+      {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
       (key : s.cookies = some codec)
       (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row2))
       (state : row2.incarnation.state = .Listen)
       (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
-      (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some peerMss))
+      (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some (peerMss, peerIsn)))
       (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu s mtu) ≠ 0#u64)
       (admitted : syn_ignored_at syns net = ok false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
@@ -146,7 +146,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-        fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff
+        fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff
           (TcpEffect.confirmMtu s mtu) = ok accepted)
       (room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

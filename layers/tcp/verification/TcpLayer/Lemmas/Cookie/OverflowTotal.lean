@@ -80,10 +80,22 @@ theorem cookie_of_total {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw 
           exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
             (.noKey sent flags fresh keyed)⟩
         | some codec =>
-          obtain ⟨r, hv⟩ := validate_total codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
+          obtain ⟨r1, hv1⟩ := validate_total codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
             (core.num.U32.wrapping_sub seg.ack 1#u32) now
-          exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
-            (.validated sent flags fresh keyed hv)⟩
+          cases r1 with
+          | some mss =>
+            exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
+              (.validated sent flags fresh keyed hv1)⟩
+          | none =>
+            obtain ⟨r2, hv2⟩ := validate_total codec ends seg.seq
+              (core.num.U32.wrapping_sub seg.ack 1#u32) now
+            cases r2 with
+            | some mss =>
+              exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
+                (.probed sent flags fresh keyed hv1 hv2)⟩
+            | none =>
+              exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
+                (.invalid sent flags fresh keyed hv1 hv2)⟩
     · exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr (.wrongFlags sent flags)⟩
 
 theorem syn_ack_total (codec : cookie.CookieCodec) (ends : conn.Ends) (isn : U32) (peerMss adv : U16)

@@ -69,9 +69,9 @@ theorem no_rebuilt_of_quiet_suffix {tag : Option Cookie.Tag} {log ext : List (Ho
     rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
     exact at_k
   rcases h.2 _ nm x en at_j rebuilt with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, pos, x', r, m, before, isRecv⟩
-  · obtain ⟨p, _, _, _, _, y, my, _, _, _, -, -, -, -, h2, -⟩ := h.1 _ nm x r m at_j rebuilt
+  · obtain ⟨p, _, _, _, _, y, my, _, _, _, _, -, -, -, -, h2, -⟩ := h.1 _ nm x r m at_j rebuilt
     exact ackInExt _ _ y my (by omega) h2 rfl
-  · obtain ⟨p, _, _, _, _, y, my, _, _, _, -, -, -, -, h2, -⟩ := h.1 _ nm x' r m before isRecv
+  · obtain ⟨p, _, _, _, _, y, my, _, _, _, _, -, -, -, -, h2, -⟩ := h.1 _ nm x' r m before isRecv
     exact ackInExt _ _ y my (by omega) h2 rfl
 
 end TcpLayerCookie

@@ -177,6 +177,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           occupies s.seg (UInt32.ofNat (row'.karn.seq.val - 1)) = true) ∧
       (row'.agreed.stamps = .Off → row'.karn.active = false →
         ∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) →
+          (last'.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
           sentOnce last'.agreed tr' i s →
           ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
@@ -365,7 +366,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     obtain ⟨k1, k2⟩ := hm.karn_sync hft0
     rw [htr', show last'.agreed = last.agreed from rfl, hkarn, huna, hmax, hag]
     have htr_def : entries last.log = tr := rfl
-    refine ⟨fun hact => ?_, fun hoff hnf i s n hlti hi hss hso y hy1 hy2 hocc => ?_⟩
+    refine ⟨fun hact => ?_, fun hoff hnf i s n hlti hi hck hss hso y hy1 hy2 hocc => ?_⟩
     · obtain ⟨h1, h2, i, s, n, hlti, hi, ht, hss, hso, hocc⟩ := k1 hact
       rw [htr_def] at hlti hi hss hso
       exact ⟨h1, h2, i, s, n, by simp; omega, by rw [List.getElem?_append_left hlti]; exact hi, ht,
@@ -377,7 +378,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         subst heq; simp at hi; exact dataUser_ne_sent he s n hi
       rw [List.getElem?_append_left hlti'] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlti')] at hss
-      rcases k2 hoff hnf i s n hlti' hi hss ((hsentOnce_iff i s hlti').mp hso) y hy1 hy2 hocc with
+      rcases k2 hoff hnf i s n hlti' hi (karnCookie_prefix hck) hss ((hsentOnce_iff i s hlti').mp hso) y hy1 hy2 hocc with
         ⟨k, t, r, hik, hltk, hk⟩ | ⟨k, ev0, hik, hltk, hk, hme⟩
       · rw [htr_def] at hltk hk
         exact Or.inl ⟨k, t, r, hik, by simp; omega, by rw [List.getElem?_append_left hltk]; exact hk⟩

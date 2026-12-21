@@ -99,7 +99,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
   {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -108,14 +108,14 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- **The final row's loss-recovery record** with Karn's clause given (see the
 module comment). -/
 theorem seated_final_rowRecovery_of_karn
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
     {ym : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
     {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
@@ -131,11 +131,11 @@ theorem seated_final_rowRecovery_of_karn
   -- the seated row: the state `accept_syn` cleared
   obtain ⟨start, hstart, hsent, hc⟩ := run.closed
   have acc := run.acceptedFacts
-  have cold : (TcpEffect.cookieSynAckSent seatedRow sent).send_cold = conn.SendCold.EMPTY := by rw [hc]; exact run.acceptedCold
-  have none0 : (TcpEffect.cookieSynAckSent seatedRow sent).retrans.first_handoff = .None := by rw [hc]; exact acc.firstHandoff
-  have sackOff : (TcpEffect.cookieSynAckSent seatedRow sent).agreed.sack = .Off := by rw [hc]; exact acc.sack
-  have issStart : (TcpEffect.cookieSynAckSent seatedRow sent).send.iss.val = start.val := by rw [hc]; rfl
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hcdef
+  have cold : (TcpEffect.cookieSynAckSent seatedRow sent eff).send_cold = conn.SendCold.EMPTY := by rw [hc]; exact run.acceptedCold
+  have none0 : (TcpEffect.cookieSynAckSent seatedRow sent eff).retrans.first_handoff = .None := by rw [hc]; exact acc.firstHandoff
+  have sackOff : (TcpEffect.cookieSynAckSent seatedRow sent eff).agreed.sack = .Off := by rw [hc]; exact acc.sack
+  have issStart : (TcpEffect.cookieSynAckSent seatedRow sent eff).send.iss.val = start.val := by rw [hc]; rfl
+  set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hcdef
   set inc' := openInc inc p a r rm s sm y ym es with hinc'
   have k := g.keep
   have f := g.facts
@@ -186,7 +186,7 @@ theorem seated_final_rowRecovery_of_karn
     rw [hmx, issStart, hq, sh.s_seq, hstart, op.ackSeg.ack, u32_lift_succ _ sg.ack.hBounds _ rfl]
     simp
   obtain ⟨hissRS, hunaRS, hnxtRS, -⟩ := TcpLayerCookieTrace.sndState_rs a sh
-  have hunaRSY := sndState_rsy_una a sh
+  have hunaRSY := sndState_rsy_una a sh op.ackTaken
   have hlt : lt32 q (q + 1) = true := by
     have h := TcpLayerCookieTrace.lt32_pred (q + 1)
     rwa [show q + 1 - 1 = q by simp] at h

@@ -4,12 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
@@ -103,7 +106,8 @@ def cookie.Tcp.open_cookie_listener
       let o1 ← cookie.Tcp.cookie_of memoryMemoryInst self ends seg now
       match o1 with
       | none => ok self
-      | some _ =>
+      | some p =>
+        let (peer_mss, peer_isn) := p
         let i ← conn.device_mss ends.network mtu
         if i = 0#u64
         then ok self
@@ -119,18 +123,17 @@ def cookie.Tcp.open_cookie_listener
             | none => let t := row_mut_back none
                       ok { self with rows := t }
             | some row1 =>
-              let i1 ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
               let row2 ←
                 user.Conn.accept_syn_with_mtu
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                  o1 none fictionet_proto_tcp.segment.Permitted.No
+                  (some peer_mss) none fictionet_proto_tcp.segment.Permitted.No
                   {
                     seg
                       with
-                      seq := i1,
+                      seq := peer_isn,
                       ack := 0#u32,
                       flags := arrive.SYN,
                       urgent := 0#u16,
@@ -138,7 +141,7 @@ def cookie.Tcp.open_cookie_listener
                       text := 0#usize,
                       stamps := none
                   } ends now mtu
-              let i2 ←
+              let i1 ←
                 conn.Conn.room
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -160,10 +163,10 @@ def cookie.Tcp.open_cookie_listener
                         }
                   }
               let b2 ←
-                if i2 != 0#u64
+                if i1 != 0#u64
                 then ok true
                 else ok row2.incarnation.ack_owed
-              let i3 ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
+              let i2 ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
               let row3 ←
                 user.Conn.seat_iss
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -185,10 +188,14 @@ def cookie.Tcp.open_cookie_listener
                                   edge := row2.incarnation.recv.next
                               }
                         }
-                  } i3
+                  } i2
               let sent ← row3.incarnation.send.iss + 1#u64
-              let t :=
-                row_mut_back (some
+              let i3 ←
+                conn.Conn.rto_ms
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                   {
                     row3
                       with
@@ -203,6 +210,36 @@ def cookie.Tcp.open_cookie_listener
                                   next := sent, max := sent
                               }
                         }
+                  }
+              let i4 ← lift (core.num.U64.saturating_add now i3)
+              let row4 ←
+                conn.Conn.set_retransmit
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row3
+                      with
+                      incarnation :=
+                        {
+                          row3.incarnation
+                            with
+                            send :=
+                              {
+                                row3.incarnation.send
+                                  with
+                                  next := sent, max := sent
+                              }
+                        }
+                  } i4
+              let t :=
+                row_mut_back (some
+                  {
+                    row4
+                      with
+                      incarnation :=
+                        { row4.incarnation with resend := conn.Resend.No }
                   })
               ok { self with rows := t }
     else ok self

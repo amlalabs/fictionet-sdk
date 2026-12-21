@@ -43,15 +43,15 @@ theorem seated_row_with_mtu
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
     {listener accepted seatedRow : conn.Conn B E} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu bR bM eR eM listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss bR bM eR eM
       (cookieAnnounced accepted (cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent) :
-    let c := cookieSynAckSent seatedRow sent
+    let c := cookieSynAckSent seatedRow sent now
     c.incarnation.state = .SynReceived ∧
     c.incarnation.ends = ends ∧
     c.bound = listener.bound ∧
@@ -72,7 +72,7 @@ theorem seated_row_with_mtu
     c.incarnation.send.wl1 = c.incarnation.recv.irs ∧
     c.incarnation.send.fin = .None ∧
     c.incarnation.congestion.recover = c.incarnation.send.iss ∧
-    c.incarnation.recv.irs.val = seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 ∧
+    c.incarnation.recv.irs.val = seq.CYCLE.val + peerIsn.val ∧
     c.incarnation.recv.next.val = c.incarnation.recv.irs.val + 1 ∧
     c.incarnation.recv.edge = c.incarnation.recv.next ∧
     c.incarnation.recv.fin = false ∧
@@ -84,7 +84,7 @@ theorem seated_row_with_mtu
     c.recv_buffer.len = 0#usize ∧
     c.early.len = 0#usize ∧
     c.sacked.len = 0#usize ∧
-    c.incarnation.timers.retransmit = seq.FAR ∧
+    c.incarnation.timers.retransmit = core.num.U64.saturating_add now (rtoMs seatedRow) ∧
     c.incarnation.timers.persist = seq.FAR ∧
     c.incarnation.timers.time_wait = seq.FAR ∧
     c.incarnation.timers.ack = seq.FAR ∧
@@ -92,22 +92,22 @@ theorem seated_row_with_mtu
   intro c
   have u32Size : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
-  obtain ⟨a1, ⟨run1, st, gen, hends, bnd, hnow, -, -, -, -, -, -, -, -, -, -, -, win, fin, -, -, sbl, irs, rnxt, -, -, -, rbl, -, el, rfin, -, sl, -, -, tr, tp, ttw, ta, -, -⟩,
+  obtain ⟨a1, ⟨run1, st, gen, hends, bnd, hnow, -, -, -, -, -, -, -, -, -, -, -, win, fin, -, -, sbl, irs, rnxt, -, -, -, rbl, -, el, rfin, -, sl, -, -, _, tp, ttw, ta, -, -⟩,
       -, cold, maxw, wl1, -, opened, -, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec bR bM eR eM lw listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now mtu
+      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now mtu
   obtain rfl := Library.ok_inj (run1.symm.trans acceptSyn)
   have stamps := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps bR bM eR eM lw listener a1
-    (some peerMss) none .No (rebuiltSynSeg sg) ends now mtu listening acceptSyn
+    (some peerMss) none .No (rebuiltSynSeg sg peerIsn) ends now mtu listening acceptSyn
   obtain ⟨reopen, scaling, rshift, sack⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_shape bR bM eR eM lw listener a1
-      (some peerMss) none .No (rebuiltSynSeg sg) ends now mtu acceptSyn
+      (some peerMss) none .No (rebuiltSynSeg sg peerIsn) ends now mtu acceptSyn
   have urgAct : a1.incarnation.send_cold.urgent_active = false := by
     change a1.send_cold.urgent_active = false
     rw [cold, conn.SendCold.EMPTY_eq]
   have binding : TcpLayerOuter.Has listener.bound listener.listener_port none a1 :=
     (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out bR bM eR eM listener (some peerMss) none .No
-      (rebuiltSynSeg sg) ends now mtu (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run a1 acceptSyn
+      (rebuiltSynSeg sg peerIsn) ends now mtu (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run a1 acceptSyn
   have quietUrgent : (cookieAnnounced a1 (cookieAckOwed a1 free)).incarnation.send_cold.urgent_active =
       false := urgAct
   cases (TcpEffect.seat_iss_effect bR bM eR eM _ _ _).mp seatIss with
@@ -129,13 +129,7 @@ theorem seated_row_with_mtu
         (UScalar.add_spec (x := start) (y := 1#u64) (by scalar_tac))
       have same : sent = r2 := Library.ok_inj (synAckEnd.symm.trans hr2)
       rw [same, hr2v]; rfl
-    have hirs : a1.incarnation.recv.irs.val =
-        seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 := by
-      rw [irs]
-      show seq.CYCLE.val + (core.num.U32.wrapping_sub sg.seq 1#u32).val = _
-      rw [core.num.U32.wrapping_sub_val_eq, u32Size]
-      have one : (1#u32 : U32).val = 1 := by simp
-      omega
+    have hirs : a1.incarnation.recv.irs.val = seq.CYCLE.val + peerIsn.val := irs
     have stOff : a1.incarnation.agreed.stamps = .Off := by
       cases h : a1.incarnation.agreed.stamps
       · rfl
@@ -149,7 +143,7 @@ theorem seated_row_with_mtu
       · have := scaling.mp h; cases this
     refine ⟨st, hends, binding.1, gen, binding.2.1, hnow, opened, reopen, rfl, rfl, hstart, rfl,
       ?_, rfl, rfl, ?_, ?_, wl1, fin, rfl, hirs, ?_, rfl, rfin, stOff, sack, scOff, ?_, sbl, rbl, el, sl,
-      tr, tp, ttw, ta, urgAct⟩
+      rfl, tp, ttw, ta, urgAct⟩
     · show sent.val = start.val + 1
       exact hsent
     · exact win
@@ -165,15 +159,15 @@ theorem seated_row
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
     {listener accepted seatedRow : conn.Conn B E} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu bR bM eR eM listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss bR bM eR eM
       (cookieAnnounced accepted (cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent) :
-    let c := cookieSynAckSent seatedRow sent
+    let c := cookieSynAckSent seatedRow sent now
     c.incarnation.state = .SynReceived ∧
     c.incarnation.ends = ends ∧
     c.bound = listener.bound ∧
@@ -194,7 +188,7 @@ theorem seated_row
     c.incarnation.send.wl1 = c.incarnation.recv.irs ∧
     c.incarnation.send.fin = .None ∧
     c.incarnation.congestion.recover = c.incarnation.send.iss ∧
-    c.incarnation.recv.irs.val = seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 ∧
+    c.incarnation.recv.irs.val = seq.CYCLE.val + peerIsn.val ∧
     c.incarnation.recv.next.val = c.incarnation.recv.irs.val + 1 ∧
     c.incarnation.recv.edge = c.incarnation.recv.next ∧
     c.incarnation.recv.fin = false ∧
@@ -206,7 +200,7 @@ theorem seated_row
     c.recv_buffer.len = 0#usize ∧
     c.early.len = 0#usize ∧
     c.sacked.len = 0#usize ∧
-    c.incarnation.timers.retransmit = seq.FAR ∧
+    c.incarnation.timers.retransmit = core.num.U64.saturating_add now (rtoMs seatedRow) ∧
     c.incarnation.timers.persist = seq.FAR ∧
     c.incarnation.timers.time_wait = seq.FAR ∧
     c.incarnation.timers.ack = seq.FAR ∧

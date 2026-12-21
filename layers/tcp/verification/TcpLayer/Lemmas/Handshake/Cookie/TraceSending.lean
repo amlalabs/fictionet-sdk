@@ -117,7 +117,7 @@ theorem lossRecovery_open (a : Agreed) (rto : RtoProfile) (clean : ∀ e ∈ tr,
   · split3 h using clean
   · rw [lossEpisode_fst_none a _ (noLoss_take clean r rm s sm y ym i)] at hloss; cases hloss
 
-theorem closeReport_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh : Shape r s y) :
+theorem closeReport_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh : Shape r s y) (taken : y.d.action = .process) :
     CloseReportOk a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
   intro i _
   refine ⟨fun x m h hreset => ?_, fun t c h _ => ?_⟩
@@ -125,7 +125,7 @@ theorem closeReport_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh 
     · exact absurd (listen_get clean hp) (by simp [ListenEntry])
     · cases hp; rw [sh.r_taken] at hreset; cases hreset
     · cases hp
-    · cases hp; rw [sh.y_taken] at hreset; cases hreset
+    · cases hp; rw [taken] at hreset; cases hreset
   · split3 h using clean
 
 theorem urgentReport_open (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e) (sh : Shape r s y) :

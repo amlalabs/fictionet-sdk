@@ -439,7 +439,7 @@ theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.c
   intro _
   refine ⟨fun h => ?_, fun _ _ => ?_⟩
   · rw [hoff] at h; cases h
-  · intro i s n _ _ _ _ y hy1 hy2 _
+  · intro i s n _ _ _ _ _ y hy1 hy2 _
     omega
 
 #print axioms synRecv_go_karn_sync

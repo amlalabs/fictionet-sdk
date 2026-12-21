@@ -59,19 +59,20 @@ theorem seated_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
-    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent)
+    (acked : peerIsn = core.num.U32.wrapping_sub sg.seq 1#u32)
+    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent now)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hwake : ¬ (c.incarnation.timers.wake ≤ now ∧ c.incarnation.timers.wake < seq.FAR))
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
@@ -98,7 +99,7 @@ theorem seated_arrival
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listening acceptSyn seatIss synAckEnd
   obtain ⟨sack, sackLen, ce', c', select, ceIn, ceOn, run, established⟩ :=
-    seated_open listening acceptSyn seatIss synAckEnd hc wf bits hseg decoded bytes hbytes ce twOffers
+    seated_open listening acceptSyn seatIss synAckEnd acked hc wf bits hseg decoded bytes hbytes ce twOffers
   have st : c.incarnation.state = .SynReceived := by rw [hc]; exact st0
   have clock : c.now = now := by rw [hc]; exact now0
   have dispatch := seated_arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

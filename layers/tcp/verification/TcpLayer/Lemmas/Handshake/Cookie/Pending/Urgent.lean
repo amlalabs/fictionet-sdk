@@ -39,7 +39,7 @@ variable {M Bf Rn Rw Ow : Type}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff free : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {seatedRow c' : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {seatedRow c' : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
   {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -48,17 +48,17 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The urgent report owed is queued** on the seated row. `hnxt` is the
 record's decision on the <ACK> (RCV.NXT, the seated row's). -/
 theorem seated_urgent_owed
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
-    (hnxt : y.d.rcvNxt = UInt32.ofNat (TcpEffect.cookieSynAckSent seatedRow sent).recv.next.val) :
+    (hnxt : y.d.rcvNxt = UInt32.ofNat (TcpEffect.cookieSynAckSent seatedRow sent eff).recv.next.val) :
     let tr := entries inc.log ++ [Entry.received r rm, Entry.sent s sm]
     phase a (proj tr ++ [.received y]) = .synchronized →
     (peerFinSeq a (proj tr)).isNone = true →
@@ -67,7 +67,7 @@ theorem seated_urgent_owed
     (match rcvUpOffset a (proj tr) with
      | none => true
      | some v => decide (v ≤ (receivedStream tr).length) || decide (v < uOff)) = true →
-    ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport (TcpEffect.cookieSynAckSent seatedRow sent)
+    ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport (TcpEffect.cookieSynAckSent seatedRow sent eff)
         c' sg = some n ∧ n = uOff - (receivedStream tr).length := by
   obtain ⟨st0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -77,16 +77,16 @@ theorem seated_urgent_owed
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
   obtain ⟨-, hverd, ⟨hrst, hsyn, hack⟩, ack, -, -, -, -, -, hlift, hadv, hmax, hlow, -⟩ :=
-    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
+    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd op.acked rfl wf
       bits op.ackSeg sack sackLen
   obtain ⟨-, -, -, -, -, hrem⟩ :=
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host st0 wf recv.hrfin recv.hnoKept op.ackSeg
       hrst hsyn hack hverd hbytes hlift hadv hmax hlow hrun
   have hm := TcpLayerCookieFinal.seated_butKarn run op localPort
-  have hst : (TcpEffect.cookieSynAckSent seatedRow sent).state = .SynReceived := st0
-  have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state := by
+  have hst : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := st0
+  have hft : HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state := by
     rw [hst]; trivial
-  have hnss : (TcpEffect.cookieSynAckSent seatedRow sent).state ≠ .SynSent := by
+  have hnss : (TcpEffect.cookieSynAckSent seatedRow sent eff).state ≠ .SynSent := by
     rw [hst]; intro h; cases h
   have sh := op.shape
   have hph : phase (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto ≠ .synSent := by
@@ -95,7 +95,7 @@ theorem seated_urgent_owed
   have hest : phase (seatInc inc p a r rm s sm).agreed
       ((seatInc inc p a r rm s sm).proto ++ [.received y]) = .synchronized := by
     show phase a ((seatInc inc p a r rm s sm).proto ++ [.received y]) = .synchronized
-    rw [op.proto]; exact TcpLayerCookieTrace.phase_rsy a sh
+    rw [op.proto]; exact TcpLayerCookieTrace.phase_rsy a sh op.ackTaken
   have urg := (TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
     hm hft hnss hph recv.hrfin op.ackSeg hest hnxt hrem).2
   rw [← seatInc_entries inc p a r rm s sm]

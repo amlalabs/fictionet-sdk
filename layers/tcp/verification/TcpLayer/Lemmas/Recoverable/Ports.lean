@@ -66,7 +66,7 @@ theorem hostReads_entries_ports_localAddr
     rcases hj with hj | hj
     swap
     · obtain ⟨i, x, hiL, hev, -, -⟩ := own_at hR hnm hsp hj
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, hact, -, -⟩ :=
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, hact, -, -⟩ :=
         hR.2.cookieOpensOk.1 i nm x r m hiL hev
       exact hact
     obtain ⟨i, x, hiL, hev, hxt, hcur⟩ :=

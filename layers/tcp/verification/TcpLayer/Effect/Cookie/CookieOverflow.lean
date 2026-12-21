@@ -74,13 +74,13 @@ inductive CookieOverflowRun (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       (slot : Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok none) :
       CookieOverflowRun s network decoded seg now mtu (none, s)
   /-- A valid cookie confirmation with no row in LISTEN: dropped. -/
-  | held {codec : cookie.CookieCodec} {at_ : Usize} {ends : conn.Ends} {mss : U16}
+  | held {codec : cookie.CookieCodec} {at_ : Usize} {ends : conn.Ends} {mss : U16} {isn : U32}
       (keyed : s.cookies = some codec)
       (slot : Tcp.persistent_listener_slot mem s network decoded.fields.destination_port =
         ok (some at_))
       (endsOf : ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends)
       (notSyn : synOnly seg ≠ arrive.SYN)
-      (cookie : cookie.Tcp.cookie_of mem s ends seg now = ok (some mss)) :
+      (cookie : cookie.Tcp.cookie_of mem s ends seg now = ok (some (mss, isn))) :
       CookieOverflowRun s network decoded seg now mtu (some .Dropped, s)
   /-- Not a bare `<SYN>` and not a valid confirmation: the CLOSED path. -/
   | stray {codec : cookie.CookieCodec} {at_ : Usize} {ends : conn.Ends}

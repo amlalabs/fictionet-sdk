@@ -46,9 +46,9 @@ theorem cookie_open_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
     (awaiting : listening tr = true)
     (before : ∀ e ∈ tr, e.time ≤ y.t)
     -- The <ACK> confirms a cookie; the rebuilt segments are the ones it determines, at its time.
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     -- The protocol log meets the RFC 9293 event rules.
     (valid : ValidTraceUntimed cfgOf secret net tolPpm a [.received r, .sent s, .received y])
@@ -69,8 +69,8 @@ theorem cookie_open_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
       (sndState a (proj (tr ++ [.received r rm, .sent s sm, .received y ym]))).iss =
         some (y.seg.header.ack - 1) ∧
       (peerSyn (proj (tr ++ [.received r rm, .sent s sm, .received y ym]))).map
-        (·.seg.header.seq) = some (y.seg.header.seq - 1) := by
-  have sh := shape_of confirms synSeg synAckSeg synTaken ackTaken
+        (·.seg.header.seq) = some irs := by
+  have sh := shape_of confirms synSeg synAckSeg synTaken
   have hp2 : proj (tr ++ [Entry.received r rm, .sent s sm]) = [.received r, .sent s] := by
     rw [proj_listen_append clean]; rfl
   have hp3 : proj (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) =
@@ -84,7 +84,7 @@ theorem cookie_open_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
       rttPerRtt_open _ clean sh, r1_open _ _ clean, r2_open _ _ clean sh hR2,
       timeoutClose_open _ _ clean, keepAlive_open _ _ clean hKeep, congestion_open _ _ _ _ clean hCong,
       caPerRtt_open _ clean, cwndBound_open _ sh hCwnd, eceTimer_open _ _ clean sh,
-      ecnResponse_open _ clean sh, cwndReduced_open _ clean sh, closeReport_open _ clean sh,
+      ecnResponse_open _ clean sh, cwndReduced_open _ clean sh, closeReport_open _ clean sh ackTaken,
       urgentReport_open _ clean sh, sendUrgent_open _ sh hSendUrg, windowUpdate_open _ clean sh,
       userCalls_open _ hUser, openOk_open _ clean hOpen synAddr synAckAddr ackAddr,
       push_open _ _ sh hPush, icmp_open _ _ _ clean, ipFields_open _ clean hIp synRoute ttl,
@@ -98,8 +98,8 @@ theorem cookie_open_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
       challenge_open _ _ _ clean synThrottle ackThrottle, isnClockDriven_open _ _ _ _ _ _,
       orphanClose_open _ _ clean⟩
   · rw [hp2]; exact phase_rs a sh
-  · rw [hp3]; exact phase_rsy a sh
-  · rw [hp3, (sndState_rsy a sh).1, sh.s_seq]
+  · rw [hp3]; exact phase_rsy a sh ackTaken
+  · rw [hp3, (sndState_rsy a sh ackTaken).1, sh.s_seq]
   · rw [hp3, peerSyn_rsy sh]
     show some r.seg.header.seq = _
     rw [synSeg]; rfl

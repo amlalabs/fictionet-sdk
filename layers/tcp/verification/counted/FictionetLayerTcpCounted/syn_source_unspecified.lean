@@ -3,6 +3,8 @@ module
 public import FictionetLayerTcp.Groups.syn_source_unspecified
 public import FictionetCoreCounted.endpoints_Address_is_group
 public import FictionetLayerTcpCounted.addresses_of
+public import FictionetLayerTcpCounted.conn_Conn_rto_ms
+public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.conn_MSS_V6
 public import FictionetLayerTcpCounted.cookie_Tcp_cookie_of
 public import FictionetLayerTcpCounted.ends_of
@@ -87,7 +89,8 @@ def cookie.Tcp.open_cookie_listener
       let o1 ← cookie.Tcp.cookie_of memoryMemoryInst self ends seg now
       match o1 with
       | none => _root_.Counted.C.pure self
-      | some _ =>
+      | some p =>
+        let (peer_mss, peer_isn) := p
         let i ← conn.device_mss ends.network mtu
         if i = 0#u64
         then _root_.Counted.C.pure self
@@ -103,18 +106,17 @@ def cookie.Tcp.open_cookie_listener
             | none => let t := row_mut_back none
                       _root_.Counted.C.pure { self with rows := t }
             | some row1 =>
-              let i1 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.seq 1#u32))
               let row2 ←
                 user.Conn.accept_syn_with_mtu
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                  o1 none fictionet_proto_tcp.segment.Permitted.No
+                  (some peer_mss) none fictionet_proto_tcp.segment.Permitted.No
                   {
                     seg
                       with
-                      seq := i1,
+                      seq := peer_isn,
                       ack := 0#u32,
                       flags := arrive.SYN,
                       urgent := 0#u16,
@@ -122,7 +124,7 @@ def cookie.Tcp.open_cookie_listener
                       text := 0#usize,
                       stamps := none
                   } ends now mtu
-              let i2 ←
+              let i1 ←
                 conn.Conn.room
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -144,10 +146,10 @@ def cookie.Tcp.open_cookie_listener
                         }
                   }
               let b2 ←
-                if i2 != 0#u64
+                if i1 != 0#u64
                 then _root_.Counted.C.pure true
                 else _root_.Counted.C.pure row2.incarnation.ack_owed
-              let i3 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.ack 1#u32))
+              let i2 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub seg.ack 1#u32))
               let row3 ←
                 user.Conn.seat_iss
                   memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -169,10 +171,14 @@ def cookie.Tcp.open_cookie_listener
                                   edge := row2.incarnation.recv.next
                               }
                         }
-                  } i3
+                  } i2
               let sent ← _root_.Counted.lift (row3.incarnation.send.iss + 1#u64)
-              let t :=
-                row_mut_back (some
+              let i3 ←
+                conn.Conn.rto_ms
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                   {
                     row3
                       with
@@ -187,6 +193,36 @@ def cookie.Tcp.open_cookie_listener
                                   next := sent, max := sent
                               }
                         }
+                  }
+              let i4 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i3))
+              let row4 ←
+                conn.Conn.set_retransmit
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row3
+                      with
+                      incarnation :=
+                        {
+                          row3.incarnation
+                            with
+                            send :=
+                              {
+                                row3.incarnation.send
+                                  with
+                                  next := sent, max := sent
+                              }
+                        }
+                  } i4
+              let t :=
+                row_mut_back (some
+                  {
+                    row4
+                      with
+                      incarnation :=
+                        { row4.incarnation with resend := conn.Resend.No }
                   })
               _root_.Counted.C.pure { self with rows := t }
     else _root_.Counted.C.pure self
@@ -274,6 +310,8 @@ theorem cookie.Tcp.open_cookie_listener.up
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.room.up
   have := @fictionet_layer_tcp.Counted.user.Conn.seat_iss.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
+  have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.up
   unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener cookie.Tcp.open_cookie_listener
   count_walk
 
@@ -293,6 +331,8 @@ theorem cookie.Tcp.open_cookie_listener.down
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.room.down
   have := @fictionet_layer_tcp.Counted.user.Conn.seat_iss.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
+  have := @fictionet_layer_tcp.Counted.conn.Conn.set_retransmit.down
   unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener cookie.Tcp.open_cookie_listener
   count_walk
 

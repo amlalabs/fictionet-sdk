@@ -60,17 +60,18 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
     {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
-    {row accepted seatedRow : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16}
+    {row accepted seatedRow : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {free sent : U64} {back : Option (conn.Conn Bf Rn) → Rw} {x : TcpProtoSpec.Segment}
     (advance : Tcp.step_clock mem start startNow = ok (clock, clocked))
     (lookup : TcpLayerCookieListenSplit.ListenLookup mem clocked after net decoded clock at_)
     (dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags syns net = ok false)
-    (run : Run mem laws config key cookieKey deviceMtu after cs l at_ row clock sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu after cs l at_ row clock sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
+    (acked : peerIsn = core.num.U32.wrapping_sub sg.seq 1#u32)
     (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg syns clock deviceMtu =
-      ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })
+      ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) })
     (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some row, back))
     (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
@@ -80,22 +81,22 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
       (c' : conn.Conn Bf Rn) (back3 : Option (conn.Conn Bf Rn) → Rw),
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent clock) sg
         bytes sack sackLen ce' = ok (.None, c') ∧
       c'.incarnation.state = .Established ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-        (back (some (TcpEffect.cookieSynAckSent seatedRow sent))) at_ =
-        ok (some (TcpEffect.cookieSynAckSent seatedRow sent), back3) ∧
+        (back (some (TcpEffect.cookieSynAckSent seatedRow sent clock))) at_ =
+        ok (some (TcpEffect.cookieSynAckSent seatedRow sent clock), back3) ∧
       Tcp.take_general_with_mtu mem start net bytes syns ce startNow deviceMtu =
-        ok (.Row at_, { ({ after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :
+        ok (.Row at_, { ({ after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :
             Tcp M Bf Rn Rw Ow) with
           rows := back3 (some c')
           reports_owed := c'.reports.pending || after.reports_owed }) := by
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
+  set c := TcpEffect.cookieSynAckSent seatedRow sent clock with hc
   have accepted' : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends clock deviceMtu =
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends clock deviceMtu =
         ok accepted := run.accept
   obtain ⟨st0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -113,8 +114,8 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
   obtain rfl := (TcpLayerScoreboard.ok_inj read3).symm
   -- the arrival on the seated row
   obtain ⟨sack, sackLen, ce', c', arrivesRow, -, opens, -, -, established⟩ :=
-    TcpLayerCookieSeatedAck.seated_arrival run.listening accepted' run.seatIss run.synAckEnd rfl wf
-      (TcpLayerCookieFinal.seated_wake run clock) bits hrel after.key decoded bytes fit net
+    TcpLayerCookieSeatedAck.seated_arrival run.listening accepted' run.seatIss run.synAckEnd acked rfl wf
+      (TcpLayerCookieFinal.seated_wake run clock (Nat.le_refl _)) bits hrel after.key decoded bytes fit net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg)
   -- the take
   obtain ⟨initial, closed, find, tick, select⟩ := lookup_parts lookup

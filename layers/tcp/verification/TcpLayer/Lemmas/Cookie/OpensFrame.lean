@@ -107,10 +107,10 @@ theorem cookieOpensOk_append {tag : Option Cookie.Tag} {log suf : List (HostEv M
     exact at_j
   refine ⟨fun i nm x r m at_i rebuilt => ?_, fun i nm x e at_i rebuilt => ?_⟩
   · obtain ⟨hi, at_i⟩ := inLog i nm x _ at_i rebuilt
-    obtain ⟨p, tg, net, s, sm, y, my, peerMss, localMss, l, htag, hnet, hpair, h1, h2, hrt, hst,
+    obtain ⟨p, tg, net, s, sm, y, my, peerMss, irs, localMss, l, htag, hnet, hpair, h1, h2, hrt, hst,
       hconf, hnot, hholds, htakes, hrseg, hact, hlisten, hsseg⟩ := opens i nm x r m at_i rebuilt
     have take_eq : (log ++ suf).take i = log.take i := List.take_append_of_le_length (by omega)
-    refine ⟨p, tg, net, s, sm, y, my, peerMss, localMss, l, htag, hnet, hpair, keep _ _ h1,
+    refine ⟨p, tg, net, s, sm, y, my, peerMss, irs, localMss, l, htag, hnet, hpair, keep _ _ h1,
       keep _ _ h2, hrt, hst, hconf, ?_, ?_, htakes, hrseg, hact, hlisten, hsseg⟩
     · rw [take_eq, held_eq_of_named (same i hi)]
       exact hnot

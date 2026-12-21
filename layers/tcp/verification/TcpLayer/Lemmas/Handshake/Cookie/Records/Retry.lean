@@ -39,7 +39,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
   {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -48,19 +48,19 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- The final row's flight table is the one `accept_syn` cleared, and nothing
 is outstanding. -/
 theorem seated_final_flight
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c')) :
     c'.flight = TcpEffect.flightCleared ({ row with now := eff } : conn.Conn Bf Rn).flight ∧
       c'.send.una = c'.send.max := by
   obtain ⟨c2, g⟩ := seated_go run op bits hbytes hrun
-  have cleared : (TcpEffect.cookieSynAckSent seatedRow sent).flight =
+  have cleared : (TcpEffect.cookieSynAckSent seatedRow sent eff).flight =
       TcpEffect.flightCleared ({ row with now := eff } : conn.Conn Bf Rn).flight := by
     obtain ⟨start, -, -, heq⟩ := run.closed
     rw [heq]
@@ -71,22 +71,22 @@ theorem seated_final_flight
       g.recv.hrfin g.recv.hnoKept hbytes g.go hrun
   have same := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (TcpEffect.cookieSynAckSent seatedRow sent).flight ackF (by rw [cleared])
-  have tracked : c'.flight = (TcpEffect.cookieSynAckSent seatedRow sent).flight :=
+    (TcpEffect.cookieSynAckSent seatedRow sent eff).flight ackF (by rw [cleared])
+  have tracked : c'.flight = (TcpEffect.cookieSynAckSent seatedRow sent eff).flight :=
     (Prod.mk.inj (TcpLayerArrive.ok_inj (ackRun.symm.trans same))).2
   exact ⟨tracked.trans cleared, g.una_max.1⟩
 
 /-- **The final row's path retry** against the record's log after the seated
 confirmation (see the module comment). -/
 theorem seated_final_rowRetry
-    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent) sg
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
     (init : List (Inc Msg)) (ym : RecvMore) (es : List (Entry Msg)) :
     TcpLayerPathRetry.RowRetry (runsLaw laws) c' (init ++ [openInc inc p a r rm s sm y ym es]) := by

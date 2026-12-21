@@ -42,12 +42,12 @@ theorem seated_no_owed_reset_with_mtu {mem : memory.Memory M Bf Rn Rw Ow}
     (buf : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -57,13 +57,13 @@ theorem seated_no_owed_reset_with_mtu {mem : memory.Memory M Bf Rn Rw Ow}
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ =
-      ok (some (TcpEffect.cookieSynAckSent seatedRow sent))) :
+      ok (some (TcpEffect.cookieSynAckSent seatedRow sent now))) :
     Tcp.row_would_owe_reset mem s at_ sg = ok false := by
   obtain ⟨st0, -, -, -, -, -, -, -, -, -, hiss0, hui0, -⟩ :=
     TcpLayerCookieSeated.seated_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst buf listening acceptSyn seatIss synAckEnd
-  generalize TcpEffect.cookieSynAckSent seatedRow sent = c at st0 hiss0 hui0 slot
+  generalize TcpEffect.cookieSynAckSent seatedRow sent now = c at st0 hiss0 hui0 slot
   obtain ⟨fAck, -, fRst⟩ := TcpLayerCookieTag.ack_only_flags sg.flags bits
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hak : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
@@ -93,12 +93,12 @@ theorem seated_no_owed_reset_with {mem : memory.Memory M Bf Rn Rw Ow}
     (buf : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -108,19 +108,19 @@ theorem seated_no_owed_reset_with {mem : memory.Memory M Bf Rn Rw Ow}
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ =
-      ok (some (TcpEffect.cookieSynAckSent seatedRow sent))) :
+      ok (some (TcpEffect.cookieSynAckSent seatedRow sent now))) :
     Tcp.row_would_owe_reset mem s at_ sg = ok false :=
   seated_no_owed_reset_with_mtu buf listening acceptSyn seatIss synAckEnd bits slot
 
 /-- `seated_no_owed_reset_with` at the buffer law of `laws`. -/
 theorem seated_no_owed_reset {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -130,7 +130,7 @@ theorem seated_no_owed_reset {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStor
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ =
-      ok (some (TcpEffect.cookieSynAckSent seatedRow sent))) :
+      ok (some (TcpEffect.cookieSynAckSent seatedRow sent now))) :
     Tcp.row_would_owe_reset mem s at_ sg = ok false :=
   seated_no_owed_reset_with (bufLaw laws) listening acceptSyn seatIss synAckEnd bits slot
 

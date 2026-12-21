@@ -635,7 +635,7 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
       (slotRecordId at_ row) row1 next :=
     path_reduction_karn_sync (bufLaw laws) (runsLaw laws) matchedPath
       (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
-      (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead
+      (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead ⟨_, List.append_assoc _ _ _⟩
       (fun entry member => (quietStall entry member).1.1)
   have congestionKept : TcpLayerTopFrame.Fld.cong_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws)

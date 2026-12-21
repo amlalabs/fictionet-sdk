@@ -66,9 +66,9 @@ theorem cookie_open_trace_of_listen {OldSecret Secret Message : Type}
     (timestamps : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr bound = some address → net.localAddress = address)
     -- The <ACK> confirms a cookie; the rebuilt segments are the ones it determines, at its time.
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     -- The protocol log meets the RFC 9293 event rules.
     (valid : ValidTraceUntimed cfgOf secret net 0 a [.received r, .sent s, .received y])
@@ -89,7 +89,7 @@ theorem cookie_open_trace_of_listen {OldSecret Secret Message : Type}
       (sndState a (proj (tr ++ [.received r rm, .sent s sm, .received y ym]))).iss =
         some (y.seg.header.ack - 1) ∧
       (peerSyn (proj (tr ++ [.received r rm, .sent s sm, .received y ym]))).map
-        (·.seg.header.seq) = some (y.seg.header.seq - 1) := by
+        (·.seg.header.seq) = some irs := by
   have listenOnly : ∀ e ∈ tr, ListenEntry e := fun e member => listenEntry_of_ok (clean e member)
   obtain ⟨moved, -⟩ :=
     TcpLayerTopHandshakeListenSynTrace.endpointTraceUntimed_and_noPending_of_listen_prefix

@@ -468,7 +468,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       have hshape : ShapeOk (entries inc.log) := het0.1
       have hvalid := het0.2.2.2.2.1
       obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := hvalid
-      refine ⟨fun act => ?_, fun _ _ i s n hi his hss hso y _ _ hyocc => ?_⟩
+      refine ⟨fun act => ?_, fun _ _ i s n hi his _ hss hso y _ _ hyocc => ?_⟩
       · change row'.incarnation.karn.active = true at act
         rw [hk] at act; cases act
       · simp only [List.length_append, List.length_singleton] at hi
@@ -569,7 +569,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       · rw [TcpLayerTopRowRecoveryKarnOnce.occupies_iff, hz] at hy; omega
     have hmaxEq : row'.incarnation.send.max.val = row.incarnation.send.max.val := by
       rw [hmax', heq]; omega
-    refine ⟨fun act => ?_, fun hoff' ina i s n hi his hss hso y hy1 hy2 hyocc => ?_⟩
+    refine ⟨fun act => ?_, fun hoff' ina i s n hi his hck hss hso y hy1 hy2 hyocc => ?_⟩
     · change row'.incarnation.karn.active = true at act
       rw [hk] at act
       obtain ⟨h1, h2, i, s, n, hi, his, hst, hss, hso, hocc⟩ := K1 act
@@ -595,7 +595,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       · rw [List.getElem?_append_left hil] at his
         rw [List.take_append_of_le_length (Nat.le_of_lt hil)] at hss
         have hso' := TcpLayerTopRowRecovery.sentOnce_of_snoc hil hso
-        rcases K2 hoff' ina i s n hil his hss hso' y hy1 hy2 hyocc with
+        rcases K2 hoff' ina i s n hil his (karnCookie_prefix hck) hss hso' y hy1 hy2 hyocc with
           ⟨k, t, r, hik, hk1, hkr⟩ | ⟨k, e, hik, hk1, hke, hm⟩
         · left
           exact ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega,

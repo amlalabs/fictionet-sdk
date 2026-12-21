@@ -40,22 +40,22 @@ variable {M Bf Rn Rw Ow : Type}
 the empty cold send state, and the seat keeps it. -/
 theorem seated_crossing {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow) :
-    (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.send_cold.crossing = .Settled := by
+    (TcpEffect.cookieSynAckSent seatedRow sent now).incarnation.send_cold.crossing = .Settled := by
   obtain ⟨a1, ⟨run1, -⟩, -, cold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu
   obtain rfl := Library.ok_inj (run1.symm.trans acceptSyn)
   have empty : a1.incarnation.send_cold.crossing = .Settled := by
     have h := congrArg conn.SendCold.crossing cold
@@ -76,19 +76,20 @@ theorem seated_open
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16} {mtu : U32}
+    {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg peerIsn) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
-    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent)
+    (acked : peerIsn = core.num.U32.wrapping_sub sg.seq 1#u32)
+    {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent now)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {seg : Segment} (hseg : SegRel sg seg)
@@ -107,7 +108,7 @@ theorem seated_open
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce' = ok (.None, c') ∧
       c'.incarnation.state = .Established := by
-  have goes := seated_ack_go listening acceptSyn seatIss synAckEnd hc wf bits hseg
+  have goes := seated_ack_go listening acceptSyn seatIss synAckEnd acked hc wf bits hseg
   have cross := seated_crossing (sent := sent) laws acceptSyn seatIss
   obtain ⟨st0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, fin0, -, hirs0, hrnxt0,
       hedge0, rfin0, -, -, -, -, -, -, early0, -⟩ :=
@@ -120,7 +121,7 @@ theorem seated_open
   have hedge : c.recv.edge = c.recv.next := by rw [hc]; exact hedge0
   have hlo : 4294967296 ≤ c.recv.next.val := by
     have e1 : c.recv.next.val = c.recv.irs.val + 1 := by rw [hc]; exact hrnxt0
-    have e2 : c.recv.irs.val = seq.CYCLE.val + (sg.seq.val + 4294967296 - 1) % 4294967296 := by
+    have e2 : c.recv.irs.val = seq.CYCLE.val + peerIsn.val := by
       rw [hc]; exact hirs0
     have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     rw [e1, e2, hcyc]; omega

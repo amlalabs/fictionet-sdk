@@ -30,7 +30,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopHandshakeHostLog (totalOwn totalOwn_append totalOwn_cons totalOwn_nil
   current_append_right)
-open TcpLayerTopDataGeneralGoReads (ReactEntry reactTag reactTag_ok mem_proj_burst ended_append_burst)
+open TcpLayerTopDataGeneralGoReads (ReactEntry reactTag reactTag_ok)
 open TcpLayerTopDataGeneralGoReadsAppend (subLog_map_conn stateOf_live)
 open TcpLayerCookieShape
 
@@ -110,45 +110,31 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     (hclean : TcpLayerTopHandshakeListenSynTrace.ListenClean l nm bound inc)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (listen : Holds cs (toHostLog l) nm (.listen lw)) (takes : lw.takes p)
-    (awaiting : listening (entries inc.log) = true)
     (pairNet : network p = some net)
     (huniq : ∀ nm', nm' ≠ nm → p ∉ (recordAt cs (toHostLog l) nm').tcbs)
     (fits : y.seg.header.dstPort = p.localSocket.port ∧ y.seg.header.srcPort = p.remoteSocket.port)
-    -- Times: the three events and the reactions come at the <ACK>'s time.
+    -- Times: the three events and the reactions come at the segment's time.
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ y.t)
-    (before : ∀ e ∈ entries inc.log, e.time ≤ y.t)
-    -- The <ACK> confirms a cookie; the rebuilt segments are the ones it determines.
-    (confirms : Cookie.confirms tag net y.t y.seg = some peerMss)
-    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
-    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    -- The segment confirms a cookie; the rebuilt segments are the ones it determines.
+    {irs : UInt32} (confirms : Cookie.confirms tag net y.t y.seg = some (peerMss, irs))
+    (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
+    (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : s.t = y.t)
-    -- The cookie connection's network, agreement and event rules.
-    (valid : ValidTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 a [.received r, .sent s, .received y])
-    (localBound : ∀ address, TcpLayerTopInv.boundToAddr bound = some address →
-      net.localAddress = address)
     -- What the record decided, and what IP passed with the segments.
-    (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
+    (synTaken : r.d.action = .process)
     (opens : ListenOpens r.arrival)
-    -- The rebuilt <SYN> arrives as the <ACK> did, with its RecvMore.
+    -- The rebuilt <SYN> arrives as the segment did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
-    (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
-    (synRoute : r.arrival.returnRoute = none)
-    (ackRoute : y.arrival.returnRoute.isSome = true → ym.ipOptions.any ipOptionUnderstood = true)
     (synAddr : rm.localAddress = net.localAddress) (synAckAddr : sm.localAddress = net.localAddress)
     (ackAddr : ym.localAddress = net.localAddress)
-    (ttl : sm.ttl = ttlNow tcpEndpointConfig (entries inc.log))
-    (synThrottle : r.d.hostThrottled = false ∧ r.d.throttled = false)
-    (ackThrottle : y.d.hostThrottled = false ∧ y.d.throttled = false)
-    -- The <ACK>'s reactions.
+    -- The segment's reactions.
     (hes : ∀ e ∈ es, ReactEntry e ∧ e.time = y.t)
     (hrest : toHostLog rest = es.map fun e => HostEv.conn nm (reactTag e))
-    (react : ∀ {offer' : Nat → List (Option Bool)} {handed' : Bool},
-      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a
-          (entries inc.log ++ [.received r rm, .sent s sm, .received y ym]) false offer' handed' true →
-        EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a
-          (entries inc.log ++ [.received r rm, .sent s sm, .received y ym] ++ es) false offer'
-          handed' true) :
+    -- The opened log has not ended, and meets its rules at any offer.
+    (notEnded : ended ([Event.received r, .sent s] ++ proj (Entry.received y ym :: es)) = false)
+    (incOk : ∀ offer handed, (openInc inc p a r rm s sm y ym es).Ok (tcpLocalConfigOf rb deviceMtu) key 0
+      tcpEndpointConfig offer handed) :
     HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ openEvs nm p r rm s sm y ym ++ rest))
       (Function.update cs nm (init ++ [openInc inc p a r rm s sm y ym es])) (tcpCookieTags cookieKey) := by
@@ -158,7 +144,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
   set cs' := Function.update cs nm (init ++ [c']) with hcs'def
   have hcs' : cs' nm = init ++ [c'] := by simp [cs']
   have hother : ∀ n, n ≠ nm → cs' n = cs n := fun n h => by simp [cs', h]
-  have sh := TcpLayerCookieTrace.shape_of confirms synSeg synAckSeg synTaken ackTaken
+  have sh := TcpLayerCookieTrace.shape_of confirms synSeg synAckSeg synTaken
   have localNet : net.localAddress = p.localSocket.address :=
     TcpLayerTopRecoverable.network_localAddress pairNet
   have reads := hR.1 nm hnm
@@ -182,11 +168,6 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     rfl
   have hend2 : ended [Event.received r, .sent s] = false := by
     simp [ended, withPrefix, withPrefixAux, awaitingRstClose, lastRxTx, synTaken]
-  have hburst : ∀ e ∈ Entry.received y ym :: es, (e = .received y ym ∨ ReactEntry e) ∧ e.time = y.t := by
-    intro e he
-    rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨Or.inl rfl, rfl⟩
-    · exact ⟨Or.inr (hes e he).1, (hes e he).2⟩
   refine hostReads_append_listen (t := y.t) hR hnm hcs hproto hno_addr hent hpair_none
     (by simp [xs, openTags]) htime ?_ ?_ ?_ ?_ complete huniq ?_ ?_ ?_ ?_
   · -- times
@@ -300,18 +281,10 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
             simp,
         Uniq.proj_append, hproj2]
     rw [hproto']
-    exact ended_append_burst ackTaken hend2 (fun e he => (mem_proj_burst hburst e he).1)
+    exact notEnded
   · -- the opened log meets its rules
     rw [← openInc_eq_opened]
-    exact openInc_ok (tcpLocalConfigOf rb deviceMtu) key tcpEndpointConfig
-      (reads.incOk inc (List.mem_append_right _ (List.mem_singleton_self _)))
-      (TcpLayerTopHandshakeListenSynTrace.inc_start_fresh_or_listen reads hproto) hno_addr hent
-      awaiting before pairNet rfl localBound confirms synSeg synAckSeg synAt
-      synAckAt valid synTaken ackTaken synPassive synFresh synRoute ackRoute synAddr synAckAddr
-      ackAddr ttl synThrottle ackThrottle react
-      (fun e he => by
-        rcases (hes e he).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
-          trivial)
+    exact incOk _ _
   · -- `CookieOpensOk` of the extended log
     rw [keyed, toHostLog_open']
     have old := hR.2.cookieOpensOk

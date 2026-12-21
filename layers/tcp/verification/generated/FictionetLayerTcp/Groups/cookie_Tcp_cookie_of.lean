@@ -46,7 +46,7 @@ def cookie.Tcp.cookie_of
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (ends : conn.Ends) (seg : arrive.Seg) (now : Std.U64) :
-  Result (Option Std.U16)
+  Result (Option (Std.U16 × Std.U32))
   := do
   match self.cookie_sent_at with
   | none => ok none
@@ -65,9 +65,16 @@ def cookie.Tcp.cookie_of
         match self.cookies with
         | none => ok none
         | some codec =>
-          let i5 ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
-          let i6 ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
-          cookie.CookieCodec.validate codec ends i5 i6 now
+          let token ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
+          let after1 ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
+          let o ← cookie.CookieCodec.validate codec ends after1 token now
+          match o with
+          | none =>
+            let o1 ← cookie.CookieCodec.validate codec ends seg.seq token now
+            match o1 with
+            | none => ok none
+            | some mss => ok (some (mss, seg.seq))
+          | some mss => ok (some (mss, after1))
 
 /-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::cookie_overflow]:
     Source: 'layers/tcp/src/cookie.rs' -/

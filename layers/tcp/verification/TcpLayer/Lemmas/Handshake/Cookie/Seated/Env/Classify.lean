@@ -40,17 +40,17 @@ variable {M Bf Rn Rw Ow : Type}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
-  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
 
 /-- The seated row and the log of the rebuilt <SYN> and <SYN,ACK> meet the
 SYN-RECEIVED classifier's facts. -/
 theorem seated_synRecvEnv
-    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
-    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) (TcpEffect.cookieSynAckSent seatedRow sent) a
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) (TcpEffect.cookieSynAckSent seatedRow sent eff) a
       [.received r, .sent s]
       { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false } := by
   obtain ⟨start, hstart, hsent, heq⟩ := run.closed
@@ -61,22 +61,22 @@ theorem seated_synRecvEnv
   obtain ⟨c1, c2, c3, c4, c5, c6, _, c8, c9, _, c11, c12, _, c14, _, c16, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _⟩ :=
     acc.seatConnected (ackOwed := ackOwed) (by omega) (by omega) hsent trivial
-  have stOff : (seatRow accepted ackOwed start sent).agreed.stamps = .Off := run.stampsOff
-  have rxOff : rxTsOn (seatRow accepted ackOwed start sent) = false := by
+  have stOff : (seatRow accepted ackOwed start sent eff).agreed.stamps = .Off := run.stampsOff
+  have rxOff : rxTsOn (seatRow accepted ackOwed start sent eff) = false := by
     unfold rxTsOn; rw [stOff]
-  have passiveC : (seatRow accepted ackOwed start sent).opened = .Passive :=
+  have passiveC : (seatRow accepted ackOwed start sent eff).opened = .Passive :=
     acc.facts.opened_eq.trans (op.listenerPassive run.listening)
-  have back : TcpLayerReturnsToListen.returnsToListen (seatRow accepted ackOwed start sent) = true :=
+  have back : TcpLayerReturnsToListen.returnsToListen (seatRow accepted ackOwed start sent eff) = true :=
     (TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passiveC, acc.fin⟩
   have rel := relistens_rs a sh op.synPassive
-  have nxt : r.seg.header.seq + 1 = rxRcvNxt (seatRow accepted ackOwed start sent) :=
+  have nxt : r.seg.header.seq + 1 = rxRcvNxt (seatRow accepted ackOwed start sent eff) :=
     op.seq_next (accepted := accepted) acc
-  have ackNxt : s.seg.header.ack = rxRcvNxt (seatRow accepted ackOwed start sent) :=
+  have ackNxt : s.seg.header.ack = rxRcvNxt (seatRow accepted ackOwed start sent eff) :=
     op.synAckAck.trans nxt
   have hrem : ∀ sa ∈ sentAcks a [.received r, .sent s], ∀ w,
-      remainingWindow (rxRcvNxt (seatRow accepted ackOwed start sent)) sa = some w →
-        w.1 = rxRcvNxt (seatRow accepted ackOwed start sent) ∧
-          w.2 ≤ rxRcvWnd (seatRow accepted ackOwed start sent) := by
+      remainingWindow (rxRcvNxt (seatRow accepted ackOwed start sent eff)) sa = some w →
+        w.1 = rxRcvNxt (seatRow accepted ackOwed start sent eff) ∧
+          w.2 ≤ rxRcvWnd (seatRow accepted ackOwed start sent eff) := by
     intro sa hsa w hw
     rw [sentAcks_rs a sh op.synAckWindow, List.mem_singleton] at hsa
     subst hsa

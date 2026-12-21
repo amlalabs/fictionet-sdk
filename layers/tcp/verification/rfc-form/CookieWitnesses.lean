@@ -130,7 +130,7 @@ def synArr : Arriving := ⟨client, server, synTaken.input peerRecvMore, openSyn
 def ackArr : Arriving := ⟨client, server, CookieTrace.ackTaken.input peerRecvMore, ackSent.seg⟩
 
 /-- An <ACK> whose SEG.ACK-1 (5004) is not the cookie. -/
-def badAck : Tx := tx 12 (wire lp rp 1001 5005 16 65535 [] []) []
+def badAck : Tx := tx 12 (wire lp rp 1001 5010 16 65535 [] []) []
 
 def badAckTaken : Rx := { CookieTrace.ackTaken with bytes := badAck.bytes, arrival := { segment := badAck.seg } }
 
@@ -188,7 +188,7 @@ theorem held_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (
     ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, by decide +kernel⟩
 
 /-- The confirming <ACK> also validates in the next epoch (70 s). -/
-theorem previous_epoch_confirms : Cookie.confirms tag peerNet 70000 ackSent.seg = some 1460 := by
+theorem previous_epoch_confirms : Cookie.confirms tag peerNet 70000 ackSent.seg = some (1460, 1000) := by
   decide +kernel
 
 /-- Split `h : openLog[i]? = some e` into the events `openLog` holds. -/
@@ -212,7 +212,7 @@ theorem opens_ok : CookieOpensOk (some tag) openLog (cs other) := by
     all_goals (try (simp only [Ev.rebuilt.injEq, Entry.received.injEq, reduceCtorEq] at hx))
     obtain ⟨rfl, rfl⟩ := hx
     exact ⟨pair, tag, peerNet, synAckRebuilt, peerSendMore, CookieTrace.ackTaken, peerRecvMore,
-      1460, 1460, awaits80, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ack_confirms, by decide +kernel,
+      1460, 1000, 1460, awaits80, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ack_confirms, by decide +kernel,
       (show (recordAt (cs other) (openLog.take 5) 1).listening = [awaits80] by decide +kernel),
       takes80, rfl, rfl,
       ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -276,7 +276,7 @@ def badOpenLog : List (HostEv Unit) :=
 /-- A record does not open from an <ACK> that confirms no cookie. -/
 theorem wrong_token_open_rejected : ¬ CookieOpensOk (some tag) badOpenLog (cs other) := by
   rintro ⟨opens, -⟩
-  obtain ⟨p, tag', net, s, sm, y, my, pm, lm, l, htag, hnet, hpair, -, hack, -, -, hconf, -⟩ :=
+  obtain ⟨p, tag', net, s, sm, y, my, pm, irs, lm, l, htag, hnet, hpair, -, hack, -, -, hconf, -⟩ :=
     opens 5 1 ⟨some pair, none, .rebuilt (.received synRebuilt peerRecvMore)⟩ synRebuilt
       peerRecvMore rfl rfl
   cases htag
@@ -308,7 +308,7 @@ def routedOpenLog : List (HostEv Unit) :=
 the <ACK>'s route. -/
 theorem routed_open_rejected : ¬ CookieOpensOk (some tag) routedOpenLog (cs other) := by
   rintro ⟨opens, -⟩
-  obtain ⟨p, tag', net, s, sm, y, my, pm, lm, l, -, -, -, -, hack, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨p, tag', net, s, sm, y, my, pm, irs, lm, l, -, -, -, -, hack, -, -, -, -, -, -, -, -, -, -,
       harr, -⟩ :=
     opens 5 1 ⟨some pair, none, .rebuilt (.received routedSyn peerRecvMore)⟩ routedSyn
       peerRecvMore rfl rfl
@@ -337,7 +337,7 @@ def loneSynLog : List (HostEv Unit) :=
 
 theorem lone_syn_rejected : ¬ CookieOpensOk (some tag) loneSynLog (cs other) := by
   rintro ⟨opens, -⟩
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, next, -⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, next, -⟩ :=
     opens 1 1 _ synRebuilt peerRecvMore rfl rfl
   change (none : Option (HostEv Unit)) = _ at next
   cases next

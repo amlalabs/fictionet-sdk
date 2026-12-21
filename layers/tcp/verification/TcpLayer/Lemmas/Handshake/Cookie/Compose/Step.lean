@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 import TcpLayer.Effect.Conn.V6Arrival
+import TcpLayer.Lemmas.Handshake.Cookie.Probe.Step
 
 /-!
 # The seated cookie step, composed
@@ -65,12 +66,16 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key after l events h start clocked startNow clock proto dg
     srcA dstA net0 bytes syns ce segIn decoded seg sg at_ row cs F hR hRows hNB hDue S v6ev
-  obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, back, free, sent, keyc, bits,
-    slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
+  obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, peerIsn, back, free, sent,
+    keyc, bits, slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
     synAckEnd⟩ := S
+  rcases TcpLayerCookieConfirms.isn_cases mem cookieOk with acked | probe
+  swap
+  · exact TcpLayerCookieProbe.probe_seatOut F hR hRows hNB hDue v6ev keyc bits slot2 state2
+      readEnds cookieOk route admitted slotMut acceptSyn room seatIss synAckEnd probe
   -- The hook's run.
   have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net0 decoded sg syns clock deviceMtu =
-      ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :=
+      ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent clock)) } :=
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
@@ -93,9 +98,9 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     exact (Option.some.inj (TcpLayerScoreboard.ok_inj read)).symm
   rw [hlistener] at slotMut acceptSyn
   set L := l ++ events with hL
-  set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
+  set c := TcpEffect.cookieSynAckSent seatedRow sent clock with hc
   -- The seat.
-  have run : Run mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss accepted
+  have run : Run mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent :=
     ⟨hRows, hNB, F.slot, F.lis, by rw [accept_now]; exact acceptSyn, seatIss, synAckEnd,
       F.rel.clock_inv.device_mtu_range⟩
@@ -115,7 +120,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     exact hb.2
   -- The take.
   obtain ⟨sack, sackLen, ce', c', back3, hrun, hest, write3, htake⟩ :=
-    seat_take F.advance F.lookup F.dec F.seg_eq F.ign run confirm slotMut readEnds bits hrel hfit
+    seat_take F.advance F.lookup F.dec F.seg_eq F.ign run acked confirm slotMut readEnds bits hrel hfit
   -- The record in LISTEN.
   obtain ⟨-, inc, hlast, hrm_old, -⟩ := (hRows.slot_wf at_ row F.slot).listener F.lis
   obtain ⟨init, hcs⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -144,7 +149,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   -- The cookie's tag and the confirmation.
   have htag := seat_tag (keyc.symm.trans F.rel.clock_inv.cookie_key_sync)
   have hconf : Cookie.confirms (TcpLayerCookieTag.tcpCookieTag codec.key) net clock.val x =
-      some peerMss.val := by
+      some (peerMss.val, UInt32.ofBitVec peerIsn.bv) := by
     have h0 := TcpLayerCookieConfirms.confirms_of_cookie_of mem x keyc cookieOk
       (by simp only [hxhdr, hrp]) (by simp only [hxhdr, hlp]) hrel.seq hrel.ack hrel.flags
     rwa [hnetE] at h0
@@ -156,9 +161,9 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList with hq
   set a := seatAgreed peerMss.val with ha
-  set r := synRx clock.val net segIn x peerMss.val with hr
+  set r := synRx clock.val net segIn x (UInt32.ofBitVec peerIsn.bv) peerMss.val with hr
   set rm := segIn.ip with hrm
-  set s := synAckTx clock.val net x localMss with hs
+  set s := synAckTx clock.val net x (UInt32.ofBitVec peerIsn.bv) localMss with hs
   set sm := seatSm net (entries inc.log) with hsm
   set y := ackRx c clock.val segIn x q with hy
   set ym := segIn.ip with hym
@@ -167,7 +172,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   set es := TcpLayerCookieHost2.cookieEs y.t optUrg cv with hes
   set rest := cookieRest nm y.t optUrg cv with hrest
   set evs := openEvs nm p r rm s sm y ym ++ rest with hevs
-  have op : Opening deviceMtu laws config key L nm row inc clock sg ends peerMss net
+  have op : Opening deviceMtu laws config key L nm row inc clock sg ends peerMss peerIsn net
       (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s sm y :=
     { matched := hrm_old
       clean := hclean
@@ -197,13 +202,14 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       agreedRcv := rfl
       agreedSnd := rfl
       agreedTs := rfl
-      agreedPaws := rfl }
+      agreedPaws := rfl
+      acked := acked }
   have clockFar : clock.val < seq.FAR.val := by
     rw [← F.clock_after]; exact F.rel.clock_inv.clock_lt_far
   have notPaced : y.d.throttled = false :=
     TcpLayerCookieReplyPaced.rxReplyPaced_never
       (by
-        have sync := (TcpLayerCookieSeatedPremises.seated_synRecvEnv run op).invalid_ack_sync
+        have sync := (TcpLayerCookieSeatedPremises.seated_synRecvEnv run op.toSeating).invalid_ack_sync
           config.receive_bytes key
         rw [TcpLayerCookieSeatedPremises.invalidAckAt_rs] at sync
         exact sync)
@@ -213,7 +219,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         run.synAckEnd).2.2.2.2.2.1]; exact clockFar) _ _
   have ack : SeatAck mem laws c c' sg bytes sack sackLen ce' .None y :=
     ⟨bits, hfit, hrun, hdata, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have ctx : SeatCtx mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss accepted
+  have ctx : SeatCtx mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss peerIsn accepted
       free seatedRow sent nm inc net (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s
       sm y bytes sack sackLen ce' .None c' :=
     ⟨run, op, rfl, localPort, ack, clockFar⟩
@@ -235,7 +241,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     key (tcpLocalConfigOf config.receive_bytes deviceMtu) key oldNet net inc.agreed a tcpEndpointConfig row.bound
     (entries inc.log) (TcpLayerCookieTag.tcpCookieTag codec.key) peerMss.val localMss r rm s sm y
     checked hclean.2.2.1 awaiting before (TcpLayerCookieHost.validNil_of_valid hvalid) rfl
-    (localBound_of_takes F.takes) hconf rfl rfl rfl rfl hvalid rfl rfl rfl rfl noRoute
+    (localBound_of_takes F.takes) hconf rfl rfl rfl rfl hvalid rfl rfl rfl noRoute
     (F.loc_eq.trans localNet.symm) rfl rfl ⟨rfl, rfl⟩
   have htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
@@ -271,7 +277,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
   obtain ⟨-, hverd, ⟨hrst, hsyn, hackf⟩, ackv, -, -, -, -, -, hlift, hadv, hmax, hlow, -⟩ :=
-    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
+    TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd acked rfl wf
       bits op.ackSeg sack sackLen
   obtain ⟨hostF, -, -, hrepNone, hrepSome, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host st0 wf recv.hrfin recv.hnoKept op.ackSeg hrst
@@ -358,7 +364,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   -- The records step.
   have hstep := TcpLayerCookieRows.seated_recordsStep (s2 := final) (init := init) (es := es) (rest := rest)
     (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym)
-    hRows F.slot F.lis rfl rfl (cookieRest_internal nm y.t optUrg cv) hs2_cnt hs2_at hs2_ne hgen hest
+    hRows F.slot F.lis rfl rfl (cookieRest_internal nm y.t optUrg cv) hs2_cnt hs2_at hs2_ne hgen (by rw [show c'.state = .Established from hest]; trivial) (by rw [show c'.state = .Established from hest]; nofun)
     hR' hrows' hNB' hDue' (records ym ctx hok (seatFieldsHyp ym ctx htr))
     (retry ym init ctx hcs hok (seatFieldsHyp ym ctx htr))
   obtain ⟨cs', reads', rows', nb', due', -⟩ := id hstep

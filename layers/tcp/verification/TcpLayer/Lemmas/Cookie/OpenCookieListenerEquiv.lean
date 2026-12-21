@@ -65,7 +65,7 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     obtain rfl := TcpLayerScoreboard.ok_inj read
     rw [slotMut] at write
     cases (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1
-  | @seated codec row listener accepted seatedRow ends peerMss back free sent key bits slot state
+  | @seated codec row listener accepted seatedRow ends peerMss peerIsn back free sent key bits slot state
       readEnds cookie route admitted slotMut acceptSyn room seatIss synAckEnd =>
     obtain ⟨o, backB, readB, writeB⟩ := laws.rows.1 b.rows at_
     rw [slot] at readB
@@ -76,7 +76,7 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨oA, backA, readA, writeA⟩ := laws.rows.1 a.rows at_
     rw [(sameRow at_).trans slot] at readA
     obtain rfl := TcpLayerScoreboard.ok_inj readA
-    let written := TcpEffect.cookieSynAckSent seatedRow sent
+    let written := TcpEffect.cookieSynAckSent seatedRow sent now
     obtain ⟨countA, rowsA⟩ := laws.rows.2.1 a.rows at_ listener backA writeA written
     obtain ⟨countB, rowsB⟩ := laws.rows.2.1 b.rows at_ listener back slotMut written
     refine ⟨{ a with rows := backA (some written) },

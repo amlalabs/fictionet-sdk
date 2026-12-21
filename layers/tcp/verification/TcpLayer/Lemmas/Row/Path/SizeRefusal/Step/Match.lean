@@ -117,7 +117,7 @@ theorem size_row_matches_of_cong {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next :=
     TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_karn_sync (bufLaw laws) (runsLaw laws)
       matched (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
-      (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead
+      (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead ⟨_, rfl⟩
       (fun entry member => (quietStall entry member).1.1)
   have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by

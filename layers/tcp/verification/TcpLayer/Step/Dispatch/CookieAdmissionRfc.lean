@@ -84,8 +84,10 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK ∧
         ∃ ends mss, ends_of network decoded.fields.source_port decoded.fields.destination_port =
             ok ends ∧
-          cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
-            (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss)) ∨
+          (cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
+            (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss) ∨
+          cookie.CookieCodec.validate codec ends seg.seq
+            (core.num.U32.wrapping_sub seg.ack 1#u32) now = ok (some mss))) ∨
       (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN) = arrive.SYN ∧
       (∃ at_, Tcp.persistent_listener_slot mem s network decoded.fields.destination_port =
         ok (some at_)) ∧
@@ -140,7 +142,7 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨fun h => (by cases h), fun h => by
         rcases h with ⟨_, ⟨at_, h⟩, _⟩ | ⟨_, ⟨at_, h⟩, _⟩ <;> exact (slotSome at_ slot h).elim⟩,
       fun _ => rfl⟩
-  | @held codec' at_ ends mss keyed' slot endsOf notSyn cookie =>
+  | @held codec' at_ ends mss isn keyed' slot endsOf notSyn cookie =>
     rw [keyed] at keyed'; cases keyed'
     obtain ⟨sentAt, sent, fresh, flags, m, validate⟩ :=
       (cookie_of_isSome mem keyed cookie).mp rfl

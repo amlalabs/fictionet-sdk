@@ -547,6 +547,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
     (row.agreed.stamps = .Off → row.karn.active = false →
       let tr := entries inc.log
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+        (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
         streamSend inc.agreed (proj (tr.take i)) s.seg = true →
         sentOnce inc.agreed tr i s →
         ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →

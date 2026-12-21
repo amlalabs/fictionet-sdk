@@ -29,11 +29,11 @@ namespace TcpLayerCookieSeatedPremises
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
-  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- A listener log defers no first segment. -/
 theorem deferredRtoOrigin_listen {bound : conn.Bound} (a : Agreed) {tr : List (Entry Msg)}
@@ -59,7 +59,7 @@ theorem Seat.occupiesIss (h : SEAT) : occupies s.seg (UInt32.ofNat start.val) = 
   rw [hlen1]; decide
 
 theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent eff inc p a r rm s sm .retrans_sync := by
   intro _ _
   have hsplit : entries (seatInc inc p a r rm s sm).log =
       (entries inc.log ++ [Entry.received r rm]) ++ [Entry.sent s sm] := by
