@@ -199,9 +199,15 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
     // 2. Send 4 segments and trigger fast retransmit via 3 duplicate ACKs
     // without pulling output yet, leaving resend = Resend::First.
     let payload = vec![0x41u8; 4000];
-    assert_eq!(crate::common::row_send(&mut host, 1, &payload).unwrap(), 4000);
+    assert_eq!(
+        crate::common::row_send(&mut host, 1, &payload).unwrap(),
+        4000
+    );
     let data_sent = drain(&mut host, 2);
-    assert!(data_sent.len() >= 4, "expected >= 4 segments, got {data_sent:?}");
+    assert!(
+        data_sent.len() >= 4,
+        "expected >= 4 segments, got {data_sent:?}"
+    );
     // Acknowledge the first data segment so has_rx_ack_window is set, then
     // send 3 duplicate ACKs at that cumulative ACK to trigger Resend::First.
     let ack_first = data_sent[1].0;
@@ -217,7 +223,10 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
         );
     }
     assert!(
-        matches!(host.rows[1].incarnation.resend, crate::congestion::Resend::First),
+        matches!(
+            host.rows[1].incarnation.resend,
+            crate::congestion::Resend::First
+        ),
         "expected Resend::First after 3 dup ACKs, got {:?}",
         host.rows[1].incarnation.resend
     );
@@ -250,7 +259,10 @@ fn a_reused_listener_slot_with_stale_resend_answers_probe_with_ack() {
     assert_eq!(host.take(&A_TO_B, &probe, Syns::Taken, 9), Arrived::Row(1));
     assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
     assert!(
-        matches!(host.rows[1].incarnation.resend, crate::congestion::Resend::No),
+        matches!(
+            host.rows[1].incarnation.resend,
+            crate::congestion::Resend::No
+        ),
         "reused listener slot leaked stale resend into seated SYN-RECEIVED row: {:?}",
         host.rows[1].incarnation.resend
     );
