@@ -75,7 +75,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.AhPacket 11508607237982443027
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChainWalk 4719908041659480023
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChecksumVerifies 14100515734932224173
-spec Ip.Spec.ProtoSpec FictionetSpec.Ip.EchoReplyFor 17678059361390553583
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.EchoReplyFor 16106911681736986788
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.EcnReassembly 3920510795808176904
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ErrorReport 16290792424657581272
 spec Ip.Spec.WireSpec FictionetSpec.Ip.EspEncodes 6948958124037212631
@@ -130,7 +130,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Option 14604230498979118628
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4OptionsError 11584669254000933576
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv4OriginatedOptions 2561393138901894624
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4SecurityLevel 11716901996590580922
-spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv4SourceInvalid 11501866864377123688
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Ipv4SourceInvalid 18324197156281677824
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Valid 12650368284981578098
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Whole 11801180536895372595
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Arrival 3891370460439205089
@@ -161,7 +161,7 @@ spec Ip.Spec.ProtoSpec FictionetSpec.Ip.ReturnSourceRoute 2632013870574141216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.SameIpv4Datagram 12571999528791383230
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.StandardTime 4099051779213257329
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.StandardTimestamp 14241784292700114629
-spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampReplyFor 17819314200771003696
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampReplyFor 7356942554277415683
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampStamped 11723248686186887822
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampStep 12100062192666976742
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampValue 6575467001229393960
@@ -245,7 +245,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v4IsZeroBroadcast 15008622815791902647
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4MF 16436832455478803197
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Protocol 4415072661405196242
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.v4ReplyTarget 4988333440378744410
-spec Ip.Spec.ProtoSpec FictionetSpec.Ip.v4ReplyTargetForbidden 13922338421969772598
+spec Ip.Spec.ProtoSpec FictionetSpec.Ip.v4ReplyTargetForbidden 17192954240571353619
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4ReservedFlag 11884455554032805614
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Src 9124299387139589624
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v4Tos 9962983398936983385
@@ -680,7 +680,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.timeout 1424880035787307980
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.trafficClass6 4572960776722815577
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.unspecified6 15727712491729233103
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validJumbo6 1956668009037826670
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4 12341097247864746582
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4 4338079537239150344
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4InProfile 8790506822197810615
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk 12294608780839560777
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walkFrom 14392170618819685813

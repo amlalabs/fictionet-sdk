@@ -92,7 +92,6 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.PathKey 4082770481424526530
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.WellFormed4 18189049023928125516
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.Whole4 16109522887589523725
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.broadcastTo4 16556891362411858513
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.classE4 15812335122057821030
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.destination4 4377159135917257211
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.destined4 107503818414851672
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.header4 965516018699760501
@@ -106,7 +105,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.reassembled4 15174730828374356183
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.reassembledEcn4 18001349815825756551
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.routeOpen4 4207755007029398872
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.source4 2567249714823452115
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4 12341097247864746582
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4 4338079537239150344
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.validSource4InProfile 8790506822197810615
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.zero4 2140270559269815739
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv4Datagram.header 5796544428093226732
