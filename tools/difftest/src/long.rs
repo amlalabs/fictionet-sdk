@@ -411,10 +411,16 @@ impl Run<'_> {
                     .without_df
                     .iter()
                     .any(|&(n, at)| n >= 65_536 && now - at > SILENCE_US / 2);
-                let rule = if used_up && !matches!(flow.kind, Kind::Datagrams { .. }) {
-                    "long-silence-identifications"
-                } else {
-                    "long-silence"
+                // Its datagrams are longer than the path takes, and the
+                // program, told so, would have sent shorter ones.
+                let headers = if self.plan.v6 { 48 } else { 28 };
+                let rule = match flow.kind {
+                    Kind::Datagrams { .. } if flow.size + headers > self.plan.path => {
+                        "long-silence-udp-over-path"
+                    }
+                    Kind::Datagrams { .. } => "long-silence",
+                    _ if used_up => "long-silence-identifications",
+                    _ => "long-silence",
                 };
                 self.out.broken.push(format!(
                     "{rule}: flow {i} ({:?}) moved nothing from {:.3} s on ({} of its units moved before){states}",

@@ -248,7 +248,8 @@ DNS clients are not built.
   several flows on one path, a clock that wraps, a stranger's flood. No flow
   may stand still for 5 s (`long-silence`), and every octet is compared. A
   silence after a host used every IPv4 Identification is
-  `long-silence-identifications`.
+  `long-silence-identifications`; one of UDP datagrams longer than the path,
+  whose program was not told, is `long-silence-udp-over-path`.
 - `--every-setting` makes `configs` run every combination of settings
   against Linux, with each of Linux's own settings.
 

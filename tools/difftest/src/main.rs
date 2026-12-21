@@ -68,6 +68,7 @@ fn numbers<T: std::str::FromStr>(flag: &str, value: &str) -> Result<Vec<T>, Stri
     words.map(|w| number(flag, w)).collect()
 }
 
+#[allow(clippy::too_many_lines, reason = "one arm per option")]
 fn parse() -> Result<Args, String> {
     let mut args = Args {
         guest: None,
