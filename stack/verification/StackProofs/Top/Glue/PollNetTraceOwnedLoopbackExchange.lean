@@ -41,8 +41,9 @@ private theorem bind_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {port : 
   exact ⟨next, run, rfl⟩
 
 private theorem send_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} (ran : ownedUdpSend s h data to_ = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp s.udp h data to_ = ok (answer, next) ∧
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : ownedUdpSend s st h data to_ = ok (answer, s')) :
+    ∃ next, sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp s.udp st h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
   unfold ownedUdpSend sockets.SocketSet.udp_mut at ran
   rw [Std.bind_ok] at ran
@@ -93,7 +94,7 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
     ok (.Ok (), bound₁)
   bindB : sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp bound₁ handleB { address := none, port := portB } =
     ok (.Ok (), bound₂)
-  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp bound₂ handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp bound₂ iface1.stack handleA data
     ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
@@ -237,7 +238,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       data nonempty fits
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindB.symm.trans bindB'))).2
-  obtain rfl := (Prod.mk.inj (Library.ok_inj (send.symm.trans send'))).2
+  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack).symm.trans (send' _ _ s.stack)))).2
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
@@ -336,7 +337,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
   obtain ⟨u₃, ranA, rfl⟩ := bind_run bindA
   obtain ⟨u₄, ranB, rfl⟩ := bind_run bindB
-  obtain ⟨u₅, ranSend, rfl⟩ := send_run send
+  obtain ⟨u₅, ranSend, rfl⟩ := send_run (send _ _ s.stack)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh

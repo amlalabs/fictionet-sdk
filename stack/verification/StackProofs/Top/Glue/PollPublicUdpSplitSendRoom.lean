@@ -25,9 +25,10 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (answer, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (answer, back))
     (written : Slice U8) (length : ∀ first, answer = .Ok first → written.length = first.length) :
-    UdpSendRoomCall udp before handle len to_ written answer (back (udpRoomReturned answer written)) := by
+    UdpSendRoomCall udp before st handle len to_ written answer (back (udpRoomReturned answer written)) := by
   unfold sockets.udp_calls.UdpSockets.send_room at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
   cases r with
@@ -41,6 +42,9 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨es', readEs', at_⟩ := selected.read
     obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
     obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
+    have here : es[slot]? = some entry := at_
+    simp only [readEs, Std.bind_ok, core.slice.Slice.get, here] at ran
+    obtain ⟨limits, limitsAt, ran⟩ := Library.bind_ok_inv ran
     rw [mutRow, Std.bind_ok] at ran
     simp only [uncurry_apply_pair] at ran
     cases o with
@@ -58,7 +62,7 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
       cases found with
       | Err why =>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-        exact .ends selected readRow ends kept
+        exact .ends selected readRow (udpSendEnds_of (entries := before.entries) limitsAt ends) kept
       | Ok found =>
         obtain ⟨loc, rem, check⟩ := found
         dsimp only at ran
@@ -66,9 +70,8 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         cases placed with
         | none =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          exact .full selected readRow ends place_ kept
+          exact .full selected readRow (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ kept
         | some place =>
-          have here : es[slot]? = some entry := at_
           simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
           obtain ⟨last, hlast, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨old, octetsBack, readOld, mutOld, keepOld⟩ := storage.payload row.tx.payload
@@ -94,9 +97,9 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
           have size : written.length = len.val := (length _ rfl).trans firstLen
           have written_ : (put' written).val = old.val.setSlice! place.val written.val := by
             rw [shape.write, Slice.setSlice!_val]
-          obtain rfl := (udpSplitEnds_source ends).2.2.1
+          obtain rfl := (udpSplitEnds_source (ends_of_mono (limits_to_le limitsAt) ends)).2.2.1
           rw [← isBack]
-          exact .room selected ends place_ readOld
+          exact .room selected (udpSendEnds_of (entries := before.entries) limitsAt ends) place_ readOld
             ⟨by
               rw [shape.val]
               show old.val.slice place.val last.val = _
@@ -112,7 +115,7 @@ among them, and every row as it read, octets included. -/
 theorem UdpSendRoomCall.refused {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {why : sockets.udp.UdpSendError}
-    (call : UdpSendRoomCall udp before handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
   cases call with
   | invalidHandle | noRow => exact ⟨rfl, rfl, fun _ => rfl⟩
   | ends _ _ _ kept | full _ _ _ _ kept => exact kept

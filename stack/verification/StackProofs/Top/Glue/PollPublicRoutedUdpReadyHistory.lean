@@ -61,7 +61,8 @@ theorem public_udp_send_slice_ready_observation
     (fits : Udp.Host.SendFits
       (sendFactsOf (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
       packet.request)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ next,
       UdpSocketTableInv udp us' ∧
       RetainedUdpNormalBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp next.res up n

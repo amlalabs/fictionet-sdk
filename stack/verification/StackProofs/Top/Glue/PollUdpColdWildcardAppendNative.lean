@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 
@@ -127,7 +128,8 @@ private theorem send_slice_ok_run
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ slot row entry loc sc tx', UdpReadySendInput udp us handle data to_ slot row entry loc sc ∧
       Queue.push
         (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -152,6 +154,7 @@ private theorem send_slice_ok_run
     | some entry =>
       rw [hGet] at hSend; dsimp only at hSend
       obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := storage.rows.1 us.udp.rows slot
+      obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
       simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
       cases oRow with
       | none => cases (Prod.mk.inj (Library.ok_inj hSend)).1
@@ -166,6 +169,7 @@ private theorem send_slice_ok_run
           obtain rfl := Library.ok_inj hFr
           cases (Prod.mk.inj (Library.ok_inj hSend)).1
         | Ok ends =>
+          have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
           obtain ⟨loc, rem, sc⟩ := ends
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
           obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
@@ -190,7 +194,8 @@ theorem udpReadySendInput_of_send_slice
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ slot row entry loc sc, UdpReadySendInput udp us handle data to_ slot row entry loc sc := by
   obtain ⟨slot, row, entry, loc, sc, _, input, _⟩ := send_slice_ok_run storage entriesLaw hSend
   exact ⟨slot, row, entry, loc, sc, input⟩
@@ -206,7 +211,8 @@ theorem udpSockets_send_slice_ready_writeback
     {loc : addresses.Address} {sc : SourceCheck}
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx', UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' := by
   obtain ⟨table, socketCount, _, _, clear, slot₁, _, _, _, _, _, _, hRowOf₁, _, _, rowCount, rowOther, _⟩ :=
     udpSockets_send_slice_retained_outcome storage entriesLaw inv hNz hSend
@@ -335,7 +341,8 @@ theorem ColdWildcardBody.send_slice_ready_queue
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend c q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ check tx', phase.queuedCheck = some check ∧ slot.val < n.val ∧
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardReadyAppend (udpMemOf udp) c q.udp ups us.udp.rows us'.udp.rows tagged occ pos check
@@ -393,7 +400,8 @@ theorem coldWildcard_send_slice_ready_queue_of_run
       ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog →
       OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
         row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ q tagged check tx',
       ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog ∧
       phase.queuedCheck = some check ∧ slot.val < n.val ∧

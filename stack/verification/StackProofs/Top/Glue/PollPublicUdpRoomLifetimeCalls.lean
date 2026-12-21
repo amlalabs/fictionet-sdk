@@ -32,7 +32,8 @@ reads. `SocketSet.add_udp` and `SocketSet.remove_udp` are `add` and `close`. -/
 inductive NativeUdpRoomTableCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Type where
   | sendSlice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after))
   | bind (handle : sockets.UdpHandle) (endpoint : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.udp.BindError)
       (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (answer, after))

@@ -46,14 +46,16 @@ inductive UdpSplitStep (udp : sockets.UdpMemory UM UE U P Rows Addr) (before aft
   | room (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
       (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks) (written : Slice U8)
-      (ran : sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (answer, back))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (answer, back))
       (length : ∀ first, answer = .Ok first → written.length = first.length)
       (returned : after = back (udpRoomReturned answer written))
   | written (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.UdpSendError)
       (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (answer, after))
   | slice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after))
   | other (kept : UdpReservationsKept udp before after)
 
 inductive UdpSplitRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (start : UdpSocks) : UdpSocks → Prop
@@ -67,9 +69,10 @@ its run. -/
 structure UdpReservedBy (udp : sockets.UdpMemory UM UE U P Rows Addr) (start table : UdpSocks) (slot : Usize)
     (tag : U64) (pending : sockets.udp.Pending) (written : Slice U8) : Prop where
   call : ∃ (before after : UdpSocks) (handle : sockets.UdpHandle) (to_ : sockets.udp.UdpTo) (row : Socket U P)
-      (first : Slice U8) (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks),
+      (first : Slice U8) (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks)
+      (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
     UdpSplitRun udp start before ∧
-    sockets.udp_calls.UdpSockets.send_room udp before handle pending.len to_ = ok (.Ok first, back) ∧
+    sockets.udp_calls.UdpSockets.send_room udp before st handle pending.len to_ = ok (.Ok first, back) ∧
     after = back (.Ok written) ∧ UdpSplitRun udp after table ∧ handle.tag = tag ∧ handle.row.val = slot.val ∧
     (rowsOf udp).row before.udp.rows slot = ok (some row) ∧
     udpSplitEnds udp before row to_ pending.len = ok (.Ok (pending.local, pending.remote, pending.source)) ∧
@@ -133,12 +136,13 @@ theorem udpSockets_send_room_reserved {udp : sockets.UdpMemory UM UE U P Rows Ad
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {first written : Slice U8}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (.Ok first, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back))
     (length : written.length = first.length) (returned : after = back (.Ok written)) {slot : Usize} {tag : U64}
     {pending : sockets.udp.Pending} (here : UdpReservedAt udp after slot tag pending) :
     UdpReservedBy udp before after slot tag pending written ∨ UdpReservedAt udp before slot tag pending ∧
       ∀ octets, UdpRunHolds udp before slot pending octets → UdpRunHolds udp after slot pending octets := by
-  have call : UdpSendRoomCall udp before handle len to_ written (.Ok first) after := by
+  have call : UdpSendRoomCall udp before st handle len to_ written (.Ok first) after := by
     rw [returned]
     exact udpSockets_send_room_call storage entriesLaw ran written (fun _ h => by cases h; exact length)
   cases call with
@@ -152,8 +156,9 @@ theorem udpSockets_send_room_reserved {udp : sockets.UdpMemory UM UE U P Rows Ad
       obtain rfl := Option.some.inj atE
       subst isPending
       have size : written.length = len.val := length.trans shown.2
-      refine .inl ⟨⟨before, after, handle, to_, row, first, back, .nil, ran, returned, .nil,
-        selected.tag.symm.trans isTag, selected.row.symm, rows.read, found, placed, rfl, rfl⟩, size, ?_⟩
+      refine .inl ⟨⟨before, after, handle, to_, row, first, back, _, _, st, .nil, ran, returned, .nil,
+        selected.tag.symm.trans isTag, selected.row.symm, rows.read, udpSendEnds_taken found, placed, rfl, rfl⟩,
+        size, ?_⟩
       intro row' pay readRow readPay
       obtain rfl := Option.some.inj (Library.ok_inj (rows.wrote.symm.trans readRow))
       have inside := (filled.inside readPay).2
@@ -189,8 +194,9 @@ theorem UdpSplitRun.reserved {udp : sockets.UdpMemory UM UE U P Rows Addr}
       rintro ⟨there, keeps⟩
       rcases ih there with ⟨began, holds⟩ | ⟨written, made⟩
       · exact .inl ⟨began, fun octets h => keeps _ (holds _ h)⟩
-      · obtain ⟨before, after', handle, to_, row, first, back, r1, ran, returned, r2, rest⟩ := made.call
-        exact .inr ⟨written, ⟨before, after', handle, to_, row, first, back, r1, ran, returned, r2.step next, rest⟩,
+      · obtain ⟨before, after', handle, to_, row, first, back, RS', MS', st', r1, ran, returned, r2, rest⟩ := made.call
+        exact .inr ⟨written, ⟨before, after', handle, to_, row, first, back, RS', MS', st', r1, ran, returned,
+          r2.step next, rest⟩,
           made.length, keeps _ made.holds⟩
     cases next with
     | written handle answer ran =>
@@ -206,9 +212,10 @@ theorem UdpSplitRun.reserved {udp : sockets.UdpMemory UM UE U P Rows Addr}
         exact lift_ (call.refused.kept _ _ _ reserved)
       | Ok first =>
         rcases udpSockets_send_room_reserved storage entriesLaw ran (length _ rfl) returned reserved with made | there
-        · obtain ⟨before, after', handle', to', row, first', back', r1, ran', returned', r2, rest⟩ := made.call
-          exact .inr ⟨written, ⟨before, after', handle', to', row, first', back', run.trans r1, ran', returned', r2,
-            rest⟩, made.length, made.holds⟩
+        · obtain ⟨before, after', handle', to', row, first', back', RS', MS', st', r1, ran', returned', r2, rest⟩ :=
+            made.call
+          exact .inr ⟨written, ⟨before, after', handle', to', row, first', back', RS', MS', st', run.trans r1, ran',
+            returned', r2, rest⟩, made.length, made.holds⟩
         · exact lift_ there
 
 /-- A run that starts with no reservation, as a new table does: what `send_written`

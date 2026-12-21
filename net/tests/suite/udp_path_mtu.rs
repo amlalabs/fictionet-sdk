@@ -17,7 +17,7 @@ use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
-use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
+use fictionet_net::{Error, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;
 
@@ -637,4 +637,70 @@ fn a_datagram_over_the_known_path_mtu_tells_its_socket() {
         "the most IP carries on the path, the UDP header included"
     );
     assert_eq!(told(), None, "read once");
+}
+
+/// Under `Do` a datagram the path is known not to take is refused by the
+/// call that sends it, as on Linux (EMSGSIZE, and no error after it): the
+/// longest it takes is the longest IP sends.
+#[test]
+fn under_do_a_send_takes_what_the_path_takes() {
+    let v6 = |a| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    for (local, remote, header) in [
+        (IpAddress::Ipv4(LOCAL4), REMOTE4.into(), 28),
+        (v6(LOCAL6), v6(REMOTE6), 48),
+    ] {
+        let mut host = Host::new(IpCidr::new(local, 24).unwrap());
+        let to = IpEndpoint::new(remote, REMOTE_PORT);
+        let sent = host.send(to, 1400);
+        host.arrive(match local {
+            IpAddress::Ipv4(_) => frag_needed(&sent, 1300),
+            IpAddress::Ipv6(_) => too_big(&sent, 1300),
+        });
+        assert!(host.take_icmp_error().is_some(), "control: the path's MTU");
+        host.set_df_mode(DfMode::Do);
+        let most = 1300 - header;
+        for len in most - 30..=most + 30 {
+            let data = vec![7; len];
+            for way in 0..3 {
+                let mut udp = host.net.udp_mut(&host.socket);
+                let taken = match way {
+                    0 => udp.send_to(&data, to),
+                    1 => udp
+                        .send_to_with(len, to, |room| {
+                            room.copy_from_slice(&data);
+                            Some(())
+                        })
+                        .map(|_| ()),
+                    _ => udp
+                        .reserve(len, to)
+                        .map(|room| room.copy_from_slice(&data))
+                        .and_then(|()| udp.commit()),
+                };
+                host.poll();
+                let went: Vec<usize> = host
+                    .outbound
+                    .borrow_mut()
+                    .drain(..)
+                    .map(|p| p.len())
+                    .collect();
+                if len <= most {
+                    assert_eq!((taken, went), (Ok(()), vec![len + header]), "{len} fits");
+                } else {
+                    assert_eq!(
+                        (taken, went),
+                        (Err(Error::TooLarge), vec![]),
+                        "{len} does not"
+                    );
+                }
+                assert_eq!(host.net.udp_mut(&host.socket).take_error(), Ok(None));
+                assert_eq!(host.send_queue(), 0);
+            }
+        }
+        // `Want` and `Dont` take it as before, and so does another path.
+        host.set_df_mode(DfMode::Want);
+        assert_eq!(
+            host.net.udp_mut(&host.socket).send_to(&[7; 1400], to),
+            Ok(())
+        );
+    }
 }

@@ -30,7 +30,8 @@ theorem udpSockets_second_send_room_replaces_pending
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (first : UdpPendingRoomReceipt udp before staged h firstLen firstTo firstBytes)
     (inv : UdpSocketTableInv udp staged) (hNz : h.tag ≠ 0#u64)
-    (run : sockets.udp_calls.UdpSockets.send_room udp staged h len to_ = ok (.Ok room, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (run : sockets.udp_calls.UdpSockets.send_room udp staged st h len to_ = ok (.Ok room, back))
     (writtenLen : written.length = len.val) :
     UdpSocketTableInv udp (back (.Ok written)) ∧
     ∃ second : UdpPendingRoomReceipt udp staged (back (.Ok written)) h len to_ written,

@@ -19,7 +19,7 @@ theorem PublicSourceHistory.OnRows.room {udp : sockets.UdpMemory UM UE U P Rows 
     {history : PublicSourceHistory} {set : Sockets} {after : sockets.udp.UdpSockets UM UE U P Rows Addr}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError} (initial : history.OnRows udp c₀ facts₀ n set)
-    (call : UdpSendRoomCall udp set.udp handle len to_ written answer after)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp set.udp st handle len to_ written answer after)
     (length : ∀ first, answer = .Ok first → written.length = first.length) :
     history.OnRows udp c₀ facts₀ n { set with udp := after } :=
   initial.filled storage (call.filled length)

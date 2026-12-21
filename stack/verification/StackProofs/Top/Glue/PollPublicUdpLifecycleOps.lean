@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import UdpLayer.Lemmas.Sim.BindFrame
@@ -63,7 +64,8 @@ theorem udpSockets_send_slice_preserves_tableInv
     {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us h data to_ = ok (res, us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (res, us')) :
     UdpSocketTableInv udp us' ∧
     us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen := by
   unfold sockets.udp_calls.UdpSockets.send_slice at hSend
@@ -81,6 +83,7 @@ theorem udpSockets_send_slice_preserves_tableInv
     rw [hMut0, Std.bind_ok] at hSend
     simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hSend
     obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 us.udp.rows slot
+    obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
     rw [hRowMut, Std.bind_ok] at hSend
     let eUpd : sockets.UdpEntry := { eSlot with pending := { eSlot.pending with len := core.num.Usize.MAX } }
     have hRefNew := hView0 (es.set_opt slot (some eUpd)) (by simp [Slice.length, Slice.set_opt_val_eq])
@@ -129,7 +132,8 @@ theorem udpSockets_send_room_preserves_tableInv
     {res : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us h len to_ = ok (res, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (res, back))
     (written : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
     UdpSocketTableInv udp (back written) ∧
     (back written).count = us.count ∧
@@ -146,6 +150,8 @@ theorem udpSockets_send_room_preserves_tableInv
     obtain ⟨_, es, eSlot, _, hRef, _, _, hGetSlot, hNamedSlot, _⟩ :=
       (inv.row_of_nonzero_tag_iff hNz slot).mp hRowOf
     obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 us.udp.rows slot
+    simp only [hRef, Std.bind_ok, core.slice.Slice.get, hGetSlot] at hRoom
+    obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
     rw [hRowMut, Std.bind_ok] at hRoom
     have sameRow : ∀ row, oRow = some row →
         UdpSocketTableInv udp { us with udp := { us.udp with rows := rowBack oRow } } := by

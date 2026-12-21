@@ -79,7 +79,8 @@ theorem bootstrapUdp_send_slice_keeps_ordinals
     {positions : List (Option BootstrapUdpOrdinal)}
     (table : BootstrapUdpTable (Mem udp) n before.udp entries)
     (aligned : BootstrapUdpOrdinalAligned positions entries)
-    (run : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (.Ok (), after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (run : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (.Ok (), after)) :
     ∃ (slot : Usize) (row : Socket U P) (es : List Meta) (met : Slice Meta) (pay : Slice U8)
       (atId : Option BootstrapUdpOrdinal),
       sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot) ∧

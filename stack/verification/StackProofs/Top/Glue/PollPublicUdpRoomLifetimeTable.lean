@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeCalls
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseNative
@@ -228,7 +229,8 @@ theorem udpSockets_take_error_steady (entriesLaw : EntriesLaw udp) {before after
 theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     after.set = before.set ∧ after.count = before.count ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   unfold sockets.udp_calls.UdpSockets.send_slice at ran
@@ -244,6 +246,7 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
     have here : es[slot]? = some entry := at_
     simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
     obtain ⟨o, rowBack, _, mutRow⟩ := storage.rows.1 before.udp.rows slot
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [mutRow, Std.bind_ok] at ran
     simp only [uncurry_apply_pair] at ran
     cases o with

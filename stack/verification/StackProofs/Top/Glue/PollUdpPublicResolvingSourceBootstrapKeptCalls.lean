@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptRooms
@@ -134,7 +135,8 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (kept : UdpBootstrapKept udp n entries before)
     {len : Usize} {to_ : sockets.udp.UdpTo} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → sockets.udp.UdpSockets UM UE U P Rows Addr}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (answer, back)) {written : Slice U8}
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (answer, back)) {written : Slice U8}
     (length : ∀ first, answer = .Ok first → written.length = first.length) :
     UdpBootstrapKept udp n entries (back (udpRoomReturned answer written)) := by
   have laws := storage.rows
@@ -165,6 +167,8 @@ theorem bootstrapUdp_send_room_kept (storage : UdpStorageLaws (udpMemOf udp))
     · subst here
       rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp was).1] at at_
       obtain rfl := Option.some.inj at_
+      have found : udpSplitEnds udp before row to_ len = ok (.Ok (loc, to_.remote.address, check)) :=
+        udpSendEnds_taken found
       obtain ⟨_, dst, _, family, _⟩ := udpSplitEnds_source found
       obtain ⟨iff_, live, zero⟩ := udpSplitEnds_unspecified (kept.records.checks slot row read) found
       refine ⟨?_, live, fun is_ => ?_⟩
@@ -273,7 +277,8 @@ private theorem send_slice_rows (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (records : BootstrapUdpTable (udpMemOf udp) n before.udp entries)
     {data : Slice U8} {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     after.udp.bootstrap = before.udp.bootstrap ∧
       ((answer ≠ .Ok () ∧ UdpSplitRowsSame udp before.udp.rows after.udp.rows) ∨
         answer = .Ok () ∧ ∃ slot row tx es met met' m, ∃ pay pay' : Slice U8,
@@ -297,6 +302,7 @@ private theorem send_slice_rows (storage : UdpStorageLaws (udpMemOf udp))
   rw [mutEs, Std.bind_ok] at ran
   simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
   obtain ⟨o, back, read, mutable⟩ := laws.1 before.udp.rows slot
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   rw [mutable, Std.bind_ok] at ran
   simp only [uncurry_apply_pair] at ran
   cases o with
@@ -343,7 +349,8 @@ theorem bootstrapUdp_send_slice_kept (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (kept : UdpBootstrapKept udp n entries before)
     {data : Slice U8} {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     ∃ added : List BootstrapUdpTracked, added.length ≤ 1 ∧ UdpBootstrapKept udp n (entries ++ added) after ∧
       (answer ≠ .Ok () → added = []) := by
   have laws := storage.rows

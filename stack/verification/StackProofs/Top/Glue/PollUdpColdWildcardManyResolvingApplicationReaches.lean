@@ -23,10 +23,12 @@ inductive ColdWildcardApplicationCall {UM UE U P Rows Addr : Type} (udp : socket
       (everyAddress : row.address = none) (noSource : to_.local = none)
       (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
         (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us'))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us'))
   | sendRefused (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
       (why : sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Err why, us'))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err why, us'))
   | recv (handle : sockets.UdpHandle)
       (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError)
       (ran : sockets.udp_calls.UdpSockets.recv udp us handle = ok (answer, us'))

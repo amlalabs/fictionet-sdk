@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
 
 /-! # Public UDP calls that change no row: what the native code read and wrote
@@ -31,27 +32,25 @@ def udpRoomGivenUp (entry : sockets.UdpEntry) : sockets.UdpEntry :=
 
 /-- What a refused `send_slice` read, and what it wrote. -/
 inductive UdpSendRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : UdpSocks)
+    {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS)
     (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) :
     sockets.udp.UdpSendError → Prop where
   /-- The handle names no live socket. Nothing is written. -/
   | stale (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Err ())) (same_ : us' = us) :
-      UdpSendRefused udp us us' handle data to_ .InvalidHandle
+      UdpSendRefused udp us us' st handle data to_ .InvalidHandle
   /-- The entry is live but the place holds no row. Only the entry is written. -/
   | missing (slot : Usize) (entry : sockets.UdpEntry)
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (noRow : (udpRowsOf udp).row us.udp.rows slot = ok none)
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
-      UdpSendRefused udp us us' handle data to_ .InvalidHandle
+      UdpSendRefused udp us us' st handle data to_ .InvalidHandle
   /-- `ends_of` refused the endpoints or the size. Only the entry is written. -/
   | ends (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (why : sockets.udp.UdpSendError)
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (rowAt : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (refused : sockets.udp_calls.ends_of
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ (Slice.len data) (us.payload4_max, us.payload6_max) = ok (.Err why))
+      (refused : udpSendEnds udp us st entry.df_mode row to_ (Slice.len data) = ok (.Err why))
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
-      UdpSendRefused udp us us' handle data to_ why
+      UdpSendRefused udp us us' st handle data to_ why
   /-- The row's queue had no room. Only the entry is written. -/
   | full (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (loc rem : addresses.Address)
       (check : SourceCheck)
@@ -63,7 +62,7 @@ inductive UdpSendRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' :
         row.tx loc rem to_.remote.port
         (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data = ok (false, row.tx))
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
-      UdpSendRefused udp us us' handle data to_ .WouldBlock
+      UdpSendRefused udp us us' st handle data to_ .WouldBlock
 
 /-- A handle that names a socket has its entry in the table. -/
 theorem udp_row_of_entry {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks}
@@ -134,8 +133,9 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {why : sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Err why, us')) :
-    UdpSendRefused udp us us' handle data to_ why ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err why, us')) :
+    UdpSendRefused udp us us' st handle data to_ why ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
       us' = { us with udp := us'.udp, entries := us'.entries } := by
   unfold sockets.udp_calls.UdpSockets.send_slice at ran
   obtain ⟨found, rowOf, ran⟩ := Library.bind_ok_inv ran
@@ -152,6 +152,7 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
     simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, slice_getElem?_eq_val, entryAt] at ran
     have wrote := udp_entry_written entries view entryAt (udpRoomGivenUp entry)
     obtain ⟨place, rowBack, read, rowAccess⟩ := storage.rows.1 us.udp.rows slot
+    obtain ⟨limits, limitsAt, ran⟩ := Library.bind_ok_inv ran
     rw [rowAccess, Std.bind_ok] at ran
     cases place with
     | none =>
@@ -174,8 +175,9 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
         obtain rfl := Library.ok_inj residual
         obtain ⟨answer, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
         obtain rfl := core.result.Result.Err.inj answer
-        exact ⟨.ends slot entry row _ rowOf read ends wrote, same_, rfl⟩
+        exact ⟨.ends slot entry row _ rowOf read (udpSendEnds_of limitsAt ends) wrote, same_, rfl⟩
       | Ok found =>
+        have ends := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt ends)
         obtain ⟨loc, rem, check⟩ := found
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
         obtain ⟨⟨taken, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran

@@ -49,7 +49,8 @@ def RoutedReaddressedSend (hop : U32) (stamp : time.Instant) (portA portB : U16)
   sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory out' = ok (.Ok a, s₁) ∧
   sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory s₁ = ok (.Ok b, s₂) ∧ a ≠ b ∧
   ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-  ownedUdpSend s₄ a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued) ∧
+  (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
   queued.config_gen = s.stack.config_gen ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
     ok (.SocketStateChanged, s, ⟨[frame], none⟩, final) ∧

@@ -40,7 +40,8 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       NativeUdpFacadeCall udp before after
   | sendSliceRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (data : Slice U8) (destination : sockets.udp.UdpTo) (error : sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data destination =
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data destination =
         ok (.Err error, after)) :
       NativeUdpFacadeCall udp before after
   | sendWrittenRefused {before after : UdpSocks} (handle : sockets.UdpHandle)

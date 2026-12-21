@@ -156,7 +156,7 @@ theorem UdpSplitRowsSame.aged {before after : Rows} (same_ : UdpSplitRowsSame ud
 
 theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {octets : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    (seen : UdpSendRoomCall udp before handle len to_ octets answer last) (set : last.set = before.set)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (seen : UdpSendRoomCall udp before st handle len to_ octets answer last) (set : last.set = before.set)
     (count : last.count = before.count) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
     (minted : handle.tag ≠ 0#u64) :
     UdpCallEffect udp before last capacity (fun _ _ => False)

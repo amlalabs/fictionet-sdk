@@ -269,10 +269,10 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)
   | .udpSendSlice handle _ data to_ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp handle data to_ = ok (answer, next)
+      sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok (answer, next)
   | .udpSendRoom handle _ len to_ =>
     ∃ (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError) (back : core.result.Result (Slice U8)
-      sockets.udp.UdpSendError → p.UdpTable), sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp
+      sockets.udp.UdpSendError → p.UdpTable), sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack
       handle len to_ = ok (answer, back)
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),

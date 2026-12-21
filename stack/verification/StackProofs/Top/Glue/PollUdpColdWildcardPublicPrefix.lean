@@ -71,19 +71,20 @@ private theorem sync_steps_unique {s : iface.InterfaceOf R MB} {ss ss' : Socks}
 /-- Public `send_slice` through `SocketSet.udp_mut`, with the returned UDP
 sockets written back into the same socket set. -/
 def publicUdpSend (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (ss : Socks)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (ss : Socks) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS)
     (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) :
     Result (core.result.Result Unit sockets.udp.UdpSendError × Socks) := do
   let (view, put) ← sockets.SocketSet.udp_mut tcp udp ss
-  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice udp view handle data to_
+  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice udp view st handle data to_
   ok (answer, put next)
 
 /-- A successful public send is one `send_slice` on the socket set's own UDP
 sockets, and only that field changes. -/
 theorem publicUdpSend_factor {ss after : Socks} {handle : sockets.UdpHandle} {data : Slice U8}
     {to_ : sockets.udp.UdpTo}
-    (send : publicUdpSend tcp udp ss handle data to_ = ok (.Ok (), after)) :
-    ∃ us', sockets.udp_calls.UdpSockets.send_slice udp ss.udp handle data to_ = ok (.Ok (), us') ∧
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (send : publicUdpSend tcp udp ss st handle data to_ = ok (.Ok (), after)) :
+    ∃ us', sockets.udp_calls.UdpSockets.send_slice udp ss.udp st handle data to_ = ok (.Ok (), us') ∧
       after = { ss with udp := us' } := by
   unfold publicUdpSend at send
   obtain ⟨⟨_, _⟩, view, send⟩ := Library.bind_ok_inv send
@@ -183,7 +184,8 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
     (unbound : row.address = none) (noLocal : to_.local = none)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp handle data to_ =
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp st handle data to_ =
       ok (.Ok (), us'))
     (afterEq : after = { before with udp := us' })
     (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
@@ -254,7 +256,8 @@ theorem coldWildcardAdmission_of_first_public_poll
     (unbound : row.address = none) (noLocal : to_.local = none)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp handle data to_ =
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp st handle data to_ =
       ok (.Ok (), us'))
     (afterEq : after = { before with udp := us' })
     (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
@@ -305,7 +308,8 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
     (unbound : row.address = none) (noLocal : to_.local = none)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (send : publicUdpSend vecTcpSocketsMemory (vecUdpSocketsMemory boot) before handle data to_ =
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (send : publicUdpSend vecTcpSocketsMemory (vecUdpSocketsMemory boot) before st handle data to_ =
       ok (.Ok (), after))
     (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}
@@ -345,7 +349,8 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
     (unbound : row.address = none) (noLocal : to_.local = none)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (send : publicUdpSend borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) before handle data to_ =
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (send : publicUdpSend borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) before st handle data to_ =
       ok (.Ok (), after))
     (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}

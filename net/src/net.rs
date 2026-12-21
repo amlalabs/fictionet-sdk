@@ -330,7 +330,7 @@ pub use handles::{
     BootstrapSocket, BoundUdp, Socket, TcpListener, TcpSocket, TcpStream, UdpSocket,
 };
 pub use limits::Limits;
-pub use view::{Listener, Tcp, Udp, UdpMetadata};
+pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
 use crate::iface::{
     BorrowTcp, BorrowUdp, InterfaceOf, PollIngressSingleResult, PollResult, Route,
@@ -802,8 +802,12 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// The UDP socket `socket`, for every call: the reads of [`Self::udp`],
     /// and sends, receives and settings.
     #[inline]
-    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<&mut UdpSockets<UM>> {
-        Udp::new(self.sockets.udp_mut(), socket.handle(Here(())))
+    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, R, MB>> {
+        let table = UdpTable {
+            sockets: self.sockets.udp_mut(),
+            stack: self.iface.core().stack(),
+        };
+        Udp::new(table, socket.handle(Here(())))
     }
 
     /// The listener `listener`, to read: the status of the row it listens
@@ -920,10 +924,12 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         port: u16,
         data: &[u8],
     ) -> Result<(), Error> {
-        Ok(self
-            .sockets
-            .udp_mut()
-            .send_slice(socket.h, data, &broadcast(port))?)
+        Ok(self.sockets.udp_mut().send_slice(
+            self.iface.core().stack(),
+            socket.h,
+            data,
+            &broadcast(port),
+        )?)
     }
 
     /// Lends `fill` the `len` octets of a datagram from 0.0.0.0 to
@@ -941,7 +947,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         fill: impl FnOnce(&mut [u8]) -> Option<R2>,
     ) -> Result<Option<R2>, Error> {
         let udp = self.sockets.udp_mut();
-        let room = udp.send_room(socket.h, len, &broadcast(port))?;
+        let stack = self.iface.core().stack();
+        let room = udp.send_room(stack, socket.h, len, &broadcast(port))?;
         match fill(room) {
             Some(r) => {
                 udp.send_written(socket.h)?;

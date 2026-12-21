@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpSplitSendBytes
 import FictionetStack.Groups.sockets_udp_calls_ends_of
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
@@ -90,29 +91,29 @@ structure UdpRoomRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (before a
 /-- What one `send_room` answered, and the table it left once the caller had put
 `written` in the run. A refusal writes nothing of `written`. -/
 inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
-    (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo) (written : Slice U8) :
+    {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo) (written : Slice U8) :
     core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks → Prop
   /-- No entry has the handle's tag on the handle's row. -/
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
-      UdpSendRoomCall udp before handle len to_ written (.Err .InvalidHandle) before
+      UdpSendRoomCall udp before st handle len to_ written (.Err .InvalidHandle) before
   /-- The entry has no row in the layer. -/
   | noRow {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
       (missing : (rowsOf udp).row before.udp.rows slot = ok none) :
-      UdpSendRoomCall udp before handle len to_ written (.Err .InvalidHandle) before
+      UdpSendRoomCall udp before st handle len to_ written (.Err .InvalidHandle) before
   /-- The addresses, the ports or the size are refused. -/
   | ends {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {why : sockets.udp.UdpSendError} (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (refused : udpSplitEnds udp before row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
-      UdpSendRoomCall udp before handle len to_ written (.Err why) after
+      (refused : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
+      UdpSendRoomCall udp before st handle len to_ written (.Err why) after
   /-- The send queue has no run of `len` octets, or no entry, free. -/
   | full {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × addresses.Address × SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
-      (found : udpSplitEnds udp before row to_ len = ok (.Ok ends))
+      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
       (none_ : udpSplitPlace udp row len = ok none) (kept : UdpRoomRefused udp before after) :
-      UdpSendRoomCall udp before handle len to_ written (.Err .WouldBlock) after
+      UdpSendRoomCall udp before st handle len to_ written (.Err .WouldBlock) after
   /-- The run at `place` was given, with the octets that lay there, and `written` is
   there now. The entry keeps where the datagram goes, its source and its check, and
   the run. An earlier reservation is replaced. The row's entries, count, tail,
@@ -120,7 +121,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
   | room {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {tx : Queue U P}
       {loc : addresses.Address} {check : SourceCheck} {place : Usize} {first old : Slice U8}
       (selected : UdpSplitEntryAt udp before handle slot entry)
-      (found : udpSplitEnds udp before row to_ len = ok (.Ok (loc, to_.remote.address, check)))
+      (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, to_.remote.address, check)))
       (placed : udpSplitPlace udp row len = ok (some place))
       (read : (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok old)
       (shown : first.val = udpRunAt old.val place.val len.val ∧ first.length = len.val)
@@ -129,7 +130,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
         (udpEntryReserved entry ⟨loc, to_.remote.address, to_.remote.port, check, place, len⟩))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries }) :
-      UdpSendRoomCall udp before handle len to_ written (.Ok first) after
+      UdpSendRoomCall udp before st handle len to_ written (.Ok first) after
 
 /-- The entry `send_written` queues from `row` for the reservation in `entry`. The
 addresses, the port, the source check and the run are the reservation's. The source

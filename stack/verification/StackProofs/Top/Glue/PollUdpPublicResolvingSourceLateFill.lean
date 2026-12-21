@@ -24,7 +24,7 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    (call : UdpSendRoomCall udp before handle len to_ written answer after)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after)
     (length : ∀ first, answer = .Ok first → written.length = first.length) :
     UdpFilled (memOf udp) before.udp after.udp := by
   have same_ : ∀ q : Queue U P, UdpTxFilled (memOf udp) q q := fun q =>

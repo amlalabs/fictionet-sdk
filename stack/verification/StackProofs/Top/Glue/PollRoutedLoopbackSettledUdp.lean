@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
@@ -125,11 +126,11 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
     (fromValid : row.port ≠ 0#u16) (toValid : toPort ≠ 0#u16)
     (loc : row.address = none) (held : row.checked4 = .Held)
     (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
-    (limit : s.payload4_max = 1472#usize) (fits : data.length ≤ 1472)
+    (mode : entry.df_mode ≠ .Do) (limit : s.payload4_max = 1472#usize) (fits : data.length ≤ 1472)
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx wildcardAddress
       (.V4 ip) toPort (.Outbound row.port .Held 0#u8 entry.hop_limit entry.df_mode) data =
-      ok (true, q')) :
-    sockets.udp_calls.UdpSockets.send_slice udpMemory s h data ⟨⟨.V4 ip, toPort⟩, none⟩ =
+      ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) :
+    sockets.udp_calls.UdpSockets.send_slice udpMemory s st h data ⟨⟨.V4 ip, toPort⟩, none⟩ =
       ok (.Ok (), { s with
         udp := { s.udp with rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt 0#usize (some { row with tx := q' })) }
         entries := alloc.vec.Vec.mk (s.entries.slice.set_opt 0#usize
@@ -154,6 +155,7 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
   apply thenOk handle
   apply thenOk (a := (s.entries.slice, alloc.vec.Vec.mk)) rfl
   apply thenOk mutable
+  apply thenOk (limits_to_of_not_do _ st mode _)
   apply thenOk (owned_udp_layer_row_mut s.udp.rows 0#usize row rowRead)
   apply thenOk ends
   have branch : core.result.Result.Insts.CoreOpsTry.branch
@@ -166,8 +168,9 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
 
 private theorem send_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) (next : OwnedUdp)
-    (run : sockets.udp_calls.UdpSockets.send_slice udpMemory ss.udp h data dest = ok (.Ok (), next)) :
-    ownedUdpSend ss h data dest = ok (.Ok (), { ss with udp := next }) := by
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (run : sockets.udp_calls.UdpSockets.send_slice udpMemory ss.udp st h data dest = ok (.Ok (), next)) :
+    ownedUdpSend ss st h data dest = ok (.Ok (), { ss with udp := next }) := by
   unfold ownedUdpSend
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
 
@@ -186,7 +189,8 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
       sockets.SocketSet.add_udp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s₁ = ok (.Ok b, s₂) ∧
       a ≠ b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      ownedUdpSend s₄ a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       queued.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.port = portA ∧ rowB.port = portB ∧
       UdpQueue.View metaRead payloadRead rowA.tx [m] met pay ∧
       m.local = wildcardAddress ∧ m.remote = .V4 ip ∧ m.port = portB ∧ m.len = data.len ∧
@@ -246,10 +250,15 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
   obtain ⟨q', at', meta', pay', push, pushed⟩ := push_empty x.tx
     (owned_udp_empty_queue_view x.tx emptyTx txStart txTail metaSize paySize)
     paySize (.V4 ip) portB outbound data fits
-  have send := send_owned s₄ a data _ _ (send_first s₄.udp a (openRow x portA) e data ip portB q'
-    ((lookup_frame _ _ a rfl).trans lookupA) firstEntry
-    (by change second.udp.rows.slice.val[0]? = _; rw [secondValues]; rfl)
-    nonzeroA nonzeroB rfl rfl remoteValid synced.payload4 (by omega) push)
+  have notDo : e.df_mode ≠ .Do := by
+    change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
+    unfold sockets.UdpEntry.EMPTY
+    nofun
+  have send := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) =>
+    send_owned s₄ a data _ _ (send_first s₄.udp a (openRow x portA) e data ip portB q'
+      ((lookup_frame _ _ a rfl).trans lookupA) firstEntry
+      (by change second.udp.rows.slice.val[0]? = _; rw [secondValues]; rfl)
+      nonzeroA nonzeroB rfl rfl remoteValid notDo synced.payload4 (by omega) push st)
   have keptEntries : alloc.vec.Vec.mk (s₄.udp.entries.slice.set_opt 0#usize
       (some { e with pending := { e.pending with len := core.num.Usize.MAX } })) = entries₂ := by
     apply vec_ext

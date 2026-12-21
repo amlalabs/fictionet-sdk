@@ -18,7 +18,7 @@ row. Executing the continuation of a rejected room request keeps the table. -/
 structure UdpSplitStaleHandle (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (table : UdpSocks) (handle : sockets.UdpHandle) : Prop where
   lookup : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ())
-  room : ∀ len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table handle len to_ =
+  room : ∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table st handle len to_ =
     ok (.Err .InvalidHandle, back) ∧ ∀ returned, back returned = table
   written : sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidHandle, table)
 

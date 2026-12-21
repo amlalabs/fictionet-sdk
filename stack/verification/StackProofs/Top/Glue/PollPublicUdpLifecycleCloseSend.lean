@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseLayer
@@ -178,7 +179,8 @@ theorem udpSockets_send_slice_source_audit
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us h data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (.Ok (), us')) :
     ∃ slot row loc rem sc q,
       sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot) ∧
       (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
@@ -215,6 +217,7 @@ theorem udpSockets_send_slice_source_audit
       rw [hGet] at hSend
       dsimp only at hSend
       obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 us.udp.rows slot
+      obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
       simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
       cases oRow with
       | none => cases (Prod.mk.inj (Library.ok_inj hSend)).1
@@ -229,6 +232,7 @@ theorem udpSockets_send_slice_source_audit
           obtain rfl := Library.ok_inj hFr
           cases (Prod.mk.inj (Library.ok_inj hSend)).1
         | Ok ends =>
+          have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
           rcases ends with ⟨loc, rem, sc⟩
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
           obtain ⟨⟨b, q⟩, _, hSend⟩ := Library.bind_ok_inv hSend

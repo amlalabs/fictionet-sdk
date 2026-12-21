@@ -30,7 +30,8 @@ theorem RetainedUdpNormalBody.send_slice_ready_queued
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
     (read : UdpReadySendInput udp us handle data to_ slot row entry localAddress source)
     (ready : OrdinaryReadySend c q.udp.host.ports q.udp.host.bootstrap row to_ entry localAddress source data packet)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     UdpSocketTableInv udp us' ∧
       RetainedUdpNormalBody (udpMemOf udp) c us'.udp
         { udp := { q.udp with sending := q.udp.sending ++ [packet.taken] },

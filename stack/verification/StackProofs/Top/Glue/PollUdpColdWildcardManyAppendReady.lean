@@ -147,7 +147,8 @@ theorem ColdWildcardManyBody.send_slice_ready_queued
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) cfg q.udp.host.ports q.udp.host.bootstrap
@@ -191,7 +192,8 @@ theorem coldWildcardManyTable_append_ready_from_send_slice
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (accepted : OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet h hs)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) (cfgWithLive c₀ q.live) q.res.udp.host.ports
@@ -236,7 +238,8 @@ theorem coldWildcardMany_append_ready_from_send_slice
     (accepted : ∀ q tagged,
       ColdWildcardManyTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged tracked refusal wcLog →
       OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet h hs)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ q tagged tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) (cfgWithLive c₀ q.live) q.res.udp.host.ports

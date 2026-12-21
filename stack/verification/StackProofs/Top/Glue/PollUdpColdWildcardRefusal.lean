@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
@@ -33,12 +34,12 @@ call (`Err err`): separates `InvalidHandle` (before/after `row_of`),
 `payload{4,6}_max` check in `ends_of`, distinct from lower `Udp.pull`'s
 `DoesNotFit`), and `WouldBlock` (full TX queue in `Queue.push`). -/
 inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (us us' : UdpSocks) (h : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) :
-    sockets.udp.UdpSendError → Prop where
+    (us us' : UdpSocks) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (h : sockets.UdpHandle)
+    (data : Slice U8) (to_ : sockets.udp.UdpTo) : sockets.udp.UdpSendError → Prop where
   | invalidHandleBeforeSlot
       (hRowErr : ∃ e, sockets.udp.UdpSockets.row_of udp us h = ok (.Err e))
       (hUnchanged : us' = us) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .InvalidHandle
+      PublicSendSliceRefusalStage udp us us' st h data to_ .InvalidHandle
   | invalidHandleMissingEntry {slot : Usize}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hNoEntry : ∀ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es →
@@ -47,49 +48,40 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
         udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es →
         udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         es' = es) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .InvalidHandle
+      PublicSendSliceRefusalStage udp us us' st h data to_ .InvalidHandle
   | invalidHandleMissingRow {slot : Usize}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hNoRow : (udpRowsOf udp).row us.udp.rows slot = ok none)
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .InvalidHandle
-  | unaddressable {slot : Usize} {row : Socket U P}
+      PublicSendSliceRefusalStage udp us us' st h data to_ .InvalidHandle
+  | unaddressable {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (hEndsErr : sockets.udp_calls.ends_of
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Err .Unaddressable))
+      (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+        es.val[slot.val]? = some entry)
+      (hEndsErr : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Err .Unaddressable))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .Unaddressable
-  | tooLarge {slot : Usize} {row : Socket U P}
+      PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
+  | tooLarge {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (hEndsErr : sockets.udp_calls.ends_of
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Err .TooLarge))
+      (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+        es.val[slot.val]? = some entry)
+      (hEndsErr : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Err .TooLarge))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .TooLarge
-  | wouldBlock {slot : Usize} {row : Socket U P} {loc rem : addresses.Address} {sc : SourceCheck}
+      PublicSendSliceRefusalStage udp us us' st h data to_ .TooLarge
+  | wouldBlock {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {loc rem : addresses.Address} {sc : SourceCheck}
       (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
       (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (hEndsOk : sockets.udp_calls.ends_of
-        (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        row to_ data.len (us.payload4_max, us.payload6_max) = ok (.Ok (loc, rem, sc)))
+      (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+        es.val[slot.val]? = some entry)
+      (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
-      PublicSendSliceRefusalStage udp us us' h data to_ .WouldBlock
+      PublicSendSliceRefusalStage udp us us' st h data to_ .WouldBlock
 
 
 /-- Every refused public `UdpSockets.send_slice` (`Err err`) leaves every row
@@ -104,14 +96,15 @@ theorem coldWildcardAdmission_send_slice_refused
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {err : sockets.udp.UdpSendError}
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Err err, us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err err, us')) :
     (∀ j, (udpRowsOf udp).row us'.udp.rows j = (udpRowsOf udp).row us.udp.rows j) ∧
     (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows ∧
     us'.udp = { us.udp with rows := us'.udp.rows } ∧
     us'.set = us.set ∧ us'.count = us.count ∧
     us'.queue_entries = us.queue_entries ∧ us'.queue_bytes = us.queue_bytes ∧
     us'.payload4_max = us.payload4_max ∧ us'.payload6_max = us.payload6_max ∧
-    PublicSendSliceRefusalStage udp us us' handle data to_ err := by
+    PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
   unfold sockets.udp_calls.UdpSockets.send_slice at hSend
   obtain ⟨r, hRowOf, hSend⟩ := Library.bind_ok_inv hSend
   cases r with
@@ -148,6 +141,8 @@ theorem coldWildcardAdmission_send_slice_refused
         rw [hSetNone] at hEs'
         exact Library.ok_inj (hEs'.symm.trans (hEBack es rfl))
     | some eSlot =>
+      have hEntryAt : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
+          es.val[slot.val]? = some eSlot := ⟨esE, hRefE, by simpa [slice_getElem?_eq_val] using hGetE⟩
       rw [hGetE] at hSend; dsimp only at hSend
       have hLtE : slot.val < esE.val.length := by
         rw [slice_getElem?_eq_val] at hGetE
@@ -163,6 +158,7 @@ theorem coldWildcardAdmission_send_slice_refused
           List.getElem?_set_self hLtE, Option.some.injEq] at hAt'
         rw [← hAt']
       obtain ⟨oRow, rowBack, hReadR, hRowMut⟩ := storage.rows.1 us.udp.rows slot
+      obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
       simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
       cases oRow with
       | none =>
@@ -206,10 +202,10 @@ theorem coldWildcardAdmission_send_slice_refused
                 · simp only [hR0, ↓reduceIte] at hEnds
                   exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
                 · simp only [hR0, ↓reduceIte] at hEnds
-                  change (if data.len > us.payload4_max then
+                  change (if data.len > limits.1 then
                     ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
                     else _) = _ at hEnds
-                  by_cases hBig : data.len > us.payload4_max
+                  by_cases hBig : data.len > limits.1
                   · rw [ite_eq_left hBig] at hEnds
                     exact Or.inr (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
                   · rw [ite_eq_right hBig] at hEnds
@@ -236,10 +232,10 @@ theorem coldWildcardAdmission_send_slice_refused
                 · simp only [hR0, ↓reduceIte] at hEnds
                   exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
                 · simp only [hR0, ↓reduceIte] at hEnds
-                  change (if data.len > us.payload6_max then
+                  change (if data.len > limits.2 then
                     ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
                     else _) = _ at hEnds
-                  by_cases hBig : data.len > us.payload6_max
+                  by_cases hBig : data.len > limits.2
                   · rw [ite_eq_left hBig] at hEnds
                     exact Or.inr (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
                   · rw [ite_eq_right hBig] at hEnds
@@ -262,10 +258,11 @@ theorem coldWildcardAdmission_send_slice_refused
                         cases Library.ok_inj hEnds
           rcases hNotInv with rfl | rfl
           · exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              .unaddressable hRowOf hReadR hEnds hPendClr⟩
+              .unaddressable hRowOf hReadR hEntryAt (udpSendEnds_of (table := us) limitsAt hEnds) hPendClr⟩
           · exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              .tooLarge hRowOf hReadR hEnds hPendClr⟩
+              .tooLarge hRowOf hReadR hEntryAt (udpSendEnds_of (table := us) limitsAt hEnds) hPendClr⟩
         | Ok ends =>
+          have hEnds := udpSendEnds_of (table := us) limitsAt hEnds
           rcases ends with ⟨loc, rem, sc⟩
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
           obtain ⟨⟨bPush, qTx'⟩, hPushCall, hSend⟩ := Library.bind_ok_inv hSend
@@ -315,7 +312,7 @@ theorem coldWildcardAdmission_send_slice_refused
               · subst heq; exact hj.trans hReadR.symm
               · exact hj
             exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              .wouldBlock hRowOf hReadR hEnds hPendClr⟩
+              .wouldBlock hRowOf hReadR hEntryAt hEnds hPendClr⟩
 
 /-- Transfer `RetainedUdpBundleRel` across any refused `UdpSockets.send_slice`. -/
 theorem retainedUdpBundleRel_of_send_slice_refused
@@ -328,9 +325,10 @@ theorem retainedUdpBundleRel_of_send_slice_refused
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {err : sockets.udp.UdpSendError}
     (rel : RetainedUdpBundleRel (udpMemOf udp) c₀ facts₀ n us.udp l h)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Err err, us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err err, us')) :
     RetainedUdpBundleRel (udpMemOf udp) c₀ facts₀ n us'.udp l h ∧
-    PublicSendSliceRefusalStage udp us us' handle data to_ err := by
+    PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
   obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, _, _, hStage⟩ :=
     coldWildcardAdmission_send_slice_refused storage entriesLaw hSend
   obtain ⟨q0, tagged0, st0⟩ := rel
@@ -383,9 +381,10 @@ theorem coldWildcardAdmission_of_send_slice_refused
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {err : sockets.udp.UdpSendError}
     (rel : ColdWildcardAdmissionRel (udpMemOf udp) c₀ facts₀ n us.udp l h occ pos phase wcLog)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Err err, us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Err err, us')) :
     ColdWildcardAdmissionRel (udpMemOf udp) c₀ facts₀ n us'.udp l h occ pos phase wcLog ∧
-    PublicSendSliceRefusalStage udp us us' handle data to_ err := by
+    PublicSendSliceRefusalStage udp us us' st handle data to_ err := by
   obtain ⟨hRows, hCnt, hUdpEq, _, _, _, _, _, _, hStage⟩ :=
     coldWildcardAdmission_send_slice_refused storage entriesLaw hSend
   obtain ⟨q0, tagged0, st0⟩ := rel

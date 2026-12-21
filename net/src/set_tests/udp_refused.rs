@@ -140,26 +140,29 @@ fn a_refused_room_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: Worl
     let h = w.handle(0);
     let good = UdpTo::from(w.to_peer());
     let bad = bad_ends(w.family, w.to_peer());
-    let udp = w.net.split().1.udp_mut();
-    udp.send_room(h, 4, &good).unwrap().copy_from_slice(b"kept");
+    let (iface, set) = w.net.split();
+    let (stack, udp) = (iface.core().stack(), set.udp_mut());
+    udp.send_room(stack, h, 4, &good)
+        .unwrap()
+        .copy_from_slice(b"kept");
     let refused = |r: Result<&mut [u8], UdpSendError>| r.map(|_| ()).unwrap_err();
     for _ in 0..2 {
         assert_eq!(
-            refused(udp.send_room(stale, 4, &good)),
+            refused(udp.send_room(stack, stale, 4, &good)),
             UdpSendError::InvalidHandle
         );
         for to in &bad {
             assert_eq!(
-                refused(udp.send_room(h, 4, to)),
+                refused(udp.send_room(stack, h, 4, to)),
                 UdpSendError::Unaddressable
             );
         }
         assert_eq!(
-            refused(udp.send_room(h, HUGE, &good)),
+            refused(udp.send_room(stack, h, HUGE, &good)),
             UdpSendError::TooLarge
         );
         assert_eq!(
-            refused(udp.send_room(h, 1000, &good)),
+            refused(udp.send_room(stack, h, 1000, &good)),
             UdpSendError::WouldBlock
         );
     }
@@ -225,16 +228,19 @@ fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: W
 fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     w.meet();
     let to = UdpTo::from(w.to_peer());
-    let set = w.net.split().1;
+    let (iface, set) = w.net.split();
+    let stack = iface.core().stack();
     let h = set.add_udp().unwrap();
     let udp = set.udp_mut();
     assert_eq!(
-        udp.send_room(h, 4, &to).map(|_| ()),
+        udp.send_room(stack, h, 4, &to).map(|_| ()),
         Err(UdpSendError::Unaddressable)
     );
     assert_eq!(udp.send_written(h), Err(UdpSendError::InvalidCount));
     udp.bind(h, PORT.into()).unwrap();
-    udp.send_room(h, 4, &to).unwrap().copy_from_slice(b"kept");
+    udp.send_room(stack, h, 4, &to)
+        .unwrap()
+        .copy_from_slice(b"kept");
     assert_eq!(udp.send_written(h), Ok(()));
     w.run(20);
     assert_eq!(w.sent, [(PORT, b"kept".to_vec())]);

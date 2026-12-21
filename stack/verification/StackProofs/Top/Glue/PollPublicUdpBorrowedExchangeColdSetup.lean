@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdStart
 import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
 
@@ -76,7 +77,8 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok hB, s₂) ∧
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
-      borrowedUdpSend s₄ hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       (∀ (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
@@ -280,8 +282,10 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
-  have hSend : borrowedUdpSend s₄ hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅) := by
-    have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp hA data
+  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+      borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅) := by
+    intro RS MS st
+    have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
         ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
       unfold sockets.udp_calls.UdpSockets.send_slice
       apply thenOk (hRowOfA _)
@@ -294,6 +298,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
         have hRead0 : es2.val[0]? = some e1 := by simp [es2, mkSlice_val]
         rw [← hRead0]; rfl
       apply thenOk hGetE
+      apply thenOk (limits_to_of_not_do _ st (by simp [e1, sockets.UdpEntry.EMPTY]) _)
       have hM0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s₄.udp.udp.rows 0#usize =
           ok (some rowA0, fun o => s₄.udp.udp.rows.set_opt 0#usize o) := by
         apply borrow_mutable_row s₄.udp 0#usize rowA0; simp [s₄, mkSlice_val]

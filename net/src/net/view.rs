@@ -6,6 +6,7 @@
 use core::ops::{Deref, DerefMut};
 
 use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_stack::Stack;
 use fictionet_stack::sockets::{
     TcpHandle, TcpMemory, TcpSockets, UdpHandle, UdpMemory, UdpSockets,
 };
@@ -309,6 +310,28 @@ pub struct Udp<T> {
     h: UdpHandle,
 }
 
+/// The table of a net's UDP sockets with the stack that sends for them: what
+/// [`Net::udp_mut`](super::Net::udp_mut) gives [`Udp`].
+pub struct UdpTable<'a, UM: UdpMemory, const R: usize, const MB: usize> {
+    pub(super) sockets: &'a mut UdpSockets<UM>,
+    pub(super) stack: &'a Stack<R, MB>,
+}
+
+impl<UM: UdpMemory, const R: usize, const MB: usize> Deref for UdpTable<'_, UM, R, MB> {
+    type Target = UdpSockets<UM>;
+    #[inline]
+    fn deref(&self) -> &UdpSockets<UM> {
+        self.sockets
+    }
+}
+
+impl<UM: UdpMemory, const R: usize, const MB: usize> DerefMut for UdpTable<'_, UM, R, MB> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut UdpSockets<UM> {
+        self.sockets
+    }
+}
+
 impl<T> Udp<T> {
     /// The socket `h` of `table`.
     #[inline]
@@ -391,49 +414,6 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
         self.table.take_error(self.h).map_err(Error::from)
     }
 
-    /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an
-    /// `(address, port)` pair or a [`UdpMetadata`].
-    ///
-    /// # Errors
-    ///
-    /// `WouldBlock` when the send queue has no room, `TooLarge` for a
-    /// datagram the interface does not send whole, `Unaddressable` for an
-    /// unspecified remote.
-    #[inline]
-    pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
-        let to = to.into();
-        self.table
-            .send_slice(self.h, data, &to.0)
-            .map_err(Error::from)
-    }
-
-    /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
-    /// `Some` from `fill` queues it, `None` queues nothing.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::send_to`]; nothing is queued then.
-    #[inline]
-    pub fn send_to_with<R>(
-        &mut self,
-        len: usize,
-        to: impl Into<UdpMetadata>,
-        fill: impl FnOnce(&mut [u8]) -> Option<R>,
-    ) -> Result<Option<R>, Error> {
-        let to = to.into();
-        let room = self
-            .table
-            .send_room(self.h, len, &to.0)
-            .map_err(Error::from)?;
-        match fill(room) {
-            Some(r) => {
-                self.table.send_written(self.h).map_err(Error::from)?;
-                Ok(Some(r))
-            }
-            None => Ok(None),
-        }
-    }
-
     /// Copies the oldest datagram into `out` and takes it: its length and
     /// addresses.
     ///
@@ -472,6 +452,56 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
             Err(e) => Err(e.into()),
         }
     }
+}
+
+impl<UM: UdpMemory, const R: usize, const MB: usize> Udp<UdpTable<'_, UM, R, MB>> {
+    /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an
+    /// `(address, port)` pair or a [`UdpMetadata`].
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when the send queue has no room, `TooLarge` for a
+    /// datagram the interface does not send whole, or, under
+    /// [`DfMode::Do`](crate::socket::udp::DfMode::Do), one the path to `to`
+    /// is known not to take whole, `Unaddressable` for an unspecified
+    /// remote. What the path takes is judged at the time of the last poll: a
+    /// path MTU that has aged out since still counts until the next one.
+    #[inline]
+    pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
+        let to = to.into();
+        self.table
+            .sockets
+            .send_slice(self.table.stack, self.h, data, &to.0)
+            .map_err(Error::from)
+    }
+
+    /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
+    /// `Some` from `fill` queues it, `None` queues nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::send_to`]; nothing is queued then.
+    #[inline]
+    pub fn send_to_with<T>(
+        &mut self,
+        len: usize,
+        to: impl Into<UdpMetadata>,
+        fill: impl FnOnce(&mut [u8]) -> Option<T>,
+    ) -> Result<Option<T>, Error> {
+        let to = to.into();
+        let room = self
+            .table
+            .sockets
+            .send_room(self.table.stack, self.h, len, &to.0)
+            .map_err(Error::from)?;
+        match fill(room) {
+            Some(r) => {
+                self.table.send_written(self.h).map_err(Error::from)?;
+                Ok(Some(r))
+            }
+            None => Ok(None),
+        }
+    }
 
     /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
     /// the zero-copy send in two calls. Another send or a successful
@@ -492,7 +522,8 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     {
         let to = to.into();
         self.table
-            .send_room(self.h, len, &to.0)
+            .sockets
+            .send_room(self.table.stack, self.h, len, &to.0)
             .map_err(Error::from)
     }
 

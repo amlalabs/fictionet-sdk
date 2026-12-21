@@ -66,7 +66,7 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
     | written => exact gives.elim
     | room h len to_ answer back octets ran length returned rest =>
       obtain ⟨rfl, rfl, first, rfl⟩ := gives
-      change UdpSendRoomCall udp before.sockets.udp h len to_ octets (.Ok first) after.sockets.udp at seen
+      change UdpSendRoomCall udp before.sockets.udp _ h len to_ octets (.Ok first) after.sockets.udp at seen
       have size : octets.length = len.val := by
         cases seen with
         | room _ _ _ _ shown => exact (length _ rfl).trans shown.2
@@ -81,7 +81,7 @@ theorem NativeUdpRoomCall.given (storage : UdpStorageLaws (memOf udp)) (entriesL
         rw [size] at fits inside
         exact ⟨slot, { row with tx := tx }, ⟨loc, to_.remote.address, to_.remote.port, check, place, len⟩,
           ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote, ⟨pay', view'.hpay, fits, inside⟩⟩,
-          (udpSplitEnds_source found).1, tx, es, met, pay', view', now, .refl _⟩
+          (udpSplitEnds_source (udpSendEnds_taken found)).1, tx, es, met, pay', view', now, .refl _⟩
 
 /-- The table of entries stays well formed through every public call. -/
 theorem NativeUdpRoomCall.occupied (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

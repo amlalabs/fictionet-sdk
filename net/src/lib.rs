@@ -169,7 +169,7 @@ pub mod wire;
 pub use net::{
     AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Config, Error, Limits,
     Listener, Net, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
-    UdpSocket,
+    UdpSocket, UdpTable,
 };
 #[cfg(feature = "alloc")]
 pub use net::{AcquiringOwnedNet, OwnedNet};

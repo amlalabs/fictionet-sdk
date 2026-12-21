@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
@@ -597,7 +598,8 @@ theorem udpSockets_send_slice_retained_outcome
     {us us' : UdpSocks} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {res : core.result.Result Unit sockets.udp.UdpSendError}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us h data to_ = ok (res, us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (res, us')) :
     UdpSocketTableInv udp us' ∧
     us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen ∧
     (∀ slot, sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot) →
@@ -649,6 +651,7 @@ theorem udpSockets_send_slice_retained_outcome
     rw [hMut0, Std.bind_ok] at hSend
     simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hSend
     obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpLaws.rows.1 us.udp.rows slot
+    obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
     rw [hRowMut, Std.bind_ok] at hSend
     let eUpd : sockets.UdpEntry := { eSlot with pending := { eSlot.pending with len := core.num.Usize.MAX } }
     have hSlotLt : slot.val < es.val.length := by
@@ -682,6 +685,7 @@ theorem udpSockets_send_slice_retained_outcome
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
         exact ⟨hPendClr, UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut⟩
       | Ok ends =>
+        have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
         rcases ends with ⟨loc, rem, sc⟩
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
         obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend

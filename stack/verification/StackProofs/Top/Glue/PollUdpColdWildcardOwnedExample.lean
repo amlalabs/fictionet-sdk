@@ -60,7 +60,8 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      ownedUdpSend s₄ a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       occ.slot = 0#usize ∧ occ.payload = data.val ∧
       ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize queued.udp.udp l h occ 0 .unchecked
@@ -98,7 +99,8 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   subst s₃'
   have eq₄ : s₄' = s₄ := (Prod.mk.inj (Library.ok_inj (bindB'.symm.trans bindB))).2
   subst s₄'
-  have eqQueued : queued' = queued := (Prod.mk.inj (Library.ok_inj (send'.symm.trans send))).2
+  have eqQueued : queued' = queued := (Prod.mk.inj (Library.ok_inj
+    ((send' _ _ configured.stack).symm.trans (send _ _ configured.stack)))).2
   subst queued'
   obtain ⟨fresh', configured', cfg⟩ := bare_ip_loopback_configured sources ports stamp
   have eqFresh : fresh' = fresh := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans ifaceNew))).1

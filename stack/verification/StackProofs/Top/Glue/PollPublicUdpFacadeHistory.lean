@@ -260,7 +260,8 @@ theorem public_udp_many_send_slice_ready_history
       packet.request)
     (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events history)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    (native : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     UdpSocketTableInv udp us' ∧
     ColdWildcardManyBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res
       (publicUdpPortHistory (history ++ publicUdpReadySendItems packet)) n

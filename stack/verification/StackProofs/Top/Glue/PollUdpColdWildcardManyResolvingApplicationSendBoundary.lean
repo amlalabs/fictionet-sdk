@@ -153,7 +153,8 @@ theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory
         (.sent out packet.reportedSource))
     (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events record)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ColdWildcardManyResolvingBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res
       (publicUdpPortHistory (record ++ publicUdpReadySendItems packet)) n (tagged ++ [(slot, packet)]) tracked
       lookups refusal ∧

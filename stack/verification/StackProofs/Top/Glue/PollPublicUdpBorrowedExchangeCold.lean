@@ -368,8 +368,9 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      borrowedUdpSend s₄ hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ =
-        ok (.Ok (), s₅) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ =
+        ok (.Ok (), s₅)) ∧
       mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
       mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
       -- Negative check (a): omitting `InterfaceOf.poll` yields `WouldBlock` on both handles.
@@ -522,8 +523,9 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      borrowedUdpSend s₄ hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, none⟩ =
-        ok (.Ok (), s₅) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, none⟩ =
+        ok (.Ok (), s₅)) ∧
       mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
       mPre.entry = .Outbound 5000#u16 .Unchecked 0#u8 none .Want ∧
       borrowedUdpRecv s₅ hA outBuf = ok (.Err .WouldBlock, s₅, outBuf) ∧

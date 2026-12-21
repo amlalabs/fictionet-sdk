@@ -299,7 +299,8 @@ theorem coldWildcardAdmission_append_ready_from_send_slice
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us'))
+    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
     (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))
     (readback : UdpReadyEnqueueReadback q q' packet)
@@ -340,7 +341,8 @@ theorem coldWildcardAdmissionRel_append_ready_from_send_slice
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us'))
+    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
     (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))
     (readback : UdpReadyEnqueueReadback q q' packet)

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusals
 import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
@@ -134,7 +135,8 @@ def nativeUdpFacadeRefusal_send_slice
     {before after : State} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp before.sockets.udp h data to_ = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp before.sockets.udp st h data to_ = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     NativeUdpFacadeRefusal udp before after := by
@@ -155,6 +157,7 @@ def nativeUdpFacadeRefusal_send_slice
       | some _ =>
         simp only [hG] at hSend
         obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
+        obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
         rw [hRowMut, Std.bind_ok] at hSend
         cases oRow with
         | none =>
@@ -215,7 +218,8 @@ theorem publicRoutedMixedStep_of_udp_send_slice_refused
     {before after : State} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp before.sockets.udp h data to_ = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp before.sockets.udp st h data to_ = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=

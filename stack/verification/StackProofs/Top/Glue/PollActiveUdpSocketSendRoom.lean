@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 
 /-! # Active UDP `send_room`, `send_written`, and pending-room cancellation paths
@@ -81,7 +82,8 @@ theorem udpSockets_send_room_retained_outcome
     {res : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us h len to_ = ok (res, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hRoom : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (res, back))
     (w : core.result.Result (Slice U8) sockets.udp.UdpSendError) :
     UdpSocketTableInv udp (back w) ∧
     (back w).count = us.count ∧ (back w).udp.too_big = us.udp.too_big ∧
@@ -119,6 +121,8 @@ theorem udpSockets_send_room_retained_outcome
     have hSlotLt : slot.val < esE.val.length := by
       rw [slice_getElem?_eq_val] at hGetSlot; exact (List.getElem?_eq_some_iff.mp hGetSlot).1
     obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpLaws.rows.1 us.udp.rows slot
+    simp only [hRef, Std.bind_ok, core.slice.Slice.get, hGetSlot] at hRoom
+    obtain ⟨limits, limitsAt, hRoom⟩ := Library.bind_ok_inv hRoom
     rw [hRowMut, Std.bind_ok] at hRoom
     cases oRow with
     | none =>
@@ -133,6 +137,7 @@ theorem udpSockets_send_room_retained_outcome
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
         exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, rfl⟩
       | Ok ends =>
+        have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
         rcases ends with ⟨loc, rem, sc⟩
         obtain ⟨o2, hPlace, hRoom⟩ := Library.bind_ok_inv hRoom
         cases o2 with
@@ -526,21 +531,22 @@ theorem udpSockets_send_room_cancelled_all_paths
     {usBefore usStaged : UdpSocks} {h : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8}
     (invStaged : UdpSocketTableInv udp usStaged) (hNz : h.tag ≠ 0#u64)
-    (rec : UdpPendingRoomReceipt udp usBefore usStaged h len to_ written) :
+    (rec : UdpPendingRoomReceipt udp usBefore usStaged h len to_ written)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} :
     -- (1) Dropped without commit: live TX queue entries are unchanged from `usBefore`.
     (View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst rec.tx' rec.es rec.met rec.pay' ∧
       ∀ m ∈ rec.es, octetsOf rec.pay'.val m = octetsOf rec.pay.val m) ∧
     -- (2) A refused second `send_room` keeps the first reservation, with stutter.
     (∀ len2 to2 err back2 w2,
-      sockets.udp_calls.UdpSockets.send_room udp usStaged h len2 to2 = ok (.Err err, back2) →
+      sockets.udp_calls.UdpSockets.send_room udp usStaged st h len2 to2 = ok (.Err err, back2) →
       UdpRowsExtEq (udpMemOf udp) usStaged.udp (back2 w2).udp ∧
       ∃ es' e', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back2 w2).entries = ok es' ∧
         es'[rec.slot]? = some e' ∧
         e'.pending = sockets.udp.Pending.mk rec.loc rec.rem to_.remote.port rec.sc rec.place len) ∧
     -- (3) Subsequent `send_slice` (ok or err) clears `pending.len = Usize.MAX`.
     (∀ data2 to2 res2 us2,
-      sockets.udp_calls.UdpSockets.send_slice udp usStaged h data2 to2 = ok (res2, us2) →
+      sockets.udp_calls.UdpSockets.send_slice udp usStaged st h data2 to2 = ok (res2, us2) →
       ∃ es' e', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us2.entries = ok es' ∧
         es'[rec.slot]? = some e' ∧ e'.pending.len = core.num.Usize.MAX) ∧
     -- (4) `close` resets `pending = Pending.NONE`.

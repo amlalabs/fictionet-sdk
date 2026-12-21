@@ -29,7 +29,8 @@ theorem publicSource_send_assigns_ordinal {udp : sockets.UdpMemory UM UE U P Row
     (aligned : PublicUdpOrdinalAlignment ledger history ordinary)
     (initial : history.OnRows udp c₀ facts₀ n set)
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
       UdpReadySendInput udp set.udp handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧

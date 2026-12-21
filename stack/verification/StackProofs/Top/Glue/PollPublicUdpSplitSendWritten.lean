@@ -200,7 +200,7 @@ theorem udpSplit_invalidHandle {udp : sockets.UdpMemory UM UE U P Rows Addr} {ta
     {handle : sockets.UdpHandle} {entries : Slice sockets.UdpEntry}
     (read : (entriesOf udp).as_ref table.entries = ok entries)
     (other : ∀ entry, entries.val[handle.row.val]? = some entry → entry.tag ≠ handle.tag) :
-    (∀ len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table handle len to_ =
+    (∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) len to_, ∃ back, sockets.udp_calls.UdpSockets.send_room udp table st handle len to_ =
       ok (.Err .InvalidHandle, back) ∧ ∀ returned, back returned = table) ∧
     sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidHandle, table) := by
   have refused : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ()) := by
@@ -208,7 +208,7 @@ theorem udpSplit_invalidHandle {udp : sockets.UdpMemory UM UE U P Rows Addr} {ta
     cases h : entries.val[handle.row.val]? with
     | none => rfl
     | some entry => dsimp only; rw [ite_eq_right (other entry h)]
-  refine ⟨fun len to_ => ⟨fun _ => table, ?_, fun _ => rfl⟩, ?_⟩
+  refine ⟨fun st len to_ => ⟨fun _ => table, ?_, fun _ => rfl⟩, ?_⟩
   · unfold sockets.udp_calls.UdpSockets.send_room
     rw [refused, Std.bind_ok]
   · unfold sockets.udp_calls.UdpSockets.send_written

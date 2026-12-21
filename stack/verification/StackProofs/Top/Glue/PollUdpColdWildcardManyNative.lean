@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
@@ -213,7 +214,8 @@ theorem coldWildcard_send_slice_readback
     (hLocNone : to_.local = none)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ entry occ tx', ColdWildcardSendReadback udp us us' handle data to_ slot row entry occ tx' := by
   unfold sockets.udp_calls.UdpSockets.send_slice at hSend
   rw [hRowOf, Std.bind_ok] at hSend
@@ -227,6 +229,7 @@ theorem coldWildcard_send_slice_readback
     rw [hGet] at hSend; dsimp only at hSend
     obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := storage.rows.1 us.udp.rows slot
     obtain rfl := Library.ok_inj (hRead.symm.trans hRow)
+    obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
     simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
     obtain ⟨r1, hEnds, hSend⟩ := Library.bind_ok_inv hSend
     cases r1 with
@@ -238,6 +241,7 @@ theorem coldWildcard_send_slice_readback
       obtain rfl := Library.ok_inj hFr
       cases (Prod.mk.inj (Library.ok_inj hSend)).1
     | Ok ends =>
+      have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
       obtain ⟨loc, rem, sc⟩ := ends
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
       obtain ⟨⟨b, tx'⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend

@@ -27,6 +27,7 @@ structure IpTablesRead (ip : StackDriven.IpState R MB) : Prop where
   payload4 : ip.host.payload_max.1.val = ip.host.config.mtu.val - 20
   paths4 : ∃ entries, IpLayerPmtu.Pmtu4View (StackEffect.Tx.ipMem R MB) ip.host entries
   paths6 : ∃ entries, IpLayerPmtu.Pmtu6View (StackEffect.Tx.ipMem R MB) ip.host entries
+  payload6 : ip.host.payload_max.2.val ≤ 65535
 
 theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ : List Cidr4} {g4 : List U32}
     {g6 : List U128} {six₀ : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
@@ -37,7 +38,7 @@ theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ 
   obtain ⟨entries4, view4, _⟩ := whole.pmtu4
   obtain ⟨entries6, view6, _⟩ := whole.pmtu
   exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,
-    ⟨entries4, view4⟩, ⟨entries6, view6⟩⟩
+    ⟨entries4, view4⟩, ⟨entries6, view6⟩, by rw [whole.pmax.payload6]; exact Nat.min_le_right _ _⟩
 
 theorem stack_set_any_ip_returns {s : Stack R MB} (reads : IpTablesRead s.ip) (on : Bool) :
     ∃ next, Stack.set_any_ip s on = ok next := by

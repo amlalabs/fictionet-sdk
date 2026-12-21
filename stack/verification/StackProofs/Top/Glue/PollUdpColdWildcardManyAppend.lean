@@ -259,7 +259,8 @@ theorem coldWildcardMany_of_send_slice
     (hLocNone : to_.local = none)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ entry occ tx' es met pay at' met' pay',
       ColdWildcardSendReadback udp us us' handle data to_ slot row entry occ tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst

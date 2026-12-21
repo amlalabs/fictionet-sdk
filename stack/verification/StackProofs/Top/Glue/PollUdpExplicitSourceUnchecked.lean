@@ -212,7 +212,8 @@ theorem udp_send_slice_explicit_unchecked_of_run
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (anyAddress : row.address = none) (named : to_.local = some source)
     (nonzero : (toAddress source).zero = false)
-    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ entry tx' occ,
       UdpReadySendInput udp us handle data to_ slot row entry source .Unchecked ∧
       UdpReadySendWriteback udp us us' data to_ slot row entry source .Unchecked tx' ∧

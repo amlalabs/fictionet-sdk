@@ -35,8 +35,9 @@ private theorem bind_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {port
   exact ⟨next, run, rfl⟩
 
 private theorem send_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} (ran : borrowedUdpSend s h data to_ = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp s.udp h data to_ = ok (answer, next) ∧
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : borrowedUdpSend s st h data to_ = ok (answer, s')) :
+    ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp s.udp st h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
   unfold borrowedUdpSend sockets.SocketSet.udp_mut at ran
   rw [Std.bind_ok] at ran
@@ -87,7 +88,7 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
     ok (.Ok (), bound₁)
   bindB : sockets.udp_calls.UdpSockets.bind LoopbackNet.udp bound₁ handleB { address := none, port := portB } =
     ok (.Ok (), bound₂)
-  send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp bound₂ handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp bound₂ iface1.stack handleA data
     ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice LoopbackNet.udp queued handleA out =
@@ -176,7 +177,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
     exact ⟨first, second⟩
   obtain ⟨u₃, bindA, rfl⟩ := bind_run boundA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run boundB
-  obtain ⟨u₅, send, rfl⟩ := send_run queued
+  obtain ⟨u₅, send, rfl⟩ := send_run (queued _ _ iface1.stack)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh := iface0

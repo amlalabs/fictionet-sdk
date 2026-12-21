@@ -22,7 +22,8 @@ inductive PublicColdUdpSendRun (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       (unbound : row.address = none) (noSource : to_.local = none)
       (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
         (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
-      (native : sockets.udp_calls.UdpSockets.send_slice udp s handle data to_ = ok (.Ok (), middle))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (native : sockets.udp_calls.UdpSockets.send_slice udp s st handle data to_ = ok (.Ok (), middle))
       (tail : PublicColdUdpSendRun udp middle calls out) :
       PublicColdUdpSendRun udp s ((handle, data, to_) :: calls) out
 
@@ -33,7 +34,8 @@ inductive PublicColdUdpSendObservations (udp : sockets.UdpMemory UM UE U P Rows 
     List (ColdWildcardOccurrence × Nat) → Prop where
   | done {s} : PublicColdUdpSendObservations udp s [] s []
   | send {s middle out handle data to_ slot row calls entry occ tx es met pay at' met' pay' rest}
-      (native : sockets.udp_calls.UdpSockets.send_slice udp s handle data to_ = ok (.Ok (), middle))
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (native : sockets.udp_calls.UdpSockets.send_slice udp s st handle data to_ = ok (.Ok (), middle))
       (reached : ColdWildcardSendReadback udp s middle handle data to_ slot row entry occ tx)
       (view : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)

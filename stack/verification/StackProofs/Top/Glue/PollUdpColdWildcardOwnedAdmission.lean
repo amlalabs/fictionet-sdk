@@ -57,7 +57,8 @@ theorem owned_cold_wildcard_admission
       (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem) (occ : ColdWildcardOccurrence),
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      ownedUdpSend s₄ a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued) ∧
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       LayerFactsOf c₀ facts₀ ∧
       occ.slot = 0#usize ∧ occ.family = .v4 ∧ occ.srcPort = portA ∧ occ.dstPort = portB ∧
@@ -104,8 +105,11 @@ theorem owned_cold_wildcard_admission
     obtain ⟨hOk, hS4⟩ := Prod.mk.inj (Library.ok_inj hRet)
     have hU : s₄.udp = uOut := by rw [← hS4]
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
-  have hSendSock : sockets.udp_calls.UdpSockets.send_slice ownedUdpSockMem s₄.udp a data
-      ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued.udp) := by
+  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+      sockets.udp_calls.UdpSockets.send_slice ownedUdpSockMem s₄.udp st a data
+        ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued.udp) := by
+    intro RS MS st
+    have hSend := hSend RS MS st
     unfold ownedUdpSend at hSend
     obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv hSend
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h1)
@@ -173,9 +177,13 @@ theorem owned_cold_wildcard_admission
     ⟨q4, tagged4, RetainedUdpBundleState.of_configuredStable st4 hAcc4⟩
 
   have hRow40 := owned_udp_layer_row_at s₄.udp.udp 0#usize rowA (by rw [rows4]; rfl)
+  -- The send is the same for every stack; any stack serves, here a bare IP loopback interface's.
+  obtain ⟨anyIface, _, _⟩ := bare_ip_loopback_interface
+    ⟨⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 32#usize 0#u8⟩⟩ ⟨Array.repeat 32#usize 0#u8⟩ ⟨0#i64⟩
   obtain ⟨occ, pos, hSlot, hSrc, hDst, hRem, hPay, hRel, _⟩ :=
     coldWildcardAdmission_of_send_slice storage (vecUdpEntriesLawful .Off) hRet4 hLookupA4
-      (by decide) hRow40 hAddrA rfl ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩ hSendSock
+      (by decide) hRow40 hAddrA rfl ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩
+      (hSendSock _ _ anyIface.stack)
   have hFamily : occ.family = .v4 := by
     cases hF : occ.family with
     | v4 => rfl

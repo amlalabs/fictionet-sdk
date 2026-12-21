@@ -49,8 +49,9 @@ theorem publicSource_send_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicSourceHistory} {set : Sockets}
     {us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {why : sockets.udp.UdpSendError} (initial : history.OnRows udp c₀ facts₀ n set)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp handle data to_ = ok (.Err why, us')) :
-    UdpSendRefused udp set.udp us' handle data to_ why ∧ us'.count = set.udp.count ∧
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Err why, us')) :
+    UdpSendRefused udp set.udp us' st handle data to_ why ∧ us'.count = set.udp.count ∧
       history.OnRows udp c₀ facts₀ n { set with udp := us' } := by
   obtain ⟨refused, same_, fields⟩ := udp_send_slice_refused_of_run storage entriesLaw ran
   exact ⟨refused, by rw [fields], initial.same_rows same_⟩

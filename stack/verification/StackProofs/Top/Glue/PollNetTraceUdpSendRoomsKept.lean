@@ -154,7 +154,7 @@ theorem udpSplitEnds_made {table : UdpSocks} {row : Socket U P} {to_ : sockets.u
 /-- `send_room`, whatever it answers. -/
 theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    (call : UdpSendRoomCall udp before handle len to_ written answer after) (entriesLaw : EntriesLaw udp)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) (entriesLaw : EntriesLaw udp)
     (plain : UdpRowsPlain udp before) (rooms : UdpRoomsMade udp before) : UdpRoomsMade udp after := by
   cases call with
   | invalidHandle | noRow => exact rooms
@@ -164,6 +164,7 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
         ⟨kept.rows.count, fun i row h => ⟨row, (kept.rows.rows i).trans h, .refl _⟩,
           fun i h => (kept.rows.rows i).trans h⟩)
   | room selected found _ _ _ _ rows entries =>
+    have found := udpSendEnds_taken found
     exact rooms.slot ⟨entries, rows.other⟩ fun _ =>
       ⟨_, rows.wrote, (udpSplitEnds_made (plain _ _ rows.read).1 found).same_port rfl,
         fun is_ => (plain _ _ rows.read).2 ((udpSplitEnds_unspecified (plain _ _ rows.read).1 found).1.mp is_).1⟩

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
 
@@ -25,7 +26,8 @@ theorem udpSockets_send_slice_occupied {udp : sockets.UdpMemory UM UE U P Rows A
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     UdpSocketOccupiedTable udp after capacity := by
   obtain ⟨set, count, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
@@ -40,7 +42,8 @@ theorem udpSockets_send_slice_rooms {udp : sockets.UdpMemory UM UE U P Rows Addr
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} (rooms : UdpRoomsMade udp before)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     UdpRoomsMade udp after := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same_ => rw [same_]; exact rooms
@@ -52,7 +55,8 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before handle data to_ = ok (.Ok (), after)) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (.Ok (), after)) :
     ∃ slot row entry loc sc tx', UdpReadySendInput udp before handle data to_ slot row entry loc sc ∧
       Queue.push (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -77,8 +81,15 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
   simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, entryAt] at ran
   obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := storage.rows.1 before.udp.rows slot
   obtain rfl := Library.ok_inj (input.rowAt.symm.trans hRead)
+  obtain ⟨limits, limitsAt, ran⟩ := Library.bind_ok_inv ran
   simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at ran
-  rw [input.source, Std.bind_ok] at ran
+  obtain ⟨ends, endsAt, ran⟩ := Library.bind_ok_inv ran
+  cases ends with
+  | Err why =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at ran
+  | Ok ends =>
+  cases Library.ok_inj ((ends_of_mono (limits_to_le limitsAt) endsAt).symm.trans input.source)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
   obtain ⟨⟨b, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
@@ -114,7 +125,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp handle data to_ = ok
+    (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
       before (before.withUdp next)).Steps model := by

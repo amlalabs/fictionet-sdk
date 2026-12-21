@@ -3,14 +3,16 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
+use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
 use fictionet_layer_udp::{Entry, Meta, SourceCheck};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
-    UdpStatus, UdpTo,
+    UdpStatus, UdpTo, payload_max,
 };
 use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
+use crate::Stack;
 
 /// The addresses a datagram read from a queue gives its reader.
 const fn to_of(m: &Meta) -> UdpTo {
@@ -189,7 +191,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let (port, hop_limit, df_mode) =
             match (self.udp.rows.row(at), self.entries.as_ref().get(at)) {
                 (Some(row), Some(e)) => (row.port, e.hop_limit, e.df_mode),
-                _ => (0, None, fictionet_interface_datagrams::DfMode::Want),
+                _ => (0, None, DfMode::Want),
             };
         Entry::Outbound {
             source_port: port,
@@ -200,20 +202,42 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Queues `data` as one datagram to `to`.
+    /// The most data octets of a datagram to `remote` (IPv4, IPv6): what the
+    /// interface sends whole, and under `Do` what the path is known to take.
+    #[allow(
+        clippy::inline_always,
+        reason = "one compare in the caller's loop unless the mode is `Do`"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn limits_to<const R: usize, const MB: usize>(
+        &self,
+        stack: &Stack<R, MB>,
+        df_mode: DfMode,
+        remote: &Address,
+    ) -> (usize, usize) {
+        let limits = (self.payload4_max, self.payload6_max);
+        match df_mode {
+            DfMode::Do => path_limits(stack, remote, limits),
+            DfMode::Want | DfMode::Dont => limits,
+        }
+    }
+
+    /// Queues `data` as one datagram to `to`, which `stack` is to send.
     ///
     /// # Errors
     ///
     /// `Unaddressable` for an unbound socket or an unspecified remote,
-    /// `TooLarge` for a datagram the interface does not send whole,
+    /// `TooLarge` for a datagram the interface does not send whole, or,
+    /// under `Do`, one the path to `to` is known not to take whole,
     /// `WouldBlock` when the send queue has no room for it.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn send_slice(
+    pub fn send_slice<const R: usize, const MB: usize>(
         &mut self,
+        stack: &Stack<R, MB>,
         h: UdpHandle,
         data: &[u8],
         to: &UdpTo,
@@ -229,7 +253,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let limits = (self.payload4_max, self.payload6_max);
+        let limits = self.limits_to(stack, df_mode, &to.remote.address);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -257,8 +281,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     ///
     /// As [`Self::send_slice`]. An earlier place not yet said written stays,
     /// with what was written there.
-    pub fn send_room(
+    pub fn send_room<const R: usize, const MB: usize>(
         &mut self,
+        stack: &Stack<R, MB>,
         h: UdpHandle,
         len: usize,
         to: &UdpTo,
@@ -266,7 +291,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let limits = (self.payload4_max, self.payload6_max);
+        let df_mode = match self.entries.as_ref().get(at) {
+            Some(e) => e.df_mode,
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        let limits = self.limits_to(stack, df_mode, &to.remote.address);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -429,6 +458,31 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
         copy_into(out, payload);
         Ok((n, to))
+    }
+}
+
+/// `limits`, the most data octets of a datagram (IPv4, IPv6), or less when
+/// `stack` knows a path to `remote` that takes less (RFC 1191 section 6.1,
+/// RFC 8201 section 5.1).
+#[cold]
+#[inline(never)]
+fn path_limits<const R: usize, const MB: usize>(
+    stack: &Stack<R, MB>,
+    remote: &Address,
+    limits: (usize, usize),
+) -> (usize, usize) {
+    let mtu = stack.path_mtu(remote) as usize;
+    match remote {
+        Address::V4(_) => {
+            let ip = mtu.saturating_sub(fictionet_layer_ip::HEADER4);
+            let most = payload_max(ip, fictionet_layer_udp::LENGTH4_MAX);
+            (if most < limits.0 { most } else { limits.0 }, limits.1)
+        }
+        Address::V6(_) => {
+            let ip = mtu.saturating_sub(fictionet_layer_ip::HEADER6);
+            let most = payload_max(ip, fictionet_layer_udp::LENGTH6_MAX);
+            (limits.0, if most < limits.1 { most } else { limits.1 })
+        }
     }
 }
 

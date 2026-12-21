@@ -87,7 +87,8 @@ theorem coldWildcardResolving_send_held_of_run {udp : sockets.UdpMemory UM UE U 
         coldWildcardFallbackOk .v4 set.udp.udp.source4 set.udp.udp.source6 = true) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Held ∧
         coldWildcardFallbackOk .v6 set.udp.udp.source4 set.udp.udp.source6 = true))
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ entry occ tx' es met at' met', ∃ pay pay' : Slice U8, occ.SentFrom slot row entry to_ data ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry (coldWildcardZeroAddr occ.family) .Held tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst

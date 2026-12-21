@@ -52,7 +52,8 @@ theorem ColdWildcardManyResolvingBody.send_slice_ready_queued {udp : sockets.Udp
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
     (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
       ColdWildcardManyReadyAppend (udpMemOf udp) cfg q.udp.host.ports q.udp.host.bootstrap
@@ -101,7 +102,8 @@ theorem coldWildcardResolving_send_ready_of_run {udp : sockets.UdpMemory UM UE U
         history.base.events.ordinary history.base.events.pulls q tagged history.base.tracked history.lookups
         history.base.refusal →
       OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet history.base.events.pulls hs)
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp handle data to_ = ok (.Ok (), us')) :
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ q tagged tx' es met met' pay pay' at',
       ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.base.events.ordinary
         history.base.events.pulls q tagged history.base.tracked history.lookups history.base.refusal ∧

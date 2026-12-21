@@ -274,13 +274,13 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   -- UDP data.
   | udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp handle data to_ = ok
+      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)
   | udpSendRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize)
     (to_ : sockets.udp.UdpTo) (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-      (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp handle len to_ = ok (answer, back))
+      (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
       PublicCall p before (before.withUdp (back (loanReturned answer written)))
   | udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)

@@ -37,7 +37,7 @@ structure UdpRoomStands (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : U
 a length of `usize::MAX` is not one: it is the mark for none. -/
 theorem UdpSendRoomCall.stands {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written first : Slice U8}
-    (call : UdpSendRoomCall udp before handle len to_ written (.Ok first) after)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Ok first) after)
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
     ∃ slot row loc check place, udpSplitEnds udp before row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
       UdpRoomStands udp after handle slot row
@@ -48,7 +48,7 @@ theorem UdpSendRoomCall.stands {udp : sockets.UdpMemory UM UE U P Rows Addr} {be
     obtain ⟨fits, inside⟩ := filled.inside readNew
     have size : written.length = len.val := length.trans shown.2
     rw [size] at fits inside
-    exact ⟨_, _, _, _, _, (udpSplitEnds_tx _).trans found, ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote,
+    exact ⟨_, _, _, _, _, (udpSplitEnds_tx _).trans (udpSendEnds_taken found), ⟨⟨_, entries.selects selected rfl, rfl⟩, count, size, rows.wrote,
       ⟨new, readNew, fits, inside⟩⟩⟩
 
 /-- A refused `send_room` of any socket keeps it. -/
@@ -138,18 +138,18 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
     {handle : sockets.UdpHandle} {slot place len : Usize} {row : Socket U P} {to_ : sockets.udp.UdpTo}
     {ends : addresses.Address × addresses.Address × SourceCheck} {es : List Meta} {met : Slice Meta}
-    {octets : Slice U8} (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
-    (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
+    {octets : Slice U8} (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets)
-    (found : udpSplitEnds udp before row to_ len = ok (.Ok ends))
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
+    {st : fictionet_stack.Stack RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
+    (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
     (placed : udpSplitPlace udp row len = ok (some place)) :
-    ∃ first back, sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (.Ok first, back) := by
+    ∃ first back, sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back) := by
   obtain ⟨es', entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
-  obtain ⟨entry, selected⟩ := udpSplitEntryAt_of_row_of readEs named
   obtain ⟨_, readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
   have here : es'[slot]? = some entry := at_
+  obtain ⟨limits, limitsAt, found⟩ := Library.bind_ok_inv found
   obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
   obtain rfl := Library.ok_inj (read.symm.trans readRow)
   obtain ⟨old, octetsBack, readOld, mutOld, _⟩ := storage.payload row.tx.payload
@@ -162,7 +162,8 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
     (by show place.val ≤ last.val; omega) (by show last.val ≤ octets.length; omega)
   obtain ⟨loc, rem, check⟩ := ends
   unfold sockets.udp_calls.UdpSockets.send_room
-  simp only [named, Std.bind_ok, mutRow, uncurry_apply_pair, found, placed, mutEs, core.slice.Slice.get_mut, here,
+  simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, limitsAt, mutRow, uncurry_apply_pair, found,
+    placed, mutEs, core.slice.Slice.get_mut, here,
     hlast, mutOld, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hfirst]
   exact ⟨_, _, rfl⟩
 
@@ -177,7 +178,8 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets)
-    (ran : sockets.udp_calls.UdpSockets.send_room udp before handle len to_ = ok (.Ok first, back))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back))
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
     ∃ after tx entry loc check place met' octets',
       sockets.udp_calls.UdpSockets.send_written udp (back (.Ok written)) handle = ok (.Ok (), after) ∧
@@ -192,7 +194,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
       (∀ e ∈ es, UdpQueue.octetsOf octets'.val e = UdpQueue.octetsOf octets.val e) ∧
       udpRunAt octets'.val place.val len.val = written.val := by
   have call := udpSockets_send_room_call storage entriesLaw ran written (fun _ h => by cases h; exact length)
-  change UdpSendRoomCall udp before handle len to_ written (.Ok first) (back (.Ok written)) at call
+  change UdpSendRoomCall udp before st handle len to_ written (.Ok first) (back (.Ok written)) at call
   obtain ⟨_, _, _, _, _, _, stands⟩ := call.stands length count
   generalize back (.Ok written) = mid at call stands ⊢
   cases call with
@@ -219,7 +221,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
       obtain ⟨rfl, rfl⟩ := now.unique sel'
       obtain rfl := Option.some.inj (Library.ok_inj (rows.wrote.symm.trans rows'.read))
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (reserved.symm.trans ran''))
-      refine ⟨after, _, entry, loc, check, place, met', pay', ran', found, selected, rows'.wrote,
+      refine ⟨after, _, entry, loc, check, place, met', pay', ran', udpSendEnds_taken found, selected, rows'.wrote,
         fun j h => (rows'.other j h).trans (rows.other j h), view'', keeps, ?_⟩
       have := (filled.inside view'.hpay).2
       rw [size] at this
