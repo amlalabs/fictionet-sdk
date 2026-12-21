@@ -232,8 +232,9 @@ DNS clients are not built.
   peers that read late, `two-falls` a path whose MTU falls twice.
   `--ours` ends with one line per finding per run (`EACH`), `dst-runs.tsv`
   has a line per run (seed, pairing, frames, octets, kernel, setup, how it
-  ended), and the frames of a run against Linux with a finding are kept in
-  `frames`. A run that reaches a cap on its work ends there as the finding
+  ended), and the frames of a run against Linux with a finding that may be
+  ours are kept in `frames` (one put on the guest alone keeps its line, not
+  its frames). A run that reaches a cap on its work ends there as the finding
   `stopped-at-cap`.
   With the `trace` feature, Fictionet's hosts are recorded for the clause
   checker as `difftest.dst.<pairing>.seed<S>.<side>`.
