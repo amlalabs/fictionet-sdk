@@ -270,10 +270,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         ..options.clone()
     };
     let mut cells = if options.sim {
-        run_sim(
-            options,
-            thread::available_parallelism().map_or(8, usize::from),
-        )
+        run_sim(options, options.threads)
     } else {
         Vec::new()
     };

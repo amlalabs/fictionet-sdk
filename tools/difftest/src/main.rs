@@ -56,6 +56,9 @@ struct Args {
     path: Vec<usize>,
 }
 
+/// What `--part` takes.
+const PARTS: [&str; 7] = ["tcp", "probes", "send", "configs", "net", "dst", "long"];
+
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
     value.parse().map_err(|_| format!("{flag}: a number"))
 }
@@ -97,7 +100,17 @@ fn parse() -> Result<Args, String> {
         match a.as_str() {
             "--guest" => args.guest = Some(PathBuf::from(value()?)),
             "--kernel" => args.kernel = PathBuf::from(value()?),
-            "--part" => args.parts.push(value()?),
+            "--part" => {
+                let part = value()?;
+                // A part that is not there would test nothing and pass.
+                if !PARTS.contains(&part.as_str()) {
+                    return Err(format!(
+                        "unknown part {part} (there are {})",
+                        PARTS.join(", ")
+                    ));
+                }
+                args.parts.push(part);
+            }
             "--only" => args.only = Some(value()?),
             "--seed" => args.seed = number(&a, &value()?)?,
             "--seeds" => args.seeds = number(&a, &value()?)?,
@@ -233,6 +246,7 @@ fn main() -> ExitCode {
     let turns = Turns::default();
     let options = Options {
         linux: vm("vm", false, args.linux_setup.clone()),
+        threads: args.threads,
         linux_jobs: args.linux_jobs.max(1),
         every_setting: args.every_setting,
         sim: args.sim,

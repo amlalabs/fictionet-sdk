@@ -10,6 +10,7 @@ use fictionet_difftest::suite::{Options, Pairing, Turns};
 fn options(only: &str) -> Options {
     Options {
         linux: None,
+        threads: 1,
         linux_jobs: 1,
         every_setting: false,
         sim: true,

@@ -469,6 +469,8 @@ impl Cell {
 pub struct Options {
     /// Run the Linux pairings (needs QEMU, KVM and the guest).
     pub linux: Option<VmConfig>,
+    /// In-process threads per pairing, in the part `configs`.
+    pub threads: usize,
     /// Guests per pairing at once, in the part `configs`.
     pub linux_jobs: usize,
     /// Every combination of settings against Linux, each with every one of
