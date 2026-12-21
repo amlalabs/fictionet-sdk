@@ -150,10 +150,11 @@ private theorem sent_cold_syn_fields {B E : Type}
       exact ⟨keep2.1, keep2.2.1, congrArg conn.RetransLimits.probe_since keep2.2.2.1,
         congrArg conn.EcnState.ece_owed keep2.2.2.2.1, congrArg conn.EcnState.timer_hold keep2.2.2.2.1,
         ts1, at1, hi4_eq.trans loss1, credit1⟩
-  have noSpend : (TcpLayerTopTimersEmitSent.scLimited c pl pm).limited_credit =
+  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  have noSpend : (TcpLayerTopTimersEmitSent.scLimited c pl pm counted).limited_credit =
       c.incarnation.send_cold.limited_credit := by
     simp [TcpLayerTopTimersEmitSent.scLimited, noText, noMore]
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM c pl pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h

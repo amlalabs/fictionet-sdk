@@ -25,20 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sendable_counted]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::initial_segments_sent]:
     Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.sendable_counted
+def output.Conn.initial_segments_sent
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
-  Result Std.U64
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Bool
   := do
-  let text ←
-    output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent mss
   let (r, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
@@ -55,11 +51,31 @@ def output.Conn.sendable_counted
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok true
     | congestion.Recovery.Timeout => ok false
-  if ((self.incarnation.send.una = i) && (¬ b1)) &&
-    (self.incarnation.send_cold.iw_sent >= segments)
+  ok (((self.incarnation.send.una = i) && (¬ b1)) &&
+    (self.incarnation.send_cold.iw_sent >= segments))
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sendable_counted]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.sendable_counted
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
+  Result Std.U64
+  := do
+  let text ←
+    output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self unsent mss
+  let b ←
+    output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if b
   then
-    let i1 ← seq.sub0 self.incarnation.send.max self.incarnation.send.next
-    seq.min64 text i1
+    let i ← seq.sub0 self.incarnation.send.max self.incarnation.send.next
+    seq.min64 text i
   else ok text
 
 end fictionet_layer_tcp

@@ -480,14 +480,16 @@ theorem sent_cold_core {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (r : conn.Conn B E) (pl : output.Plan) (pm ex now : U64)
+    (hiss : r.incarnation.send.iss.val < U64.max)
     (hsound : ColdMaskSound r) :
     ∃ r' : conn.Conn B E,
       output.Conn.sent_cold bR bM eR eM r pl pm ex now = ok r' ∧
       SentCorePreserved r r' ∧
       r'.incarnation.congestion = r.incarnation.congestion ∧
       r'.flight = r.flight ∧ r'.send.max = r.send.max := by
+  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted_ok bR bM eR eM r hiss
   obtain ⟨r', hr', hdef, _, _, _, _, _, _, hcong, _⟩ :=
-    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hsound
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hcnt hsound
   have htail : ∀ sc : conn.SendCold, ∀ out : conn.Conn B E,
       sc.urgent = r.incarnation.send_cold.urgent →
       sc.urgent_active = r.incarnation.send_cold.urgent_active →
@@ -599,9 +601,9 @@ theorem sent_cold_core {B E : Type}
     · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
   have preserved : SentCorePreserved r r' ∧ r'.flight = r.flight ∧ r'.send.max = r.send.max := by
     have hrun := hr'
-    rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hrun
+    rw [TcpLayerTopTimersEmitSent.sent_cold_eq bR bM eR eM r pl pm ex now hcnt] at hrun
     dsimp only at hrun
-    let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm
+    let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm counted
     let sc_cnt : conn.SendCold := { sc_lim with iw_sent := (TcpLayerTopTimersEmitSent.scIW r pl pm ex).iw_sent }
     split at hrun
     · split at hrun

@@ -530,6 +530,10 @@ theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     iR iM eR eM c pl b out out' hsq htlt hN2 hsum hml hbuf hbuild hw
   exact ⟨s, decoded, seq, ack, data, length⟩
 
+section
+attribute [-instance] TcpLayerArrive.instDecidableEqRecovery_tcpLayer
+open Classical
+
 /-- RFC 9293 sections 3.1, 3.4, 3.8.4 and 3.8.6.2.1, RFC 5681 sections 3.1
 and 3.2: the segment a pull writes. For the segment `plan` chooses, `build`
 builds and `write` writes (the steps `Tcp::choose` and `Tcp::write_chosen`
@@ -541,8 +545,10 @@ from that position on (the ring's storage read from `start + (position -
 SND.UNA)`, less the capacity once past it, and on round its end), as long as
 planned; the plan is one of `PlanOk`'s kinds: at `send.next` (the point the
 row sends from) with no text, text that fits the send window and cwnd from
-SND.UNA and Eff.snd.MSS, or the one-octet probe of an expired persist timer
-(RFC 9293 section 3.8.6.1); an acknowledgment alone at the highest position
+SND.UNA and Eff.snd.MSS, the one-octet probe of an expired persist timer
+(RFC 9293 section 3.8.6.1), or a Limited Transmit segment (RFC 3042 section 2)
+sent past cwnd or the initial window's segment count (RFC 5681 section 3.1)
+within the advertised window and cwnd plus two SMSS; an acknowledgment alone at the highest position
 sent (rfc/tcp's SND.NXT); a retransmission of text sent before (a fast
 retransmit, a partial acknowledgment's retransmission, or a lost segment of
 the SACK scoreboard, RFC 6675 section 4 `NextSeg` rule 1), from SND.UNA or
@@ -602,7 +608,10 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             c.incarnation.send.max = c.incarnation.send.una) ∨
           (c.incarnation.send.next = c.incarnation.send.max ∧
             c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
-            c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∧
+            (c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∨
+              (c.incarnation.congestion.recovery ≠ .Fast ∧ c.incarnation.send.una.val = c.incarnation.send.iss.val + 1 ∧
+                (if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧ c.incarnation.congestion.recovery ≠ .Timeout
+                  then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val) ≤ c.incarnation.send_cold.iw_sent.val)) ∧
             0 < pl.text.val ∧ pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
             c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
             c.incarnation.send.max.val - c.incarnation.send.una.val + pl.text.val ≤
@@ -619,11 +628,21 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     hsum hml hbuf hbuild hw
   refine ⟨s, k1, k2, k3, k4, k5, ?_⟩
   rcases hpo with fresh | ack | resent | ⟨sequence, empty, quiet, _⟩
-  · exact Or.inl ⟨fresh.1, fresh.2.imp_right (Or.imp_right (Or.imp_left
-      fun probe => ⟨probe.1, probe.2.1, probe.2.2.1⟩))⟩
+  · refine Or.inl ⟨fresh.1, fresh.2.imp_right (Or.imp_right (Or.imp
+      (fun probe => ⟨probe.1, probe.2.1, probe.2.2.1⟩)
+      (fun lim => ?_)))⟩
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := lim
+    refine ⟨h1, h2, h3, h4.imp_right ?_, h5, h6, h7, h8, h9⟩
+    rintro ⟨hr, hu, hiw⟩
+    refine ⟨hr, hu, ?_⟩
+    by_cases hcond : c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+        c.incarnation.congestion.recovery ≠ .Timeout
+    · rw [ite_eq_left hcond] at hiw ⊢; exact hiw
+    · rw [ite_eq_right hcond] at hiw ⊢; exact hiw
   · exact Or.inr (Or.inl ack)
   · exact Or.inr (Or.inr (Or.inl resent))
   · exact Or.inr (Or.inr (Or.inr ⟨sequence, empty, quiet⟩))
+end
 
 end TcpLayerSegmentOut
 

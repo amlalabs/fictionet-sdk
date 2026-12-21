@@ -136,7 +136,8 @@ theorem loopback_sent_cold_sound (before after : LoopbackTcpRow)
       · simp only [Bool.or_true, Bool.true_or]
 
 private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
-    (plan : output.Plan) (endSeq : U64) (karnPreserved : LoopbackTcpEchoSentPreserved row karn) :
+    (plan : output.Plan) (endSeq : U64) (limSent : U64) (limCredit : U8)
+    (karnPreserved : LoopbackTcpEchoSentPreserved row karn) :
     let pre := sentPreOffered karn plan endSeq queued.flight
     let largest := greater pre.incarnation.send_cold.largest_flight_segment 6#u64
     let rto := rtoMs pre
@@ -144,8 +145,7 @@ private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
     let iwSent := if (pre.incarnation.cold_mask &&& sentColdPayloadMask) = 0#u8 then
         pre.incarnation.send_cold.iw_sent
       else core.num.U64.saturating_add pre.incarnation.send_cold.iw_sent 1#u64
-    let payloadRow := sentColdBaseRow largestRow largestRow.incarnation.send_cold.limited_sent
-      largestRow.incarnation.send_cold.limited_credit iwSent
+    let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
     let mid := sentTextRow payloadRow 0#u64
     let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
     let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
@@ -183,7 +183,8 @@ theorem loopback_echo_six_bytes_sent_window_readback
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
-      row.incarnation.congestion.cwnd ≥ 1460#u64)
+      row.incarnation.congestion.cwnd ≥ 1460#u64 ∧
+      row.incarnation.send.iss.val < U64.max)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -290,33 +291,31 @@ theorem loopback_echo_six_bytes_sent_window_readback
   let iwSent := if (pre.incarnation.cold_mask &&& sentColdPayloadMask) = 0#u8 then
       pre.incarnation.send_cold.iw_sent
     else core.num.U64.saturating_add pre.incarnation.send_cold.iw_sent 1#u64
-  let payloadRow := sentColdBaseRow largestRow largestRow.incarnation.send_cold.limited_sent
-    largestRow.incarnation.send_cold.limited_credit iwSent
-  let mid := sentTextRow payloadRow 0#u64
-  let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
-  let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
-  let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
   have mask : pre.incarnation.cold_mask = row.incarnation.cold_mask := by
     change karn.incarnation.cold_mask = row.incarnation.cold_mask
     rw [karnInc]
   have positive : (6#u64 : U64) > 0#u64 := by decide
-  have nativeRtx : SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
-      (sentAckTimerChanged karn false) sent6 changed := by
+  have existsRtx : ∃ limSent limCredit,
+      let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
+      let mid := sentTextRow payloadRow 0#u64
+      let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
+      let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
+      let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
+      SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
+        (sentAckTimerChanged karn false) sent6 changed := by
     by_cases warm : pre.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8
-    · have same : payloadRow = largestRow := by
-        unfold payloadRow iwSent
+    · refine ⟨largestRow.incarnation.send_cold.limited_sent,
+        largestRow.incarnation.send_cold.limited_credit, ?_⟩
+      dsimp only
+      have same : sentColdBaseRow largestRow largestRow.incarnation.send_cold.limited_sent
+          largestRow.incarnation.send_cold.limited_credit iwSent = largestRow := by
+        unfold iwSent
         rw [ite_eq_left warm]
-      change SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
-        (sentAckTimerChanged karn false)
-        (sentArmRow queued pre (sentTextRow payloadRow 0#u64) plan endSeq 0#u64 rto
-          (sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)))
-        (sentArmFields queued pre (sentTextRow payloadRow 0#u64) plan endSeq 0#u64 rto
-          (sentTextTimerChanged payloadRow (sentAckTimerChanged karn false))).timerChanged
       rw [same]
       exact .text_hot positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
-    · obtain ⟨iw, txClear, ready⟩ := initial (by rwa [mask] at warm)
-      have cwnd : largestRow.incarnation.congestion.cwnd = row.incarnation.congestion.cwnd := by
-        change karn.incarnation.congestion.cwnd = row.incarnation.congestion.cwnd
+    · obtain ⟨iw, txClear, ready, issLt⟩ := initial (by rwa [mask] at warm)
+      have issEq : largestRow.incarnation.send.iss = row.incarnation.send.iss := by
+        change karn.incarnation.send.iss = row.incarnation.send.iss
         rw [karnInc]
       have credit : seq.sub0 queued.incarnation.send.max largestRow.incarnation.send.una = ok 0#u64 := by
         change seq.sub0 queued.incarnation.send.max pre.incarnation.send.una = ok 0#u64
@@ -325,27 +324,89 @@ theorem loopback_echo_six_bytes_sent_window_readback
         apply UScalar.eq_of_val_eq
         rw [Library.u64_saturating_sub_val, Nat.sub_self]
         rfl
-      have notBeyond : ¬ (0#u64 : U64) ≥ largestRow.incarnation.congestion.cwnd := by
-        rw [cwnd]
-        change 1460 ≤ row.incarnation.congestion.cwnd.val at ready
-        change ¬ row.incarnation.congestion.cwnd.val ≤ 0
-        omega
-      have limited : SentColdLimitedRun largestRow plan queued.incarnation.send.max
-          (largestRow.incarnation.send_cold.limited_sent, largestRow.incarnation.send_cold.limited_credit) :=
-        .kept credit (by simp [sentColdLimitedGuard, notBeyond])
+      have countedEx : ∃ counted, sentColdCounted bRef bMut eRef eMut largestRow = ok counted := by
+        unfold sentColdCounted
+        by_cases hcred : largestRow.incarnation.send_cold.limited_credit > 0#u8
+        · rw [ite_eq_left hcred, initial_segments_sent_eq]
+          have segEx : ∃ segments,
+              (if sendableSingleIwSeg largestRow then ok 1#u64 else
+                congestion.initial_window_segments largestRow.incarnation.congestion.mss) = ok segments := by
+            by_cases hsingle : sendableSingleIwSeg largestRow = true
+            · exact ⟨1#u64, ite_eq_left hsingle⟩
+            · rw [ite_eq_right hsingle]
+              unfold congestion.initial_window_segments
+              split
+              · exact ⟨2#u64, rfl⟩
+              · split
+                · exact ⟨3#u64, rfl⟩
+                · exact ⟨4#u64, rfl⟩
+          obtain ⟨segments, segRun⟩ := segEx
+          obtain ⟨iss1, issRun, _⟩ := Library.ok_of_spec
+            (U64.add_spec (x := largestRow.incarnation.send.iss) (y := 1#u64) (by
+              rw [issEq, U64.max_eq]; rw [U64.max_eq] at issLt
+              have h1 : (1#u64).val = 1 := rfl
+              omega))
+          exact ⟨sendableIwCapGuard largestRow iss1 segments, by
+            rw [segRun, Std.bind_ok, issRun, Std.bind_ok]⟩
+        · exact ⟨false, ite_eq_right hcred⟩
+      obtain ⟨counted, countedRun⟩ := countedEx
       have iwValue : sentColdIwSent largestRow plan queued.incarnation.send.max endSeq = iwSent := by
         unfold sentColdIwSent iwSent
         rw [openMax, ite_eq_right warm]
         simp [plan, positive, endGt]
         rfl
       have largestMask : largestRow.incarnation.cold_mask = row.incarnation.cold_mask := mask
-      have updateRun : SentColdRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max endSeq 0#u64
-          payloadRow := by
-        unfold payloadRow
-        rw [← iwValue]
-        exact .iw_only limited (by rwa [largestMask]) (by rwa [largestMask])
-      exact .text_cold positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
-        ((sent_cold_effect bRef bMut eRef eMut _ _ _ _ _ _).2 updateRun)
+      cases hguard : sentColdLimitedGuard largestRow plan queued.incarnation.send.max 0#u64 counted with
+      | false =>
+        refine ⟨largestRow.incarnation.send_cold.limited_sent,
+          largestRow.incarnation.send_cold.limited_credit, ?_⟩
+        dsimp only
+        have limited : SentColdLimitedRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max
+            (largestRow.incarnation.send_cold.limited_sent, largestRow.incarnation.send_cold.limited_credit) :=
+          .kept countedRun credit hguard
+        have updateRun : SentColdRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max endSeq 0#u64
+            (sentColdBaseRow largestRow largestRow.incarnation.send_cold.limited_sent
+              largestRow.incarnation.send_cold.limited_credit iwSent) := by
+          rw [← iwValue]
+          exact .iw_only limited (by rwa [largestMask]) (by rwa [largestMask])
+        exact .text_cold positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
+          ((sent_cold_effect bRef bMut eRef eMut _ _ _ _ _ _).2 updateRun)
+      | true =>
+        have guardPos : ∀ (r : LoopbackTcpRow) (p : output.Plan) (m f : U64) (c : Bool),
+            sentColdLimitedGuard r p m f c = true → (0#u8 : U8) < r.incarnation.send_cold.limited_credit := by
+          intro r p m f c hg
+          unfold sentColdLimitedGuard at hg
+          have h1 := (Bool.and_eq_true _ _).mp hg
+          have h2 := (Bool.and_eq_true _ _).mp h1.1
+          have h3 := (Bool.and_eq_true _ _).mp h2.1
+          exact of_decide_eq_true h3.1
+        have hposCredit := guardPos largestRow plan queued.incarnation.send.max 0#u64 counted hguard
+        obtain ⟨nextCredit, subRun, _⟩ := Library.ok_of_spec
+          (U8.sub_spec (x := largestRow.incarnation.send_cold.limited_credit) (y := 1#u8) (by
+            change 0 < largestRow.incarnation.send_cold.limited_credit.val at hposCredit
+            have h1 : (1#u8).val = 1 := rfl
+            omega))
+        refine ⟨core.num.U64.saturating_add largestRow.incarnation.send_cold.limited_sent plan.text,
+          nextCredit, ?_⟩
+        dsimp only
+        have limited : SentColdLimitedRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max
+            (core.num.U64.saturating_add largestRow.incarnation.send_cold.limited_sent plan.text,
+              nextCredit) :=
+          .taken countedRun credit hguard subRun
+        have updateRun : SentColdRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max endSeq 0#u64
+            (sentColdBaseRow largestRow
+              (core.num.U64.saturating_add largestRow.incarnation.send_cold.limited_sent plan.text)
+              nextCredit iwSent) := by
+          rw [← iwValue]
+          exact .iw_only limited (by rwa [largestMask]) (by rwa [largestMask])
+        exact .text_cold positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
+          ((sent_cold_effect bRef bMut eRef eMut _ _ _ _ _ _).2 updateRun)
+  obtain ⟨limSent, limCredit, nativeRtx⟩ := existsRtx
+  let payloadRow := sentColdBaseRow largestRow limSent limCredit iwSent
+  let mid := sentTextRow payloadRow 0#u64
+  let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
+  let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
+  let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
   have unsentOf (reached : LoopbackTcpRow) (n : reached.incarnation.send.next = endSeq)
       (u : reached.incarnation.send.una = sendSeq) (b : reached.send_buffer.len = 6#usize) :
       conn.Conn.unsent bRef bMut eRef eMut reached = ok 0#u64 := by
@@ -583,7 +644,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
-  have preserved := echo_sent_preserved_after row queued karn plan endSeq karnPreserved
+  have preserved := echo_sent_preserved_after row queued karn plan endSeq limSent limCredit karnPreserved
   exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed,
     reachedWake, preserved⟩
 
@@ -594,7 +655,8 @@ theorem loopback_echo_six_bytes_sent_window_and_wake
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
-      row.incarnation.congestion.cwnd ≥ 1460#u64)
+      row.incarnation.congestion.cwnd ≥ 1460#u64 ∧
+      row.incarnation.send.iss.val < U64.max)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -625,7 +687,8 @@ theorem loopback_echo_six_bytes_sent_window
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
-      row.incarnation.congestion.cwnd ≥ 1460#u64)
+      row.incarnation.congestion.cwnd ≥ 1460#u64 ∧
+      row.incarnation.send.iss.val < U64.max)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -654,7 +717,8 @@ theorem loopback_echo_six_bytes_sent_exact
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
-      row.incarnation.congestion.cwnd ≥ 1460#u64)
+      row.incarnation.congestion.cwnd ≥ 1460#u64 ∧
+      row.incarnation.send.iss.val < U64.max)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }

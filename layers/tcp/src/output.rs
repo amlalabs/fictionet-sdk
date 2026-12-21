@@ -628,6 +628,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     const fn sendable_counted(&self, unsent: u64, mss: u64) -> u64 {
         let text = self.sendable_unsent(unsent, mss);
+        if self.initial_segments_sent() {
+            return min64(
+                text,
+                sub0(self.incarnation.send.max, self.incarnation.send.next),
+            );
+        }
+        text
+    }
+
+    /// Whether the initial window's segments of new text have all gone (see
+    /// [`sendable_counted`](Self::sendable_counted)).
+    const fn initial_segments_sent(&self) -> bool {
         let syn_lost = (self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss)
             & !matches!(
                 self.incarnation.congestion.recovery,
@@ -638,19 +650,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             congestion::initial_window_segments(self.incarnation.congestion.mss)
         };
-        if (self.incarnation.send.una == self.incarnation.send.iss + 1)
+        (self.incarnation.send.una == self.incarnation.send.iss + 1)
             & !matches!(
                 self.incarnation.congestion.recovery,
                 congestion::Recovery::Fast
             )
             & (self.incarnation.send_cold.iw_sent >= segments)
-        {
-            return min64(
-                text,
-                sub0(self.incarnation.send.max, self.incarnation.send.next),
-            );
-        }
-        text
     }
 
     /// In fast recovery, whether new text waits: the round's budget is spent
@@ -688,15 +693,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_new_tx(unsent, false)
     }
 
-    /// One fresh segment beyond cwnd for an eligible duplicate ACK.
+    /// One fresh segment beyond cwnd, or beyond the initial window's count
+    /// of segments, for an eligible duplicate ACK (RFC 3042 section 2).
     const fn plan_limited_transmit(&self, unsent: u64) -> Option<Plan> {
+        if self.incarnation.send_cold.limited_credit == 0 {
+            return None;
+        }
         let send = &self.incarnation.send;
         let flight = sub0(send.max, send.una);
         let cwnd = self.incarnation.congestion.cwnd;
-        if (self.incarnation.send_cold.limited_credit == 0)
-            | self.incarnation.ecn.timer_hold
+        if self.incarnation.ecn.timer_hold
             | (send.next != send.max)
-            | (flight < cwnd)
+            | ((flight < cwnd) & !self.initial_segments_sent())
         {
             return None;
         }
@@ -1390,11 +1398,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+        let counted =
+            (self.incarnation.send_cold.limited_credit > 0) && self.initial_segments_sent();
         let row = &mut self.incarnation;
         if (row.send_cold.limited_credit > 0)
             & (plan.text > 0)
             & (plan.seq == prev_max)
-            & (sub0(prev_max, row.send.una) >= row.congestion.cwnd)
+            & ((sub0(prev_max, row.send.una) >= row.congestion.cwnd) | counted)
         {
             row.send_cold.limited_credit -= 1;
             row.send_cold.limited_sent = row.send_cold.limited_sent.saturating_add(plan.text);

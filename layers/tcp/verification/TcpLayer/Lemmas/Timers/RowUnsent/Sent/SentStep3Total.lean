@@ -261,7 +261,8 @@ theorem sent_cold_preserves_idle {B E : Type}
       · obtain rfl := ok_inj ht; exact hs2_id.trans (hs1_id.trans hr0)
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht; obtain rfl := ok_inj ht; exact hs2_id.trans (hs1_id.trans hr0)
     · obtain rfl := ok_inj ht; exact hs2_id.trans (hs1_id.trans hr0)
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq bR bM eR eM row pl prev_max endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl

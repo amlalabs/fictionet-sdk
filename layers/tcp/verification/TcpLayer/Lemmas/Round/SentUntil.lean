@@ -278,7 +278,8 @@ private theorem sentCold_until (row row' : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row')
     (htx : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8) :
     UntilCold row row' plan endSeq now := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · have := coldTail_until iR iM eR eM _ _ _ _ _ _ h
     exact this

@@ -285,8 +285,9 @@ theorem sent_cold_probe {B E : Type}
     (hcmsx : ColdMaskSound x)
     (hy : output.Conn.sent_cold bR bM eR eM x pl prev_max end1 now = ok y) :
     ProbeSent pl x y := by
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM hy
   obtain ⟨y', hy', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hp1, hp2⟩ :=
-    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM x pl prev_max end1 now hcmsx
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM x pl prev_max end1 now hcnt hcmsx
   obtain rfl := ok_inj (hy.symm.trans hy')
   refine ⟨hp1, fun hw hst hs ht => hp2 hw hs ht ?_⟩
   have hct : coldTx x = true := by

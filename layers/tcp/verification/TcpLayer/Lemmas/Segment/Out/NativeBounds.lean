@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Congestion.InitialWindowSegments
+import TcpLayer.Effect.Output.InitialSegmentsSent
 import TcpLayer.Effect.Seq.Wire
 
 open Aeneas Aeneas.Std Result
@@ -72,12 +73,79 @@ and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
 def unsentLength {B E : Type} (c : conn.Conn B E) : Nat :=
   c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val)
 
+/-- The initial window's counted-segment budget is spent (RFC 5681 section 3.1):
+not in fast recovery, SND.UNA is still at ISS + 1, and at least the initial
+window's segment count has been sent. -/
+def InitialSegmentsGone {B E : Type} (c : conn.Conn B E) : Prop :=
+  c.incarnation.congestion.recovery ≠ .Fast ∧
+  c.incarnation.send.una.val = c.incarnation.send.iss.val + 1 ∧
+  (if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+      c.incarnation.congestion.recovery ≠ .Timeout
+    then 1
+    else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val) ≤
+    c.incarnation.send_cold.iw_sent.val
+
+theorem initial_segments_gone {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E)
+    (h : output.Conn.initial_segments_sent iR iM eR eM c = ok true) :
+    InitialSegmentsGone c := by
+  rw [TcpEffect.initial_segments_sent_eq] at h
+  obtain ⟨segments, hseg, h⟩ := bind_ok_inv h
+  obtain ⟨iss1, hiss, hcap⟩ := bind_ok_inv h
+  have hcap' : TcpEffect.sendableIwCapGuard c iss1 segments = true := ok_inj hcap
+  unfold TcpEffect.sendableIwCapGuard at hcap'
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hcap'
+  obtain ⟨⟨huna, hnotFast⟩, hsent⟩ := hcap'
+  have hrecNe : c.incarnation.congestion.recovery ≠ .Fast := by
+    cases hrec : c.incarnation.congestion.recovery <;> simp [hrec] at hnotFast ⊢
+  have hissVal : iss1.val = c.incarnation.send.iss.val + 1 :=
+    TcpLayerArrive.add_ok c.incarnation.send.iss 1#u64 iss1 hiss
+  have hunaVal : c.incarnation.send.una.val = c.incarnation.send.iss.val + 1 := by
+    rw [huna, hissVal]
+  refine ⟨hrecNe, hunaVal, ?_⟩
+  have hsegVal : segments.val =
+      if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+          c.incarnation.congestion.recovery ≠ .Timeout
+      then 1
+      else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
+    by_cases hsingle : TcpEffect.sendableSingleIwSeg c = true
+    · rw [ite_eq_left hsingle] at hseg
+      have heq := ok_inj hseg
+      subst heq
+      unfold TcpEffect.sendableSingleIwSeg at hsingle
+      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hsingle
+      have hnotTo : c.incarnation.congestion.recovery ≠ .Timeout := by
+        cases hrec : c.incarnation.congestion.recovery <;> simp [hrec] at hsingle ⊢
+      have hcond : c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+          c.incarnation.congestion.recovery ≠ .Timeout := ⟨hsingle.1, hnotTo⟩
+      rw [ite_eq_left hcond]; rfl
+    · rw [ite_eq_right hsingle, TcpEffect.Congestion.initial_window_segments_eq] at hseg
+      have heq := ok_inj hseg
+      subst heq
+      have hnotCond : ¬ (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+          c.incarnation.congestion.recovery ≠ .Timeout) := by
+        rintro ⟨hle, hnotTo⟩
+        apply hsingle
+        unfold TcpEffect.sendableSingleIwSeg
+        cases hrec : c.incarnation.congestion.recovery <;> simp [hrec] at hnotTo ⊢
+        all_goals exact hle
+      rw [ite_eq_right hnotCond]
+      unfold TcpEffect.Congestion.initialWindowSegments TcpProtoSpec.initialWindowSegments
+      split
+      · simp [*]
+      · split <;> simp [*]
+  change segments.val ≤ c.incarnation.send_cold.iw_sent.val at hsent
+  omega
+
 /-- Fresh text sent on Limited Transmit credit, within the advertised window
 and the congestion window plus two SMSS, for a given unsent octet count `u`. -/
 def LimitedTransmitPlanFor {B E : Type} (c : conn.Conn B E) (u : U64) (pl : output.Plan) : Prop :=
   (c).incarnation.send.next = (c).incarnation.send.max ∧
   (c).incarnation.send_cold.limited_credit ≠ 0#u8 ∧ (c).incarnation.ecn.timer_hold = false ∧
-  (c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∧
+  ((c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∨
+    InitialSegmentsGone c) ∧
   0 < (pl).text.val ∧ (pl).text.val ≤ (c).incarnation.agreed.send_mss.val ∧
   (c).incarnation.send.next.val + (pl).text.val ≤ (c).incarnation.send.una.val + (c).incarnation.send.window.val ∧
   (c).incarnation.send.max.val - (c).incarnation.send.una.val + (pl).text.val ≤
@@ -89,7 +157,8 @@ and the congestion window plus two SMSS. -/
 def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (c).incarnation.send.next = (c).incarnation.send.max ∧
   (c).incarnation.send_cold.limited_credit ≠ 0#u8 ∧ (c).incarnation.ecn.timer_hold = false ∧
-  (c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∧
+  ((c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∨
+    InitialSegmentsGone c) ∧
   0 < (pl).text.val ∧ (pl).text.val ≤ (c).incarnation.agreed.send_mss.val ∧
   (c).incarnation.send.next.val + (pl).text.val ≤ (c).incarnation.send.una.val + (c).incarnation.send.window.val ∧
   (c).incarnation.send.max.val - (c).incarnation.send.una.val + (pl).text.val ≤

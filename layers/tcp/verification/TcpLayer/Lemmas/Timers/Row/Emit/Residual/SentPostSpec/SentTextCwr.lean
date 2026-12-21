@@ -255,8 +255,9 @@ theorem sent_cold_preserves {B E : Type}
       · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
       · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
     · exact hdone _ (ok_inj hz).symm rfl rfl rfl hi4_nz
+  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM hy
   have hsc_lim :
-      let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max
+      let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max counted
       sc.ts_offset = x.incarnation.send_cold.ts_offset ∧
       (sc.path_mss, sc.first_syn_ack) = (x.incarnation.send_cold.path_mss, x.incarnation.send_cold.first_syn_ack) ∧
       sc.urgent_active = x.incarnation.send_cold.urgent_active ∧
@@ -274,8 +275,8 @@ theorem sent_cold_preserves {B E : Type}
   have hsc_restore : ∀ (sc_in : conn.SendCold),
       { { x with incarnation.send_cold := sc_in } with incarnation.send_cold := x.incarnation.send_cold } = x := by
     intro sc_in; rfl
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hy
-  let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq bR bM eR eM x pl prev_max end1 now hcnt] at hy
+  let sc := TcpLayerTopTimersEmitSent.scLimited x pl prev_max counted
   let counted := { sc with iw_sent := (TcpLayerTopTimersEmitSent.scIW x pl prev_max end1).iw_sent }
   split at hy
   · split at hy
@@ -295,9 +296,10 @@ theorem sent_cold_cwr {B E : Type}
     (sound : ColdMaskSound row)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     sent.incarnation.ecn.cwr_owed = sentCwrAfter row plan prevMax := by
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM run
   obtain ⟨out, outRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cwr, _⟩ :=
-    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM row plan prevMax endSeq now sound
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM row plan prevMax endSeq now hcnt sound
   rw [run] at outRun
   obtain rfl := ok_inj outRun
   exact cwr
@@ -337,8 +339,9 @@ theorem sent_cold_ts {B E : Type}
     (hcmsx : ColdMaskSound x)
     (hy : output.Conn.sent_cold bR bM eR eM x pl prev_max end1 now = ok y) :
     TsSent pl now x y := by
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM hy
   obtain ⟨y', hy', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hts1, hts0, _⟩ :=
-    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM x pl prev_max end1 now hcmsx
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM x pl prev_max end1 now hcnt hcmsx
   obtain rfl := ok_inj (hy.symm.trans hy')
   exact ⟨hts1, hts0⟩
 

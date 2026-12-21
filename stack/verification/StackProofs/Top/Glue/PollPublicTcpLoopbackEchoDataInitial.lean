@@ -84,7 +84,8 @@ theorem loopback_echo_data_host_readback
     (fresh : (row.incarnation.cold_mask &&& TcpEffect.sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
-      row.incarnation.congestion.cwnd ≥ 1460#u64)
+      row.incarnation.congestion.cwnd ≥ 1460#u64 ∧
+      row.incarnation.send.iss.val < U64.max)
     (build : let queued := { row with owes := true, send_buffer := tx }
       let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
       output.Conn.build bRef bMut eRef eMut queued plan =
@@ -210,7 +211,7 @@ theorem loopback_echo_initial_data_host_readback
           (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by
   exact loopback_echo_data_host_readback host row slot next localPort remotePort sendSeq recvNext window
     fields.toLoopbackTcpEchoSendFields tx start len capacity wf bytes (fields.planned tx len)
-    (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩) build clock increment lookup choose
+    (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd, fields.issBound⟩) build clock increment lookup choose
 
 /-- Exact native data preparation, emission and reached wake. -/
 theorem loopback_echo_initial_data_host_window_and_wake

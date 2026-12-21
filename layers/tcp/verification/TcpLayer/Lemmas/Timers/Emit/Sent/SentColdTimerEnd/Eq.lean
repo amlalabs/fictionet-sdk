@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Output.SentCold
+import TcpLayer.Effect.Output.InitialSegmentsSent
+import TcpLayer.Effect.Congestion.InitialWindowSegments
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,29 +352,67 @@ private theorem sentColdTail_to_txRun {B E : Type}
       · simp only [lift, bind_ok, hnow, ↓reduceIte]
     · rw [ite_eq_right hst, ite_eq_right hst]
 
+/-- Any successful run of `sent_cold` has evaluated `sentColdCounted`. -/
+theorem sent_cold_counted {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row out : conn.Conn B E} {plan : output.Plan} {prev_max endSeq now : U64}
+    (h : output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok out) :
+    ∃ counted, TcpEffect.sentColdCounted bR bM eR eM row = ok counted := by
+  cases (TcpEffect.sent_cold_effect bR bM eR eM row plan prev_max endSeq now out).mp h with
+  | iw_only hlim _ _ | iw_and_tx hlim _ _ _ | no_iw hlim _ _ =>
+    cases hlim with
+    | taken hcnt _ _ _ => exact ⟨_, hcnt⟩
+    | kept hcnt _ _ => exact ⟨_, hcnt⟩
+
+/-- `sentColdCounted` is total whenever `send.iss < U64.max`. -/
+theorem sent_cold_counted_ok {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (hiss : row.incarnation.send.iss.val < U64.max) :
+    ∃ counted, TcpEffect.sentColdCounted bR bM eR eM row = ok counted := by
+  unfold TcpEffect.sentColdCounted
+  by_cases hcred : row.incarnation.send_cold.limited_credit > 0#u8
+  · simp only [hcred, ↓reduceIte]
+    rw [TcpEffect.initial_segments_sent_eq]
+    have hseg : ∃ s, (if TcpEffect.sendableSingleIwSeg row then ok 1#u64
+        else congestion.initial_window_segments row.incarnation.congestion.mss) = ok s := by
+      cases hs : TcpEffect.sendableSingleIwSeg row with
+      | true => exact ⟨1#u64, rfl⟩
+      | false => exact ⟨_, TcpEffect.Congestion.initial_window_segments_eq _⟩
+    obtain ⟨s, hs⟩ := hseg
+    have hbound : row.incarnation.send.iss.val + (1#u64 : U64).val ≤ UScalar.max .U64 := by
+      scalar_tac
+    obtain ⟨iss1, hiss1, _⟩ := ok_of_spec (UScalar.add_spec hbound)
+    exact ⟨TcpEffect.sendableIwCapGuard row iss1 s, by rw [hs, bind_ok, hiss1, bind_ok]⟩
+  · simp only [hcred, ↓reduceIte]
+    exact ⟨false, rfl⟩
+
 set_option linter.auxLemma false in
 /-- Cold transmission spends authorized Limited Transmit credit before the
 initial-window count and the remaining transmit bookkeeping. -/
 theorem sent_cold_eq {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64) :
-    let sc := scLimited row plan prev_max
-    let counted := { sc with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
+    (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
+    {counted : Bool} (counted_ok : TcpEffect.sentColdCounted bR bM eR eM row = ok counted) :
+    let sc := scLimited row plan prev_max counted
+    let iwCounted := { sc with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
     output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now =
       if (row.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8 then
         if (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 then
-          ok { row with incarnation.send_cold := counted }
-        else sentColdTail bR bM eR eM { row with incarnation.send_cold := counted }
+          ok { row with incarnation.send_cold := iwCounted }
+        else sentColdTail bR bM eR eM { row with incarnation.send_cold := iwCounted }
           plan prev_max endSeq now
       else sentColdTail bR bM eR eM { row with incarnation.send_cold := sc } plan prev_max endSeq now := by
   dsimp only
-  let sc := scLimited row plan prev_max
-  let counted := { sc with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
-  let flight := core.num.U64.saturating_sub prev_max row.incarnation.send.una
-  have hflight : seq.sub0 prev_max row.incarnation.send.una = ok flight := rfl
-  have hlim_run : TcpEffect.SentColdLimitedRun row plan prev_max (sc.limited_sent, sc.limited_credit) := by
-    cases hg : TcpEffect.sentColdLimitedGuard row plan prev_max flight with
+  let sc := scLimited row plan prev_max counted
+  let iwCounted := { sc with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
+  let outOctets := core.num.U64.saturating_sub prev_max row.incarnation.send.una
+  have hflight : seq.sub0 prev_max row.incarnation.send.una = ok outOctets := rfl
+  have hlim_run : TcpEffect.SentColdLimitedRun bR bM eR eM row plan prev_max
+      (sc.limited_sent, sc.limited_credit) := by
+    cases hg : TcpEffect.sentColdLimitedGuard row plan prev_max outOctets counted with
     | true =>
       have hg' := hg
       unfold TcpEffect.sentColdLimitedGuard at hg'
@@ -390,7 +430,7 @@ theorem sent_cold_eq {B E : Type}
         simp only [UScalarTy.numBits] at *
         omega
       have hspend : ((((row.incarnation.send_cold.limited_credit > 0#u8) && (plan.text > 0#u64)) &&
-          (plan.seq = prev_max)) && (flight ≥ row.incarnation.congestion.cwnd)) = true := by
+          (plan.seq = prev_max)) && ((outOctets ≥ row.incarnation.congestion.cwnd) || counted)) = true := by
         unfold TcpEffect.sentColdLimitedGuard at hg
         exact hg
       have hls : sc.limited_sent =
@@ -401,10 +441,10 @@ theorem sent_cold_eq {B E : Type}
         dsimp only [sc, scLimited]
         rw [ite_eq_left hspend, ← same]
       rw [hls, hlc]
-      exact .taken hflight hg run
+      exact .taken counted_ok hflight hg run
     | false =>
       have hspend : ((((row.incarnation.send_cold.limited_credit > 0#u8) && (plan.text > 0#u64)) &&
-          (plan.seq = prev_max)) && (flight ≥ row.incarnation.congestion.cwnd)) = false := by
+          (plan.seq = prev_max)) && ((outOctets ≥ row.incarnation.congestion.cwnd) || counted)) = false := by
         unfold TcpEffect.sentColdLimitedGuard at hg
         exact hg
       have hls : sc.limited_sent = row.incarnation.send_cold.limited_sent := by
@@ -414,7 +454,7 @@ theorem sent_cold_eq {B E : Type}
         dsimp only [sc, scLimited]
         rw [hspend]; rfl
       rw [hls, hlc]
-      exact .kept hflight hg
+      exact .kept counted_ok hflight hg
   have hiw_eq : TcpEffect.sentColdIwSent row plan prev_max endSeq =
       (scIW row plan prev_max endSeq).iw_sent := by
     unfold TcpEffect.sentColdIwSent scIW
@@ -423,7 +463,7 @@ theorem sent_cold_eq {B E : Type}
       row.incarnation.send_cold.iw_sent = { row with incarnation.send_cold := sc } := rfl
   have hbase_counted : TcpEffect.sentColdBaseRow row sc.limited_sent sc.limited_credit
       (TcpEffect.sentColdIwSent row plan prev_max endSeq) =
-      { row with incarnation.send_cold := counted } := by
+      { row with incarnation.send_cold := iwCounted } := by
     rw [hiw_eq]
     rfl
   by_cases hiw : (row.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -437,7 +477,7 @@ theorem sent_cold_eq {B E : Type}
       rwa [hbase_counted] at hres
     · rw [ite_eq_right htx]
       obtain ⟨out, htail, htx_run⟩ :=
-        sentColdTail_to_txRun bR bM eR eM { row with incarnation.send_cold := counted }
+        sentColdTail_to_txRun bR bM eR eM { row with incarnation.send_cold := iwCounted }
           plan prev_max endSeq now
       rw [htail]
       rw [← hbase_counted] at htx_run

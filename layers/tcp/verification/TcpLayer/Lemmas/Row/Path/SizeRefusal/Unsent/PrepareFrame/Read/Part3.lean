@@ -4,7 +4,7 @@ import FictionetLayerTcp.Groups.output_Conn_fits
 import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 import FictionetLayerTcp.Groups.output_Conn_plan_syn
 import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
-import FictionetLayerTcp.Groups.output_Conn_sendable_counted
+import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
 import FictionetLayerTcp.Groups.output_segment_or_nothing
 
 /-! # Row readers `prepare` reaches, part 3

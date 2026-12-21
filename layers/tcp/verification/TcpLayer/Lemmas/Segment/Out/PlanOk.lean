@@ -69,18 +69,33 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
     LimitedTransmitPlanFor c u pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val := by
   match (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u (some pl)).mp h with
-  | .planned (flight := flight) (mss := mss) (text := text) (limit := limit) (room := left)
-      (flight_ok := hflight) (no_skip := hunavailable) (mss_ok := hmss)
-      (umin_ok := havail) (text_ok := htext) (two_mss_ok := hbonus)
+  | .planned (outOctets := flight) (counted := counted) (mss := mss) (text := text) (limit := limit) (room := left)
+      (credit := hcredit) (flight_ok := hflight) (counted_ok := hcounted) (no_skip := hunavailable)
+      (mss_ok := hmss) (umin_ok := havail) (text_ok := htext) (two_mss_ok := hbonus)
       (limit_ok := hlimit) (room_ok := hleft) (not_blocked := hsize) .. =>
     obtain ⟨f, hf, hfv⟩ := ok_of_spec (sub0_spec c.incarnation.send.max c.incarnation.send.una)
     have hfv' : flight.val = c.incarnation.send.max.val - c.incarnation.send.una.val := by
       rw [ok_inj (hflight.symm.trans hf)]
       exact hfv
-    have hgates : c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
-        c.incarnation.send.next = c.incarnation.send.max ∧ c.incarnation.congestion.cwnd.val ≤ flight.val := by
-      simpa [TcpEffect.planLimitedTransmitSkipped, Bool.or_eq_true, not_or, not_lt, and_assoc] using
-        hunavailable
+    have hconds : c.incarnation.ecn.timer_hold = false ∧
+        c.incarnation.send.next = c.incarnation.send.max ∧
+        (c.incarnation.congestion.cwnd.val ≤ flight.val ∨ counted = true) := by
+      unfold TcpEffect.planLimitedTransmitSkipped at hunavailable
+      simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
+        decide_eq_false_iff_not, not_ne_iff, not_lt] at hunavailable
+      obtain ⟨⟨hunheld, hnext⟩, hcw⟩ := hunavailable
+      exact ⟨hunheld, bne_eq_false_iff_eq.mp hnext, hcw⟩
+    have hcreditNe : c.incarnation.send_cold.limited_credit ≠ 0#u8 := hcredit
+    have hreached : c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∨
+        InitialSegmentsGone c := by
+      rcases hconds.2.2 with hle | hcnt
+      · exact Or.inl (hfv' ▸ hle)
+      · exact Or.inr (initial_segments_gone iR iM eR eM c (hcnt ▸ hcounted))
+    have hcond : c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
+        c.incarnation.send.next = c.incarnation.send.max ∧
+        (c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∨
+          InitialSegmentsGone c) :=
+      ⟨hcreditNe, hconds.1, hconds.2.1, hreached⟩
     have hsizes : text ≠ 0#u64 ∧ text.val ≤ left.val := by
       simpa [TcpEffect.planLimitedTransmitBlocked, Bool.or_eq_true, not_or, not_lt] using hsize
     have hpositive : 0 < text.val := by
@@ -99,10 +114,10 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
     have hleft' : left.val = limit.val - flight.val := by
       rw [ok_inj (hleft.symm.trans hcapacity)]
       exact hcapacityVal
-    obtain ⟨credit, unheld, nextVal, cwnd⟩ := hgates
+    obtain ⟨credit, unheld, nextVal, cwnd⟩ := hcond
     have next : c.incarnation.send.next = c.incarnation.send.max := nextVal
     have hnv : c.incarnation.send.next.val = c.incarnation.send.max.val := congrArg UScalar.val next
-    refine ⟨⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, ?_⟩,
+    refine ⟨⟨next, credit, unheld, cwnd, hpositive, by dsimp only; omega, ?_, ?_, ?_⟩,
       rfl, by dsimp only; omega⟩
     · dsimp only
       omega

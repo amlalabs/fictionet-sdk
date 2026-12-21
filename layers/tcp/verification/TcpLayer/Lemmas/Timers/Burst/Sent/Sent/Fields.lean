@@ -173,7 +173,8 @@ theorem sent_cold_fields {B E : Type}
       (c.incarnation.probe_answered = conn.Answered.Yes ∧ c'.incarnation.probe_answered = conn.Answered.No)) ∧
     c'.retrans.first_handoff = c.retrans.first_handoff ∧
     c'.ecn.timer_hold = c.ecn.timer_hold := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM c pl pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h
@@ -192,7 +193,8 @@ theorem sent_cold_count {B E : Type}
       if (c.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
       then (TcpLayerTopTimersEmitSent.scIW c pl pm endSeq).iw_sent
       else c.incarnation.send_cold.iw_sent := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM run
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM c pl pm endSeq now hcnt] at run
   split at run
   · rw [ite_eq_left (by assumption)]
     split at run

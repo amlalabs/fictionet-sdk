@@ -160,7 +160,8 @@ private theorem sentCold_largest (row row' : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     row'.incarnation.send_cold.largest_flight_segment =
       row.incarnation.send_cold.largest_flight_segment := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl
@@ -383,11 +384,12 @@ private theorem coldTail_limited (row row' : conn.Conn B E) (plan : output.Plan)
 
 /-- `Conn::sent_cold` sets `limited_sent` as `scLimited` does. -/
 private theorem sentCold_limited (row row' : conn.Conn B E) (plan : output.Plan)
-    (pm endSeq now : U64)
+    (pm endSeq now : U64) {counted : Bool}
+    (hcnt : TcpEffect.sentColdCounted iR iM eR eM row = ok counted)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     row'.incarnation.send_cold.limited_sent =
-      (TcpLayerTopTimersEmitSent.scLimited row plan pm).limited_sent := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+      (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent := by
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl
@@ -395,12 +397,13 @@ private theorem sentCold_limited (row row' : conn.Conn B E) (plan : output.Plan)
   · exact coldTail_limited iR iM eR eM _ _ _ _ _ _ h
 
 /-- `scLimited` never lowers `limited_sent`, and a spend adds the text (saturating). -/
-private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm : U64) :
+private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm : U64)
+    (counted : Bool) :
     row.incarnation.send_cold.limited_sent.val ≤
-        (TcpLayerTopTimersEmitSent.scLimited row plan pm).limited_sent.val ∧
+        (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent.val ∧
       (row.incarnation.send_cold.limited_credit ≠ 0#u8 → 0 < plan.text.val → plan.seq = pm →
         row.incarnation.congestion.cwnd.val ≤ pm.val - row.incarnation.send.una.val →
-        (TcpLayerTopTimersEmitSent.scLimited row plan pm).limited_sent.val =
+        (TcpLayerTopTimersEmitSent.scLimited row plan pm counted).limited_sent.val =
           min (row.incarnation.send_cold.limited_sent.val + plan.text.val) U64.max) := by
   have hb : row.incarnation.send_cold.limited_sent.val ≤ U64.max := by scalar_tac
   dsimp only [TcpLayerTopTimersEmitSent.scLimited]
@@ -420,8 +423,8 @@ private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm
     · rename_i hn
       exfalso
       apply hn
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      refine ⟨⟨⟨?_, ?_⟩, hs⟩, ?_⟩
+      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+      refine ⟨⟨⟨?_, ?_⟩, hs⟩, Or.inl ?_⟩
       · have : row.incarnation.send_cold.limited_credit.val ≠ 0 := fun h0 =>
           hc (UScalar.eq_of_val_eq h0)
         scalar_tac
@@ -463,9 +466,10 @@ private theorem tup_limited (self5 : conn.Conn B E) (plan : output.Plan)
         dsimp only [tupToConn]
         split at hs6_t
         · rename_i hmask
-          rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ hs6_t]
+          obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM hs6_t
+          rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ hcnt hs6_t]
           have sc := scLimited_limited
-            { self5 with incarnation.send_cold.largest_flight_segment := largest } plan prev_max
+            { self5 with incarnation.send_cold.largest_flight_segment := largest } plan prev_max counted
           exact ⟨sc.1, fun hc ht hs hw _ => Nat.le_of_eq (sc.2 hc ht hs hw).symm⟩
         · rename_i hmask
           obtain rfl := ok_inj hs6_t
@@ -507,8 +511,9 @@ private theorem after_tuple_limited (before sent : conn.Conn B E) (plan : output
     split at coldRun
     · split at coldRun
       · split at coldRun
-        · rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ coldRun]
-          exact (scLimited_limited before plan prevMax).1
+        · obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM coldRun
+          rw [sentCold_limited iR iM eR eM _ _ _ _ _ _ hcnt coldRun]
+          exact (scLimited_limited before plan prevMax counted).1
         · obtain rfl := ok_inj coldRun; exact Nat.le_refl _
       · obtain rfl := ok_inj coldRun; exact Nat.le_refl _
     · obtain rfl := ok_inj coldRun; exact Nat.le_refl _

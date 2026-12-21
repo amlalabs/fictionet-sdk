@@ -292,10 +292,10 @@ theorem row_initial_count {nm : Nat} {x : Tx}
           omega
         · rw [send] at idle
           exact TcpLayerTopStreamCwndBndRow.iwSends_eq_zero_of_idle matched four idle initial
-      · obtain ⟨atMax, credit, _, flightLe, _⟩ := limited
-        rw [send] at atMax flightLe
+      · obtain ⟨atMax, credit, _, _, _, _, inWin, inTwoMss, _⟩ := limited
+        rw [send] at atMax inWin inTwoMss
         rw [cold] at credit
-        rw [sourceCwnd] at flightLe
+        rw [sourceCwnd, mss] at inTwoMss
         have atSeq : built.plan.seq = row.incarnation.send.max := by
           rw [atNext, send, atMax]
         have flight := TcpLayerTopStreamClosedRxCut.flightSize_of_row_le
@@ -303,15 +303,38 @@ theorem row_initial_count {nm : Nat} {x : Tx}
         have sent : row.send.iss.val < row.send.max.val := by
           have unaMax := ready.una_max
           omega
-        have nxt := (matched.snd_sync four sent).2.2.1
+        have sync := matched.snd_sync four sent
+        have nxt := sync.2.2.1
+        have hsynAcked : (sndState inc.agreed inc.proto).synAcked = true := by
+          rw [sync.2.2.2.1]
+          simp [acked]
+        have hwSome := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked
+          inc.agreed inc.proto hsynAcked
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hwSome
+        obtain ⟨_, _, heff⟩ := sync.2.2.2.2.2.1 occupied w.1 w.2.1 w.2.2 hw
+        have hEffWnd : ((effectiveWindow inc.agreed inc.proto).map (·.2)).getD 0 =
+            row.send.window.val := by
+          unfold effectiveWindow
+          dsimp only
+          rw [hw]
+          simpa only [Option.map_some, Option.getD_some] using heff
         have allow := recovery.lt_credit four occupied est credit
+        have unaMax := ready.una_max
+        have atMaxVal : row.incarnation.send.next.val = row.incarnation.send.max.val :=
+          congrArg UScalar.val atMax
         have limited : limitedTransmitSend inc.agreed (entries inc.log) x.seg = true := by
           unfold limitedTransmitSend
           rw [allow, recorded]
-          change (true && decide (observed.cwnd ≤ flightSize inc.agreed inc.proto) &&
+          change (true &&
+            decide (flightSize inc.agreed inc.proto + x.seg.data.length ≤
+              ((effectiveWindow inc.agreed inc.proto).map (·.2)).getD 0) &&
+            decide (flightSize inc.agreed inc.proto + x.seg.data.length ≤
+              observed.cwnd + 2 * observed.smss) &&
             (x.seg.header.seq == (sndState inc.agreed inc.proto).nxt)) = true
-          rw [cwnd, flight, wire, atSeq, nxt]
-          simp [flightLe]
+          rw [cwnd, smss, flight, hEffWnd, length, wire, atSeq, nxt]
+          simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, beq_self_eq_true,
+            and_true]
+          exact ⟨by unfold conn.Conn.send at *; omega, by unfold conn.Conn.send conn.Conn.congestion at *; omega⟩
         rw [notLimited] at limited
         cases limited
     · have bound := (TcpLayerSegmentOut.plan_first_ok _ _ _ _ source built.plan first).2.1

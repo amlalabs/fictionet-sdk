@@ -370,7 +370,8 @@ private theorem sent_cold_noText (c c' : conn.Conn B E) (pl : output.Plan) (pm e
     · obtain rfl := ok_inj run
       exact ⟨keep2.1, congrArg conn.EcnState.ece_owed keep2.2.1,
         congrArg conn.EcnState.timer_hold keep2.2.1, ts1, at1, hi4_eq.trans loss1⟩
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM c pl pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h

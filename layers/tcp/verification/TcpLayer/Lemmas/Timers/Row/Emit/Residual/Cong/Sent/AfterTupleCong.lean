@@ -312,7 +312,8 @@ private theorem sentCold_cong (row row' : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     ((row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8 → CongCold row row' plan endSeq now) ∧
     (CongCold row row' plan endSeq now ∨ CongSame row row') := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · rename_i _ htx

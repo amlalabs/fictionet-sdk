@@ -299,7 +299,7 @@ theorem plan_limited_transmit_none {row : conn.Conn B E} {u : U64} {o : Option o
       o = none := by
     intro out run heq
     match run with
-    | .skipped .. | .blocked .. => exact heq.symm
+    | .no_credit .. | .skipped .. | .blocked .. => exact heq.symm
     | .planned (text := text) (room := room)
         (limit_ok := hlimit) (room_ok := hroom) (not_blocked := hc) .. =>
       exfalso

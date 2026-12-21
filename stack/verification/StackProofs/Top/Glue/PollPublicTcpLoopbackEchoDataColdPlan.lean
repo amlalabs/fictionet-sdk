@@ -91,13 +91,6 @@ theorem loopback_echo_six_bytes_plan_initial
     rw [sendMax, sendUna, sub0_eq]
     congr 1
     exact UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val, Nat.sub_self]; rfl)
-  have limited : output.Conn.plan_limited_transmit bRef bMut eRef eMut row 6#u64 = ok none := by
-    have flightLt : (0#u64 : U64) < row.incarnation.congestion.cwnd := by
-      change (0#u64).val < row.incarnation.congestion.cwnd.val
-      have zero : (0#u64).val = 0 := rfl
-      omega
-    apply (plan_limited_transmit_effect bRef bMut eRef eMut _ _ _).2
-    exact .skipped flightZero (by simp [planLimitedTransmitSkipped, flightLt])
   have existsSegments : ∃ segments,
       (if sendableSingleIwSeg row then ok 1#u64 else
         congestion.initial_window_segments row.incarnation.congestion.mss) = ok segments ∧
@@ -121,6 +114,17 @@ theorem loopback_echo_six_bytes_plan_initial
       have zero : (0#u64).val = 0 := rfl
       omega
     simp [sendableIwCapGuard, countZero, less]
+  have initSentFalse : output.Conn.initial_segments_sent bRef bMut eRef eMut row = ok false := by
+    rw [initial_segments_sent_eq, segmentRun, Std.bind_ok, issRun, Std.bind_ok, uncapped]
+  have limited : output.Conn.plan_limited_transmit bRef bMut eRef eMut row 6#u64 = ok none := by
+    have flightLt : (0#u64 : U64) < row.incarnation.congestion.cwnd := by
+      change (0#u64).val < row.incarnation.congestion.cwnd.val
+      have zero : (0#u64).val = 0 := rfl
+      omega
+    apply (plan_limited_transmit_effect bRef bMut eRef eMut _ _ _).2
+    by_cases hcredit : row.incarnation.send_cold.limited_credit = 0#u8
+    · exact .no_credit hcredit
+    · exact .skipped hcredit flightZero initSentFalse (by simp [planLimitedTransmitSkipped, flightLt])
   have counted : output.Conn.sendable_counted bRef bMut eRef eMut row 6#u64
       row.incarnation.agreed.send_mss = ok 6#u64 :=
     (sendable_counted_effect bRef bMut eRef eMut _ _ _ _).2

@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.output_Conn_initial_segments_sent
 public import FictionetLayerTcpCounted.output_round_sent
 public import FictionetLayerTcpCounted.seq_max64
 public import FictionetLayerTcpCounted.seq_min64
@@ -96,11 +97,18 @@ def output.Conn.sent_cold
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
+  let counted ←
+    if self.incarnation.send_cold.limited_credit > 0#u8
+    then
+      output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    else _root_.Counted.C.pure false
   let i ← seq.sub0 prev_max self.incarnation.send.una
   let (i1, i2) ←
     if (((self.incarnation.send_cold.limited_credit > 0#u8) && (plan.text >
-      0#u64)) && (plan.seq = prev_max)) && (i >=
-      self.incarnation.congestion.cwnd)
+      0#u64)) && (plan.seq = prev_max)) && ((i >=
+      self.incarnation.congestion.cwnd) || counted)
     then
       counted_do
       let i3 ← _root_.Counted.lift (self.incarnation.send_cold.limited_credit - 1#u8)
@@ -552,6 +560,7 @@ theorem output.Conn.sent_cold.up
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
   (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.sent_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_zwp.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
@@ -569,6 +578,7 @@ theorem output.Conn.sent_cold.down
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
   (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.sent_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) (output.Conn.sent_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan prev_max «end» now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
   have := @fictionet_layer_tcp.Counted.output.Conn.sent_zwp.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down

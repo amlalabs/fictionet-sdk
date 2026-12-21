@@ -21,7 +21,7 @@ public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_ep_repairing
-public import FictionetLayerTcp.Groups.output_Conn_sendable_counted
+public import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

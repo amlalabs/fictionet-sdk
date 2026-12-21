@@ -54,13 +54,22 @@ def sentColdStampsOn : conn.Stamps → Bool
   | .Off => false
   | .On => true
 
+/-- Initial-window segment count check run in `sent_cold` when limited-transmit credit is positive. -/
+abbrev sentColdCounted
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E) : Result Bool :=
+  if self.incarnation.send_cold.limited_credit > 0#u8 then
+    output.Conn.initial_segments_sent iR iM eR eM self
+  else ok false
+
 /-- Guard for consuming a limited-transmit credit in `sent_cold`. -/
 def sentColdLimitedGuard (self : conn.Conn B E) (plan : output.Plan)
-    (prevMax creditRoom : U64) : Bool :=
+    (prevMax creditRoom : U64) (counted : Bool) : Bool :=
   (((decide (self.incarnation.send_cold.limited_credit > 0#u8) &&
     decide (plan.text > 0#u64)) &&
     decide (plan.seq = prevMax)) &&
-    decide (creditRoom >= self.incarnation.congestion.cwnd))
+    (decide (creditRoom >= self.incarnation.congestion.cwnd) || counted))
 
 /-- `iw_sent` after the initial-window check when `COLD_IW` is set. -/
 def sentColdIwSent (self : conn.Conn B E) (plan : output.Plan)
@@ -133,17 +142,19 @@ variable {B E : Type}
 /-- Limited-transmit credit and byte-counter update in `sent_cold`. -/
 inductive SentColdLimitedRun (self : conn.Conn B E) (plan : output.Plan) (prevMax : U64) :
     U64 × U8 → Prop
-  /-- New data beyond `cwnd` consumes one limited-transmit credit. -/
-  | taken {creditRoom : U64} {credit' : U8}
+  /-- New data beyond `cwnd` or past the initial window count consumes one limited-transmit credit. -/
+  | taken {counted : Bool} {creditRoom : U64} {credit' : U8}
+      (counted_ok : sentColdCounted iR iM eR eM self = ok counted)
       (sub0_ok : seq.sub0 prevMax self.incarnation.send.una = ok creditRoom)
-      (guard : sentColdLimitedGuard self plan prevMax creditRoom = true)
+      (guard : sentColdLimitedGuard self plan prevMax creditRoom counted = true)
       (credit_ok : self.incarnation.send_cold.limited_credit - 1#u8 = ok credit') :
       SentColdLimitedRun self plan prevMax
         (core.num.U64.saturating_add self.incarnation.send_cold.limited_sent plan.text, credit')
   /-- Otherwise, limited-transmit counters remain unchanged. -/
-  | kept {creditRoom : U64}
+  | kept {counted : Bool} {creditRoom : U64}
+      (counted_ok : sentColdCounted iR iM eR eM self = ok counted)
       (sub0_ok : seq.sub0 prevMax self.incarnation.send.una = ok creditRoom)
-      (no_guard : sentColdLimitedGuard self plan prevMax creditRoom = false) :
+      (no_guard : sentColdLimitedGuard self plan prevMax creditRoom counted = false) :
       SentColdLimitedRun self plan prevMax
         (self.incarnation.send_cold.limited_sent, self.incarnation.send_cold.limited_credit)
 
@@ -231,14 +242,14 @@ inductive SentColdRun (self : conn.Conn B E) (plan : output.Plan)
     (prevMax endSeq now : U64) : conn.Conn B E → Prop
   /-- `COLD_IW` is set and `COLD_TX` is clear: update limited-transmit and `iw_sent` only. -/
   | iw_only {limSent : U64} {limCred : U8}
-      (limited_run : SentColdLimitedRun self plan prevMax (limSent, limCred))
+      (limited_run : SentColdLimitedRun iR iM eR eM self plan prevMax (limSent, limCred))
       (iw_active : (self.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8)
       (tx_clear : (self.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8) :
       SentColdRun self plan prevMax endSeq now
         (sentColdBaseRow self limSent limCred (sentColdIwSent self plan prevMax endSeq))
   /-- `COLD_IW` and `COLD_TX` are both set: update `iw_sent`, then run the `COLD_TX` tail. -/
   | iw_and_tx {limSent : U64} {limCred : U8} {out : conn.Conn B E}
-      (limited_run : SentColdLimitedRun self plan prevMax (limSent, limCred))
+      (limited_run : SentColdLimitedRun iR iM eR eM self plan prevMax (limSent, limCred))
       (iw_active : (self.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8)
       (tx_active : (self.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8)
       (tx_run : SentColdTxRun iR iM eR eM
@@ -247,7 +258,7 @@ inductive SentColdRun (self : conn.Conn B E) (plan : output.Plan)
       SentColdRun self plan prevMax endSeq now out
   /-- `COLD_IW` is clear: run the `COLD_TX` tail without updating `iw_sent`. -/
   | no_iw {limSent : U64} {limCred : U8} {out : conn.Conn B E}
-      (limited_run : SentColdLimitedRun self plan prevMax (limSent, limCred))
+      (limited_run : SentColdLimitedRun iR iM eR eM self plan prevMax (limSent, limCred))
       (iw_clear : (self.incarnation.cold_mask &&& conn.COLD_IW) = 0#u8)
       (tx_run : SentColdTxRun iR iM eR eM
         (sentColdBaseRow self limSent limCred self.incarnation.send_cold.iw_sent)
@@ -257,18 +268,19 @@ inductive SentColdRun (self : conn.Conn B E) (plan : output.Plan)
 /-- `SentColdLimitedRun` is deterministic. -/
 theorem SentColdLimitedRun.det {self : conn.Conn B E} {plan : output.Plan} {prevMax : U64}
     {r1 r2 : U64 × U8}
-    (h1 : SentColdLimitedRun self plan prevMax r1)
-    (h2 : SentColdLimitedRun self plan prevMax r2) : r1 = r2 := by
+    (h1 : SentColdLimitedRun iR iM eR eM self plan prevMax r1)
+    (h2 : SentColdLimitedRun iR iM eR eM self plan prevMax r2) : r1 = r2 := by
   match h1, h2 with
   | .taken (sub0_ok := hs1) (credit_ok := hc1) ..,
     .taken (sub0_ok := hs2) (credit_ok := hc2) .. =>
     rw [hs1, Result.ok.injEq] at hs2; subst hs2
     rw [hc1, Result.ok.injEq] at hc2; subst hc2
     rfl
-  | .taken (sub0_ok := hs1) (guard := hg) ..,
-    .kept (sub0_ok := hs2) (no_guard := hng) ..
-  | .kept (sub0_ok := hs2) (no_guard := hng) ..,
-    .taken (sub0_ok := hs1) (guard := hg) .. =>
+  | .taken (counted_ok := hc1) (sub0_ok := hs1) (guard := hg) ..,
+    .kept (counted_ok := hc2) (sub0_ok := hs2) (no_guard := hng) ..
+  | .kept (counted_ok := hc2) (sub0_ok := hs2) (no_guard := hng) ..,
+    .taken (counted_ok := hc1) (sub0_ok := hs1) (guard := hg) .. =>
+    rw [hc1, Result.ok.injEq] at hc2; subst hc2
     rw [hs1, Result.ok.injEq] at hs2; subst hs2
     rw [hg] at hng; cases hng
   | .kept .., .kept .. => rfl
@@ -450,43 +462,45 @@ private theorem final_step_eq (self2 : conn.Conn B E) (sc1 : conn.SendCold)
     simp only [Bool.false_eq_true, ↓reduceIte]
 
 private theorem limited_to_run {self : conn.Conn B E} {plan : output.Plan}
-    {prevMax creditRoom limSent : U64} {limCred : U8}
+    {counted : Bool} {prevMax creditRoom limSent : U64} {limCred : U8}
+    (hcnt : sentColdCounted iR iM eR eM self = ok counted)
     (hsub : seq.sub0 prevMax self.incarnation.send.una = ok creditRoom)
-    (hlim : (if sentColdLimitedGuard self plan prevMax creditRoom then do
+    (hlim : (if sentColdLimitedGuard self plan prevMax creditRoom counted then do
         let credit' ← self.incarnation.send_cold.limited_credit - 1#u8
         let sent' ← lift (core.num.U64.saturating_add self.incarnation.send_cold.limited_sent plan.text)
         ok (sent', credit')
       else ok (self.incarnation.send_cold.limited_sent, self.incarnation.send_cold.limited_credit)) =
       ok (limSent, limCred)) :
-    SentColdLimitedRun self plan prevMax (limSent, limCred) := by
-  cases hg : sentColdLimitedGuard self plan prevMax creditRoom with
+    SentColdLimitedRun iR iM eR eM self plan prevMax (limSent, limCred) := by
+  cases hg : sentColdLimitedGuard self plan prevMax creditRoom counted with
   | true =>
     simp only [hg, ↓reduceIte] at hlim
     obtain ⟨credit', hcred, hrest⟩ := Library.bind_ok_inv hlim
     simp only [lift, bind_ok, Result.ok.injEq] at hrest
     rw [← hrest]
-    exact .taken hsub hg hcred
+    exact .taken hcnt hsub hg hcred
   | false =>
     simp only [hg, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hlim
     rw [← hlim]
-    exact .kept hsub hg
+    exact .kept hcnt hsub hg
 
 private theorem limited_of_run {self : conn.Conn B E} {plan : output.Plan}
     {prevMax limSent : U64} {limCred : U8}
-    (run : SentColdLimitedRun self plan prevMax (limSent, limCred)) :
-    ∃ creditRoom, seq.sub0 prevMax self.incarnation.send.una = ok creditRoom ∧
-      (if sentColdLimitedGuard self plan prevMax creditRoom then do
+    (run : SentColdLimitedRun iR iM eR eM self plan prevMax (limSent, limCred)) :
+    ∃ counted creditRoom, sentColdCounted iR iM eR eM self = ok counted ∧
+      seq.sub0 prevMax self.incarnation.send.una = ok creditRoom ∧
+      (if sentColdLimitedGuard self plan prevMax creditRoom counted then do
         let credit' ← self.incarnation.send_cold.limited_credit - 1#u8
         let sent' ← lift (core.num.U64.saturating_add self.incarnation.send_cold.limited_sent plan.text)
         ok (sent', credit')
       else ok (self.incarnation.send_cold.limited_sent, self.incarnation.send_cold.limited_credit)) =
         ok (limSent, limCred) := by
   match run with
-  | .taken (sub0_ok := hsub) (guard := hg) (credit_ok := hcred) =>
-    refine ⟨_, hsub, ?_⟩
+  | .taken (counted_ok := hcnt) (sub0_ok := hsub) (guard := hg) (credit_ok := hcred) =>
+    refine ⟨_, _, hcnt, hsub, ?_⟩
     simp only [hg, ↓reduceIte, hcred, bind_ok, lift]
-  | .kept (sub0_ok := hsub) (no_guard := hg) =>
-    refine ⟨_, hsub, ?_⟩
+  | .kept (counted_ok := hcnt) (sub0_ok := hsub) (no_guard := hg) =>
+    refine ⟨_, _, hcnt, hsub, ?_⟩
     simp only [hg, Bool.false_eq_true, ↓reduceIte]
 
 private theorem zwp_of_run {row0 self1 : conn.Conn B E} {plan : output.Plan}
@@ -590,9 +604,10 @@ theorem sent_cold_to_run {self : conn.Conn B E} {plan : output.Plan}
     (h : output.Conn.sent_cold iR iM eR eM self plan prevMax endSeq now = ok out) :
     SentColdRun iR iM eR eM self plan prevMax endSeq now out := by
   unfold output.Conn.sent_cold at h
-  obtain ⟨creditRoom, hsub, h1⟩ := Library.bind_ok_inv h
+  obtain ⟨counted, hcnt, h0⟩ := Library.bind_ok_inv h
+  obtain ⟨creditRoom, hsub, h1⟩ := Library.bind_ok_inv h0
   obtain ⟨⟨limSent, limCred⟩, hlim, h2⟩ := Library.bind_ok_inv h1
-  have limRun := limited_to_run hsub hlim
+  have limRun := limited_to_run iR iM eR eM hcnt hsub hlim
   simp only [uncurry_apply_pair, lift, bind_ok] at h2
   cases hiw : (self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
   case' true =>
@@ -706,26 +721,29 @@ theorem sent_cold_of_run {self : conn.Conn B E} {plan : output.Plan}
   unfold output.Conn.sent_cold
   cases run
   case iw_only hlim hiw htx =>
-    obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
+    obtain ⟨counted, creditRoom, hcnt, hsub, hlim_eq⟩ := limited_of_run iR iM eR eM hlim
+    unfold sentColdCounted at hcnt
     unfold sentColdLimitedGuard at hlim_eq
     have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by simp [hiw]
-    rw [hsub, bind_ok, hlim_eq, bind_ok]
+    rw [hcnt, bind_ok, hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', ↓reduceIte]
     rw [iw_step_eq self plan prevMax endSeq, bind_ok]
     simp only [htx, ↓reduceIte]
   case' iw_and_tx hlim hiw htx htxRun =>
-    obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
+    obtain ⟨counted, creditRoom, hcnt, hsub, hlim_eq⟩ := limited_of_run iR iM eR eM hlim
+    unfold sentColdCounted at hcnt
     unfold sentColdLimitedGuard at hlim_eq
     have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by simp [hiw]
-    rw [hsub, bind_ok, hlim_eq, bind_ok]
+    rw [hcnt, bind_ok, hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', ↓reduceIte]
     rw [iw_step_eq self plan prevMax endSeq, bind_ok]
     simp only [htx, ↓reduceIte]
   case' no_iw hlim hiw htxRun =>
-    obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
+    obtain ⟨counted, creditRoom, hcnt, hsub, hlim_eq⟩ := limited_of_run iR iM eR eM hlim
+    unfold sentColdCounted at hcnt
     unfold sentColdLimitedGuard at hlim_eq
     have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = false := by simp [hiw]
-    rw [hsub, bind_ok, hlim_eq, bind_ok]
+    rw [hcnt, bind_ok, hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', Bool.false_eq_true, ↓reduceIte]
   all_goals
     cases htxRun with

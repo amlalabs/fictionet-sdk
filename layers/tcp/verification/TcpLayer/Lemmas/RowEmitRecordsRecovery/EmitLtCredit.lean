@@ -227,7 +227,8 @@ private theorem sentCold_iw (row row' : conn.Conn B E) (plan : output.Plan)
     (pm endSeq now : U64)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     iwBit row' = iwBit row := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl

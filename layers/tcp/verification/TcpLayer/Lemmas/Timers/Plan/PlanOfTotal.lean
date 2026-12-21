@@ -96,7 +96,7 @@ theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
-  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hmss
+  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hiss hmss
   cases limited with
   | some p =>
     exact ⟨output.Planned.Segment p,

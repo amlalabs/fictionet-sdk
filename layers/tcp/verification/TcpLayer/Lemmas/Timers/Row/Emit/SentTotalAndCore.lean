@@ -450,8 +450,16 @@ theorem sent_total_and_core_at {B E : Type}
         exact ⟨_, _, .text_hot htxt hrto hi49 hcold,
           (arm_preserves _ rto _ hp_mid (fun h0 => (hnot_zero h0).elim)).1,
           fun h0 => (hnot_zero h0).elim, flight5, max5⟩
-      · obtain ⟨sc0, hsc0, hp_sc0, _, flightCold, maxCold⟩ := sent_cold_core bR bM eR eM
-          (TcpEffect.sentWithLargest self5 i49) b.plan c.incarnation.send.max end1 now hcms5
+      · have hiss5 : (TcpEffect.sentWithLargest self5 i49).incarnation.send.iss.val < U64.max := by
+          change self5.incarnation.send.iss.val < U64.max
+          rw [hp5.send_iss_eq]
+          have h1 := ready.iss_una; have h2 := ready.una_max; have h3 := ready.max_lt
+          unfold conn.Conn.send at h1 h2 h3
+          rw [hlim_val] at h3
+          rw [U64.max_eq]
+          omega
+        obtain ⟨sc0, hsc0, hp_sc0, _, flightCold, maxCold⟩ := sent_cold_core bR bM eR eM
+          (TcpEffect.sentWithLargest self5 i49) b.plan c.incarnation.send.max end1 now hiss5 hcms5
         have hp_mid : SentCorePreserved c (TcpEffect.sentTextRow sc0 now) :=
           ((hp5.trans (by sent_core_rfl)).trans hp_sc0).trans (by sent_core_rfl)
         exact ⟨_, _, .text_cold htxt hrto hi49 hcold hsc0,
@@ -473,8 +481,15 @@ theorem sent_total_and_core_at {B E : Type}
     · by_cases htxt0 : b.plan.text = 0#u64
       · by_cases hctx : (self6.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
         · exact ⟨self6, .skip (Or.inr (Or.inr hctx)), hp6, flight6, max6⟩
-        · obtain ⟨sc0, hsc0, hp_sc0, _, flightCold, maxCold⟩ := sent_cold_core bR bM eR eM self6 b.plan
-            c.incarnation.send.max end1 now (hcms6 htxt0)
+        · have hiss6 : self6.incarnation.send.iss.val < U64.max := by
+            rw [hp6.send_iss_eq]
+            have h1 := ready.iss_una; have h2 := ready.una_max; have h3 := ready.max_lt
+            unfold conn.Conn.send at h1 h2 h3
+            rw [hlim_val] at h3
+            rw [U64.max_eq]
+            omega
+          obtain ⟨sc0, hsc0, hp_sc0, _, flightCold, maxCold⟩ := sent_cold_core bR bM eR eM self6 b.plan
+            c.incarnation.send.max end1 now hiss6 (hcms6 htxt0)
           exact ⟨sc0, .cold hsf htxt0 hctx hsc0, hp6.trans hp_sc0, flightCold.trans flight6, maxCold.trans max6⟩
       · exact ⟨self6, .skip (Or.inr (Or.inl htxt0)), hp6, flight6, max6⟩
   obtain ⟨self7, hsf_cold_run, hp7, flight7, max7⟩ := hs7_ex

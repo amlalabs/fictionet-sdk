@@ -153,7 +153,7 @@ theorem nh_limited_transmit {B E : Type}
   have go : ∀ o, TcpEffect.PlanLimitedTransmitRun bR bM eR eM c u o → o = some p → NoHigh p := by
     intro o run heq
     match run with
-    | .skipped .. | .blocked .. => cases heq
+    | .no_credit .. | .skipped .. | .blocked .. => cases heq
     | .planned .. =>
       have e := Option.some.inj heq; subst e
       unfold NoHigh

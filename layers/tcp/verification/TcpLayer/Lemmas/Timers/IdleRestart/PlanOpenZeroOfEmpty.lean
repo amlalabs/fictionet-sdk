@@ -196,7 +196,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
             o = some plan → False := by
           intro o rLt heqLt
           match rLt with
-          | .skipped .. | .blocked .. => cases heqLt
+          | .no_credit .. | .skipped .. | .blocked .. => cases heqLt
           | .planned (room := room) (umin_ok := humin) (text_ok := htxt) (not_blocked := hnb) .. =>
             rw [seq_min64_zero_left] at humin
             obtain rfl := ok_inj humin

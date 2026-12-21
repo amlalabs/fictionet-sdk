@@ -80,8 +80,10 @@ theorem recoveryEntered_eqA (a a' : Agreed) {tr : List (Entry Message)}
 theorem limitedTransmitSend_eqA (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (s : Segment) :
     limitedTransmitSend a tr s = limitedTransmitSend a' tr s := by
+  have hew : effectiveWindow a (proj tr) = effectiveWindow a' (proj tr) := by
+    unfold effectiveWindow; rw [sndState_agreed_same a a' _ h]
   simp only [limitedTransmitSend, limitedTransmitAllowed, dupAcks_eqA a a' h,
-    inRecovery_eqA a a' h, newSackInfo_eqA a a' h, flightSize_eqA a a' h,
+    inRecovery_eqA a a' h, newSackInfo_eqA a a' h, flightSize_eqA a a' h, hew,
     sndState_agreed_same a a' _ h]
 
 /-- RFC 5681 sections 2, 3.1, 3.2 and RFC 3042: the congestion window bound. -/

@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_COLD_TX
+public import FictionetLayerTcp.Groups.output_Conn_initial_segments_sent
 public import FictionetLayerTcp.Groups.output_round_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -115,11 +116,18 @@ def output.Conn.sent_cold
   (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
+  let counted ←
+    if self.incarnation.send_cold.limited_credit > 0#u8
+    then
+      output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    else ok false
   let i ← seq.sub0 prev_max self.incarnation.send.una
   let (i1, i2) ←
     if (((self.incarnation.send_cold.limited_credit > 0#u8) && (plan.text >
-      0#u64)) && (plan.seq = prev_max)) && (i >=
-      self.incarnation.congestion.cwnd)
+      0#u64)) && (plan.seq = prev_max)) && ((i >=
+      self.incarnation.congestion.cwnd) || counted)
     then
       do
       let i3 ← self.incarnation.send_cold.limited_credit - 1#u8

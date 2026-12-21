@@ -28,6 +28,8 @@ import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.InitialSegmentsSent
+import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Output.DataMss
 import TcpLayer.Effect.Output.PlanLimitedTransmit
 import TcpLayer.Effect.Output.PlanFirst
@@ -80,36 +82,53 @@ theorem data_mss_total (row : conn.Conn B E) :
 
 /-- Limited Transmit planning is total for a valid segment size. -/
 theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
+    (hiss : row.incarnation.send.iss.val < U64.max)
     (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_limited_transmit iR iM eR eM row unsent = ok p := by
-  obtain ⟨flight, hflight, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
-  cases hskip : TcpEffect.planLimitedTransmitSkipped row flight with
-  | true =>
-    exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM (.skipped hflight hskip)⟩
-  | false =>
-    obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
-    obtain ⟨available, ha, _⟩ := TcpEffect.min64_exists unsent mss
-    obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
-    obtain ⟨text, ht, _⟩ := TcpEffect.min64_exists available room
-    have hmul : (2#u64).val * row.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
-      rw [uscalar_u64_max]
-      change 2 * row.incarnation.congestion.mss.val ≤ 18446744073709551615
-      omega
-    obtain ⟨bonus, hb, _⟩ := ok_of_spec
-      (UScalar.mul_spec (x := 2#u64) (y := row.incarnation.congestion.mss) hmul)
-    obtain ⟨limit, hl, _⟩ := TcpEffect.min64_exists row.incarnation.send.window
-      (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
-    obtain ⟨left, hv, _⟩ := sub0_exists limit flight
-    obtain ⟨queued, hq, _⟩ := TcpEffect.min64_exists unsent left
-    cases hblk : (TcpEffect.planLimitedTransmitBlocked text left ||
-      TcpEffect.planLimitedTransmitShortBlocked row unsent mss left queued flight) with
+  by_cases hcred : row.incarnation.send_cold.limited_credit = 0#u8
+  · exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM (.no_credit hcred)⟩
+  · obtain ⟨outOctets, hflight, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
+    have hcntEx : ∃ counted, output.Conn.initial_segments_sent iR iM eR eM row = ok counted := by
+      rw [TcpEffect.initial_segments_sent_eq]
+      have hseg : ∃ s, (if TcpEffect.sendableSingleIwSeg row then ok 1#u64
+          else congestion.initial_window_segments row.incarnation.congestion.mss) = ok s := by
+        cases hs : TcpEffect.sendableSingleIwSeg row with
+        | true => exact ⟨1#u64, rfl⟩
+        | false => exact ⟨_, TcpEffect.Congestion.initial_window_segments_eq _⟩
+      obtain ⟨s, hs⟩ := hseg
+      have hbound : row.incarnation.send.iss.val + (1#u64 : U64).val ≤ UScalar.max .U64 := by
+        scalar_tac
+      obtain ⟨iss1, hiss1, _⟩ := ok_of_spec (UScalar.add_spec hbound)
+      exact ⟨TcpEffect.sendableIwCapGuard row iss1 s, by rw [hs, bind_ok, hiss1, bind_ok]⟩
+    obtain ⟨counted, hcnt⟩ := hcntEx
+    cases hskip : TcpEffect.planLimitedTransmitSkipped row outOctets counted with
     | true =>
       exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-        (.blocked hflight hskip hm ha hr ht hb hl hv hq hblk)⟩
+        (.skipped hcred hflight hcnt hskip)⟩
     | false =>
-      obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
-      exact ⟨_, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
-        (.planned hflight hskip hm ha hr ht hb hl hv hq hsize hshort)⟩
+      obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
+      obtain ⟨available, ha, _⟩ := TcpEffect.min64_exists unsent mss
+      obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
+      obtain ⟨text, ht, _⟩ := TcpEffect.min64_exists available room
+      have hmul : (2#u64).val * row.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
+        rw [uscalar_u64_max]
+        change 2 * row.incarnation.congestion.mss.val ≤ 18446744073709551615
+        omega
+      obtain ⟨bonus, hb, _⟩ := ok_of_spec
+        (UScalar.mul_spec (x := 2#u64) (y := row.incarnation.congestion.mss) hmul)
+      obtain ⟨limit, hl, _⟩ := TcpEffect.min64_exists row.incarnation.send.window
+        (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
+      obtain ⟨left, hv, _⟩ := sub0_exists limit outOctets
+      obtain ⟨queued, hq, _⟩ := TcpEffect.min64_exists unsent left
+      cases hblk : (TcpEffect.planLimitedTransmitBlocked text left ||
+        TcpEffect.planLimitedTransmitShortBlocked row unsent mss left queued outOctets) with
+      | true =>
+        exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
+          (.blocked hcred hflight hcnt hskip hm ha hr ht hb hl hv hq hblk)⟩
+      | false =>
+        obtain ⟨hsize, hshort⟩ := Bool.or_eq_false_iff.mp hblk
+        exact ⟨_, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
+          (.planned hcred hflight hcnt hskip hm ha hr ht hb hl hv hq hsize hshort)⟩
 
 theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)

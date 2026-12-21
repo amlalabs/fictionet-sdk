@@ -121,12 +121,33 @@ def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
   decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
     (!sackAgreed p || newSackInfo a tr)
 
+/- RFC 3042 §2, verbatim:
+
+   When a TCP sender has previously unsent data queued for transmission
+   it SHOULD use the Limited Transmit algorithm, which calls for a TCP
+   sender to transmit new data upon the arrival of the first two
+   consecutive duplicate ACKs when the following conditions are
+   satisfied:
+
+     * The receiver's advertised window allows the transmission of the
+       segment.
+
+     * The amount of outstanding data would remain less than or equal
+       to the congestion window plus 2 segments.  In other words, the
+       sender can only send two segments beyond the congestion window
+       (cwnd).
+-/
+
 /-- A Limited Transmit send (RFC 3042 §2): new data at SND.NXT while the
-duplicate ACKs allow it and the flight has reached cwnd. -/
+duplicate ACKs allow it, within the receiver's advertised window
+(`effectiveWindow`, from SND.UNA), with the outstanding data, this segment
+included, at most cwnd plus 2*SMSS. -/
 def limitedTransmitSend (a : Agreed) (tr : List (Entry Message)) (s : Segment) : Bool :=
   let p := proj tr
+  let outstanding := flightSize a p + s.data.length
   limitedTransmitAllowed a tr &&
-    (congestionNow tr).any (fun c => decide (c.cwnd ≤ flightSize a p)) &&
+    decide (outstanding ≤ ((effectiveWindow a p).map (·.2)).getD 0) &&
+    (congestionNow tr).any (fun c => decide (outstanding ≤ c.cwnd + 2 * c.smss)) &&
     (s.header.seq == (sndState a p).nxt)
 
 /-- Limited Transmit octets excluded from the loss threshold. A new send

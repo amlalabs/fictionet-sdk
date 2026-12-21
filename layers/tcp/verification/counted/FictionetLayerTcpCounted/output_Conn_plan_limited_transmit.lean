@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 public import FictionetLayerTcpCounted.output_Conn_data_mss_cold
 public import FictionetLayerTcpCounted.output_Conn_fits
+public import FictionetLayerTcpCounted.output_Conn_initial_segments_sent
 public import FictionetLayerTcpCounted.output_Conn_ts_byte_room
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0
@@ -27,46 +28,53 @@ def output.Conn.plan_limited_transmit
   C (Option output.Plan)
   := counted_do
   _root_.Counted.tick.{0}
-  let flight ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
-  if (((self.incarnation.send_cold.limited_credit = 0#u8) ||
-    self.incarnation.ecn.timer_hold) || (self.incarnation.send.next !=
-    self.incarnation.send.max)) || (flight < self.incarnation.congestion.cwnd)
+  if self.incarnation.send_cold.limited_credit = 0#u8
   then _root_.Counted.C.pure none
   else
-    let data_mss ←
-      output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
+    let flight ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
+    let b ←
+      output.Conn.initial_segments_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let i ← 2#u64 * self.incarnation.congestion.mss
-    let i1 ←
-      _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.congestion.cwnd i))
-    let limit ← seq.min64 self.incarnation.send.window i1
-    let usable ← seq.sub0 limit flight
-    let queued ← seq.min64 unsent usable
-    let (n, b) ←
-      match self.settings.nagle with
-      | conn.Nagle.On => _root_.Counted.C.pure (conn.Nagle.On, false)
-      | conn.Nagle.Off => _root_.Counted.C.pure (conn.Nagle.Off, true)
-    let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add queued queued))
-    let i3 ← seq.min64 unsent data_mss
-    let i4 ←
-      output.Conn.ts_byte_room coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { self with settings := { self.settings with nagle := n } }
-    let text ← seq.min64 i3 i4
-    if ((text = 0#u64) || (text > usable)) || ((queued < data_mss) && (¬ ((b
-      || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
-      self.incarnation.send.max_window)))))
+    if (self.incarnation.ecn.timer_hold || (self.incarnation.send.next !=
+      self.incarnation.send.max)) || ((flight <
+      self.incarnation.congestion.cwnd) && (¬ b))
     then _root_.Counted.C.pure none
     else
-      if text >= unsent
-      then
-        let i5 ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
-        _root_.Counted.C.pure (some { seq := self.incarnation.send.next, text, flags := i5 })
+      let data_mss ←
+        output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+      let i ← 2#u64 * self.incarnation.congestion.mss
+      let i1 ←
+        _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.congestion.cwnd i))
+      let limit ← seq.min64 self.incarnation.send.window i1
+      let usable ← seq.sub0 limit flight
+      let queued ← seq.min64 unsent usable
+      let (n, b1) ←
+        match self.settings.nagle with
+        | conn.Nagle.On => _root_.Counted.C.pure (conn.Nagle.On, false)
+        | conn.Nagle.Off => _root_.Counted.C.pure (conn.Nagle.Off, true)
+      let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add queued queued))
+      let i3 ← seq.min64 unsent data_mss
+      let i4 ←
+        output.Conn.ts_byte_room coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with settings := { self.settings with nagle := n } }
+      let text ← seq.min64 i3 i4
+      if ((text = 0#u64) || (text > usable)) || ((queued < data_mss) && (¬
+        ((b1 || (flight = 0#u64)) && ((unsent <= usable) || (i2 >=
+        self.incarnation.send.max_window)))))
+      then _root_.Counted.C.pure none
       else
-        _root_.Counted.C.pure (some
-          { seq := self.incarnation.send.next, text, flags := arrive.ACK })
+        if text >= unsent
+        then
+          let i5 ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
+          _root_.Counted.C.pure (some { seq := self.incarnation.send.next, text, flags := i5 })
+        else
+          _root_.Counted.C.pure (some
+            { seq := self.incarnation.send.next, text, flags := arrive.ACK })
 
 def output.Conn.plan_new_cold
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -103,6 +111,7 @@ theorem output.Conn.plan_limited_transmit.up
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.up
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.up
@@ -117,6 +126,7 @@ theorem output.Conn.plan_limited_transmit.down
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.initial_segments_sent.down
   have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.down

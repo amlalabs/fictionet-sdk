@@ -336,6 +336,7 @@ theorem sent_cold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
+    {counted : Bool} (counted_ok : TcpEffect.sentColdCounted bR bM eR eM row = ok counted)
     (hsound : ColdMaskSound row) :
     ∃ row',
       output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row' ∧
@@ -462,10 +463,10 @@ theorem sent_cold_spec {B E : Type}
       fun hn => ?_, fun hw hs ht _ => ?_⟩
     · rw [h36]; simp only [hn, ↓reduceIte]
     · rw [h36]; simp only [hw, hs, ht, and_self, ↓reduceIte]
-  rw [sent_cold_eq]
-  have limits := scLimited_frame row plan prev_max
+  rw [sent_cold_eq bR bM eR eM row plan prev_max endSeq now counted_ok]
+  have limits := scLimited_frame row plan prev_max counted
   split
-  · let sc := { scLimited row plan prev_max with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
+  · let sc := { scLimited row plan prev_max counted with iw_sent := (scIW row plan prev_max endSeq).iw_sent }
     have hb : sc.ts_bytes = row.incarnation.send_cold.ts_bytes := limits.1
     have hba : sc.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at := limits.2.1
     have hend : sc.timer_resent_end = row.incarnation.send_cold.timer_resent_end := limits.2.2
@@ -530,8 +531,9 @@ theorem sent_cold_timer_end_readback {B E : Type}
     obtain ⟨next, hrun, hrest⟩ := sent_cold_tail_spec bR bM eR eM c plan prev_max endSeq now
     obtain rfl := ok_inj (hrun.symm.trans h)
     exact hrest.timer_resent_end
-  rw [sent_cold_eq] at run
-  have hlt := (scLimited_frame row plan prev_max).2.2
+  obtain ⟨counted, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prev_max endSeq now hcnt] at run
+  have hlt := (scLimited_frame row plan prev_max counted).2.2
   by_cases iw : row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8
   · rw [ite_eq_left (bne_iff_ne.mpr iw)] at run
     by_cases tx : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
@@ -543,7 +545,7 @@ theorem sent_cold_timer_end_readback {B E : Type}
       rw [ite_eq_right (fun quiet => tx quiet.2)]
       have hend := tailEnd _ _ run
       dsimp only at hend
-      have frame : ({ scLimited row plan prev_max with
+      have frame : ({ scLimited row plan prev_max counted with
         iw_sent := (scIW row plan prev_max endSeq).iw_sent } : conn.SendCold).timer_resent_end =
           row.incarnation.send_cold.timer_resent_end := hlt
       rw [timerResentEndAfter_congr (congrArg UScalar.val frame)] at hend

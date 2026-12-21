@@ -423,7 +423,7 @@ private theorem plan_new_cold_una_le_or_quiet (r : conn.Conn B E) (u : U64) (pla
           o = some plan → UnaLeHot r plan ∨ QuietAt r plan := by
         intro o rLt heqLt
         match rLt with
-        | .skipped .. | .blocked .. => cases heqLt
+        | .no_credit .. | .skipped .. | .blocked .. => cases heqLt
         | .planned (text := text) (room := room) (not_blocked := hnb) .. =>
           have e := Option.some.inj heqLt; subst e
           have hpos : 0 < text.val := Nat.pos_of_ne_zero fun hz => by

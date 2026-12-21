@@ -399,18 +399,19 @@ def scIW {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prev_max endSe
     { row.incarnation.send_cold with iw_sent := core.num.U64.saturating_add row.incarnation.send_cold.iw_sent 1#u64 }
   else row.incarnation.send_cold
 
-def scLimited {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64) :
-    conn.SendCold :=
+def scLimited {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64)
+    (counted : Bool) : conn.SendCold :=
   let sc := row.incarnation.send_cold
-  let flight := core.num.U64.saturating_sub prevMax row.incarnation.send.una
+  let outOctets := core.num.U64.saturating_sub prevMax row.incarnation.send.una
   let spend := (((sc.limited_credit > 0#u8) && (plan.text > 0#u64)) && (plan.seq = prevMax)) &&
-    (flight ≥ row.incarnation.congestion.cwnd)
+    ((outOctets ≥ row.incarnation.congestion.cwnd) || counted)
   { sc with
     limited_sent := if spend then core.num.U64.saturating_add sc.limited_sent plan.text else sc.limited_sent,
     limited_credit := if spend then core.num.U8.saturating_sub sc.limited_credit 1#u8 else sc.limited_credit }
 
-theorem scLimited_frame {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64) :
-    let sc := scLimited row plan prevMax
+theorem scLimited_frame {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64)
+    (counted : Bool) :
+    let sc := scLimited row plan prevMax counted
     sc.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
     sc.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
     sc.timer_resent_end = row.incarnation.send_cold.timer_resent_end :=

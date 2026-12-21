@@ -198,10 +198,16 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     loopback_echo_choose_client hostQ hostPrep server clientQ extra rfl owed deferred turn quietServerQ
       (quiet_spare hostQ server clientQ extra rfl clock spareQuiet) 26#usize select
   have lookupQ : hostQ.rows.slice.val[(1#usize).val]? = some clientQ := by cases extra <;> rfl
+  have issBound : client.incarnation.send.iss.val < U64.max := by
+    have hlim := fields.sent.seqBound
+    rw [seq.CYCLE_val, seq.LIMIT_val] at hlim
+    rw [U64.max_eq]
+    omega
   obtain ⟨endSeq, sent, pos, ack, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
       sentFlight, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
     loopback_echo_data_host_readback hostQ client 1#usize 2#usize clientPort serverPort
-      clientSeq serverSeq window fields tx txOrigin txLen txCap txWf txBytes (planned tx txLen) fresh (build tx) clock
+      clientSeq serverSeq window fields tx txOrigin txLen txCap txWf txBytes (planned tx txLen)
+      (fun h => let ⟨a, b, c⟩ := fresh h; ⟨a, b, c, issBound⟩) (build tx) clock
       (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) lookupQ choose
   have awake : 0#u64 < sent.incarnation.timers.wake := sentWake timeWait idle (by
     rw [fields.wake]; change 0 < seq.FAR.val; rw [seq.FAR_val]; decide) rto

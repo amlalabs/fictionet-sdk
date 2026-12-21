@@ -52,7 +52,8 @@ theorem sent_cold_probe_seen {B E : Type}
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
     rw [facts.probe_seen, hw, hp]
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · rename_i h1 h2
@@ -92,7 +93,8 @@ theorem sent_cold_probe_since {B E : Type}
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
     rw [facts.probe_since_eq, hw, hu, hp]
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · rename_i h1 h2
@@ -125,7 +127,8 @@ theorem sent_cold_history_fields {B E : Type}
     obtain rfl := Result.ok_injective executed
     exact ⟨congrArg Prod.snd facts.kept.retrans_clocks, facts.kept.retransmissions,
       facts.kept.last_send, congrArg Prod.fst facts.kept.retrans_clocks⟩
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · obtain rfl := Result.ok_injective run
@@ -150,7 +153,8 @@ theorem sent_cold_r1_advised {B E : Type}
     rw [tail] at executed
     obtain rfl := Result.ok_injective executed
     exact facts.kept.r1_advised
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · obtain rfl := Result.ok_injective run
@@ -182,7 +186,8 @@ theorem sent_cold_probe {B E : Type}
     rw [hrest.probe_answered] at yes
     split_ifs at yes with hc
     · exact yes
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · obtain rfl := Result.ok_injective run
@@ -236,7 +241,8 @@ theorem sent_cold_probe_at {B E : Type}
     by_cases hc : row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8
     · rw [ite_eq_left hc]; exact Or.inr ⟨hc.1, hc.2, rfl⟩
     · rw [ite_eq_right hc]; exact Or.inl rfl
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · obtain rfl := ok_inj run
@@ -272,7 +278,8 @@ theorem sent_cold_probe_at_exact {B E : Type}
     obtain ⟨r', h', hrest⟩ := sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
     rw [hrest.probe_at, hw', hpa, ite_eq_left ⟨hw, hs⟩]
-  rw [sent_cold_eq] at run
+  obtain ⟨_, hcnt⟩ := sent_cold_counted bR bM eR eM run
+  rw [sent_cold_eq bR bM eR eM row plan prevMax endSeq now hcnt] at run
   split at run
   · split at run
     · rename_i hzero

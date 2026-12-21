@@ -60,11 +60,12 @@ private theorem sent_cold_preserves_path_cmss_reopen {B E : Type}
     r'.incarnation.send_cold.path_mss = r.incarnation.send_cold.path_mss ∧
     r'.incarnation.congestion.mss = r.incarnation.congestion.mss ∧
     r'.reopen = r.reopen := by
+  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted bR bM eR eM hrun
   obtain ⟨r1, hr1, _, _, _, _, _, _, _, hcong, _, _, _, _, hreop, _⟩ :=
-    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hsound
+    TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hcnt hsound
   obtain rfl := ok_inj (hrun.symm.trans hr1)
   refine ⟨?_, congrArg (·.mss) hcong, hreop⟩
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hrun
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq bR bM eR eM r pl pm ex now hcnt] at hrun
   dsimp only at hrun
   have htail : ∀ (r0 out : conn.Conn B E),
       r0.incarnation.send_cold.path_mss = r.incarnation.send_cold.path_mss →
@@ -109,7 +110,7 @@ private theorem sent_cold_preserves_path_cmss_reopen {B E : Type}
       · obtain rfl := ok_inj ht; exact hsc1_pm.trans (hsc0_pm.trans hs2_pm)
       · obtain rfl := ok_inj ht; exact hsc1_pm.trans (hsc0_pm.trans hs2_pm)
     · obtain rfl := ok_inj ht; exact hsc1_pm.trans (hsc0_pm.trans hs2_pm)
-  let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm
+  let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm counted
   let sc_cnt : conn.SendCold := { sc_lim with iw_sent := (TcpLayerTopTimersEmitSent.scIW r pl pm ex).iw_sent }
   split at hrun
   · split at hrun

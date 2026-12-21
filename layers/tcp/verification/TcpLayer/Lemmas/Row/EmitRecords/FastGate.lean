@@ -151,8 +151,9 @@ private theorem coldTail_credit (row row' : conn.Conn B E) (plan : output.Plan)
   exact (k3.trans k4).trans k5
 
 /-- `scLimited` spends at most one credit and keeps the partial-ACK mark. -/
-private theorem scLimited_credit (row : conn.Conn B E) (plan : output.Plan) (pm : U64) :
-    CreditKeep row.incarnation.send_cold (TcpLayerTopTimersEmitSent.scLimited row plan pm) := by
+private theorem scLimited_credit (row : conn.Conn B E) (plan : output.Plan) (pm : U64)
+    (counted : Bool) :
+    CreditKeep row.incarnation.send_cold (TcpLayerTopTimersEmitSent.scLimited row plan pm counted) := by
   refine ⟨?_, rfl⟩
   dsimp only [TcpLayerTopTimersEmitSent.scLimited]
   split
@@ -168,8 +169,9 @@ private theorem sentCold_credit (row row' : conn.Conn B E) (plan : output.Plan)
     (pm endSeq now : U64)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     CreditKeep row.incarnation.send_cold row'.incarnation.send_cold := by
-  have base := scLimited_credit row plan pm
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨counted, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  have base := scLimited_credit row plan pm counted
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; exact base
@@ -334,7 +336,8 @@ private theorem sentCold_mask (row row' : conn.Conn B E) (plan : output.Plan)
     (pm endSeq now : U64)
     (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
     limBit row' = limBit row := by
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  obtain ⟨_, hcnt⟩ := TcpLayerTopTimersEmitSent.sent_cold_counted iR iM eR eM h
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq iR iM eR eM row plan pm endSeq now hcnt] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl
