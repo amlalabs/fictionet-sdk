@@ -77,7 +77,7 @@ local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_Entries
 
 /-- What a poll may write in an entry: an ICMP error, where a handle can read it. -/
 def UdpEntryAged (before after : sockets.UdpEntry) : Prop :=
-  after = before ∨ before.state = .Named ∧ ∃ icmp, after = { before with icmp := icmp }
+  after = before ∨ before.state = .Named ∧ ∃ error, after = { before with error := error }
 
 /-- What a poll or a sync may do to the socket table. Every entry keeps its tag, its
 generation, its settings and its reservation. -/

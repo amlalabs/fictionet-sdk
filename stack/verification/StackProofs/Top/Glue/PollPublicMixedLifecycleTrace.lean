@@ -314,17 +314,17 @@ theorem PublicMixedLifecycleStep.of_udp_set_options {deviceMtu : U32}
 
 /-- Construct a `PublicMixedLifecycleStep` from `UdpSockets.take_icmp_error`
 (both `.Ok` and `.Err` refusal). -/
-theorem PublicMixedLifecycleStep.of_udp_take_icmp_error {deviceMtu : U32}
+theorem PublicMixedLifecycleStep.of_udp_take_error {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {us' : UdpSocks} {h : sockets.UdpHandle}
-    {res : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
+    {res : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
     (hNz : h.tag ≠ 0#u64)
-    (hTake : sockets.udp_calls.UdpSockets.take_icmp_error udp before.sockets.udp h = ok (res, us')) :
+    (hTake : sockets.udp_calls.UdpSockets.take_error udp before.sockets.udp h = ok (res, us')) :
     PublicMixedLifecycleStep driver tcp udp deviceMtu before
       { before with sockets := { before.sockets with udp := us' } } := by
   have hU : us'.udp = before.sockets.udp.udp := by
-    unfold sockets.udp_calls.UdpSockets.take_icmp_error at hTake
+    unfold sockets.udp_calls.UdpSockets.take_error at hTake
     obtain ⟨r, _, hTake⟩ := Library.bind_ok_inv hTake
     cases r with
     | Err _ =>
@@ -337,7 +337,7 @@ theorem PublicMixedLifecycleStep.of_udp_take_icmp_error {deviceMtu : U32}
       obtain ⟨⟨o1, _⟩, _, hTake⟩ := Library.bind_ok_inv hTake
       cases o1 <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTake); rfl)
   exact .udp_facade_stutter rfl hU
-    (fun inv => (udpSockets_take_icmp_error_preserves_tableInv entries inv hNz hTake).2.2) rfl rfl
+    (fun inv => (udpSockets_take_error_preserves_tableInv entries inv hNz hTake).2.2) rfl rfl
 
 /-- Embed any `PublicTcpSixFitStep` into `PublicMixedLifecycleStep` whenever
 `before.sockets.udp.count = 0#usize` (using `MixedPollSyncAdmission.zeroNamed`

@@ -77,11 +77,11 @@ theorem coldWildcardMany_resolution_report_drain
       simpa [ColdWildcardEgressEvents.empty] using
         (show ColdWildcardManyRel mem c₀ facts₀ n u l h tracked none wcLog from ⟨q, tagged, state.toTable wcLog⟩)⟩
   | @step u mid out why _ owed once _ ih =>
-    obtain ⟨_, actual⟩ := pull_once_to_pull mem once
+    obtain ⟨_, actual⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨rfl, atRow, first, q', tagged', tracked', step⟩ :=
       coldWildcardMany_resolution_report_step wcLog storage state owed actual
     obtain ⟨reports, later, last, native, empty, ready⟩ := ih (wcLog := wcLog ++ first.wildcards) step.toOwing
-    exact ⟨_ :: reports, first.append later, last, .ipRefusal owed atRow once actual native, empty,
+    exact ⟨_ :: reports, first.append later, last, .ipRefusal owed atRow actual native, empty,
       by simpa only [ColdWildcardEgressEvents.append, List.append_assoc] using ready⟩
 
 section SocketFailure
@@ -95,8 +95,6 @@ their ordinary and wildcard observations. -/
 theorem coldWildcardMany_socket_failed_v6_of_run
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {before after : Socks} {now token : U64}
     {history : ColdWildcardEgressHistory}
     (run : (socketUpper tcp udp).failed_v6 before now token = ok after)
@@ -106,7 +104,7 @@ theorem coldWildcardMany_socket_failed_v6_of_run
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
         udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now token = ok failed ∧
       UdpSendErrorDrainReports udp.fictionet_layer_udpmemoryMemoryInst now failed after.udp.udp reports := by
-  obtain ⟨failed, _, step, drain, count⟩ := socket_failed_v6_fields tcp udp entries run
+  obtain ⟨failed, _, step, drain, count⟩ := socket_failed_v6_fields tcp udp run
   obtain ⟨named, relation⟩ := initial
   have count' := count.trans named
   obtain ⟨q, tagged, st⟩ : ∃ q tagged,

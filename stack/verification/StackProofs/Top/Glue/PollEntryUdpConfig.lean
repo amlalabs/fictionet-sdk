@@ -80,7 +80,7 @@ private theorem drained {now} (law : RowsLawful ops) (live : PrefixUdp mem named
   induction run with
   | done => rfl
   | step _ pull _ ih =>
-    obtain ⟨_, read⟩ := pull_once_to_pull mem pull
+    obtain ⟨_, read⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, pull⟩
     exact ih.trans (udp_pull_keeps_too_big mem read)
 
 theorem sizes {udp : sockets.UdpMemory UM UE U P D A}
@@ -99,11 +99,11 @@ theorem sizes {udp : sockets.UdpMemory UM UE U P D A}
   obtain ⟨out', loop', run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   obtain ⟨first, _, _, _, count, _⟩ := set_sizes_loop0_to_drain udp now before out loop
-  obtain ⟨last, empty⟩ := set_sizes_loop1_to_drain udp now _ out' loop'
+  obtain ⟨last, empty, _, _, count', _⟩ := set_sizes_loop1_to_drain udp now _ out' loop'
   obtain ⟨ready, lesson, pick⟩ := drained law live first
   obtain ⟨middle, lesson', pick'⟩ := resized law ready resize
   obtain ⟨final, lesson'', pick''⟩ := drained law middle last
-  exact ⟨final, count, empty, lesson''.trans (lesson'.trans lesson), pick''.trans (pick'.trans pick)⟩
+  exact ⟨final, count'.trans count, empty, lesson''.trans (lesson'.trans lesson), pick''.trans (pick'.trans pick)⟩
 
 #print axioms checked
 #print axioms sizes

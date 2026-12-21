@@ -73,8 +73,6 @@ theorem stagedOuter_pull_phase
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (laws : NativeConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s next : iface.InterfaceOf R MB} {ss after : Socks} {control : Control} {udpEmpty : Bool}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
@@ -98,7 +96,7 @@ theorem stagedOuter_pull_phase
       (udpEmpty = true →
         after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) ∧
       StagedOuter bundle laws.linkLaws next.stack final := by
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries udpReady ran
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows udpReady ran
   have readyStackAfter := (pull_phase_keeps_ready tcp udp ran ready).1
   have native := ran
   unfold iface.InterfaceOf.pull_phase at native
@@ -134,7 +132,7 @@ theorem stagedOuter_pull_phase
         StagedOuter bundle laws.linkLaws lower current := by
       split at drain
       · obtain ⟨cur, rCur, relCur, clk, trn, due, tNot, uNot, stCur⟩ :=
-          stagedOuter_drain_link_up (linkLaws := laws.linkLaws) tcpRows entries prior related lastMax st drain
+          stagedOuter_drain_link_up (linkLaws := laws.linkLaws) tcpRows prior related lastMax st drain
         have hLkClk : lower.link.now.val ≤ lower.last_now.val :=
           (drain_link_up_keeps_ready (socketUpper tcp udp) drain ready).1.linkClock
         exact ⟨cur, rCur, relCur, clk, trn, due, tNot, uNot, hLkClk, stCur⟩
@@ -177,7 +175,7 @@ theorem stagedOuter_pull_phase
       have result := Library.ok_inj ran
       simp only [Prod.mk.injEq] at result
       obtain ⟨rfl, rfl, rfl⟩ := result
-      have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) udpReady maintained
+      have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) udpReady maintained
       obtain ⟨final, finalReach, finalRows, stFinal⟩ :=
         stagedOuter_sync_sockets_slow_atomic laws tcpRows phaseReach maintainedRows
           readyStackAfter readyMiddle contextMtu stMaint synced
@@ -327,7 +325,7 @@ theorem poll_before_egress_native_admitted
     have rxReady := (receive_frames_keeps_ready isIp false driver tcp udp received rdy0).1
     obtain ⟨final, pullReach, keptRows, keptURdy, pullNow, _, pullChg, pullClk, _, pullMed,
       due, reports, tcpNot, udpNot, udpEmp, pullSt⟩ :=
-      stagedOuter_pull_phase laws tcpRows udpRows entries rxReach rxRows rxReady rxURdy rxDue
+      stagedOuter_pull_phase laws tcpRows udpRows rxReach rxRows rxReady rxURdy rxDue
         (by rw [rxClk]; exact inv0.lastNowLeMax) (fun d => by rw [rxCtx]; exact mtu0 d) rxSt pulled
     have keptMed := pullMed.trans rxMed
     refine ⟨frames, control', final, dev0 ▸ trace, flag, pullReach,
@@ -354,7 +352,7 @@ theorem poll_before_egress_native_admitted
       obtain ⟨j1, r1, rel1, uRdy1, _, t1, u1, st1⟩ :=
         stagedOuter_prepare_bootstrap laws tcpRows udpRows reached cfgRows cfgReady udpReady cfgMtu cfgSt initBoot
       obtain ⟨j2, r2, rel2, uRdy2, pNow, pCtx, pChg, pClk, _, _, pDue, _, t2, u2, _, st2⟩ :=
-        stagedOuter_pull_phase laws tcpRows udpRows entries r1 rel1 cfgReady uRdy1 cfgInv.linkDue
+        stagedOuter_pull_phase laws tcpRows udpRows r1 rel1 cfgReady uRdy1 cfgInv.linkDue
           cfgInv.lastNowLeMax cfgMtu st1 initPull
       have rdy2 := (pull_phase_keeps_ready tcp udp initPull cfgReady).1
       obtain ⟨j3, r3, rel3, uRdy3, _, t3, u3, st3⟩ :=
@@ -412,7 +410,7 @@ theorem poll_before_egress_native_admitted
       have due6 : clr.link_due.val = min clr.link.due.val clr.link.arp_due.val := by
         rw [hClrF.2.2, hClrF.2.1]; exact rxDue
       obtain ⟨final, r7, rel7, uRdy7, finNow, _, finChg, finClk, _, _, finDue, reports, tNot, uNot, _, st7⟩ :=
-        stagedOuter_pull_phase laws tcpRows udpRows entries r6 rel6 rdy6 rxURdy due6
+        stagedOuter_pull_phase laws tcpRows udpRows r6 rel6 rdy6 rxURdy due6
           (by rw [hClrF.1, rxClk, hAcqF.1, pClk]; exact cfgInv.lastNowLeMax)
           (fun d => by rw [rxCtx, pCtx]; exact cfgMtu d) st6 finPull
       refine ⟨frames, control', final, trace, flag, r7,

@@ -23,7 +23,7 @@ def socketUdpQuiet (udp : sockets.UdpMemory UM UE U P D A)
     ok false
 
 /-- Pulling the typed set takes the pair's TCP prefix, then its UDP
-suffix when the UDP queue check requests a pull. The skipped suffix
+suffix when the UDP queue check requests a pull, and notes the refusals among its reports. The skipped suffix
 keeps the entire UDP state and leaves its upstream log as it was. -/
 theorem socket_pull_transports_eq
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P D A)
@@ -31,6 +31,8 @@ theorem socket_pull_transports_eq
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (tcpLaw : Machines.Storage.RowsLawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (stored : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (udpLaw : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -51,6 +53,7 @@ theorem socket_pull_transports_eq
           UdpReportSuffix tcp.fictionet_layer_tcpmemoryMemoryInst
             udp.fictionet_layer_udpmemoryMemoryInst now turn holder
             ⟨out.tcp.host, s.udp.udp⟩ udpReports ⟨out.tcp.host, out.udp.udp⟩ ∧
+          UdpSetAfter udp s.udp out.udp out.udp.udp udpReports ∧
           Sim udp.fictionet_layer_udpmemoryMemoryInst c out.udp.udp next
             (ups ++ udpReports.map fun report => .record report) n := by
   obtain ⟨newTcp, tcpReports, drained, prefixRun, tcpQuiet⟩ :=
@@ -79,11 +82,11 @@ theorem socket_pull_transports_eq
     exact branch
   | false =>
     have quietTcp : tcp'.host.reports_owed = false := by rw [sameHost]; exact tcpQuiet
-    obtain ⟨out, udpReports, next, pulled, suffixRun, after⟩ :=
+    obtain ⟨us, udpReports, next, pulled, noted, suffixRun, after⟩ :=
       socket_udp_pull_all_eq udp tcp.fictionet_layer_tcpmemoryMemoryInst
-        tcp'.host quietTcp now turn holder udpLaw rows sendFacts s.udp sim
-    refine ⟨{ s with tcp := tcp', udp := { s.udp with udp := out }, udp_quiet := false },
-      tcpReports, ?_, tcpPrefix, rfl, udpReports, next, suffixRun, after⟩
+        tcp'.host quietTcp now turn holder stored udpLaw rows sendFacts s.udp sim
+    refine ⟨{ s with tcp := tcp', udp := us, udp_quiet := false },
+      tcpReports, ?_, tcpPrefix, rfl, udpReports, next, suffixRun, noted, after⟩
     simp only [branch, Bool.false_eq_true, ite_false, pulled, Std.bind_ok]
 
 #print axioms socket_pull_transports_eq

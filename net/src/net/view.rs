@@ -13,7 +13,7 @@ use fictionet_stack::sockets::{
 use super::{Error, TcpListener};
 use crate::iface::{address_of, ip_of};
 use crate::socket::tcp::{State, TcpOptions, TcpStatus};
-use crate::socket::udp::{UdpOptions, UdpStatus, UdpTo};
+use crate::socket::udp::{UdpError, UdpOptions, UdpStatus, UdpTo};
 use crate::wire::{IpAddress, IpEndpoint};
 
 /// The addresses of a datagram, as smoltcp's `UdpMetadata`.
@@ -380,14 +380,15 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
         self.table.set_options(self.h, options).map_err(Error::from)
     }
 
-    /// The last ICMP error reported for the socket, taken.
+    /// The socket's last error, taken: an ICMP error about a datagram it
+    /// sent, or IP's refusal of one it queued that never went.
     ///
     /// # Errors
     ///
     /// `InvalidHandle` for a stale handle.
     #[inline]
-    pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
-        self.table.take_icmp_error(self.h).map_err(Error::from)
+    pub fn take_error(&mut self) -> Result<Option<UdpError>, Error> {
+        self.table.take_error(self.h).map_err(Error::from)
     }
 
     /// Queues `data` as one datagram to `to`: an [`IpEndpoint`], an

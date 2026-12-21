@@ -25,7 +25,7 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 theorem UdpRoomsMade.slowSync {before next : Socks} (rooms : UdpRoomsMade udp before.udp)
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok next) : UdpRoomsMade udp next.udp :=
-  rooms.aged entriesLaw (udpSyncSlow_aged storage ran)
+  rooms.aged entriesLaw (udpSyncSlow_aged storage entriesLaw ran)
 
 theorem UdpRoomsMade.bootstrapRead {before next : Socks} (rooms : UdpRoomsMade udp before.udp) {active : Bool}
     (ran : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, next)) :
@@ -55,7 +55,7 @@ theorem UdpRoomsMade.udpStep {before next : Socks} (rooms : UdpRoomsMade udp bef
 theorem UdpRoomsMade.udpPull {before next : sockets.udp.UdpSockets UM UE U P Rows Addr} (rooms : UdpRoomsMade udp before)
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {tick : U64}
     (ran : sockets.udp.UdpSockets.pull_all udp before tick = ok next) : UdpRoomsMade udp next :=
-  rooms.aged entriesLaw (udpPullAll_aged storage ran)
+  rooms.aged entriesLaw (udpPullAll_aged storage entriesLaw ran)
 
 theorem UdpRoomsMade.sweep {before next : Socks} (rooms : UdpRoomsMade udp before.udp) {swept : Bool}
     (ran : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, next)) :

@@ -132,7 +132,7 @@ theorem ColdWildcardApplicationCall.follow_occurrences
           cases why with
           | Truncated | InvalidHandle | WouldBlock => exact keep native.2.2.2
   | setOptions handle options answer ran => exact keep (coldWildcardResolving_set_options_of_run entries initial ran).2.2
-  | takeIcmpError handle answer ran => exact keep (coldWildcardResolving_take_icmp_error_of_run entries initial ran).2.2
+  | takeIcmpError handle answer ran => exact keep (coldWildcardResolving_take_error_of_run entries initial ran).2.2
   | options _ _ _ same | status _ _ _ same => exact keep (initial.same_udp (by rw [same]) (by rw [same]))
 
 #print axioms coldWildcardOccurrence_application_send_unchecked

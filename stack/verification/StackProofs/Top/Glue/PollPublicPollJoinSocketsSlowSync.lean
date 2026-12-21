@@ -63,8 +63,8 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   obtain ⟨items, above, done⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
   refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
-  · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
-  · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
+  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
+  · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
       at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂⟩
 

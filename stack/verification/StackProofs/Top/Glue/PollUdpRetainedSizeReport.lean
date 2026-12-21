@@ -93,7 +93,7 @@ theorem retained_history_of_native_staged_size_report
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
     (err : u.send_error = some st.refusal) (unfit : u.send_error_at = UNFIT)
-    (drain : sockets.udp.pull_once mem u now = ok (true, next)) :
+    {answer : layer.Pulled Ab} (hPull : (UdpTakes mem).pull u now = ok (answer, next)) :
     let f := sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap st.packet.request
     let refusal := RetainedUdpEvent.retainedRefuse f st.packet.request st.packet.taken.source
       st.packet.taken.ended .doesNotFit
@@ -110,7 +110,6 @@ theorem retained_history_of_native_staged_size_report
       (h ++ pullHistoryOfReports [report]) ∧
     st.poppedRun.pending = (st.pre ++ st.post).map Prod.snd ∧
     st.poppedRun.pending.length < q.res.pending.length := by
-  obtain ⟨_, hPull⟩ := pull_once_to_pull mem drain
   obtain ⟨rfl, native⟩ := pull_unfit_exact mem err unfit count hPull
   exact ⟨hPull, native,
     retained_history_of_staged_size_report facts st pending agrees run kept⟩

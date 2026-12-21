@@ -259,9 +259,9 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)
-  | takeUdpIcmpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
-    (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle) (next : p.UdpTable)
-      (ran : sockets.udp_calls.UdpSockets.take_icmp_error p.udp before.sockets.udp handle = ok (answer, next)) :
+  | takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (answer : core.result.Result
+    (Option sockets.udp.UdpError) sockets.InvalidHandle) (next : p.UdpTable)
+      (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
       PublicCall p before (before.withUdp next)
   | permitBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.BootstrapError) (next : p.Sockets)

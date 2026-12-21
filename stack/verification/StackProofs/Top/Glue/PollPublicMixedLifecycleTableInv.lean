@@ -379,7 +379,7 @@ theorem udp_error_drain_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {n
   induction steps with
   | done => exact .refl _
   | step _ hPull _ ih =>
-    obtain ⟨_, hP⟩ := pull_once_to_pull mem hPull
+    obtain ⟨_, hP⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, hPull⟩
     have h1 := udp_pull_txMonotone law hRead hP
     obtain ⟨n, hn⟩ := hRead
     exact h1.trans (ih ⟨n, h1.1.trans hn⟩)
@@ -540,15 +540,22 @@ theorem UdpSocketsPollFrame.preserves_allRowsTxEmpty {udp : sockets.UdpMemory UM
     (hEmpty : UdpAllRowsTxEmpty udp us.udp) : UdpAllRowsTxEmpty udp us'.udp :=
   hFr.2.2.2.preserves_allRowsTxEmpty hEmpty
 
-/-- `UdpSockets.note_icmp` preserves `UdpSocketsPollFrame` (it updates only
-`entry.icmp` on `Use.Named` entries). -/
-theorem udp_note_icmp_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
+/-- Rows that kept their empty queues, with the same set, count and entries. -/
+theorem UdpSocketsPollFrame.of_rows {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}
+    (set : us'.set = us.set) (count : us'.count = us.count) (entries : us'.entries = us.entries)
+    (rows : UdpRowsTxEmptyMonotone (udpMemOf udp) us.udp us'.udp) : UdpSocketsPollFrame udp us us' :=
+  ⟨set, count, fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
+    cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩, rows⟩
+
+/-- `UdpSockets.note_error` preserves `UdpSocketsPollFrame` (it updates only
+`entry.error` on `Use.Named` entries). -/
+theorem udp_note_error_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {us us' : UdpSocks} {slot : Usize} {msg : fictionet_interface_datagrams.IcmpMessage}
-    (run : sockets.udp.UdpSockets.note_icmp udp us slot msg = ok us') :
+    {us us' : UdpSocks} {slot : Usize} {error : sockets.udp.UdpError}
+    (run : sockets.udp.UdpSockets.note_error udp us slot error = ok us') :
     UdpSocketsPollFrame udp us us' := by
-  obtain ⟨es, back, hRef, hEq, hView⟩ := socket_note_icmp_eq udp entries us slot msg
+  obtain ⟨es, back, hRef, hEq, hView⟩ := socket_note_error_eq udp entries us slot error
   cases Library.ok_inj (run.symm.trans hEq)
   refine ⟨rfl, rfl, ?_, .refl us.udp⟩
   intro es0 hRef0
@@ -558,7 +565,7 @@ theorem udp_note_icmp_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
   · subst hEqIdx
     have hi : i.val < es.val.length := (List.getElem?_eq_some_iff.mp hg1).1
     have hSet := slice_set_opt_some_getElem?_self es i (match e.state with
-      | .Named => { e with icmp := some msg }
+      | .Named => { e with error := some error }
       | .Free | .Leaving => e) hi
     rw [hg1] at hg2
     dsimp only [Option.map] at hg2
@@ -566,7 +573,7 @@ theorem udp_note_icmp_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
     cases hs : e.state <;> simp [hs]
   · have hNe : (es.set_opt slot (es[slot]?.map fun entry =>
         match entry.state with
-        | .Named => { entry with icmp := some msg }
+        | .Named => { entry with error := some error }
         | .Free | .Leaving => entry))[i]? = es[i]? := by
       cases hSlot : es[slot]? with
       | none =>
@@ -581,6 +588,16 @@ theorem udp_note_icmp_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
       | some eS => exact slice_set_opt_some_getElem?_ne es slot i _ (Ne.symm hEqIdx)
     cases Option.some.inj (hg1.symm.trans (hNe.symm.trans hg2))
     exact ⟨rfl, rfl, rfl⟩
+
+/-- UDP's new state, with its refusals noted in the entries. -/
+theorem UdpSocketsPollFrame.noted {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {us us' : UdpSocks} {out : fictionet_layer_udp.Udp UM U P Rows Addr} {reports : List UdpLayerSim.Ab}
+    (after : UdpSetAfter udp us us' out reports)
+    (rows : UdpRowsTxEmptyMonotone (udpMemOf udp) us.udp out) : UdpSocketsPollFrame udp us us' :=
+  have first : UdpSocketsPollFrame udp us { us with udp := out } := .of_rows rfl rfl rfl rows
+  first.trans (after.frame .refl .trans (udp_note_error_pollFrame entries))
 
 /-- **Empty-TX native socket synchronization discharge**: whenever every occupied
 UDP row has an empty TX queue (`UdpAllRowsTxEmpty udp ss.udp.udp`), `q.res.udp.sending = []`

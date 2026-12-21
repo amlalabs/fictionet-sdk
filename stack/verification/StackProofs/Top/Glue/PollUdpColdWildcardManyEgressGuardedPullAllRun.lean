@@ -188,8 +188,8 @@ theorem coldWildcardResolving_egress_pull_all
     {before : Sockets} {after : UdpSockets} {tick : U64}
     (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
     {history : ColdWildcardResolvingHistory} (initial : history.At udp c₀ facts₀ n before) :
-    after = { before.udp with udp := after.udp } ∧
     ∃ final reads last,
+      UdpSetAfter udp before.udp after after.udp (udpPullReports (reads.map (·.answer))) ∧
       ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n tick history final
         before.udp.udp after.udp reads last ∧
       final.At udp c₀ facts₀ n { before with udp := after } := by
@@ -203,7 +203,7 @@ theorem coldWildcardResolving_egress_pull_all
   subst native
   have shape : b = b.history.pullAt after.udp b.table.q b.table.tagged := by rw [← last]; rfl
   have sound := final.state.lookupSound (by rw [last]; exact free)
-  refine ⟨frame, b.history, steps, _, ⟨reads, rfl, ⟨q, tagged, b.table.q, b.table.tagged, shape ▸ trace, shape ▸ totals⟩,
+  refine ⟨b.history, steps, _, by rw [List.map_map] at frame; exact frame, ⟨reads, rfl, ⟨q, tagged, b.table.q, b.table.tagged, shape ▸ trace, shape ▸ totals⟩,
     ⟨free, clear, sound⟩, fun i hop waits fits => ?_⟩,
     (udp_pull_all_preserves_count run).trans named, final.logged, b.table.q, b.table.tagged, last ▸ final.state⟩
   have stays : b.lookups i = .resolving hop := by
@@ -239,7 +239,7 @@ theorem coldWildcardResolving_guarded_egress_pull_all
       ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n tick history final
         state.sockets.udp.udp after.udp reads last ∧
       final.At udp c₀ facts₀ n { state.sockets with udp := after } := by
-  obtain ⟨_, final, reads, last, done, at_⟩ := coldWildcardResolving_egress_pull_all storage sendFacts run initial
+  obtain ⟨final, reads, last, _, done, at_⟩ := coldWildcardResolving_egress_pull_all storage sendFacts run initial
   refine ⟨(Library.ok_inj clock).symm, frame clock run startReady, ?_, final, reads, last, done, at_⟩
   exact done.reaches at_
 
@@ -251,23 +251,23 @@ theorem coldWildcardMany_egress_pull_all_reads
     {before : Sockets} {after : UdpSockets} {tick : U64}
     (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n before) :
-    after = { before.udp with udp := after.udp } ∧
     ∃ (final : ColdWildcardEgressHistory) (reads : List (ColdWildcardPullRead UM U P Rows Addr))
       (last : ColdWildcardPullRead UM U P Rows Addr),
+      UdpSetAfter udp before.udp after after.udp (udpPullReports (reads.map (·.answer))) ∧
       ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n tick
         ⟨history, fun _ => .none, []⟩ ⟨final, fun _ => .none, []⟩ before.udp.udp after.udp reads last ∧
       (∀ r ∈ reads, r.refilled = none) ∧
       (∃ q tagged, ColdWildcardManyTableState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n after.udp
         final.events.ordinary final.events.pulls q tagged final.tracked none final.events.wildcards) ∧
       final.At udp c₀ facts₀ n { before with udp := after } := by
-  obtain ⟨frame, final, reads, last, done, at_⟩ := coldWildcardResolving_egress_pull_all storage sendFacts run
+  obtain ⟨final, reads, last, frame, done, at_⟩ := coldWildcardResolving_egress_pull_all storage sendFacts run
     (coldWildcardResolving_at_none_iff (log := []).mpr initial)
   obtain ⟨noneWaits, noneLogged, noneRefilled⟩ := done.no_lookup rfl
   obtain ⟨base, lookups, log⟩ := final
   dsimp only at noneWaits noneLogged
   subst noneWaits noneLogged
   have reached := coldWildcardResolving_at_none_iff.mp at_
-  refine ⟨frame, base, reads, last, done, noneRefilled, ?_, reached⟩
+  refine ⟨base, reads, last, frame, done, noneRefilled, ?_, reached⟩
   obtain ⟨free, clear, _⟩ := done.settled
   dsimp only at clear
   obtain ⟨_, ⟨q, tagged, st⟩ | ⟨q, tagged, st⟩⟩ := reached

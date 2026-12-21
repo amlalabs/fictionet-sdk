@@ -116,8 +116,6 @@ theorem drain_link_up_addressed_reaches_by_rows
     {initial joined : Layers} {s : iface.InterfaceOf R MB} {next : Stack R MB}
     {before after : Socks} {control : Control} {deviceMtu : U32}
     (rows : RowsLawful TcpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
     (related : RelatedByRows TcpRows s before control joined)
     (ran : Stack.drain_link_up SocketOps s.stack before = ok (next, after)) :
@@ -130,7 +128,7 @@ theorem drain_link_up_addressed_reaches_by_rows
   have reached : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial
       (joinedView s (socketWithRows before joined.upper.first.rows) control) := related.2 ▸ prior
   obtain ⟨_, drain, stopped, clock, turn, due, tcpNotice, udpNotice⟩ :=
-    drain_link_up_reaches tcp udp (control := control) reached native (failed_v6_report_reaches entries)
+    drain_link_up_reaches tcp udp (control := control) reached native failed_v6_report_reaches
   exact ⟨_, idle_link_pull_reaches drain stopped, ⟨kept, rfl⟩,
     clock, turn, due, tcpNotice, udpNotice⟩
 
@@ -139,8 +137,6 @@ theorem poll_maintenance_addressed_reaches_by_rows
     {initial joined : Layers} {s : iface.InterfaceOf R MB} {next : Stack R MB}
     {before after : Socks} {control : Control} {deviceMtu : U32} {changed : Bool}
     (rows : RowsLawful TcpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
     (related : RelatedByRows TcpRows s before control joined)
     (linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val)
@@ -168,7 +164,7 @@ theorem poll_maintenance_addressed_reaches_by_rows
       afterLink.udp.udp.too_big = before.udp.udp.too_big := by
     split at drain
     · obtain ⟨final, reached, kept, clock, turn, due, tcpNotice, udpNotice⟩ :=
-        drain_link_up_addressed_reaches_by_rows rows entries prior related drain
+        drain_link_up_addressed_reaches_by_rows rows prior related drain
       exact ⟨final, reached, kept, clock, turn, due, tcpNotice, udpNotice⟩
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj drain
       exact ⟨joined, prior, related, rfl, rfl, linkDue, rfl, rfl⟩

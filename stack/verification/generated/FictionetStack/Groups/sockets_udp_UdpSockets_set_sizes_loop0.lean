@@ -6,11 +6,10 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_pull_once
+public import FictionetStack.Groups.sockets_udp_error_of
 public import FictionetStack.Groups.sockets_udp_payload_max
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -52,11 +51,8 @@ def sockets.udp.UdpSockets.set_sizes_loop0
   let b := core.option.Option.is_some self.udp.send_error
   if b
   then
-    let (_, u) ←
-      sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
-        self.udp now
-    sockets.udp.UdpSockets.set_sizes_loop0 UdpMemoryInst { self with udp := u }
-      now
+    let (_, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
+    sockets.udp.UdpSockets.set_sizes_loop0 UdpMemoryInst self1 now
   else
     ok (self.set, self.udp.rows, self.udp.turn, self.udp.chosen,
       self.udp.source4, self.udp.source6, self.udp.addresses,
@@ -75,25 +71,30 @@ def sockets.udp.UdpSockets.set_sizes_loop1
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (Clause0_Clause0_Rows × Std.Usize × Std.Usize × Std.U32 × Std.U128
-    × Clause0_Clause0_Addresses × Std.Usize × Std.Usize × (Option
-    fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
-    32#usize) × Std.U64 × Std.U64 × (fictionet_layer_udp.BootstrapMode UM)
-    × (Option fictionet_interface_datagrams.TooBig))
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (Std.U32 × Clause0_Clause0_Rows × Std.Usize × Std.Usize × Std.U32
+    × Std.U128 × Clause0_Clause0_Addresses × Std.Usize × Std.Usize ×
+    (Option fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array
+    Std.U8 32#usize) × Std.U64 × Std.U64 ×
+    (fictionet_layer_udp.BootstrapMode UM) × (Option
+    fictionet_interface_datagrams.TooBig) × Clause0_Entries × Std.Usize ×
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize)
   := do
-  let b := core.option.Option.is_some u.send_error
+  let b := core.option.Option.is_some self.udp.send_error
   if b
   then
-    let (_, u1) ←
-      sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-        now
-    sockets.udp.UdpSockets.set_sizes_loop1 UdpMemoryInst u1 now
+    let (_, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
+    sockets.udp.UdpSockets.set_sizes_loop1 UdpMemoryInst self1 now
   else
-    ok (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses,
-      u.size4_max, u.size6_max, u.send_error, u.send_error_at, u.ephemeral_key,
-      u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big)
+    ok (self.set, self.udp.rows, self.udp.turn, self.udp.chosen,
+      self.udp.source4, self.udp.source6, self.udp.addresses,
+      self.udp.size4_max, self.udp.size6_max, self.udp.send_error,
+      self.udp.send_error_at, self.udp.ephemeral_key, self.udp.ephemeral_binds,
+      self.udp.deferred_at, self.udp.bootstrap, self.udp.too_big, self.entries,
+      self.count, self.queue_entries, self.queue_bytes, self.payload4_max,
+      self.payload6_max)
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::set_sizes]:
@@ -135,36 +136,46 @@ def sockets.udp.UdpSockets.set_sizes
       } size4_max size6_max
   let i13 ← sockets.udp.payload_max size4_max fictionet_layer_udp.LENGTH4_MAX
   let i14 ← sockets.udp.payload_max size6_max fictionet_layer_udp.LENGTH6_MAX
-  let (t3, i15, i16, i17, i18, t4, i19, i20, o2, i21, a1, i22, i23, bm1, o3)
-    ←
-    sockets.udp.UdpSockets.set_sizes_loop1 UdpMemoryInst u now
+  let (i15, t3, i16, i17, i18, i19, t4, i20, i21, o2, i22, a1, i23, i24, bm1,
+    o3, t5, i25, i26, i27, i28, i29) ←
+    sockets.udp.UdpSockets.set_sizes_loop1 UdpMemoryInst
+      {
+        set := i,
+        udp := u,
+        entries := t2,
+        count := i10,
+        queue_entries := i11,
+        queue_bytes := i12,
+        payload4_max := i13,
+        payload6_max := i14
+      } now
   ok
     {
-      set := i,
+      set := i15,
       udp :=
         {
           rows := t3,
-          turn := i15,
-          chosen := i16,
-          source4 := i17,
-          source6 := i18,
+          turn := i16,
+          chosen := i17,
+          source4 := i18,
+          source6 := i19,
           addresses := t4,
-          size4_max := i19,
-          size6_max := i20,
+          size4_max := i20,
+          size6_max := i21,
           send_error := o2,
-          send_error_at := i21,
+          send_error_at := i22,
           ephemeral_key := a1,
-          ephemeral_binds := i22,
-          deferred_at := i23,
+          ephemeral_binds := i23,
+          deferred_at := i24,
           bootstrap := bm1,
           too_big := o3
         },
-      entries := t2,
-      count := i10,
-      queue_entries := i11,
-      queue_bytes := i12,
-      payload4_max := i13,
-      payload6_max := i14
+      entries := t5,
+      count := i25,
+      queue_entries := i26,
+      queue_bytes := i27,
+      payload4_max := i28,
+      payload6_max := i29
     }
 
 end fictionet_stack

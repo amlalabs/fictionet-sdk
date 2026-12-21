@@ -99,6 +99,8 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
     {initial : Layers} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
     {inv : Point → Prop} {socketPred : Socks → Prop} {phase : Option (State → Prop)}
     (udpRows : RowsLawful UdpRows)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hReadOf : ∀ pt, inv pt → ∃ n, (UdpRows).count pt.concrete.sockets.udp.udp.rows = ok n)
     (hInvPred : PollFrameInvariant udp socketPred)
     (base : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase) :
@@ -110,11 +112,11 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
   setTcpNow := fun pt ⟨hI, hP⟩ => ⟨base.setTcpNow pt hI, hInvPred hP (.refl _)⟩
   udpPullAll := fun pt us' ⟨hI, hP⟩ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull
-    exact ⟨ctrl', j', hReach, hI', hInvPred hP (udp_pull_all_pollFrame udpRows (hReadOf pt hI) hPull)⟩
+    exact ⟨ctrl', j', hReach, hI', hInvPred hP (udp_pull_all_pollFrame udpRows entries (hReadOf pt hI) hPull)⟩
   udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ hPull => by
     obtain ⟨pre', post', hReach, hLow', hPre, hPost, hS', hI1', hI2'⟩ :=
       base.udpPullAfterIdle pre post us' hLow hS hI1 hI2 hPull
-    have hFr := udp_pull_all_pollFrame udpRows (hReadOf post hI2) hPull
+    have hFr := udp_pull_all_pollFrame udpRows entries (hReadOf post hI2) hPull
     have hP1' : socketPred pre'.concrete.sockets := by
       rw [hPre]
       have hFr1 : UdpSocketsPollFrame udp pre.concrete.sockets.udp us' := by
@@ -197,7 +199,7 @@ theorem mixed_staged_outer_pull_phase
       AdmittedStagedOuter bundle linkLaws after.stack final := by
   have hFinalPred : socketPred next :=
     hInvPred hSock (pull_phase_pollFrame udpRows entries ready.socketsReady.readable run)
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready.socketsReady run
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows ready.socketsReady run
   have readyStackAfter := (pull_phase_keeps_ready tcp udp run ready.lowerReady).1
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
@@ -232,7 +234,7 @@ theorem mixed_staged_outer_pull_phase
         AdmittedStagedOuter bundle linkLaws low0 current := by
       split at drain
       · obtain ⟨cur, rCur, relCur, readyCur, clk, trn, _, tNot, uNot, stCur⟩ :=
-          admitted_staged_outer_drain_link_up (linkLaws := linkLaws) tcpRows udpRows entries
+          admitted_staged_outer_drain_link_up (linkLaws := linkLaws) tcpRows udpRows
             prior related ready st drain
         exact ⟨cur, rCur, relCur, readyCur, clk, trn, tNot, uNot, stCur⟩
       · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj drain
@@ -255,7 +257,7 @@ theorem mixed_staged_outer_pull_phase
       · exact Or.inr ⟨t₀, by rw [clockSame]; exact ht₀, hClk0⟩
   obtain ⟨midJoined, midReach, midRows, midClock, midTurn, midSources, midReports, midTcp, midUdp,
     midQuiet, midSt⟩ := maintStep
-  have midReady := PrefixUdp.maintenance_ready udpRows entries (s := s) ready.socketsReady maintained
+  have midReady := PrefixUdp.maintenance_ready udpRows (s := s) ready.socketsReady maintained
   have readyFinal (clockEq : after.stack.last_now = s.stack.last_now) (sourceEq : after.stack = lower) :
       AdmittedNativePollReady udp after next :=
     ⟨readyAfter, readyStackAfter, clockEq.symm ▸ ready.lastNowLeMax, sourceEq.symm ▸ midSources⟩
@@ -309,7 +311,7 @@ theorem mixed_staged_outer_pull_phase
       | false =>
         obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
         cases Library.ok_inj hpull
-        exact hm1.trans (udp_pull_all_pollFrame udpRows ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
+        exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
   have hMidPred : socketPred middle := hInvPred hSock hMidFr
   rw [pull_phase_eq tcp udp s ss maintained] at run
   cases changed with
@@ -354,6 +356,8 @@ theorem admitted_mixed_poll_step_from_prefix
     {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
     (hInvPred : PollFrameInvariant udp socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (ipHeaderBound : b₂ ≤ U32.max)
     (exactTx : ∀ now, ExactTxGrant driver now)
@@ -426,7 +430,7 @@ theorem admitted_mixed_poll_step_from_prefix
       | Sent =>
         exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows medium
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) ethCoherent (exactTx input.now) cursor step
-    have hLift := egressHistorySpec_with_poll_frame_inv udpRows
+    have hLift := egressHistorySpec_with_poll_frame_inv udpRows entries
       (fun pt h => h.2.1.socketsReady.readable) hInvPred hBase
     have hEq : (fun pt : Point => AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now pt ∧
           socketPred pt.concrete.sockets) =

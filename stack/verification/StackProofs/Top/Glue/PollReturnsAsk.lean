@@ -77,7 +77,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
   | setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.udp.UdpOptions)
-  | takeUdpIcmpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
+  | takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | permitBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | endBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | udpSendSlice (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ :
@@ -257,9 +257,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .setUdpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable),
       sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
-  | .takeUdpIcmpError handle _ =>
-    ∃ (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
-      (next : p.UdpTable), sockets.udp_calls.UdpSockets.take_icmp_error p.udp before.sockets.udp handle = ok
+  | .takeUdpError handle _ =>
+    ∃ (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle)
+      (next : p.UdpTable), sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok
       (answer, next)
   | .permitBootstrap handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.BootstrapError) (next : p.Sockets),
@@ -359,7 +359,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .closeUdp handle minted _ _ _ => .closeUdp handle minted
   | .bindUdp handle minted endpoint _ _ _ => .bindUdp handle minted endpoint
   | .setUdpOptions handle minted options _ _ _ => .setUdpOptions handle minted options
-  | .takeUdpIcmpError handle minted _ _ _ => .takeUdpIcmpError handle minted
+  | .takeUdpError handle minted _ _ _ => .takeUdpError handle minted
   | .permitBootstrap handle minted _ _ _ => .permitBootstrap handle minted
   | .endBootstrap handle minted _ _ _ => .endBootstrap handle minted
   | .udpSendSlice handle minted data to_ _ _ _ => .udpSendSlice handle minted data to_
@@ -561,9 +561,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case setUdpOptions handle minted options =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .setUdpOptions handle minted options answer next ran, rfl⟩
-  case takeUdpIcmpError handle minted =>
+  case takeUdpError handle minted =>
     obtain ⟨answer, next, ran⟩ := returns
-    exact ⟨_, .takeUdpIcmpError handle minted answer next ran, rfl⟩
+    exact ⟨_, .takeUdpError handle minted answer next ran, rfl⟩
   case permitBootstrap handle minted =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .permitBootstrap handle minted answer next ran, rfl⟩

@@ -203,12 +203,10 @@ theorem scheduled_upper_retry_of_addressed_config_by_rows
   exact ⟨_, reach.append (with_addressed_config_api ran allowTcp), Related.byRows rfl |>.writeTcpRows agrees⟩
 
 /-- The entry report replay stays available after adding the native config calls. -/
-theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+theorem prefixReplay_with_addressed_config {initial : Layers} {deviceMtu : U32} :
     PrefixReplay tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial :=
   PrefixReplay.lift (fun {init} =>
-    prefixReplay_with_addressed_pulls (initial := init) entries) with_addressed_config_api
+    prefixReplay_with_addressed_pulls (initial := init)) with_addressed_config_api
 
 /-- Replay every observed configuration write under the common poll API. -/
 theorem prefixOperations_of_addressed_config {initial : Layers} {deviceMtu : U32}
@@ -335,8 +333,6 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
     {ss after : Sockets} {control : Control} {udpEmpty : Bool}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
     (ready : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ss.udp.count ss.udp.udp)
@@ -356,12 +352,12 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
       after.tcp.host.too_big = ss.tcp.host.too_big ∧ after.udp.udp.too_big = ss.udp.udp.too_big ∧
       (udpEmpty = true →
         after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready ran
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows ready ran
   have native := ran
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, middle⟩, maintained, _⟩ := Library.bind_ok_inv native
   obtain ⟨reached, maintainedReach, maintainedRows, clock, turn, due, reports, tcpNotice, udpNotice, udpQuiet⟩ :=
-    poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows entries
+    poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows
       Reach.start related linkDue maintained
   have medium := maintenance_keeps_medium tcp udp (self := s) maintained
   have phaseReach := prior.append (with_addressed_config_api maintainedReach allowTcp)
@@ -390,7 +386,7 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
       obtain ⟨final, finalReach, finalRows⟩ :=
         sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows phaseReach maintainedRows synced
           (admitSync contextMtu phaseReach maintainedRows)
-      have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready maintained
+      have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) ready maintained
       obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
         clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
@@ -452,7 +448,7 @@ theorem ordinary_before_egress_reaches_addressed_config_by_rows
       ready inv.linkDue received
   obtain ⟨final, reached, keptRows, keptReady, pullNow, _, pullChanged, pullClock, _, pullMedium,
     due, reports, tcpNotice, udpNotice, udpEmpty⟩ :=
-    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries rxReach rxRows rxReady rxDue pulled
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows rxReach rxRows rxReady rxDue pulled
       (fun disabled => by rw [rxContext]; exact contextMtu disabled) admitSync
   have keptMedium := pullMedium.trans rxMedium
   refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_,
@@ -517,7 +513,7 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
     prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows prior related ready initialBootstrap contextMtu admitSync
   obtain ⟨_, secondReach, secondRows, secondReady, pullNow, pullContext, pullChanged, pullClock,
     _, _, pullDue, _, secondTcp, secondUdp, _⟩ :=
-    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries firstReach firstRows firstReady
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows firstReach firstRows firstReady
       inv.linkDue initialPull contextMtu admitSync
   obtain ⟨_, bootReach, bootRows, bootReady, _, bootTcp, bootUdp⟩ :=
     prepare_bootstrap_reaches_in_addressed_config_by_rows tcpRows udpRows secondReach secondRows secondReady
@@ -541,7 +537,7 @@ theorem acquisition_before_egress_reaches_addressed_config_by_rows
     rw [clearDue, clearLink]; exact rxDue
   obtain ⟨final, reached, keptRows, keptReady, finalNow, _, finalChanged, finalClock, _, _, due, reports,
     tcpNotice, udpNotice, _⟩ :=
-    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows entries clearedReach clearedRows
+    pull_phase_reaches_in_addressed_config_by_rows tcpRows udpRows clearedReach clearedRows
       rxReady clearedDue finalPull (fun disabled => by rw [rxContext, pullContext]; exact contextMtu disabled) admitSync
   refine ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩, ?_, is_ip_medium_spec mediumRead,
     finalNow.trans (rxNow.trans (pullNow.trans nowEq)),
@@ -682,7 +678,7 @@ theorem PrefixLive.of_addressed_config {initial : Layers} {deviceMtu : U32}
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
     PrefixConfigBridge tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial
       (PrefixLive tcp udp (PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu) initial)) :=
-  PrefixLive.of_operations tcpRows udpRows entries (prefixReplay_with_addressed_config entries)
+  PrefixLive.of_operations tcpRows udpRows entries (prefixReplay_with_addressed_config)
     prefixOperations_of_addressed_config
 
 /-- Assemble configured egress with the live network history on native and

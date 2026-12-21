@@ -51,17 +51,17 @@ theorem coldWildcardResolving_set_options_of_run
   have same_ : us'.udp = set.udp.udp := by rw [fields]
   exact ⟨done, same_, initial.same_udp (by rw [fields]) same_⟩
 
-theorem coldWildcardResolving_take_icmp_error_of_run
+theorem coldWildcardResolving_take_error_of_run
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : ColdWildcardResolvingHistory} {set : Sockets} {us' : UdpSocks} {handle : sockets.UdpHandle}
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
+    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
     (initial : history.At udp c₀ facts₀ n set)
-    (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp set.udp handle = ok (answer, us')) :
-    UdpIcmpTaken udp set.udp us' handle answer ∧ us'.udp = set.udp.udp ∧
+    (ran : sockets.udp_calls.UdpSockets.take_error udp set.udp handle = ok (answer, us')) :
+    UdpErrorTaken udp set.udp us' handle answer ∧ us'.udp = set.udp.udp ∧
       history.At udp c₀ facts₀ n { set with udp := us' } := by
-  obtain ⟨done, fields⟩ := udp_take_icmp_error_of_run entriesLaw ran
+  obtain ⟨done, fields⟩ := udp_take_error_of_run entriesLaw ran
   have same_ : us'.udp = set.udp.udp := by rw [fields]
   exact ⟨done, same_, initial.same_udp (by rw [fields]) same_⟩
 
@@ -118,7 +118,7 @@ theorem NativeUdpFacadeCall.preserves_resolving
   have count : us'.count = set.udp.count := by
     cases call with
     | setOptions _ _ _ ran => rw [(udp_set_options_of_run entriesLaw ran).2]
-    | takeIcmpError _ _ ran => rw [(udp_take_icmp_error_of_run entriesLaw ran).2]
+    | takeIcmpError _ _ ran => rw [(udp_take_error_of_run entriesLaw ran).2]
     | bindRefused _ _ _ ran _ => exact (udpSockets_bind_preserves_tableInv storage.rows table tag ran).2.2.1
     | sendSliceRefused _ _ _ _ ran => rw [(udp_send_slice_refused_of_run storage entriesLaw ran).2.2]
     | sendWrittenRefused _ _ ran => exact
@@ -128,7 +128,7 @@ theorem NativeUdpFacadeCall.preserves_resolving
 
 #print axioms coldWildcardResolving_send_refused_of_run
 #print axioms coldWildcardResolving_set_options_of_run
-#print axioms coldWildcardResolving_take_icmp_error_of_run
+#print axioms coldWildcardResolving_take_error_of_run
 #print axioms coldWildcardResolving_status_of_run
 #print axioms NativeUdpFacadeCall.preserves_resolving
 

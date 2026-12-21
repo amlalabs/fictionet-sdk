@@ -202,11 +202,10 @@ theorem borrow_pull_phase_queued
     simp only [show ¬ (2#usize : Usize) = 1#usize by decide, ↓reduceIte]
     unfold sockets.udp.UdpSockets.pull_heads
     rw [sockets.udp.UdpSockets.pull_heads_loop]
-    unfold sockets.udp.pull_once
-    have hP' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst sSync.udp.udp iface1.stack.last_now =
-        ok (.Nothing, sSync.udp.udp) := hUdpPull
-    simp only [hP', Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    have once := pull_once_unnoted (udp := borrowUdpSockMem) (p := .Nothing) (out := sSync.udp.udp) sSync.udp
+      hUdpPull rfl
+    simp only [once, pullAnswers, Std.bind_ok, uncurry_apply_pair,
+      Bool.false_eq_true, ↓reduceIte]
   have hSync6 : Stack.sync6 iface1.stack = ok (false, iface1.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [hGenEq]

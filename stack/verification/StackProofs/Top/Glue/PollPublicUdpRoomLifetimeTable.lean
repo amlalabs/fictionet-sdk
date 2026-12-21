@@ -197,13 +197,13 @@ theorem udpSockets_set_options_steady (entriesLaw : EntriesLaw udp) {before afte
       exact UdpSplitEntryWritten.steady (udpSplitEntryWritten_of_back readEs keepEs at_ _)
         (.inr ⟨state, state, rfl, rfl, rfl⟩) rfl rfl (.refl _)
 
-theorem udpSockets_take_icmp_error_steady (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
+theorem udpSockets_take_error_steady (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle}
-    {answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
+    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
-    (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp before handle = ok (answer, after)) :
+    (ran : sockets.udp_calls.UdpSockets.take_error udp before handle = ok (answer, after)) :
     UdpTableSteady udp before after := by
-  unfold sockets.udp_calls.UdpSockets.take_icmp_error at ran
+  unfold sockets.udp_calls.UdpSockets.take_error at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
   cases r with
   | Err _ =>

@@ -3,12 +3,12 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
 use fictionet_layer_udp::{Entry, Meta, SourceCheck};
 
 use super::udp::{
-    BindError, Pending, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpStatus, UdpTo,
+    BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
+    UdpStatus, UdpTo,
 };
 use super::{Endpoint, InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
 
@@ -170,15 +170,16 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         Ok(())
     }
 
-    /// The last ICMP error reported for the socket, taken.
+    /// The socket's last error, taken: an ICMP error about a datagram it
+    /// sent, or IP's refusal of one it queued.
     ///
     /// # Errors
     ///
     /// `InvalidHandle` when `h` names no live socket.
-    pub fn take_icmp_error(&mut self, h: UdpHandle) -> Result<Option<IcmpMessage>, InvalidHandle> {
+    pub fn take_error(&mut self, h: UdpHandle) -> Result<Option<UdpError>, InvalidHandle> {
         let at = self.row_of(h)?;
         match self.entries.as_mut().get_mut(at) {
-            Some(e) => Ok(e.icmp.take()),
+            Some(e) => Ok(e.error.take()),
             None => Ok(None),
         }
     }

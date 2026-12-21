@@ -440,8 +440,7 @@ theorem ColdWildcardPendingSync.drain_send_errors_ordered
   | @done u noErr =>
     exact ⟨[], .done noErr, .survived [] q tagged pos le_rfl
       (by simpa [pullHistoryOfReports] using ps) noErr (hSlot0 noErr) rfl⟩
-  | @step u mid out why had someErr hpull rest ih =>
-    obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
+  | @step u mid out why p someErr hPull rest ih =>
     by_cases hUnfit : u.send_error_at = UNFIT
     · obtain ⟨hp, hCase⟩ := ps.pull_unfit_step rows hSendFacts hPhase someErr hUnfit hPull
       subst hp
@@ -449,7 +448,7 @@ theorem ColdWildcardPendingSync.drain_send_errors_ordered
         ⟨es1, q1, tagged1, _, rel1, pend1, hSlot1⟩
       · obtain ⟨reports, hRepRest, hOutRest⟩ := ih ps1 hSlot1
         refine ⟨.Sent (.Refused .DoesNotFit) :: reports,
-          .unfit someErr hUnfit hpull hPull hRepRest, ?_⟩
+          .unfit someErr hUnfit hPull hRepRest, ?_⟩
         cases hOutRest with
         | survived es2 q2 tagged2 pos2 hPos2Le ps2 hNoErr2 hSl2 hLv2 =>
           exact .survived (es1 ++ es2) q2 tagged2 pos2 (le_trans hPos2Le hPos1Le)
@@ -469,7 +468,7 @@ theorem ColdWildcardPendingSync.drain_send_errors_ordered
           | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hMidErr; rw [hQEq]; exact hSlot1 hMidErr
           | some _ => exact hSlot2Fn (by rw [hMidErr]; simp)
         refine ⟨.Sent (.Refused .DoesNotFit) :: repAfter,
-          .unfit someErr hUnfit hpull hPull hRepAfter,
+          .unfit someErr hUnfit hPull hRepAfter,
           .droppedWildcard (es1 ++ es2) q2 tagged2 [] repAfter rfl
             (by simpa only [List.nil_append, List.append_assoc] using rel2)
             (by simpa only [List.nil_append] using hPend2)
@@ -479,7 +478,7 @@ theorem ColdWildcardPendingSync.drain_send_errors_ordered
       subst hp
       obtain ⟨reports, hRepRest, hOutRest⟩ := ih ps1 hSlot1
       refine ⟨.IpResult (some u.send_error_at) (.Refused why) :: reports,
-        .ipRefusal someErr hUnfit hpull hPull hRepRest, ?_⟩
+        .ipRefusal someErr hUnfit hPull hRepRest, ?_⟩
       cases hOutRest with
       | survived es2 q2 tagged2 pos2 hPos2Le ps2 hNoErr2 hSl2 hLv2 =>
         exact .survived (es1 ++ es2) q2 tagged2 pos2 (le_trans hPos2Le hPos1Le)

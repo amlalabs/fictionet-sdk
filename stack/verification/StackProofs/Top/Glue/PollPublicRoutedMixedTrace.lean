@@ -414,16 +414,16 @@ theorem PublicRoutedMixedStep.of_udp_set_options {deviceMtu : U32}
       { before with sockets := { before.sockets with udp := us' } } :=
   .of_mixed_step (PublicMixedLifecycleStep.of_udp_set_options entries hNz hOpts)
 
-theorem PublicRoutedMixedStep.of_udp_take_icmp_error {deviceMtu : U32}
+theorem PublicRoutedMixedStep.of_udp_take_error {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {us' : UdpSocks} {h : sockets.UdpHandle}
-    {res : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
+    {res : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
     (hNz : h.tag ≠ 0#u64)
-    (hTake : sockets.udp_calls.UdpSockets.take_icmp_error udp before.sockets.udp h = ok (res, us')) :
+    (hTake : sockets.udp_calls.UdpSockets.take_error udp before.sockets.udp h = ok (res, us')) :
     PublicRoutedMixedStep driver tcp udp deviceMtu before
       { before with sockets := { before.sockets with udp := us' } } :=
-  .of_mixed_step (PublicMixedLifecycleStep.of_udp_take_icmp_error entries hNz hTake)
+  .of_mixed_step (PublicMixedLifecycleStep.of_udp_take_error entries hNz hTake)
 
 /-! ### Concrete per-step and sequence observations -/
 
@@ -574,7 +574,7 @@ end RoutedMixedTraceAndObservations
 #print axioms PublicRoutedMixedStep.of_udp_close_empty_reset
 #print axioms PublicRoutedMixedStep.of_udp_remove_empty_reset
 #print axioms PublicRoutedMixedStep.of_udp_set_options
-#print axioms PublicRoutedMixedStep.of_udp_take_icmp_error
+#print axioms PublicRoutedMixedStep.of_udp_take_error
 #print axioms PublicRoutedMixedStepObservation.toExactTx
 #print axioms PublicRoutedMixedSequenceObservations.append
 #print axioms PublicRoutedMixedSequenceObservations.snoc

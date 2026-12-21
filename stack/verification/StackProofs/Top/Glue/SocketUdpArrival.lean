@@ -33,7 +33,7 @@ def finishUdpArrival (s : sockets.SocketSet TM UM TE B G C O UE U P D A)
   | .Done | .Held => ok (none, next)
   | .Refused why => ok (some (.Refused why), next)
   | .Up (.Icmp slot _ error) => do
-    let noted ← sockets.udp.UdpSockets.note_icmp udp next.udp slot error.message
+    let noted ← sockets.udp.UdpSockets.note_error udp next.udp slot (.Icmp error.message)
     ok (none, { next with udp := noted, arrived_changed := true })
   | .Up _ => ok (none, { next with arrived_changed := true })
 
@@ -112,10 +112,10 @@ theorem finishUdpArrival_transports
     cases report <;> try exact ⟨_, rfl, rfl⟩
     rename_i slot _ error
     obtain ⟨entries, back, _, noted, _⟩ :=
-      socket_note_icmp_eq udp law { s.udp with udp := nextUdp } slot error.message
+      socket_note_error_eq udp law { s.udp with udp := nextUdp } slot (.Icmp error.message)
     let written := entries.set_opt slot (entries[slot]?.map fun entry =>
       match entry.state with
-      | .Named => { entry with icmp := some error.message }
+      | .Named => { entry with error := some (.Icmp error.message) }
       | .Free | .Leaving => entry)
     let next := { s with udp := { s.udp with udp := nextUdp, entries := back written }, arrived_changed := true }
     refine ⟨next, ?_, rfl⟩

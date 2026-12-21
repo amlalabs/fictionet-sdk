@@ -323,7 +323,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
       apply thenOk hPush'
       have hNoPend :
-          ({ tag := e1.tag, generation := e1.generation, state := e1.state, icmp := e1.icmp,
+          ({ tag := e1.tag, generation := e1.generation, state := e1.state, error := e1.error,
              hop_limit := e1.hop_limit, df_mode := e1.df_mode,
              pending := { «local» := e1.pending.local, remote := e1.pending.remote,
                           port := e1.pending.port, source := e1.pending.source,

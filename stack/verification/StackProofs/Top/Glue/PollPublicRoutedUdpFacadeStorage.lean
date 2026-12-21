@@ -40,11 +40,11 @@ theorem udpSockets_set_options_udp_eq {before after : UdpSocks} {handle : socket
       cases o <;> rw [← (Prod.mk.inj (Library.ok_inj ran)).2]
 
 /-- Taking a captured ICMP error writes only the entry table, at every starting state. -/
-theorem udpSockets_take_icmp_error_udp_eq {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
-    (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp before handle = ok (answer, after)) :
+theorem udpSockets_take_error_udp_eq {before after : UdpSocks} {handle : sockets.UdpHandle}
+    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
+    (ran : sockets.udp_calls.UdpSockets.take_error udp before handle = ok (answer, after)) :
     after.udp = before.udp := by
-  unfold sockets.udp_calls.UdpSockets.take_icmp_error at ran
+  unfold sockets.udp_calls.UdpSockets.take_error at ran
   obtain ⟨r, _, ran⟩ := Library.bind_ok_inv ran
   cases r with
   | Err _ =>
@@ -73,7 +73,7 @@ theorem NativeUdpFacadeCall.udp_eq
     { before with sockets := { before.sockets with udp := after.sockets.udp } }
   cases call with
   | setOptions _ _ _ ran => exact udpSockets_set_options_udp_eq ran
-  | takeIcmpError _ _ ran => exact udpSockets_take_icmp_error_udp_eq ran
+  | takeIcmpError _ _ ran => exact udpSockets_take_error_udp_eq ran
   | bindRefused _ _ _ _ unchanged => exact unchanged
   | sendSliceRefused _ _ _ _ ran =>
     exact (nativeUdpFacadeRefusal_send_slice (after := returned) laws.rows same entries tag ran
@@ -123,7 +123,7 @@ def NativeUdpFacadeCall.recordedBorrow {deviceMtu : U32} {boot : Bootstrap}
     (borrowUdp_rowsReadInjective boot) tag tcpEq ifaceEq devEq
 
 #print axioms udpSockets_set_options_udp_eq
-#print axioms udpSockets_take_icmp_error_udp_eq
+#print axioms udpSockets_take_error_udp_eq
 #print axioms NativeUdpFacadeCall.udp_eq
 #print axioms NativeUdpFacadeCall.recorded
 #print axioms NativeUdpFacadeCall.recordedVec

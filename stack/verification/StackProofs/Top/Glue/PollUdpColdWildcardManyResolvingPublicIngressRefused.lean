@@ -185,12 +185,12 @@ theorem coldWildcardResolving_socket_failed_v6_refuses
       failed reports := by
   have rows := udpRowsOkOfLawful storage.rows
   obtain ⟨count, logged, q, st⟩ := initial
-  obtain ⟨marked, native, drain, noted⟩ := socket_failed_v6_entries tcp udp entries run
+  obtain ⟨marked, native, drain, arrived, noted⟩ := socket_failed_v6_entries tcp udp entries run
   obtain ⟨failed, list, reports, gone⟩ :=
     udp_failed_v6_reports_of_run rows st.body.count st.notUnfit native drain
   obtain ⟨_, list', q', state⟩ := failed_lookup_state storage st native drain (by rw [gone.fields])
   obtain rfl := list.unique list'
-  obtain ⟨entriesNoted, arrived⟩ := noted _ reports
+  have entriesNoted := noted _ reports
   have idle : ∀ {i}, coldWildcardAt history.base.tracked i 0 = false → history.lookups i = .none := fun {i} top => by
     by_contra some_
     obtain ⟨t, ht, slot, pos, _⟩ := st.body.lookupHead i some_
@@ -235,8 +235,8 @@ theorem coldWildcardResolving_socket_failed_v6_refuses
           simp [ColdWildcardLookup.fail, ColdWildcardLookup.drained, other]
   have nodup := list.nodup.filter fun i => !coldWildcardAt history.base.tracked i 0
   refine ⟨failed, _, {
-    rows := list, reportsEq := rfl, pulled := ⟨marked, native, reports⟩, native := gone, entries := entriesNoted
-    arrived, wildcards, lookups
+    rows := list, reportsEq := rfl, pulled := ⟨marked, native, reports, arrived⟩, native := gone, entries := entriesNoted
+    wildcards, lookups
     matching := fun free => ⟨list.ordered, fun i => (list.mem_iff i).trans (and_congr_right fun inside => ?_)⟩
     ordinary := fun i hi top => ?_
     ordinaryKept := fun i hi => ?_

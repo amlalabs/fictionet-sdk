@@ -161,7 +161,7 @@ private theorem publicJoined_udpErrors {s : Layers} {H} {u : fictionet_layer_udp
   | done _ => cases origin; exact ⟨H, at_, none_⟩
   | @step _ mid _ _ _ _ pulled _ ih =>
     cases origin
-    obtain ⟨report, read⟩ := pull_once_to_pull PUdp pulled
+    obtain ⟨report, read⟩ : ∃ p, (udpLayerTakes PUdp).pull _ _ = ok (p, _) := ⟨_, pulled⟩
     obtain ⟨more, kept, quiet⟩ := publicJoined_udpPull udpLaws at_ read
     exact ih (s := { s with upper := { s.upper with second := mid } }) kept (none_.append quiet) rfl
 
@@ -182,7 +182,7 @@ private theorem publicJoined_failed :
       ok (some hop, lower) :=
     chain_take_failed_v6 (ipTakes p.R p.MB) (ipTakes p.R p.MB).LayerInst linkTakes StackDriven.Prepare.linkTold
       (StackDriven.Prepare.ipLearns p.R p.MB) read
-  obtain ⟨udpAfter, failed, steps⟩ := socket_failed_v6_drain p.tcp p.udp p.storage.udpEntries turn control.holder callback
+  obtain ⟨udpAfter, failed, steps⟩ := socket_failed_v6_drain p.tcp p.udp turn control.holder callback
   let pair : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
     { socketPair middle turn control.holder with second := udpAfter }
   obtain ⟨actual, actualRun, notified⟩ := chain_failed_pull_at

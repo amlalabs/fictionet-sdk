@@ -127,7 +127,7 @@ theorem coldWildcardResolving_pull_transports_of_run
     | none => rfl
     | some r => have owes := state.body.report; rw [refusal] at owes; have := owes.1; rw [idle] at this; cases this
   | drained pulled asked =>
-    obtain ⟨_, final, reads, last, done, at_⟩ :=
+    obtain ⟨final, reads, last, _, done, at_⟩ :=
       coldWildcardResolving_egress_pull_all storage sendFacts pulled initial
     exact ⟨tcpReads, middle, final, _, native, owed, whole, at_, done.settled.1, .inr ⟨rfl, reads, last, done, rfl⟩⟩
 
@@ -162,7 +162,7 @@ theorem coldWildcardMany_pull_transports_reads_of_run
       have owes := state.body.report; dsimp only at owes; rw [refusal] at owes
       have := owes.1; rw [idle] at this; cases this
   | drained pulled asked =>
-    obtain ⟨_, final, reads, last, done, _, _, at_⟩ :=
+    obtain ⟨final, reads, last, _, done, _, _, at_⟩ :=
       coldWildcardMany_egress_pull_all_reads storage sendFacts pulled initial
     exact ⟨tcpReads, middle, final, _, native, owed, whole, at_, done.settled.1, .inr ⟨rfl, reads, last, done, rfl⟩⟩
 

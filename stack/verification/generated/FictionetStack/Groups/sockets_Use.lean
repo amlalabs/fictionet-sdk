@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
-public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_udp_Pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,7 +38,7 @@ structure sockets.UdpEntry where
   tag : Std.U64
   generation : Std.U32
   state : sockets.Use
-  icmp : Option fictionet_interface_datagrams.IcmpMessage
+  error : Option sockets.udp.UdpError
   hop_limit : Option Std.U8
   df_mode : fictionet_interface_datagrams.DfMode
   pending : sockets.udp.Pending

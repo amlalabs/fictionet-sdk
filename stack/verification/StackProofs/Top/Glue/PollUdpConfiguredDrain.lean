@@ -345,8 +345,7 @@ theorem udp_send_error_drain_preserves_configured_rel
       (fun _ _ _ hp => by simpa [pullHistoryOfReports] using hp), noErr, rfl,
       (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩), (fun hne => (hne noErr).elim), 0, [], rfl,
       (fun _ hm => by cases hm), (fun _ => rfl), (fun _ member => member)⟩
-  | @step u mid out why had someErr hpull rest ih =>
-    obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
+  | @step u mid out why p someErr hPull rest ih =>
     by_cases hUnfit : u.send_error_at = UNFIT
     · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, hSub1, hSlot1⟩ := rel.pull_unfit_step rows hSendFacts someErr hUnfit hPull
       subst hp

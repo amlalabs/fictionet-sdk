@@ -302,22 +302,12 @@ theorem borrow_cold_sync_sockets_slow
       { s₅.udp with udp := u1 } 1480#usize 1460#usize iface1.stack.last_now =
       ok { s₅.udp with udp := u2, payload4_max := 1472#usize, payload6_max := 1452#usize } := by
     unfold sockets.udp.UdpSockets.set_sizes
-    have hL0 : sockets.udp.UdpSockets.set_sizes_loop0 borrowUdpSockMem { s₅.udp with udp := u1 }
-        iface1.stack.last_now = ok (s₅.udp.set, u1.rows, u1.turn, u1.chosen, u1.source4, u1.source6,
-          u1.addresses, u1.size4_max, u1.size6_max, u1.send_error, u1.send_error_at, u1.ephemeral_key,
-          u1.ephemeral_binds, u1.deferred_at, u1.bootstrap, u1.too_big, s₅.udp.entries, s₅.udp.count,
-          s₅.udp.queue_entries, s₅.udp.queue_bytes) := by
-      rw [sockets.udp.UdpSockets.set_sizes_loop0]; simp [u1, hSendErr]
-    have hL1 : sockets.udp.UdpSockets.set_sizes_loop1 borrowUdpSockMem u2 iface1.stack.last_now =
-        ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
-          u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-          u2.deferred_at, u2.bootstrap, u2.too_big) := by
-      rw [sockets.udp.UdpSockets.set_sizes_loop1]; simp [u2, u1, hSendErr]
-    apply thenOk hL0
+    apply thenOk (set_sizes_loop0_none borrowUdpSockMem { s₅.udp with udp := u1 } _ hSendErr)
     apply thenOk hUdpSetSizes
     apply thenOk cold_payload_max_1480
     apply thenOk cold_payload_max_1460
-    exact thenOk hL1 rfl
+    exact thenOk (set_sizes_loop1_none borrowUdpSockMem
+      { s₅.udp with udp := u2, payload4_max := 1472#usize, payload6_max := 1452#usize } _ hSendErr) rfl
   -- 2. `Udp.check_sources` promotes `.Unchecked -> .Held` on both rows and row 0's queued entry.
   obtain ⟨qTx', met', hChkTx, hView', hOct'⟩ :=
     check_sources_single_outbound_unchecked qTx mPre met pay portA iface1.stack.addresses view hLoc hRem hEnt

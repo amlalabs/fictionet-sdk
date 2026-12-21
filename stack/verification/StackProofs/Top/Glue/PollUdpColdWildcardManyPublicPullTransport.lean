@@ -37,8 +37,6 @@ private theorem coldWildcardMany_native_unblock
 reports that are drained by a native socket callback before unblocking. -/
 theorem coldWildcardMany_drain_link_up_of_run
     (storage : UdpStorageLaws Memory)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : Socks} {start final : Stack R MB} {history : ColdWildcardEgressHistory}
     (run : Stack.drain_link_up (socketUpper tcp udp) start before = ok (final, after))
     (initial : history.At udp c₀ facts₀ n before) :
@@ -70,7 +68,7 @@ theorem coldWildcardMany_drain_link_up_of_run
         exact ih (coldWildcardMany_native_unblock storage unblocked state)
       | some token =>
         obtain ⟨⟨middle, first, live, firstEq⟩, _, _, _, _, _⟩ :=
-          coldWildcardMany_socket_failed_v6_of_run tcp udp storage entries (token := token) handed state
+          coldWildcardMany_socket_failed_v6_of_run tcp udp storage (token := token) handed state
         obtain ⟨reached, added, live', lastEq⟩ := ih (coldWildcardMany_native_unblock storage unblocked live)
         exact ⟨reached, first.append added, live', by rw [lastEq, firstEq, ColdWildcardEgressEvents.append_assoc]⟩
   exact fold native initial

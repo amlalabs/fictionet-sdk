@@ -264,13 +264,10 @@ theorem prefixReplay_withAcquireCalls
 the existing `prefixReplay_with_addressed_pulls` (`PollEntryAddressedPulls`). -/
 theorem prefixReplay_with_open_poll_acquire
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {initial : Layers} {deviceMtu : U32}
-    (entries : Machines.Storage.SliceLawful
-      udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    {initial : Layers} {deviceMtu : U32} :
     PrefixReplay (R := R) (MB := MB) tcp udp (openPollAcquireApi tcp udp deviceMtu) initial :=
   prefixReplay_withAcquireCalls (fun {init} =>
-    prefixReplay_with_addressed_pulls (initial := init) (deviceMtu := deviceMtu) entries)
+    prefixReplay_with_addressed_pulls (initial := init) (deviceMtu := deviceMtu))
 
 /-- Construct `PrefixOperations` for `chainAcquireApi api` with `setAcquiring4`
 completely discharged (requiring only `routesApplied` and `syncSocketsSlow`). -/
@@ -337,7 +334,7 @@ theorem prefixLive_of_open_poll_acquire_operations
     PrefixConfigBridge tcp udp (openPollAcquireApi tcp udp deviceMtu) initial
       (PrefixLive tcp udp (PollReach tcp udp (openPollAcquireApi tcp udp deviceMtu) initial)) :=
   PrefixLive.of_operations tcpRows udpRows entries
-    (prefixReplay_with_open_poll_acquire entries)
+    (prefixReplay_with_open_poll_acquire)
     (prefixOperations_with_acquire routesApplied syncSocketsSlow)
 
 /-- Direct feed into unmodified `PrefixLive.of_open_poll_operations` (`openPollApi`,

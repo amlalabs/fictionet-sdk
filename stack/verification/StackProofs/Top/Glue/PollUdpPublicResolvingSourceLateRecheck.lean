@@ -172,16 +172,9 @@ private theorem udpSetSizesAll_aged {udp : sockets.UdpMemory UM UE U P Rows Addr
     {before sized : sockets.udp.UdpSockets UM UE U P Rows Addr} {s4 s6 : Usize} {now : U64}
     (sizes : sockets.udp.UdpSockets.set_sizes udp before s4 s6 now = ok sized) :
     UdpRowsAged (memOf udp) before.udp.rows sized.udp.rows := by
-  unfold sockets.udp.UdpSockets.set_sizes at sizes
-  obtain ⟨out0, loop0, sizes⟩ := Library.bind_ok_inv sizes
-  obtain ⟨mid, resized, sizes⟩ := Library.bind_ok_inv sizes
-  obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-  obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-  obtain ⟨out1, loop1, sizes⟩ := Library.bind_ok_inv sizes
-  cases Library.ok_inj sizes
-  obtain ⟨drain0, _⟩ := set_sizes_loop0_to_drain udp _ _ out0 loop0
-  obtain ⟨drain1, _⟩ := set_sizes_loop1_to_drain udp _ mid out1 loop1
-  exact (udpErrorDrain_aged storage drain0).trans ((udpSetSizes_aged storage resized).trans (udpErrorDrain_aged storage drain1))
+  obtain ⟨_, _, _, _, ⟨_, pulls0, _⟩, resized, _, _, ⟨_, pulls1, _⟩⟩ := set_sizes_drained sizes
+  exact (udpErrorDrain_aged storage pulls0.toDrain).trans
+    ((udpSetSizes_aged storage resized).trans (udpErrorDrain_aged storage pulls1.toDrain))
 
 /-- A sync that runs: no entry is late when it returns. -/
 theorem udpSyncSlow_no_late {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -190,8 +183,6 @@ theorem udpSyncSlow_no_late {tcp : sockets.TcpMemory TM TE B G C O} {udp : socke
     {cfg : iface.InterfaceOf R MB} {before after : Socks} (plain : UdpQueuesPlain (memOf udp) before.udp.udp)
     (ran : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
     UdpNoLate (memOf udp) after.udp.udp ∧ UdpQueuesPlain (memOf udp) after.udp.udp := by
-  have aged := (udpSyncSlow_aged storage ran).rows
-  refine ⟨?_, plain.aged storage.rows aged⟩
   unfold iface.InterfaceOf.sync_sockets_slow at ran
   obtain ⟨⟨v4, v6⟩, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
@@ -210,6 +201,15 @@ theorem udpSyncSlow_no_late {tcp : sockets.TcpMemory TM TE B G C O} {udp : socke
   obtain ⟨open_, unblocked, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   have first := udpSetSizesAll_aged storage sizes
+  have opened : UdpRowsAged (memOf udp) checked.rows open_.udp.rows := by
+    unfold sockets.udp.UdpSockets.unblock at unblocked
+    split at unblocked
+    · unfold sockets.udp.UdpSockets.unblock_cold at unblocked
+      obtain ⟨_, cleared, unblocked⟩ := Library.bind_ok_inv unblocked
+      cases Library.ok_inj unblocked
+      exact udpUnblocked_aged storage cleared
+    · cases Library.ok_inj unblocked; exact .refl _
+  refine ⟨?_, plain.aged storage.rows (first.trans ((udpCheckSources_aged storage checks).trans opened))⟩
   have sizedPlain : UdpQueuesPlain (memOf udp) sized.udp := plain.aged storage.rows first
   obtain ⟨a, reads⟩ := lists sized.udp.addresses
   have none_ := (udpCheckSources_no_late storage sizedPlain reads checks).1

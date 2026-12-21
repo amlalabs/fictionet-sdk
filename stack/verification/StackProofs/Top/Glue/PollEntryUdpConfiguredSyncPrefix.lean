@@ -260,8 +260,6 @@ theorem pull_phase_reaches_guarded_config_by_rows
     {s next : iface.InterfaceOf R MB} {ss after : Socks} {control : Control} {udpEmpty : Bool}
     (tcpRows : RowsLawful TcpRows)
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (prior : PollReach tcp udp (openPollGuardedConfigApi tcp udp deviceMtu allowTcp (UdpSyncCallAdmit setSourcesAdmit))
       initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
@@ -283,11 +281,11 @@ theorem pull_phase_reaches_guarded_config_by_rows
       after.tcp.host.too_big = ss.tcp.host.too_big ∧ after.udp.udp.too_big = ss.udp.udp.too_big ∧
       (udpEmpty = true →
         after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) := by
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready ran
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows ready ran
   have native := ran; unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, mStack, _⟩, maintained, _⟩ := Library.bind_ok_inv native
   obtain ⟨reached, maintainedReach, maintainedRows, clock, turn, due, reports, tcpNotice, udpNotice, udpQuiet⟩ :=
-    poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows entries
+    poll_maintenance_addressed_reaches_by_rows (deviceMtu := deviceMtu) tcpRows
       Reach.start related linkDue maintained
   have medium := maintenance_keeps_medium tcp udp (self := s) maintained
   have phaseReach := prior.append (with_guarded_config_api maintainedReach)
@@ -315,7 +313,7 @@ theorem pull_phase_reaches_guarded_config_by_rows
       obtain ⟨hTcp, hUdp⟩ := admitSync (s := { s with stack := mStack }) contextMtu phaseReach maintainedRows
       obtain ⟨final, finalReach, finalRows⟩ :=
         sync_sockets_slow_reaches_guarded_by_rows tcpRows phaseReach maintainedRows synced hTcp hUdp
-      have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready maintained
+      have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) ready maintained
       obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
         clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
@@ -360,7 +358,7 @@ theorem ordinary_before_egress_reaches_guarded_config_by_rows
       ready inv.linkDue received
   obtain ⟨final, reached, keptRows, keptReady, pullNow, _, pullChanged, pullClock, _, pullMedium,
     due, reports, tcpNotice, udpNotice, udpEmpty⟩ :=
-    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows entries rxReach rxRows rxReady rxDue pulled
+    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows rxReach rxRows rxReady rxDue pulled
       (fun disabled => by rw [rxContext]; exact contextMtu disabled) admitSync
   have keptMedium := pullMedium.trans rxMedium
   exact ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩,
@@ -417,7 +415,7 @@ theorem acquisition_before_egress_reaches_guarded_config_by_rows
     prepare_bootstrap_reaches_guarded_config_by_rows tcpRows udpRows prior related ready initialBootstrap contextMtu admitSync
   obtain ⟨_, secondReach, secondRows, secondReady, pullNow, pullContext, pullChanged, pullClock,
     _, _, pullDue, _, secondTcp, secondUdp, _⟩ :=
-    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows entries firstReach firstRows firstReady
+    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows firstReach firstRows firstReady
       inv.linkDue initialPull contextMtu admitSync
   obtain ⟨_, bootReach, bootRows, bootReady, _, bootTcp, bootUdp⟩ :=
     prepare_bootstrap_reaches_guarded_config_by_rows tcpRows udpRows secondReach secondRows secondReady
@@ -438,7 +436,7 @@ theorem acquisition_before_egress_reaches_guarded_config_by_rows
     set_acquiring4_fields' (s := rxState) (ss := start.sockets) (control := control') clearAcquiring
   obtain ⟨final, reached, keptRows, keptReady, finalNow, _, finalChanged, finalClock, _, _, due, reports,
     tcpNotice, udpNotice, _⟩ :=
-    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows entries clearedReach clearedRows
+    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows clearedReach clearedRows
       rxReady (by rw [clearDue, clearLink]; exact rxDue) finalPull
       (fun disabled => by rw [rxContext, pullContext]; exact contextMtu disabled) admitSync
   exact ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩,

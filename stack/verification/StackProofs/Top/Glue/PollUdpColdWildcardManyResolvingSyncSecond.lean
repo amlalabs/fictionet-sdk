@@ -225,12 +225,11 @@ theorem coldWildcardResolving_drain_unfit {mem : memory.Memory UM U P Rows Addr}
     exact ⟨.done free, .nil _ _, by rw [← free], cleared,
       by simpa [coldWildcardOrdinaryReports, pullHistoryOfReports, coldWildcardDropReports] using ps,
       slot free, rfl, fun _ => rfl⟩
-  | @step s mid final why had owed once rest ih =>
-    obtain ⟨midP, onceP, scan⟩ := udp_pull_owed_cleared rows cleared sound owed once
+  | @step s mid final why p owed pull rest ih =>
+    obtain ⟨midP, pullP, scan⟩ := udp_pull_owed_cleared rows cleared sound owed pull
     have owedP : p.send_error = some why := cleared.choice.2.trans owed
     have emptied : UdpLookupsCleared mem lookups { s with send_error := none } { p with send_error := none } :=
       ⟨by conv_lhs => rw [cleared.frame], cleared.count, cleared.row, cleared.waits⟩
-    obtain ⟨_, pullP⟩ := pull_once_to_pull mem onceP
     obtain ⟨report, es₁, q₁, tagged₁, tracked₁, refusal₁, drops₁, rfl, hOwed, owed₁, gone₁, frame₁,
       ps₁, sound₁, live₁, stay₁⟩ := ps.pull_report_step hRows hSendFacts phases owedP pullP
     obtain ⟨cleared₁, real₁, ownS, frameS⟩ :=
@@ -258,8 +257,7 @@ theorem coldWildcardResolving_drain_unfit {mem : memory.Memory UM U P Rows Addr}
     dsimp only
     rw [all_]
     refine ⟨?_, real₁.append gone₂, ?_, left ▸ cleared₂, ?_, sound₂, live₂.trans live₁, fun all => ?_⟩
-    · obtain ⟨answer, pull⟩ := pull_once_to_pull mem once
-      rw [List.map_append]
+    · rw [List.map_append]
       by_cases atUnfit : s.send_error_at = UNFIT
       · have hReport : coldWildcardOwed s refusal = [(.Sent (.Refused .DoesNotFit), refusal.map Prod.fst)] := by
           simp [coldWildcardOwed, owed, atUnfit]
@@ -271,17 +269,19 @@ theorem coldWildcardResolving_drain_unfit {mem : memory.Memory UM U P Rows Addr}
           | normal _ b => exact b.count
           | unfitOrdinary _ _ _ _ _ _ b => exact b.count
           | unfitWildcard _ _ _ _ b => exact b.count
-        obtain ⟨rfl, _⟩ := pull_unfit_exact mem owed atUnfit count pull
+        obtain ⟨answers, _⟩ := pull_unfit_exact mem owed atUnfit count pull
+        cases answers
         rw [hReport]
-        exact .unfit owed atUnfit once pull reports₂
+        exact .unfit owed atUnfit pull reports₂
       · have hReport : coldWildcardOwed s refusal =
             [(.IpResult (some s.send_error_at) (.Refused why), refusal.map Prod.fst)] := by
           simp [coldWildcardOwed, owed, atUnfit]
         have run := (pull_ip_refusal_effect mem s now owed atUnfit).symm.trans pull
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        obtain ⟨answers, rfl⟩ := Library.ok_pair_inj run
+        cases answers
         rw [hReport]
-        exact .ipRefusal owed atUnfit once pull reports₂
+        exact .ipRefusal owed atUnfit pull reports₂
     · rw [frameS] at frame₂; exact frame₂
     · rw [← sameOwed] at ps₂
       simpa only [coldWildcardOrdinaryReports, pullHistoryOfReports, List.filter_append,

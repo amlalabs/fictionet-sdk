@@ -104,7 +104,7 @@ theorem sync_sockets_slow_factor
     set_sizes_loop0_to_drain udp s.stack.last_now
       { ss.udp with udp := { ss.udp.udp with source4 := v4, source6 := v6, addresses := addrs' } }
       out0 hloop0
-  obtain ⟨hpost, hpostNone⟩ := set_sizes_loop1_to_drain udp s.stack.last_now uSized out1 hloop1
+  obtain ⟨hpost, hpostNone, -⟩ := set_sizes_loop1_to_drain udp s.stack.last_now _ out1 hloop1
   refine ⟨addrs', _, uSized, _, uChecked, tMtu,
     { setAddresses := haddr
       preDrain := by rw [hsrc]; exact hpre
@@ -269,31 +269,33 @@ theorem udp_send_error_drain_sources_commute
   | done noErr =>
     subst hstart
     exact ⟨u, .done noErr, noErr, rfl⟩
-  | step someErr once rest ih =>
+  | @step _ mid _ why p someErr hpull rest ih =>
     subst hstart
     have hsomeErr : u.send_error = some _ := someErr
     have hnotUnfit : u.send_error_at ≠ fictionet_layer_udp.UNFIT := by
       rcases notUnfit with hnone | hne
       · rw [hnone] at hsomeErr; cases hsomeErr
       · exact hne
-    obtain ⟨p, hpull⟩ := pull_once_to_pull udpMem once
-    dsimp only [udpLayerTakes,
+    dsimp only [
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull
     unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull
     simp only [hsomeErr, hnotUnfit, ↓reduceIte] at hpull
     obtain ⟨mid', hqf, hok⟩ := Library.bind_ok_inv hpull
-    cases (Library.ok_pair_inj hok).2
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
     let u0 : UdpState := { u with send_error := none }
     obtain ⟨midOld, hqfOld, hmidEq, hnotUnfitMid⟩ :=
       udp_queue_failed_v6_sources_commute udpMem (u := u0) rfl hqf
     dsimp only [u0] at hqfOld
-    have honceOld : sockets.udp.pull_once udpMem u now = ok (true, midOld) := by
-      unfold sockets.udp.pull_once
+    have hpullOld : (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        udpMem).pull u now =
+          ok (.Up (.IpResult (some u.send_error_at) (.Refused why)), midOld) := by
+      dsimp only [
+        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple]
+      unfold
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       simp only [hsomeErr, hnotUnfit, ↓reduceIte, hqfOld, Std.bind_ok]
-      rfl
     obtain ⟨uPreOld, hrestOld, hnoneOld, huPreEq⟩ := ih hnotUnfitMid hmidEq.symm
-    exact ⟨uPreOld, .step hsomeErr honceOld hrestOld, hnoneOld, huPreEq⟩
+    exact ⟨uPreOld, .step hsomeErr hpullOld hrestOld, hnoneOld, huPreEq⟩
 
 /-- Zero-send specialization of `Udp.set_sizes`: when all send queues are empty
 (`PrefixUdp mem 0#usize u`, equivalently `waiting = false`) and `u.send_error = none`,
@@ -503,9 +505,7 @@ theorem sync_sockets_slow_prefix_step
 theorem prefixReplay_with_socket_sync
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {initial : Layers} {deviceMtu : U32}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    {initial : Layers} {deviceMtu : U32} :
     PrefixReplay tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial where
   reportFailedV6 := by
     intro l0 l1 i0 i1 i2 u0 u1 u2 control turn now hop rec tFail uFail why
@@ -513,7 +513,7 @@ theorem prefixReplay_with_socket_sync
     let start : Layers := ⟨⟨l0, i0, control.networkPending⟩,
       socketPair u0 turn control.holder, control.transportPending⟩
     have step := failed_v6_report_reaches (R := R) (MB := MB) (tcp := tcp) (udp := udp)
-      (initial := start) (deviceMtu := deviceMtu) entries
+      (initial := start) (deviceMtu := deviceMtu)
       l0 l1 i0 i1 i2 u0 u1 u2 control turn now hop rec tFail uFail why
       Reach.start hpull hdeliv hread htFail huFail herr hcb hunb
     exact prior.append step.withSocketSyncCalls
@@ -564,7 +564,7 @@ theorem PrefixLive.of_socket_sync_operations
     PrefixConfigBridge tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial
       (PrefixLive tcp udp (PollReach tcp udp (openPollSocketSyncApi tcp udp deviceMtu) initial)) :=
   PrefixLive.of_operations tcpRows udpRows entries
-    (prefixReplay_with_socket_sync entries)
+    prefixReplay_with_socket_sync
     { routesApplied := routesApplied
       syncSocketsSlow := fun _ _ _ _ _ prior related _ run =>
         sync_sockets_slow_reaches_joined prior related run

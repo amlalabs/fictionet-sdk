@@ -2,16 +2,18 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage_ADDRESS_UNREACHABLE6
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.TooBig
+public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.Queue_front
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpSockets_note_error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,25 +31,80 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::sockets::udp::pull_once]:
+/-- [fictionet_stack::sockets::udp::error_of]:
     Source: 'stack/src/sockets/udp.rs' -/
-def sockets.udp.pull_once
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (now : Std.U64) :
-  Result (Bool × (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows Clause0_Addresses))
+def sockets.udp.error_of
+  (why : fictionet_interface_datagrams.SendRefusal) :
+  Result sockets.udp.UdpError
   := do
-  let (p, udp1) ←
+  match why with
+  | fictionet_interface_datagrams.SendRefusal.Arguments =>
+    ok (sockets.udp.UdpError.Refused
+      fictionet_interface_datagrams.SendRefusal.Arguments)
+  | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+    ok (sockets.udp.UdpError.Refused
+      fictionet_interface_datagrams.SendRefusal.NoRoute)
+  | fictionet_interface_datagrams.SendRefusal.TooLarge _ =>
+    ok (sockets.udp.UdpError.Refused why)
+  | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+    ok (sockets.udp.UdpError.Refused
+      fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+    ok (sockets.udp.UdpError.Icmp
+      fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
+
+/-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_once]:
+    Source: 'stack/src/sockets/udp.rs' -/
+def sockets.udp.UdpSockets.pull_once
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
+  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
+  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (Bool × (sockets.udp.UdpSockets UM Clause0_Entries
+    Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
+    Clause0_Clause0_Addresses))
+  := do
+  let (p, u) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      fictionet_layer_udpmemoryMemoryInst udp now
+      UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp now
   match p with
-  | fictionet_core.layer.Pulled.Up _ => ok (true, udp1)
-  | fictionet_core.layer.Pulled.Taken => ok (true, udp1)
-  | fictionet_core.layer.Pulled.Nothing => ok (false, udp1)
+  | fictionet_core.layer.Pulled.Up fu =>
+    match fu with
+    | fictionet_interface_datagrams_with_ports.FromUdp.Bound _ _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Closed _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Sent _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Reply _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Received _ _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Icmp _ _ _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.IpResult o sr =>
+      match o with
+      | none => ok (true, { self with udp := u })
+      | some «at» =>
+        match sr with
+        | fictionet_interface_datagrams.SendResult.Sent =>
+          ok (true, { self with udp := u })
+        | fictionet_interface_datagrams.SendResult.Refused why =>
+          let ue ← sockets.udp.error_of why
+          let self1 ←
+            sockets.udp.UdpSockets.note_error UdpMemoryInst
+              { self with udp := u } «at» ue
+          ok (true, self1)
+    | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
+      ok (true, { self with udp := u })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap _ _ =>
+      ok (true, { self with udp := u })
+  | fictionet_core.layer.Pulled.Taken => ok (true, { self with udp := u })
+  | fictionet_core.layer.Pulled.Nothing => ok (false, { self with udp := u })
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_heads]: loop 0:
     Source: 'stack/src/sockets/udp.rs' -/
@@ -69,24 +126,20 @@ def sockets.udp.UdpSockets.pull_heads_loop
     fictionet_interface_datagrams.TooBig) × Clause0_Entries × Std.Usize ×
     Std.Usize × Std.Usize × Std.Usize × Std.Usize)
   := do
-  let (b, u) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
-      self.udp now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then
-    sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst { self with udp := u }
-      now
+  then sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst self1 now
   else
-    if u.turn = self.udp.turn
+    if self1.udp.turn = self.udp.turn
     then
-      ok (self.set, u.rows, u.turn, u.chosen, u.source4, u.source6,
-        u.addresses, u.size4_max, u.size6_max, u.send_error, u.send_error_at,
-        u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap,
-        u.too_big, self.entries, self.count, self.queue_entries,
-        self.queue_bytes, self.payload4_max, self.payload6_max)
-    else
-      sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst
-        { self with udp := u } now
+      ok (self1.set, self1.udp.rows, self1.udp.turn, self1.udp.chosen,
+        self1.udp.source4, self1.udp.source6, self1.udp.addresses,
+        self1.udp.size4_max, self1.udp.size6_max, self1.udp.send_error,
+        self1.udp.send_error_at, self1.udp.ephemeral_key,
+        self1.udp.ephemeral_binds, self1.udp.deferred_at, self1.udp.bootstrap,
+        self1.udp.too_big, self1.entries, self1.count, self1.queue_entries,
+        self1.queue_bytes, self1.payload4_max, self1.payload6_max)
+    else sockets.udp.UdpSockets.pull_heads_loop UdpMemoryInst self1 now
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_heads]:
@@ -144,17 +197,16 @@ def sockets.udp.UdpSockets.pull_single_loop0
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  let (b, u1) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-      now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then sockets.udp.UdpSockets.pull_single_loop0 UdpMemoryInst u1 now
-  else ok u1
+  then sockets.udp.UdpSockets.pull_single_loop0 UdpMemoryInst self1 now
+  else ok self1
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]: loop 1:
@@ -166,17 +218,16 @@ def sockets.udp.UdpSockets.pull_single_loop1
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  let (b, u1) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-      now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then sockets.udp.UdpSockets.pull_single_loop1 UdpMemoryInst u1 now
-  else ok u1
+  then sockets.udp.UdpSockets.pull_single_loop1 UdpMemoryInst self1 now
+  else ok self1
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]: loop 2:
@@ -188,17 +239,16 @@ def sockets.udp.UdpSockets.pull_single_loop2
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  let (b, u1) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-      now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then sockets.udp.UdpSockets.pull_single_loop2 UdpMemoryInst u1 now
-  else ok u1
+  then sockets.udp.UdpSockets.pull_single_loop2 UdpMemoryInst self1 now
+  else ok self1
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]: loop 3:
@@ -210,17 +260,16 @@ def sockets.udp.UdpSockets.pull_single_loop3
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  let (b, u1) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-      now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then sockets.udp.UdpSockets.pull_single_loop3 UdpMemoryInst u1 now
-  else ok u1
+  then sockets.udp.UdpSockets.pull_single_loop3 UdpMemoryInst self1 now
+  else ok self1
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]: loop 4:
@@ -232,17 +281,16 @@ def sockets.udp.UdpSockets.pull_single_loop4
   {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
   Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  (u : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta Clause0_Clause0_Payload
-  Clause0_Clause0_Rows Clause0_Clause0_Addresses) (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (now : Std.U64) :
+  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
     Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   := do
-  let (b, u1) ←
-    sockets.udp.pull_once UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst u
-      now
+  let (b, self1) ← sockets.udp.UdpSockets.pull_once UdpMemoryInst self now
   if b
-  then sockets.udp.UdpSockets.pull_single_loop4 UdpMemoryInst u1 now
-  else ok u1
+  then sockets.udp.UdpSockets.pull_single_loop4 UdpMemoryInst self1 now
+  else ok self1
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::udp::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::pull_single]:
@@ -268,10 +316,7 @@ def sockets.udp.UdpSockets.pull_single
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
           self.udp.rows 0#usize
       match o with
-      | none =>
-        let u ←
-          sockets.udp.UdpSockets.pull_single_loop0 UdpMemoryInst self.udp now
-        ok { self with udp := u }
+      | none => sockets.udp.UdpSockets.pull_single_loop0 UdpMemoryInst self now
       | some s =>
         let o1 ←
           fictionet_layer_udp.Queue.front
@@ -282,27 +327,15 @@ def sockets.udp.UdpSockets.pull_single
             s.tx
         match o1 with
         | none =>
-          let u ←
-            sockets.udp.UdpSockets.pull_single_loop1 UdpMemoryInst self.udp now
-          ok { self with udp := u }
+          sockets.udp.UdpSockets.pull_single_loop1 UdpMemoryInst self now
         | some head =>
           let b1 ←
             fictionet_layer_udp.Udp.queued_is_sendable
               UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp head
           if b1
           then ok self
-          else
-            let u ←
-              sockets.udp.UdpSockets.pull_single_loop2 UdpMemoryInst 
-                self.udp now
-            ok { self with udp := u }
-    else
-      let u ←
-        sockets.udp.UdpSockets.pull_single_loop3 UdpMemoryInst self.udp now
-      ok { self with udp := u }
-  else
-    let u ←
-      sockets.udp.UdpSockets.pull_single_loop4 UdpMemoryInst self.udp now
-    ok { self with udp := u }
+          else sockets.udp.UdpSockets.pull_single_loop2 UdpMemoryInst self now
+    else sockets.udp.UdpSockets.pull_single_loop3 UdpMemoryInst self now
+  else sockets.udp.UdpSockets.pull_single_loop4 UdpMemoryInst self now
 
 end fictionet_stack

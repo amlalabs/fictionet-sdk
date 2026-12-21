@@ -53,7 +53,7 @@ inductive IngressSingleResolvingDid (tcp : sockets.TcpMemory TM TE B G C O)
       {tagged tagged' : List (Usize × Udp.Host.PendingSend)} {reports : List Ab}
       (phase : ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n a.ifaceState.stack history tagged a.sockets
         b.ifaceState.stack final tagged' b.sockets reports)
-      (entries : UdpEntriesNoted udp a.sockets.udp b.sockets.udp (udpFailureNotes reports)) :
+      (entries : UdpEntriesNoted udp a.sockets.udp b.sockets.udp (udpReportNotes reports)) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n .notices history a final b
   /-- TCP's reports, then UDP's if it was asked. -/
   | transports {history final : ColdWildcardResolvingHistory} {a b : State}

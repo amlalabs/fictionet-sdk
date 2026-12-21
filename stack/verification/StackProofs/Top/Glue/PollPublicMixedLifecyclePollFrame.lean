@@ -83,7 +83,7 @@ theorem pull_phase_pollFrame
     | false =>
       obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
       cases Library.ok_inj hpull
-      exact hm1.trans (udp_pull_all_pollFrame udpRows ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
+      exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, hmaint, _⟩ := Library.bind_ok_inv native
@@ -106,7 +106,7 @@ theorem pull_phase_pollFrame
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
       obtain ⟨n, hn⟩ := hRead
-      exact hMidFr.trans (sync_sockets_slow_pollFrame udpRows ⟨n, hMidFr.2.2.2.1.trans hn⟩ hsync)
+      exact hMidFr.trans (sync_sockets_slow_pollFrame udpRows entries ⟨n, hMidFr.2.2.2.1.trans hn⟩ hsync)
 
 private theorem tcp_step_keeps_udp_eq {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}

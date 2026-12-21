@@ -233,6 +233,8 @@ theorem retainedUdpStable_of_sync_sockets_slow
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
     {q0 : RunWithConfig} {tagged0 : List (Usize × Udp.Host.PendingSend)}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     (layerFacts : LayerFactsOf c₀ facts₀)
     (sources : StackUdpSourcesValid s.stack)
@@ -289,7 +291,7 @@ theorem retainedUdpStable_of_sync_sockets_slow
     hPreTagsLift hViewsDrained.toTableAcceptedTags
   have hTableOut : UdpSocketTableInv udp ss'.udp :=
     PollFrameInvariant.of_tableInv udp hTable
-      (sync_sockets_slow_pollFrame storage.rows ⟨n, stable.body.sim.count⟩ returned)
+      (sync_sockets_slow_pollFrame storage.rows entries ⟨n, stable.body.sim.count⟩ returned)
   have hLogEq : l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents =
       ((l ++ d.drainEvents).map RetainedUdpEvent.configured) ++ [.refresh d.lvFinal] := by
     simp [RetainedSyncSlowData.addedRetainedEvents, List.map_append, List.append_assoc]
@@ -320,6 +322,8 @@ theorem retainedUdpStable_of_retained_sync_sockets_slow
     {lPre : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {qPre : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
     (hOkOld : CfgOk cOld)
@@ -419,7 +423,7 @@ theorem retainedUdpStable_of_retained_sync_sockets_slow
   have hAccOut := retainedTableAccepted_after_unblocked hRowsOk hRec₂.count hAccChecked hUdpUnb
   have hTableOut : UdpSocketTableInv udp ss'.udp :=
     PollFrameInvariant.of_tableInv udp hTable
-      (sync_sockets_slow_pollFrame storage.rows ⟨n, pres₁.receipt.count⟩ returned)
+      (sync_sockets_slow_pollFrame storage.rows entries ⟨n, pres₁.receipt.count⟩ returned)
   exact ⟨uPre₂, presOut, hPreTags₂,
     { run := presOut.run, kept := presOut.kept
       body := .refreshed { cOld with z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } lv₂ uPre₂

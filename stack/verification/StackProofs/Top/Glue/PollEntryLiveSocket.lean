@@ -49,8 +49,8 @@ private theorem udp_cold_ready (live : UdpReady ss) {tick record answer}
     cases report <;> try (cases (Library.ok_pair_inj run).2; exact ⟨rfl, ready⟩)
     rename_i slot _ error
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, _, noted, _⟩ := socket_note_icmp_eq udp entries { ss.udp with udp := u }
-      slot error.message
+    obtain ⟨_, _, _, noted, _⟩ := socket_note_error_eq udp entries { ss.udp with udp := u }
+      slot (.Icmp error.message)
     rw [noted] at read
     cases Library.ok_inj read
     cases (Library.ok_pair_inj run).2

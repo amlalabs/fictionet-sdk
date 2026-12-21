@@ -78,8 +78,8 @@ structure PublicSourceLookupRefused (udp : sockets.UdpMemory UM UE U P Rows Addr
       { before with udp := { before.udp with udp := marked } } later reports final after.udp.udp ∧
     /- The report owed before comes first, then one for each entry taken. -/
     reports = udpSlotReports before.udp.udp ++ (first ++ later).map (·.report) ∧
-    UdpEntriesNoted udp before.udp after.udp (udpFailureNotes reports) ∧
-    after.arrived_changed = (before.arrived_changed || !(udpFailureNotes reports).isEmpty) ∧
+    UdpEntriesNoted udp before.udp after.udp (udpReportNotes reports) ∧
+    after.arrived_changed = (before.arrived_changed || marked.send_error.isSome) ∧
     ∃ failed, failed = (first ++ later).map (·.slot) ∧
       /- A row lost its first entry exactly when it held one that waited for `token`, or whose lookup had
       failed while another report was owed. -/
@@ -149,9 +149,8 @@ private theorem owed_pulls {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ :
     refine ⟨[], [], history, .done free, at_, .refl _, ?_, .done free, (fun _ no => nomatch no), free,
       fun _ => .inl rfl⟩
     unfold udpSlotReports; rw [free]; rfl
-  | @step u mid last why had owed once _ ih =>
+  | @step u mid last why p owed run _ ih =>
     rintro history set rfl at_
-    obtain ⟨p, run⟩ := pull_once_to_pull _ once
     obtain ⟨first, entries', lookups', one⟩ := publicSource_pull_owed_on_rows storage at_ owed run
     obtain rfl := one.answer
     have row : set.udp.udp.send_error_at ≠ UNFIT := by
@@ -162,7 +161,7 @@ private theorem owed_pulls {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ :
       ih (history := history.handedUp set.udp.udp why first entries' lookups')
         (set := { set with udp := { set.udp with udp := mid } }) rfl one.at_
     refine ⟨first ++ later, _, final, .pull owed run one rest, final_,
-      PublicSourceHistory.Grows.trans ⟨_, _, rfl, rfl⟩ grows, ?_, .ipRefusal owed row once run native,
+      PublicSourceHistory.Grows.trans ⟨_, _, rfl, rfl⟩ grows, ?_, .ipRefusal owed row run native,
       fun d hd => (List.mem_append.mp hd).elim (named d) (named' d), free, fun i => ?_⟩
     · rw [list, one.scan.reports rfl, List.map_append]
       unfold udpSlotReports
@@ -186,7 +185,7 @@ theorem publicSource_socket_failed_v6
   intro now token history before after initial run
   have rows := udpRowsOkOfLawful storage.rows
   obtain ⟨_, _, _, st⟩ := id initial
-  obtain ⟨marked, native, drain, noted⟩ := socket_failed_v6_entries tcp udp entries run
+  obtain ⟨marked, native, drain, arrived, noted⟩ := socket_failed_v6_entries tcp udp entries run
   obtain ⟨failed, list, answers, gone⟩ :=
     udp_failed_v6_reports_of_run rows st.body.count st.notUnfit native drain
   obtain ⟨marks, first, entries', lookups', told⟩ := publicSource_failed_v6_on_rows storage initial native
@@ -195,7 +194,7 @@ theorem publicSource_socket_failed_v6
   obtain ⟨later, reports, final, pulls, at_, grows, list', reads, named', free, kept⟩ :=
     owed_pulls storage drain (history := history.lookupLost token first entries' lookups')
       (set := { before with udp := { before.udp with udp := marked } }) rfl told.at_
-  obtain ⟨entriesNoted, arrived⟩ := noted _ reads
+  have entriesNoted := noted _ reads
   have slot : udpSlotReports marked = udpSlotReports before.udp.udp ++ first.map (·.report) := by
     cases told.scan with
     | occupied _ same_ | nothing _ _ _ same_ => rw [same_, List.map_nil, List.append_nil]; rfl

@@ -40,9 +40,9 @@ theorem PublicReached.removeUdp_returns (reached : PublicReached p before model)
   rw [run]
   simp only [Std.bind_ok, uncurry_apply_pair]
 
-theorem PublicAsk.takeUdpIcmpError_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) :
-    (PublicAsk.takeUdpIcmpError handle minted : PublicAsk p).Returns before := by
-  unfold PublicAsk.Returns sockets.udp_calls.UdpSockets.take_icmp_error
+theorem PublicAsk.takeUdpError_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) :
+    (PublicAsk.takeUdpError handle minted : PublicAsk p).Returns before := by
+  unfold PublicAsk.Returns sockets.udp_calls.UdpSockets.take_error
   rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
   · simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
@@ -72,7 +72,7 @@ theorem PublicAsk.setUdpOptions_returns (handle : sockets.UdpHandle) (minted : h
 #print axioms udp_row_of_returns
 #print axioms PublicReached.closeUdp_returns
 #print axioms PublicReached.removeUdp_returns
-#print axioms PublicAsk.takeUdpIcmpError_returns
+#print axioms PublicAsk.takeUdpError_returns
 #print axioms PublicAsk.setUdpOptions_returns
 
 end StackGlue.Poll

@@ -148,8 +148,6 @@ theorem receive_frames_keeps_udp_count
 theorem pull_phase_keeps_udp_count
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
     (ready : PrefixUdp.socketReady udp ss)
     (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) :
@@ -165,7 +163,7 @@ theorem pull_phase_keeps_udp_count
       cases failure with
       | none => cases Library.ok_inj handed; exact ih.trans (socket_unblocked_keeps_udp_count told)
       | some _ =>
-        obtain ⟨_, _, _, _, hCount⟩ := socket_failed_v6_fields tcp udp entries handed
+        obtain ⟨_, _, _, _, hCount⟩ := socket_failed_v6_fields tcp udp handed
         exact ih.trans ((socket_unblocked_keeps_udp_count told).trans hCount)
   have hMaint : ∀ {changed} {st : Stack R MB} {mid : Socks},
       Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, st, mid) →
@@ -198,7 +196,7 @@ theorem pull_phase_keeps_udp_count
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, hmaint, _⟩ := Library.bind_ok_inv native
   have hMidCount := hMaint hmaint
-  have hMidReady := PrefixUdp.maintenance_ready udpRows entries (s := s) ready hmaint
+  have hMidReady := PrefixUdp.maintenance_ready udpRows (s := s) ready hmaint
   rw [pull_phase_eq tcp udp s ss hmaint] at run
   cases changed with
   | false =>

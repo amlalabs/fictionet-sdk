@@ -169,8 +169,6 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 theorem coldWildcardMany_staged_public_pull_device_frames_ip_delta
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
@@ -187,7 +185,7 @@ theorem coldWildcardMany_staged_public_pull_device_frames_ip_delta
     ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
       final.stack target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
   obtain ⟨valid', udp', lower, afterLink, changed, pulled, drain, _, sync, _, _⟩ :=
-    coldWildcardMany_public_pull_phase_of_run storage entries addresses hSendFacts valid
+    coldWildcardMany_public_pull_phase_of_run storage addresses hSendFacts valid
       (fun path copy => by
         rcases path with rfl | ⟨_, native⟩
         · exact live.ip.stack_copied_udpSourcesValid copy
@@ -203,8 +201,6 @@ theorem coldWildcardMany_staged_public_pull_device_frames_ip_delta
 
 theorem coldWildcardMany_staged_public_pull_device_frames
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
@@ -222,13 +218,11 @@ theorem coldWildcardMany_staged_public_pull_device_frames
       final.stack target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] := by
   obtain ⟨udpOut, validOut, le, lhe, ie, ihe, reached, frames, _⟩ :=
     coldWildcardMany_staged_public_pull_device_frames_ip_delta
-      storage entries addresses hSendFacts hands ipMtu live valid initial run
+      storage addresses hSendFacts hands ipMtu live valid initial run
   exact ⟨udpOut, validOut, le, lhe, ie, ihe, reached, frames⟩
 
 theorem coldWildcardMany_staged_public_pull_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
@@ -245,7 +239,7 @@ theorem coldWildcardMany_staged_public_pull_of_run
     ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
       final.stack target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) := by
   obtain ⟨udpOut, validOut, le, lhe, ie, ihe, reached, _⟩ :=
-    coldWildcardMany_staged_public_pull_device_frames storage entries addresses hSendFacts hands ipMtu live valid initial run
+    coldWildcardMany_staged_public_pull_device_frames storage addresses hSendFacts hands ipMtu live valid initial run
   exact ⟨udpOut, validOut, le, lhe, ie, ihe, reached⟩
 
 end NativePull

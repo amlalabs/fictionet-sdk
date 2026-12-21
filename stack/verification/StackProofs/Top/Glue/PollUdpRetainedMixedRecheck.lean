@@ -180,16 +180,10 @@ theorem TableAcceptedViews.after_send_error_drain {mem : memory.Memory UM U P Ro
     TableAcceptedViews mem n u' := by
   induction hDrain with
   | done _ => exact h
-  | @step u0 u1 u2 why had hErr hPullOnce _ ih =>
+  | @step u0 u1 u2 why p hErr hPull _ ih =>
     apply ih
-    have hPull : ∃ p,
-        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-          mem u0 now = ok (p, u1) := by
-      unfold sockets.udp.pull_once at hPullOnce
-      obtain ⟨⟨p, uMid⟩, hp, hres⟩ := Library.bind_ok_inv hPullOnce
-      cases p <;>
-        (obtain ⟨-, rfl⟩ := Library.ok_pair_inj hres; exact ⟨_, hp⟩)
-    obtain ⟨p, hPull⟩ := hPull
+    change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      mem u0 now = ok (p, u1) at hPull
     by_cases hUnf : u0.send_error_at = UNFIT
     · obtain ⟨_, uMid, hDrop, _, hQf, _⟩ := pull_unfit_exact mem hErr hUnf h.1 hPull
       exact (TableAcceptedViews.after_drop_unfit hRows (u := { u0 with send_error := none }) h hDrop).after_queue_failed_v6 hRows hQf

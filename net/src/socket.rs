@@ -16,10 +16,10 @@ pub mod tcp {
 
 /// UDP sockets.
 pub mod udp {
-    pub use fictionet_interface_datagrams::DfMode;
+    pub use fictionet_interface_datagrams::{DfMode, SendRefusal};
     pub use fictionet_stack::sockets::{
-        BindError, BootstrapError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
-        UdpStatus, UdpTo,
+        BindError, BootstrapError, UdpError, UdpOptions, UdpOptionsError, UdpRecvError,
+        UdpSendError, UdpStatus, UdpTo,
     };
 }
 

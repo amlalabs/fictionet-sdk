@@ -41,8 +41,7 @@ theorem PublicSourceDraining.drain {mem : memory.Memory UM U P Rows Addr} (laws 
       fun _ => rfl, fun _ no => nomatch no⟩
     unfold udpSlotReports
     rw [free]; exact .done free
-  | @step u mid last why had owed once _ ih =>
-    obtain ⟨p, run⟩ := pull_once_to_pull mem once
+  | @step u mid last why p owed run _ ih =>
     obtain ⟨rfl, first, entries₁, lookups₁, scan, causes⟩ := st.pull_owed laws owed run (live := live)
       (fun _ => ⟨z4, z6⟩) gone
     obtain ⟨es₁, q₁, tagged₁, st₁, live₁, quiet₁⟩ := (st.slot none).scanned sendFacts scan
@@ -55,10 +54,10 @@ theorem PublicSourceDraining.drain {mem : memory.Memory UM U P Rows Addr} (laws 
       rw [List.map_append, show udpSlotReports u = [udpSlotReport u why] by unfold udpSlotReports; rw [owed]]
       by_cases unfit : u.send_error_at = UNFIT
       · rw [show udpSlotReport u why = .Sent (.Refused .DoesNotFit) by rw [udpSlotReport, ite_eq_left unfit]] at run ⊢
-        exact .unfit owed unfit once run reports
+        exact .unfit owed unfit run reports
       · rw [show udpSlotReport u why = .IpResult (some u.send_error_at) (.Refused why) by
           rw [udpSlotReport, ite_eq_right unfit]] at run ⊢
-        exact .ipRefusal owed unfit once run reports
+        exact .ipRefusal owed unfit run reports
     · rw [List.flatMap_append, PublicUdpLog.model_append, ← List.append_assoc, ← List.append_assoc]
       exact st₂
     · rw [quiet₁ fun d hd => all d (List.mem_append_left _ hd), quiet₂ fun d hd => all d (List.mem_append_right _ hd)]

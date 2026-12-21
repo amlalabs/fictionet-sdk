@@ -210,7 +210,7 @@ inductive PublicSourcePulledAll (udp : sockets.UdpMemory UM UE U P Rows Addr) (c
   /-- The loop. At its end nothing is owed. -/
   | loop {final : PublicSourceHistory} {after : UdpSocks} {reads : List (layer.Pulled Ab × Udp UM U P Rows Addr)}
       {lefts : List PublicSourcePullLeft} (slow : ¬ UdpPullAllFast (udpMemOf udp) before.udp)
-      (frame : after = { before with udp := after.udp })
+      (frame : UdpSetAfter udp before after after.udp (udpPullReports (reads.map Prod.fst)))
       (pulls : UdpPullDrain (udpMemOf udp) now (decide (n = 1#usize))
         (PublicSourcePullDid (udpMemOf udp) c₀ facts₀ n now) history before.udp reads lefts final after.udp)
       (totals : PublicSourcePullTotals (udpMemOf udp) history before.udp (reads.map Prod.fst ++ [.Nothing]) lefts final

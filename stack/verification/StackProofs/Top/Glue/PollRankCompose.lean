@@ -44,6 +44,8 @@ theorem transportRankSpec_concrete
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (hUdpEntries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -68,7 +70,7 @@ theorem transportRankSpec_concrete
   udpPullAll := by
     intro us us' hUdp pulled
     obtain ⟨_, hLive, hLe⟩ :=
-      udp_pull_all_egressWork_le udp hUdpMeta hUdpRows hSendFacts hUdp pulled
+      udp_pull_all_egressWork_le udp hUdpEntries hUdpMeta hUdpRows hSendFacts hUdp pulled
     exact ⟨hLive, hLe⟩
   lowerStepClock := by
     intro stack stack' dev dev' went step
@@ -84,6 +86,8 @@ theorem poll_egress_rank_concrete
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (hUdpEntries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -100,7 +104,7 @@ theorem poll_egress_rank_concrete
     PollEgressRank driver now tcp udp isIp udpEmpty tcpIdle live :=
   poll_egress_rank_of_split calls liveClock liveTcp liveUdp
     (transportRankSpec_concrete driver now tcp udp isIp tick hTick
-      hUdpMeta hUdpRows hSendFacts)
+      hUdpEntries hUdpMeta hUdpRows hSendFacts)
 
 private theorem first_waiting_loop_total
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -187,6 +191,8 @@ theorem egress_calls_concrete
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool)
+    (hUdpEntries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -214,9 +220,10 @@ theorem egress_calls_concrete
         iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev
           s.sockets tcpDue changed = ok (went, ifaceState, dev, socketSet, marked) ∧
         live ⟨ifaceState, dev, socketSet⟩)
-    (udpPullFrame : ∀ s out, live s →
-      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows out →
-      live { s with sockets := { s.sockets with udp := { s.sockets.udp with udp := out } } }) :
+    (udpPullFrame : ∀ s us', live s →
+      UdpSetPulled udp s.ifaceState.stack.last_now s.sockets.udp us' →
+      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows us'.udp →
+      live { s with sockets := { s.sockets with udp := us' } }) :
     EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live :=
   egress_calls_of_split
     { lowerDrain := egressCalls_lower_of_step_progress driver now retransPos lowerStepOk
@@ -226,10 +233,10 @@ theorem egress_calls_concrete
       tcpTurn := tcpTurnOk
       udpTurn := udpTurnOk
       udpPullAll := fun s hs => by
-        obtain ⟨out, ran, liveOut, _⟩ :=
-          udp_pull_all_total_and_egressWork_le udp hUdpMeta hUdpRows hSendFacts
+        obtain ⟨us', ran, pulled, liveOut, _⟩ :=
+          udp_pull_all_total_and_egressWork_le udp hUdpEntries hUdpMeta hUdpRows hSendFacts
             s.sockets.udp s.ifaceState.stack.last_now (liveUdp s hs)
-        exact ⟨{ s.sockets.udp with udp := out }, ran, udpPullFrame s out hs liveOut⟩ }
+        exact ⟨us', ran, udpPullFrame s us' hs pulled liveOut⟩ }
 
 /-- Concrete egress loop completion and `live` preservation, composing
 `egress_calls_concrete` and `poll_egress_rank_concrete`. -/
@@ -241,6 +248,8 @@ theorem egress_loop_concrete
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (hUdpEntries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -274,16 +283,17 @@ theorem egress_loop_concrete
         iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev
           s.sockets tcpDue changed = ok (went, ifaceState, dev, socketSet, marked) ∧
         live ⟨ifaceState, dev, socketSet⟩)
-    (udpPullFrame : ∀ s out, live s →
-      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows out →
-      live { s with sockets := { s.sockets with udp := { s.sockets.udp with udp := out } } }) :
+    (udpPullFrame : ∀ s us', live s →
+      UdpSetPulled udp s.ifaceState.stack.last_now s.sockets.udp us' →
+      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows us'.udp →
+      live { s with sockets := { s.sockets with udp := us' } }) :
     ∃ out changed, EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed ∧ live out :=
   let calls := egress_calls_concrete driver now tcp udp isIp udpEmpty tcpIdle
-    hUdpMeta hUdpRows hSendFacts retransPos liveUdp
+    hUdpEntries hUdpMeta hUdpRows hSendFacts retransPos liveUdp
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   egress_loop_of_ranked_progress before choice initial calls
     (poll_egress_rank_concrete driver now tcp udp isIp udpEmpty tcpIdle tick hTick
-      hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
+      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
 
 /-- Concrete public `InterfaceOf.poll` completion with the rank obligation
 discharged directly by `poll_egress_rank_concrete`. -/
@@ -295,6 +305,8 @@ theorem public_poll_concrete
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    (hUdpEntries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -330,9 +342,10 @@ theorem public_poll_concrete
         iface.egress.InterfaceOf.udp_turn input.isIp driver tcp udp s.ifaceState input.now s.dev
           s.sockets tcpDue changed = ok (went, ifaceState, dev, socketSet, marked) ∧
         live ⟨ifaceState, dev, socketSet⟩)
-    (udpPullFrame : ∀ s out, live s →
-      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows out →
-      live { s with sockets := { s.sockets with udp := { s.sockets.udp with udp := out } } })
+    (udpPullFrame : ∀ s us', live s →
+      UdpSetPulled udp s.ifaceState.stack.last_now s.sockets.udp us' →
+      UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows us'.udp →
+      live { s with sockets := { s.sockets with udp := us' } })
     (sweep : ∀ mid changed, EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty
       input.state mid input.received changed → live mid →
       ∃ swept outSockets,
@@ -341,11 +354,11 @@ theorem public_poll_concrete
     ∃ out answer, iface.InterfaceOf.poll driver tcp udp
       start.ifaceState timestamp start.dev start.sockets = ok (answer, out.toTuple) ∧ live out :=
   let calls := egress_calls_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-    hUdpMeta hUdpRows hSendFacts retransPos liveUdp
+    hUdpEntries hUdpMeta hUdpRows hSendFacts retransPos liveUdp
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   public_poll_of_ranked_progress prepared choice initial calls
     (poll_egress_rank_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle tick hTick
-      hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
+      hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock liveTcp liveUdp)
     sweep
 
 #print axioms transportRankSpec_concrete

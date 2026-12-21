@@ -16,13 +16,10 @@ namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 local notation "UdpState" => Udp UM U P Rows Addr
+local notation "UdpTakes" =>
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
 
 private abbrev rowsPl (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- Whether a pull answered something. -/
-private def answered : layer.Pulled Ab → Bool
-  | .Nothing => false
-  | _ => true
 
 /-- What one pull leaves. -/
 structure UdpPulledOnce (mem : memory.Memory UM U P Rows Addr) (n : Usize) (now : U64) (u : UdpState) (had : Bool)
@@ -84,15 +81,16 @@ private theorem deferral_keeps (laws : RowsOk (rowsPl mem)) {n i : Usize} {u s1 
     exact ⟨⟨reads.count, reads.views, reads.addresses, reads.bootstrap⟩,
       show udpEgressWork mem n now s1 ≤ _ from udp_select_work_le laws table free_ select, .inr ⟨rfl, (udp_select_keeps laws table.count select).1⟩⟩
 
-theorem udp_pull_once_returns (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+/-- One pull, by UDP itself. -/
+theorem udp_pull_lowers (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst) (laws : RowsOk (rowsPl mem)) {n : Usize} {u : UdpState}
     (table : UdpTableReads mem n u) (now : U64) :
-    ∃ had next, sockets.udp.pull_once mem u now = ok (had, next) ∧ UdpPulledOnce mem n now u had next := by
+    ∃ p next, (UdpTakes mem).pull u now = ok (p, next) ∧ UdpPulledOnce mem n now u (pullAnswers p) next := by
   cases owed : u.send_error with
   | some why =>
-    obtain ⟨had, next, run, scanned⟩ := pull_owed_returns laws table owed now
+    obtain ⟨p, next, run, scanned⟩ := pull_owed_returns laws table owed now
     suffices less : udpEgressWork mem n now next < udpEgressWork mem n now u from
-      ⟨had, next, run, scanned.table, Nat.le_of_lt less, .inl less⟩
+      ⟨p, next, run, scanned.table, Nat.le_of_lt less, .inl less⟩
     refine lex_lt ?_ (free_le mem n now next)
     have one : errs u = 1 := by unfold errs; rw [owed]
     have most := errs_le next
@@ -110,14 +108,9 @@ theorem udp_pull_once_returns (metas : Lawful mem.coreconvertAsRefSelf_MetaSlice
       have frame := select.frame
       unfold UdpPullFrame at frame
       rw [frame]; exact owed
-    have once : sockets.udp.pull_once mem u now = ok (answered p, next) := by
-      unfold sockets.udp.pull_once
-      rw [show Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-        mem u now = _ from pull, Std.bind_ok]
-      cases p <;> rfl
-    refine ⟨_, next, once, ?_⟩
+    refine ⟨p, next, pull, ?_⟩
     have quiet : ok ((layer.Pulled.Nothing : layer.Pulled Ab), s1) = ok (p, next) →
-        UdpPulledOnce mem n now u (answered p) next := by
+        UdpPulledOnce mem n now u (pullAnswers p) next := by
       intro equal
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj equal
       exact ⟨table1, udp_select_work_le laws table owed select, .inr ⟨rfl, turn⟩⟩
@@ -163,6 +156,20 @@ theorem udp_pull_once_returns (metas : Lawful mem.coreconvertAsRefSelf_MetaSlice
               have equal' : burst mem n { s1 with rows := t } = burst mem n { s1 with rows := rows' } := equal
               omega
 
+/-- One pull of the socket set. -/
+theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (storage : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize}
+    {us : sockets.udp.UdpSockets UM UE U P Rows Addr}
+    (table : UdpTableReads udp.fictionet_layer_udpmemoryMemoryInst n us.udp) (now : U64) :
+    ∃ had next, sockets.udp.UdpSockets.pull_once udp us now = ok (had, next) ∧
+      UdpPulledOnce udp.fictionet_layer_udpmemoryMemoryInst n now us.udp had next.udp := by
+  obtain ⟨p, out, pull, left⟩ := udp_pull_lowers (Lawful.of_chain storage.metas) (udpRowsOkOfLawful storage.rows) table now
+  obtain ⟨next, once, after⟩ := pull_once_of_pull entries us pull
+  exact ⟨_, next, once, by rw [after.udp_eq]; exact left⟩
+
+#print axioms udp_pull_lowers
 #print axioms udp_pull_once_returns
 
 end StackGlue.Poll

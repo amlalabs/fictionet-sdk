@@ -82,7 +82,7 @@ theorem NativeUdpFacadeCall.rows_of_run
     obtain ⟨sameUdp, _, reached⟩ := udpSockets_set_options_preserves_tableInv entries table tag ran
     exact ⟨reached, sameUdp ▸ UdpRowsExtEq.refl _ _⟩
   | takeIcmpError handle answer ran =>
-    obtain ⟨sameUdp, _, reached⟩ := udpSockets_take_icmp_error_preserves_tableInv entries table tag ran
+    obtain ⟨sameUdp, _, reached⟩ := udpSockets_take_error_preserves_tableInv entries table tag ran
     exact ⟨reached, sameUdp ▸ UdpRowsExtEq.refl _ _⟩
   | bindRefused _ _ _ ran unchanged =>
     have reached := (udpSockets_bind_preserves_tableInv laws.rows table tag ran).1

@@ -584,7 +584,7 @@ end MixedLifecycleSequenceInduction
 #print axioms PublicMixedLifecycleStep.of_udp_close_empty_reset
 #print axioms PublicMixedLifecycleStep.of_udp_remove_empty_reset
 #print axioms PublicMixedLifecycleStep.of_udp_set_options
-#print axioms PublicMixedLifecycleStep.of_udp_take_icmp_error
+#print axioms PublicMixedLifecycleStep.of_udp_take_error
 #print axioms admitted_mixed_lifecycle_sequence
 #print axioms admitted_mixed_lifecycle_then_poll_native_tx
 #print axioms admitted_mixed_lifecycle_then_poll_exact_tx

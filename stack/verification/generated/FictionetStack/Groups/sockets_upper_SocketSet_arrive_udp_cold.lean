@@ -17,10 +17,11 @@ public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_c55109f799daa171
 public import FictionetLayerUdp.Groups.Udp_queue_arrival
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_udp_UdpSockets_note_error
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
-public import FictionetStack.Groups.sockets_udp_UdpSockets_note_icmp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -98,8 +99,9 @@ def sockets.upper.SocketSet.arrive_udp_cold
         })
     | fictionet_interface_datagrams_with_ports.FromUdp.Icmp handle _ te =>
       let us ←
-        sockets.udp.UdpSockets.note_icmp UdpMemoryInst
-          { self.udp with udp := u } handle te.message
+        sockets.udp.UdpSockets.note_error UdpMemoryInst
+          { self.udp with udp := u } handle (sockets.udp.UdpError.Icmp
+          te.message)
       ok (none, { self with udp := us, arrived_changed := true })
     | fictionet_interface_datagrams_with_ports.FromUdp.IpResult _ _ =>
       ok (none,

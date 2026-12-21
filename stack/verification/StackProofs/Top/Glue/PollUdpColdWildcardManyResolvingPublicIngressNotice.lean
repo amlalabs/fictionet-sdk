@@ -92,18 +92,18 @@ theorem ColdWildcardResolvingNotices.appended {before after : Socks}
     obtain ⟨added, lookupAdded, events, log⟩ := ih
     exact ⟨_, _, events.trans (ColdWildcardEgressEvents.append_assoc ..), log.trans (List.append_assoc ..)⟩
 
-/-- The entries take one note for each `AddressUnreachable6` the loop pulled. -/
+/-- The entries take one note for each refusal of a socket's datagram the loop pulled. -/
 theorem ColdWildcardResolvingNotices.entries {before after : Socks}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (steps : ColdWildcardResolvingNotices tcp udp c₀ facts₀ n now link ip history tagged before
       link' ip' history' tagged' after reports) :
-    UdpEntriesNoted udp before.udp after.udp (udpFailureNotes reports) := by
+    UdpEntriesNoted udp before.udp after.udp (udpReportNotes reports) := by
   induction steps with
   | stop _ _ => exact .of_udp entries rfl
   | taken _ _ step _ ih | notice _ _ _ _ step _ ih => exact step.entries.trans ih
   | failed _ _ _ _ refusals _ step _ ih =>
-    rw [udpFailureNotes_append]
+    rw [udpReportNotes_append]
     exact refusals.entries.trans (step.entries.trans ih)
 
 #print axioms coldWildcardResolving_drain_link_up_steps

@@ -445,8 +445,6 @@ theorem emptyRoutes_staged_outer_pull_phase
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (laws : EmptyRouteConfigBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ StackUdpSourcesValid)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s next : iface.InterfaceOf R MB} {ss after : Socks} {control : Control} {udpEmpty : Bool}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
@@ -469,7 +467,7 @@ theorem emptyRoutes_staged_outer_pull_phase
       (udpEmpty = true →
         after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) ∧
       AdmittedStagedOuter bundle laws.linkLaws next.stack final := by
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready.socketsReady ran
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows ready.socketsReady ran
   have readyStackAfter := (pull_phase_keeps_ready tcp udp ran ready.lowerReady).1
   have native := ran
   unfold iface.InterfaceOf.pull_phase at native
@@ -504,7 +502,7 @@ theorem emptyRoutes_staged_outer_pull_phase
         AdmittedStagedOuter bundle laws.linkLaws lower current := by
       split at drain
       · obtain ⟨cur, rCur, relCur, readyCur, clk, trn, _, tNot, uNot, stCur⟩ :=
-          admitted_staged_outer_drain_link_up (linkLaws := laws.linkLaws) tcpRows udpRows entries
+          admitted_staged_outer_drain_link_up (linkLaws := laws.linkLaws) tcpRows udpRows
             prior related ready st drain
         exact ⟨cur, rCur, relCur, readyCur, clk, trn, tNot, uNot, stCur⟩
       · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj drain
@@ -552,7 +550,7 @@ theorem emptyRoutes_staged_outer_pull_phase
       have result := Library.ok_inj ran
       simp only [Prod.mk.injEq] at result
       obtain ⟨rfl, rfl, rfl⟩ := result
-      have readyMiddle := PrefixUdp.maintenance_ready udpRows entries (s := s) ready.socketsReady maintained
+      have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) ready.socketsReady maintained
       obtain ⟨final, finalReach, finalRows, stFinal⟩ :=
         emptyRoutes_staged_outer_sync_sockets_slow laws tcpRows phaseReach maintainedRows
           ⟨readyMiddle, readyStackAfter, clock.symm ▸ ready.lastNowLeMax, sources⟩ contextMtu stMaint synced

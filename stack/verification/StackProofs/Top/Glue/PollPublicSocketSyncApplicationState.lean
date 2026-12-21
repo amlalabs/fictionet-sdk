@@ -58,9 +58,11 @@ structure PublicSyncTcp (tcp : sockets.TcpMemory TM TE B G C O) (s : iface.Inter
 /-- The sources, addresses and limits a slow sync installed in the UDP sockets. -/
 structure PublicSyncUdp (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : iface.InterfaceOf R MB)
     (before after : UdpSocks) : Prop where
-  /-- The entries, where a user reads an ICMP error, get nothing from the drains. -/
   facade : after = { before with
-    udp := after.udp, payload4_max := after.payload4_max, payload6_max := after.payload6_max }
+    udp := after.udp, entries := after.entries
+    payload4_max := after.payload4_max, payload6_max := after.payload6_max }
+  /-- The entries, where a user reads an error, take IP's refusals from the drains. -/
+  noted : UdpSyncNoted udp s before after
   host : after.udp = { before.udp with
     rows := after.udp.rows, source4 := (udpSyncLive s.stack).s4, source6 := s.stack.sources.2
     addresses := after.udp.addresses, size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2

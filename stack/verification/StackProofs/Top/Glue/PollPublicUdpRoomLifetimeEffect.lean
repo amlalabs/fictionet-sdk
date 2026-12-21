@@ -242,7 +242,7 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
   | setOptions handle options answer ran =>
     exact .steady (udpSockets_set_options_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
   | takeIcmpError handle answer ran =>
-    exact .steady (udpSockets_take_icmp_error_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
+    exact .steady (udpSockets_take_error_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
   | recv handle answer ran => exact .steady (udpSockets_recv_steady storage ran) fun _ _ h => h.elim
   | recvSlice handle out written answer ran => exact .steady (udpSockets_recv_slice_steady storage ran) fun _ _ h => h.elim
 
@@ -337,7 +337,7 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
   | poll timestamp answer ran => exact quiet (public_poll_udp_aged storage entriesLaw ran).steady
   | pollEgress timestamp answer ran => exact quiet (public_poll_egress_udp_aged storage entriesLaw ran).steady
   | pollIngress timestamp answer ran => exact quiet (public_poll_ingress_single_udp_aged storage entriesLaw ran).steady
-  | sync ran rest => exact quiet (public_sync_udp_aged storage ran).steady
+  | sync ran rest => exact quiet (public_sync_udp_aged storage entriesLaw ran).steady
   | maintenance timestamp ran rest =>
     have same_ : after.sockets = before.sockets := by rw [rest]
     rw [same_]; exact quiet (.refl _)

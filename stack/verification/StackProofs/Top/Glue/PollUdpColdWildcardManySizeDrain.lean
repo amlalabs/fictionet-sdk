@@ -137,8 +137,7 @@ theorem ColdWildcardManyPendingSync.drain_send_errors_ordered
     exact ⟨.done free, .nil _ _, by rw [← free],
       by simpa [coldWildcardOrdinaryReports, pullHistoryOfReports] using ps,
       hSlot free, rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
-  | @step u mid final why had owed once rest ih =>
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
+  | @step u mid final why p owed pull rest ih =>
     obtain ⟨report, es₁, q₁, tagged₁, tracked₁, refusal₁, drops₁, rfl, hOwed, owed₁, gone₁, frame₁,
       ps₁, sound₁, live₁, stay₁⟩ := ps.pull_report_step hRows hSendFacts hPhase owed pull
     obtain ⟨es₂, q₂, tagged₂, tracked₂, drops₂, reports₂, gone₂, frame₂, ps₂, sound₂, live₂, stay₂⟩ :=
@@ -159,13 +158,13 @@ theorem ColdWildcardManyPendingSync.drain_send_errors_ordered
           simp [coldWildcardOwed, owed, atUnfit]
         obtain rfl := (Prod.mk.inj (List.cons.inj (hOwed.symm.trans hReport)).1).1
         rw [hReport]
-        exact .unfit owed atUnfit once pull reports₂
+        exact .unfit owed atUnfit pull reports₂
       · have hReport : coldWildcardOwed u refusal =
             [(.IpResult (some u.send_error_at) (.Refused why), refusal.map Prod.fst)] := by
           simp [coldWildcardOwed, owed, atUnfit]
         obtain rfl := (Prod.mk.inj (List.cons.inj (hOwed.symm.trans hReport)).1).1
         rw [hReport]
-        exact .ipRefusal owed atUnfit once pull reports₂
+        exact .ipRefusal owed atUnfit pull reports₂
     · rw [frame₁] at frame₂; exact frame₂
     · simpa only [coldWildcardOrdinaryReports, pullHistoryOfReports, List.filter_append,
         List.map_append, List.flatMap_append, List.append_assoc] using ps₂

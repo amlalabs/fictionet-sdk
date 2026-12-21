@@ -535,8 +535,6 @@ theorem stagedOuter_drain_link_up
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpRows : RowsLawful TcpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {next : Stack R MB} {before after : Socks} {control : Control}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s before control joined)
@@ -557,7 +555,7 @@ theorem stagedOuter_drain_link_up
       (joinedView s (socketWithRows before joined.upper.first.rows) control) := by
     rw [← hView0]; exact Reach.start
   obtain ⟨_, drain, stopped, clock, turn, due, tcpNotice, udpNotice⟩ :=
-    drain_link_up_reaches tcp udp (control := control) hReach0 native (failed_v6_report_reaches entries)
+    drain_link_up_reaches tcp udp (control := control) hReach0 native failed_v6_report_reaches
   have hFinalReach : PollReach tcp udp (openPollApi tcp udp deviceMtu) joined
       (joinedView { s with stack := next } (socketWithRows after written) control) :=
     idle_link_pull_reaches drain stopped
@@ -595,7 +593,7 @@ theorem stagedOuter_drain_link_up
               (socketWithRows before joined.upper.first.rows) control) := by
           rw [hTargetView]; exact Reach.start
         obtain ⟨_, drainT, stoppedT, _, _, _, _, _⟩ :=
-          drain_link_up_reaches tcp udp (control := control) hReachT0 hNativeT (failed_v6_report_reaches entries)
+          drain_link_up_reaches tcp udp (control := control) hReachT0 hNativeT failed_v6_report_reaches
         exact (layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv hOuterT)
           (idle_link_pull_reaches drainT stoppedT)).outerInv
   exact ⟨_, prior.append (with_addressed_config_api hFinalReach allowTcp), ⟨kept, rfl⟩,

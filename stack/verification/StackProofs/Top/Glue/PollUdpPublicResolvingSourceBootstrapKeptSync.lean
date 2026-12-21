@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptDrops
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptBind
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptRooms
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 
 /-! # The whole slow sync
 
@@ -178,58 +179,18 @@ theorem bootstrapUdp_drain (storage : UdpStorageLaws mem) {now : U64} (drain : U
   | done _ => intro entries table plain; exact ⟨[], table, plain, .refl⟩
   | step owed pull _ ih =>
     intro entries table plain
-    obtain ⟨p, ran⟩ := pull_once_to_pull mem pull
+    obtain ⟨p, ran⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, pull⟩
     have kept := holders_pull storage table plain owed ran
     obtain ⟨_, gone, _, table₁, plain₁, _⟩ := bootstrapUdp_pull_owed storage table plain owed ran
     obtain ⟨rest, table₂, plain₂, kept₂⟩ := ih table₁ plain₁
     exact ⟨gone ++ rest, by rw [bootstrapUdpGone_append]; exact table₂, plain₂, kept.trans kept₂⟩
 
-/-- `sync_sockets_slow` writes no entry of the UDP table. -/
-theorem sync_sockets_slow_udp_entries {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : iface.InterfaceOf R MB}
-    {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') : ss'.udp.entries = ss.udp.entries := by
-  unfold iface.InterfaceOf.sync_sockets_slow Stack.impl.sources Stack.impl.sizes
-    Stack.impl.last_now Stack.impl.addresses Stack.impl.config_gen at run
-  rcases hsrc : s.stack.sources with ⟨v4, v6⟩
-  rcases hsz : s.stack.sizes with ⟨s4, s6⟩
-  rw [hsrc, hsz] at run
-  simp only [Std.bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨udp1, sizes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  have first : udp1.entries = ss.udp.entries := by
-    unfold sockets.udp.UdpSockets.set_sizes at sizes
-    obtain ⟨_, loop, sizes⟩ := Library.bind_ok_inv sizes
-    obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-    obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-    obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-    obtain ⟨_, _, sizes⟩ := Library.bind_ok_inv sizes
-    obtain rfl := Library.ok_inj sizes
-    obtain ⟨_, _, rest⟩ := set_sizes_loop0_to_drain udp s.stack.last_now _ _ loop
-    simp_all
-  rw [← first]
-  unfold sockets.upper.SocketSet.unblocked_cold at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, clear, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  unfold sockets.udp.UdpSockets.unblock at clear
-  split at clear
-  · unfold sockets.udp.UdpSockets.unblock_cold at clear
-    obtain ⟨_, _, clear⟩ := Library.bind_ok_inv clear
-    obtain rfl := Library.ok_inj clear
-    rfl
-  · obtain rfl := Library.ok_inj clear
-    rfl
-
 /-- The whole slow sync: some first datagrams leave, in the order `gone`, and the other
 records, the queues and the reserved rooms stay. -/
 theorem bootstrapUdp_sync_slow {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) {s : iface.InterfaceOf R MB}
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {s : iface.InterfaceOf R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} (kept : UdpBootstrapKept udp n entries ss.udp)
     (reads : ∀ written, udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok written →
       ∃ a, ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst written a)
@@ -263,9 +224,17 @@ theorem bootstrapUdp_sync_slow {tcp : sockets.TcpMemory TM TE B G C O} {udp : so
   obtain ⟨table₅, plain₅⟩ := bootstrapUdp_unblocked storage table₄ plain₄ clear
   refine ⟨gone₁ ++ gone₂ ++ gone₃, ?_, plain₅, ?_⟩
   · rw [bootstrapUdpGone_append, bootstrapUdpGone_append]; exact table₅
-  · have same_ := sync_sockets_slow_udp_entries run
-    refine kept.rooms.carried (fun es i entry read at_ _ => ⟨es, entry, by rw [← same_]; exact read, at_, rfl⟩)
+  · have aged := udpSyncSlow_aged storage entriesLaw run
+    refine kept.rooms.carried (fun new i entry read at_ _ => ?_)
       fun i row _ _ read held _ _ _ _ => ?_
+    · obtain ⟨old, _, oldRead, _, _⟩ := entriesLaw ss.udp.entries
+      obtain ⟨_, again, size, each⟩ := aged.entries old oldRead
+      obtain rfl := Library.ok_inj (again.symm.trans read)
+      have lt : i < old.val.length := lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp at_).1 size
+      obtain ⟨_, here, one⟩ := each i old.val[i] (List.getElem?_eq_getElem lt)
+      obtain rfl := Option.some.inj (here.symm.trans at_)
+      refine ⟨old, _, oldRead, List.getElem?_eq_getElem lt, ?_⟩
+      rcases one with same_ | ⟨_, _, same_⟩ <;> rw [same_]
     obtain ⟨mid, read', held'⟩ := (before_.trans held₄).row i row read held
     exact holders_unblocked storage table₄.count clear i mid read' held'
 

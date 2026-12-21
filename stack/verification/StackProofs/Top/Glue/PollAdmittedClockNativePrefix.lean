@@ -183,7 +183,7 @@ theorem admitted_poll_before_egress_native
         (fun _ => ⟨mIp, mEth⟩) rel0 q0 rdy0 stO0 received
     obtain ⟨final, pullReach, keptRows, pullReady, pullNow, _, pullChg, pullClk, _, pullMed,
       due, reports, tcpNot, udpNot, udpEmp, pullSt⟩ :=
-      admitted_staged_outer_pull_phase laws tcpRows udpRows entries rxReach rxRows rxReady
+      admitted_staged_outer_pull_phase laws tcpRows udpRows rxReach rxRows rxReady
         (fun d => by rw [rxCtx]; exact mtu0 d) rxSt copyValid pulled
     have keptMed := pullMed.trans rxMed
     refine ⟨frames, control', final, dev0 ▸ trace, flag, pullReach,
@@ -211,7 +211,7 @@ theorem admitted_poll_before_egress_native
         admitted_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
           cfgReady cfgMtu cfgSt initBoot
       obtain ⟨_, r2, rel2, ready2, pNow, pCtx, pChg, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
-        admitted_staged_outer_pull_phase laws tcpRows udpRows entries r1 rel1
+        admitted_staged_outer_pull_phase laws tcpRows udpRows r1 rel1
           { cfgReady with socketsReady := uRdy1 } cfgMtu st1 copyValid initPull
       obtain ⟨_, r3, rel3, uRdy3, _, t3, u3, st3⟩ :=
         admitted_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
@@ -225,7 +225,7 @@ theorem admitted_poll_before_egress_native
       obtain ⟨_, r6, rel6, ready6, clearClock, st6⟩ :=
         admitted_acquiring4_by_rows laws r5 rel5 ready5 st5 clrAcq
       obtain ⟨final, r7, rel7, ready7, finNow, _, finChg, finClk, _, _, finDue, reports, tNot, uNot, _, st7⟩ :=
-        admitted_staged_outer_pull_phase laws tcpRows udpRows entries r6 rel6 ready6
+        admitted_staged_outer_pull_phase laws tcpRows udpRows r6 rel6 ready6
           (fun d => by rw [rxCtx, pCtx]; exact cfgMtu d) st6 copyValid finPull
       refine ⟨frames, control', final, trace, flag, r7,
         ⟨⟨rel7, ready7.socketsReady⟩, ⟨by rw [finClk, clearClock, rxClk, acqClock, pClk]; exact cfgInv.lastNowLeMax,

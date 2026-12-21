@@ -71,7 +71,7 @@ def sockets.udp.UdpSockets.remove
               with
               tag := 0#u64,
               state := sockets.Use.Leaving,
-              icmp := none,
+              error := none,
               pending := sockets.udp.Pending.NONE
           })
       ok (as_mut_back s1)

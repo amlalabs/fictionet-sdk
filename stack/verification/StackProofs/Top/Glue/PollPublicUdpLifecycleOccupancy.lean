@@ -68,7 +68,7 @@ structure UdpSocketOccupiedTable (udp : sockets.UdpMemory UM UE U P Rows Addr)
           sockets.tag_of us.set entry.generation = ok entry.tag ∧ entry.tag ≠ 0#u64
       | .Free => entry.tag = 0#u64 ∧
           ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize
-      | .Leaving => entry.tag = 0#u64 ∧ entry.icmp = none ∧ entry.pending = sockets.udp.Pending.NONE
+      | .Leaving => entry.tag = 0#u64 ∧ entry.error = none ∧ entry.pending = sockets.udp.Pending.NONE
 
 theorem UdpSocketOccupiedTable.count_le_capacity
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}

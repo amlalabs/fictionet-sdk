@@ -157,7 +157,7 @@ private theorem payload_max_returns (size most : Usize) : ∃ max, sockets.udp.p
 private theorem set_sizes_returns {us : p.UdpTable} {n : Usize} (table : UdpTableReads UdpMem n us.udp)
     (size4 size6 : Usize) (now : U64) :
     ∃ next, sockets.udp.UdpSockets.set_sizes p.udp us size4 size6 now = ok next ∧ UdpTableReads UdpMem n next.udp := by
-  obtain ⟨first, drains1, table1, free1⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table
+  obtain ⟨_, first, pulls1, table1, free1⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table
   obtain ⟨sized, sizes, table2⟩ : ∃ sized, fictionet_layer_udp.Udp.set_sizes UdpMem first size4 size6 = ok sized ∧
       UdpTableReads UdpMem n sized := by
     unfold fictionet_layer_udp.Udp.set_sizes
@@ -166,16 +166,15 @@ private theorem set_sizes_returns {us : p.UdpTable} {n : Usize} (table : UdpTabl
       (u := { first with size4_max := size4, size6_max := size6, send_error := none })
       ⟨table1.count, table1.views, table1.addresses, table1.bootstrap⟩ rfl
     exact ⟨sized, run, scanned.table⟩
-  obtain ⟨last, drains2, table3, _⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table2
+  obtain ⟨mid, out0, _, after1, loop0, set0, _⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls1 us rfl
+  obtain ⟨_, last, pulls2, table3, _⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table2
   obtain ⟨max4, limits4⟩ := payload_max_returns size4 fictionet_layer_udp.LENGTH4_MAX
   obtain ⟨max6, limits6⟩ := payload_max_returns size6 fictionet_layer_udp.LENGTH6_MAX
-  refine ⟨{ us with udp := last, payload4_max := max4, payload6_max := max6 }, ?_, table3⟩
-  unfold sockets.udp.UdpSockets.set_sizes
-  rw [show sockets.udp.UdpSockets.set_sizes_loop0 p.udp us now = _ from set_sizes_loop0_of_drain p.udp drains1 us,
-    Std.bind_ok]
-  simp only [uncurry_apply_pair]
-  erw [sizes]
-  simp only [Std.bind_ok, limits4, limits6, set_sizes_loop1_of_drain p.udp drains2, uncurry_apply_pair]
+  obtain ⟨next, _, out1, after2, _, _, loop1, set1⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls2
+    { mid with udp := sized, payload4_max := max4, payload6_max := max6 } rfl
+  refine ⟨next, ?_, by rw [after2.udp_eq]; exact table3⟩
+  rw [set_sizes_eq, loop0, Std.bind_ok, set0, after1.udp_eq, sizes, Std.bind_ok, limits4, Std.bind_ok, limits6,
+    Std.bind_ok, loop1, Std.bind_ok, set1]
 
 private theorem aux_bit : ∃ bit, AUX_GEN_BIT = ok bit := by
   unfold AUX_GEN_BIT

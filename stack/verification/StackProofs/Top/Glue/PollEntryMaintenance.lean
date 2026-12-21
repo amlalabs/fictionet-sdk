@@ -26,7 +26,7 @@ local notation "Layers" => Joined R MB TM UM B G C O U P D A
 
 local notation "mem" => udp.fictionet_layer_udpmemoryMemoryInst
 
-include udpRows entries in
+include udpRows in
 /-- Native maintenance carries the UDP queue facts through reports and size refresh even
 if the TCP cache represents a deferred transport. -/
 theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R MB} {changed}
@@ -42,7 +42,7 @@ theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R 
   obtain ⟨rfl, rfl, rfl⟩ := eq
   have ready : PrefixUdp mem middle.udp.count middle.udp.udp := by
     split at branch
-    · exact PrefixUdp.drain_link_ready udpRows entries live branch
+    · exact PrefixUdp.drain_link_ready udpRows live branch
     · cases (Library.ok_pair_inj branch).2
       exact live
   unfold sockets.upper.SocketSet.pull_transports at pull
@@ -58,7 +58,7 @@ theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R 
     cases Library.ok_inj pull
     exact ready.pull_all_ready udpRows pulled
 
-include udpRows entries in
+include udpRows in
 /-- The native pull phase carries UDP readiness through an optional configuration refresh. -/
 theorem PrefixUdp.pull_phase_ready {s s' : iface.InterfaceOf R MB} {udpEmpty : Bool}
     (live : PrefixUdp mem ss.udp.count ss.udp.udp)
@@ -67,7 +67,7 @@ theorem PrefixUdp.pull_phase_ready {s s' : iface.InterfaceOf R MB} {udpEmpty : B
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, middle⟩, maintained, _⟩ := Library.bind_ok_inv native
-  have ready := PrefixUdp.maintenance_ready udpRows entries (s := s) live maintained
+  have ready := PrefixUdp.maintenance_ready udpRows (s := s) live maintained
   rw [pull_phase_eq tcp udp s ss maintained] at run
   cases changed with
   | false =>
@@ -115,8 +115,6 @@ theorem PrefixSockets.pull {now}
     cases Library.ok_inj run
     exact ⟨cache, PrefixUdp.pull_all_ready udpRows live.ready pull⟩
 
-include entries
-
 theorem PrefixSockets.maintenance {s : iface.InterfaceOf R MB} {out : Stack R MB} {changed}
     (live : PrefixSockets tcp udp s.stack.last_now ss)
     (run : Stack.poll_maintenance_now upperOps s.stack ss = ok (changed, out, after))
@@ -135,7 +133,7 @@ theorem PrefixSockets.maintenance {s : iface.InterfaceOf R MB} {out : Stack R MB
   apply PrefixSockets.pull tcpRows udpRows _ pull
   rw [← same, clock]
   split at branch
-  · exact PrefixSockets.drain udpRows entries live branch
+  · exact PrefixSockets.drain udpRows live branch
   · cases (Library.ok_pair_inj branch).2
     exact live
 
@@ -151,10 +149,10 @@ theorem PrefixLive.maintenance {layers : Layers → Prop} {s : iface.InterfaceOf
       (joinedView { s with stack := out } after control) := by
   have before : PrefixSockets tcp udp s.stack.last_now ss :=
     ⟨live.cache, live.udpCount, live.udpNoNamed⟩
-  have result := PrefixSockets.maintenance tcpRows udpRows entries (s := s) before run clock
+  have result := PrefixSockets.maintenance tcpRows udpRows (s := s) before run clock
   exact ⟨rfl, reached, result.cache, result.ready.readable, result.ready.empty⟩
 
-omit tcpRows udpRows entries in
+omit tcpRows udpRows in
 private theorem PrefixLive.replayed {layers : Layers → Prop}
     {s out : iface.InterfaceOf R MB} {control joined}
     (live : PrefixLive tcp udp layers s ss control joined)
@@ -165,6 +163,7 @@ private theorem PrefixLive.replayed {layers : Layers → Prop}
   intro tick later
   exact live.cache tick (by rwa [clock] at later)
 
+include entries in
 /-- The common entry invariant supplies all scheduling and bookkeeping
 fields for both ordinary polls and polls acquiring an IPv4 address. -/
 theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : Layers}
@@ -190,7 +189,7 @@ theorem PrefixLive.of_operations {Q X : Type} {api : Api Layers Q X} {initial : 
     liveArrive := fun _ _ _ _ _ _ _ _ _ _ live run step related =>
       PrefixLive.arrive udpRows entries live run step related
     liveMaint := fun _ _ _ _ _ _ _ _ live run reached clock =>
-      PrefixLive.maintenance tcpRows udpRows entries live run reached clock
+      PrefixLive.maintenance tcpRows udpRows live run reached clock
   }
 
 #print axioms PrefixLive.of_operations

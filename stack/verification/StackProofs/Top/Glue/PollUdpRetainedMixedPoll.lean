@@ -114,7 +114,7 @@ theorem mixed_poll_pre_ingress_slow_sync_retained
     · exact (hNeGen hEq).elim
     · exact hS
   obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, hTablePre, hQuietPre, _, _⟩ :=
-    retainedUdpStable_of_sync_sockets_slow storage addresses layerFacts hSrcValid stable hAcc0 hTable hSync1
+    retainedUdpStable_of_sync_sockets_slow storage entries addresses layerFacts hSrcValid stable hAcc0 hTable hSync1
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries hTable hNoBoot returned
   have hComp := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows)
@@ -202,7 +202,7 @@ theorem mixed_poll_post_ingress_slow_sync_retained
   have hFr1 : UdpSocketsPollFrame udp start.sockets.udp fac.preSynced.udp := by
     rcases fac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hS1⟩
     · rw [hEq1]; exact .refl _
-    · exact sync_sockets_slow_pollFrame storage.rows ⟨n0, hCnt0⟩ hS1
+    · exact sync_sockets_slow_pollFrame storage.rows entries ⟨n0, hCnt0⟩ hS1
   have hTable1 := PollFrameInvariant.of_tableInv udp hTable hFr1
   obtain ⟨n1, hCnt1, _⟩ := hTable1.count
   have hMedSpec := is_ip_medium_spec fac.mediumEq
@@ -214,7 +214,7 @@ theorem mixed_poll_post_ingress_slow_sync_retained
   have hTableMaint := PollFrameInvariant.of_tableInv udp hTableRx
     (poll_maintenance_now_pollFrame storage.rows entries ⟨nRx, hCntRx⟩ fac.maintained)
   obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, _, hQuietOut, _, _⟩ :=
-    retainedUdpStable_of_sync_sockets_slow storage addresses layerFacts hSrcValid hStabM hAccM hTableMaint hSync2
+    retainedUdpStable_of_sync_sockets_slow storage entries addresses layerFacts hSrcValid hStabM hAccM hTableMaint hSync2
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries hTable hNoBoot returned
   have hComp := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows)
@@ -391,7 +391,7 @@ theorem mixed_poll_retained_configure_then_second_poll
     · exact (hNeGen hEq).elim
     · exact hS
   obtain ⟨uPre₂, pres₂, hPreTags₂, hStab₂, hTablePre₂, hQuiet₂, _⟩ :=
-    retainedUdpStable_of_retained_sync_sockets_slow storage addresses hSrcValid
+    retainedUdpStable_of_retained_sync_sockets_slow storage entries addresses hSrcValid
       hOkOld hCntPre₁ hPreTags₁ hCap0 hEph0 hSlots0 hBoot0 hStable₁ pres₁ hQuiet₁ hTable₁ hFits hSync2
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries
     (start := ⟨s₂, dev₁, ss₁⟩) hTable₁ hNoBoot returned₂

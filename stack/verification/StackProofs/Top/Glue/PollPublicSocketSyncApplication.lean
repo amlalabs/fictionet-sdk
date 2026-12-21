@@ -29,8 +29,8 @@ private theorem drains_nothing {s : iface.InterfaceOf R MB}
     generalize (coldWildcardOwed ss.udp.udp refusal ++ coldWildcardDropReports pre).map Prod.fst = reports at receipt
     cases receipt.preDrain with
     | done _ => rfl
-    | unfit pending _ _ _ _ => rw [free] at pending; cases pending
-    | ipRefusal pending _ _ _ _ => rw [free] at pending; cases pending
+    | unfit pending _ _ _ => rw [free] at pending; cases pending
+    | ipRefusal pending _ _ _ => rw [free] at pending; cases pending
   cases pre with
   | nil => rfl
   | cons _ _ => simp [coldWildcardDropReports] at none_
@@ -41,7 +41,7 @@ private theorem udp_done {s : iface.InterfaceOf R MB}
     (ret : SyncSocketsSlowReturn tcp udp s ss ss')
     (table : UdpSyncedTable udp.fictionet_layer_udpmemoryMemoryInst (udpSyncLive s.stack) drops
       ss.udp.udp ss'.udp.udp) : PublicSyncUdp udp s ss.udp ss'.udp :=
-  ⟨congrArg (·.udp) ret.fields, table.fields, table.addresses, ret.payload4, ret.payload6⟩
+  ⟨congrArg (·.udp) ret.fields, ret.noted, table.fields, table.addresses, ret.payload4, ret.payload6⟩
 
 /-- The call while wildcards may wait for lookups, with no premise on what the
 sockets owe or wait for. -/

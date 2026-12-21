@@ -120,7 +120,7 @@ inductive ColdWildcardResolvingPullPhase (tcp : sockets.TcpMemory TM TE B G C O)
       {notices : List Ab} {transports synced : List TransportReport}
       (notice : ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n start.stack history tagged before
         lower noticed tagged' notified notices)
-      (entries : UdpEntriesNoted udp before.udp notified.udp (udpFailureNotes notices))
+      (entries : UdpEntriesNoted udp before.udp notified.udp (udpReportNotes notices))
       (transport : ColdWildcardResolvingTransportsPulled tcp udp c₀ facts₀ n lower.last_now noticed notified taken
         pulled transports)
       (refreshed : Stack.sync6 lower = ok (changed, final.stack))

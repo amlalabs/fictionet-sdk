@@ -56,7 +56,7 @@ theorem publicSource_pull_all_on_rows (storage : UdpStorageLaws (udpMemOf udp))
         obtain ⟨left, after, did⟩ := publicSource_pull_did (set := { before with udp := { before.udp with udp := u } })
           storage sendFacts at_ read
         exact ⟨left, after, did, did.at_⟩) initial run with
-    ⟨fast, rfl⟩ | ⟨slow, frame, rows, reads, lefts, final, count', pulls, at_⟩
+    ⟨fast, rfl⟩ | ⟨slow, rows, reads, lefts, final, frame, count', pulls, at_⟩
   · exact ⟨history, .fast fast, initial, [], [], (List.append_nil _).symm, (List.append_nil _).symm⟩
   · obtain rfl : rows = n := Library.ok_inj (count'.symm.trans count)
     have totals := pulls.total (Total := PublicSourcePullTotals (udpMemOf udp)) (fun did => did.total)

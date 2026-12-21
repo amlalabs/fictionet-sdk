@@ -23,7 +23,7 @@ theorem PrefixUdp.error_drain {mem : fictionet_layer_udp.memory.Memory UM U P D 
   induction run with
   | done => exact ⟨live, rfl, rfl⟩
   | step err once _ ih =>
-    obtain ⟨_, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨kept, eq, chosen⟩ := PrefixUdp.pull_error law live err pull
     obtain ⟨final, stamp, pick⟩ := ih kept
     exact ⟨final, stamp.trans eq, pick.trans chosen⟩
@@ -33,20 +33,18 @@ namespace PrefixSockets
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P D A}
   {now : U64} {ss after : sockets.SocketSet TM UM TE B G C O UE U P D A}
   (rows : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
-  (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
 
 local notation "Ready" => PrefixSockets tcp udp now
 local notation "upperOps" => socketUpper tcp udp
 local notation "mem" => udp.fictionet_layer_udpmemoryMemoryInst
 
-include rows entries
+include rows
 
 private theorem failed_udp_ready (live : PrefixUdp mem ss.udp.count ss.udp.udp) {tick hop}
     (run : (upperOps).failed_v6 ss tick hop = ok after) :
     PrefixUdp mem after.udp.count after.udp.udp ∧ after.udp.udp.deferred_at = ss.udp.udp.deferred_at ∧
       after.udp.udp.chosen = ss.udp.udp.chosen := by
-  obtain ⟨middle, _, failed, drain, count⟩ := socket_failed_v6_fields tcp udp entries run
+  obtain ⟨middle, _, failed, drain, count⟩ := socket_failed_v6_fields tcp udp run
   change (udpLayerTakes mem).LayerInst.failed_v6 ss.udp.udp tick hop = ok middle at failed
   obtain ⟨kept, eq, chosen⟩ := PrefixUdp.failed_v6 rows live failed
   obtain ⟨final, stamp, pick⟩ := PrefixUdp.error_drain rows kept drain
@@ -57,7 +55,7 @@ theorem failed_udp (live : Ready ss) {tick hop}
     (run : (upperOps).failed_v6 ss tick hop = ok after) :
     PrefixUdp mem after.udp.count after.udp.udp ∧ after.udp.udp.deferred_at = ss.udp.udp.deferred_at ∧
       after.udp.udp.chosen = ss.udp.udp.chosen :=
-  failed_udp_ready rows entries live.ready run
+  failed_udp_ready rows live.ready run
 
 theorem drain_loop (live : Ready ss) {start ip out tick}
     (run : StackEffect.DrainRun (R := R) (MB := MB) upperOps tick start ip ss out) :
@@ -70,7 +68,7 @@ theorem drain_loop (live : Ready ss) {start ip out tick}
     apply unblocked_of_udp rows _ told
     cases failure with
     | none => cases Library.ok_inj handed; exact live.ready
-    | some => exact (failed_udp rows entries live handed).1
+    | some => exact (failed_udp rows live handed).1
 
 theorem drain (live : Ready ss) {s lower : Stack R MB}
     (run : Stack.drain_link_up upperOps s ss = ok (lower, after)) :
@@ -79,7 +77,7 @@ theorem drain (live : Ready ss) {s lower : Stack R MB}
   obtain ⟨⟨l, i, last⟩, drain, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2
-  exact drain_loop rows entries live
+  exact drain_loop rows live
     ((StackEffect.drain_link_up_loop_iff upperOps s.link s.ip ss s.last_now (l, i, after)).1 drain)
 
 private theorem drain_loop_udp_ready (live : PrefixUdp mem ss.udp.count ss.udp.udp)
@@ -94,7 +92,7 @@ private theorem drain_loop_udp_ready (live : PrefixUdp mem ss.udp.count ss.udp.u
     apply (unblocked_of_udp (now := tick) rows _ told).ready
     cases failure with
     | none => cases Library.ok_inj handed; exact live
-    | some => exact (failed_udp_ready rows entries live handed).1
+    | some => exact (failed_udp_ready rows live handed).1
 
 /-- Native link report draining preserves UDP readiness independently of the TCP wake. -/
 theorem _root_.StackGlue.Poll.PrefixUdp.drain_link_ready
@@ -105,7 +103,7 @@ theorem _root_.StackGlue.Poll.PrefixUdp.drain_link_ready
   obtain ⟨⟨l, i, last⟩, drain, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2
-  exact drain_loop_udp_ready rows entries live
+  exact drain_loop_udp_ready rows live
     ((StackEffect.drain_link_up_loop_iff upperOps s.link s.ip ss s.last_now (l, i, after)).1 drain)
 
 #print axioms PrefixUdp.error_drain

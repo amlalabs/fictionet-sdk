@@ -20,74 +20,13 @@ local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 local notation "UdpSockets" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "ops" => mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-private theorem udp_pull_heads_count {before after : UdpSockets} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_heads udp before tick = ok after) :
-    after.count = before.count := by
-  unfold sockets.udp.UdpSockets.pull_heads at run
-  obtain ⟨result, ran, rest⟩ := Library.bind_ok_inv run
-  have stays : ∀ (u : UdpSockets) res, sockets.udp.UdpSockets.pull_heads_loop udp u tick = ok res →
-      res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.count := by
-    apply sockets.udp.UdpSockets.pull_heads_loop.fixpoint_induct udp tick
-      (motive := fun loop => ∀ u res, loop u = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.count)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih u res ran
-      obtain ⟨⟨more, u'⟩, _, ran⟩ := Library.bind_ok_inv ran
-      cases more with
-      | true => exact ih { u with udp := u' } res ran
-      | false =>
-        change (if u'.turn = u.udp.turn then _ else _) = ok res at ran
-        split at ran
-        · cases Library.ok_inj ran
-          rfl
-        · exact ih { u with udp := u' } res ran
-  have counted := stays before result ran
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := result
-  cases Library.ok_inj rest
-  exact counted
-
 /-- The native facade keeps the number of named UDP sockets when it
 drains reports, in both the one-row path and the general loop. -/
 theorem udp_pull_all_preserves_count {before after : UdpSockets} {tick : U64}
     (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
-    after.count = before.count := by
-  unfold sockets.udp.UdpSockets.pull_all at run
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv run
-  split at ran
-  · unfold sockets.udp.UdpSockets.pull_single at ran
-    dsimp only at ran
-    split at ran
-    · split at ran
-      · obtain ⟨row, _, ran⟩ := Library.bind_ok_inv ran
-        cases row with
-        | none =>
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          cases Library.ok_inj ran
-          rfl
-        | some sock =>
-          obtain ⟨head, _, ran⟩ := Library.bind_ok_inv ran
-          cases head with
-          | none =>
-            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-            cases Library.ok_inj ran
-            rfl
-          | some packet =>
-            obtain ⟨sendable, _, ran⟩ := Library.bind_ok_inv ran
-            cases sendable with
-            | true =>
-              cases Library.ok_inj ran
-              rfl
-            | false =>
-              obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-              cases Library.ok_inj ran
-              rfl
-      · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-        cases Library.ok_inj ran
-        rfl
-    · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      cases Library.ok_inj ran
-      rfl
-  · exact udp_pull_heads_count ran
+    after.count = before.count :=
+  let ⟨_, _, noted⟩ := pull_all_pulled run
+  noted.count_eq
 
 namespace PrefixUdp
 

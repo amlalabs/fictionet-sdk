@@ -259,10 +259,9 @@ theorem ColdWildcardManyResolvingState.drain_failed {mem : memory.Memory UM U P 
     exact ⟨.done free, .nil _ _ _, by rw [← free],
       by simpa [coldWildcardOrdinaryReports, pullHistoryOfReports, coldWildcardDropReports] using st, rfl,
       fun _ => rfl⟩
-  | @step start mid final why had owed once rest ih =>
+  | @step start mid final why p owed pull rest ih =>
     subst installed
     have owed : u.send_error = some why := owed
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
     obtain ⟨old, pullOld, next, o4, o6, oa⟩ := udp_pull_error_sources_commute mem owed pull
     obtain ⟨es₁, q₁, tagged₁, tracked₁, lookups₁, refusal₁, drops₁, rfl, atRow, hOwed, owed₁, gone₁, frame₁, st₁,
       live₁, quiet₁⟩ := st.pull_report_step rows phases owed pullOld
@@ -276,7 +275,7 @@ theorem ColdWildcardManyResolvingState.drain_failed {mem : memory.Memory UM U P 
     rw [all_]
     refine ⟨?_, gone₁.append gone₂, ?_, ?_, live₂.trans live₁, fun all => ?_⟩
     · rw [List.map_append, hOwed]
-      exact .ipRefusal owed atRow once pull reports₂
+      exact .ipRefusal owed atRow pull reports₂
     · rw [next, frame₁] at frame₂; exact frame₂
     · rw [o4, o6, oa] at st₂
       simpa only [coldWildcardOrdinaryReports, pullHistoryOfReports, List.filter_append,

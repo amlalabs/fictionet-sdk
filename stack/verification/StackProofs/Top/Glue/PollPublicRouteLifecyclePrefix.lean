@@ -78,8 +78,6 @@ theorem routeLifecycle_staged_outer_pull_phase
     (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
     (hInvPred : UdpCountInvariant socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s after : iface.InterfaceOf R MB} {ss next : Socks} {control : Control} {udpEmpty : Bool}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s ss control joined)
@@ -106,8 +104,8 @@ theorem routeLifecycle_staged_outer_pull_phase
         next.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp next.udp = ok false) ∧
       AdmittedStagedOuter bundle laws.linkLaws after.stack final := by
   have hFinalPred : socketPred next :=
-    hInvPred hSock (pull_phase_keeps_udp_count udpRows entries ready.socketsReady run)
-  have readyAfter := PrefixUdp.pull_phase_ready udpRows entries ready.socketsReady run
+    hInvPred hSock (pull_phase_keeps_udp_count udpRows ready.socketsReady run)
+  have readyAfter := PrefixUdp.pull_phase_ready udpRows ready.socketsReady run
   have readyStackAfter := (pull_phase_keeps_ready tcp udp run ready.lowerReady).1
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
@@ -142,7 +140,7 @@ theorem routeLifecycle_staged_outer_pull_phase
         AdmittedStagedOuter bundle laws.linkLaws low0 current := by
       split at drain
       · obtain ⟨cur, rCur, relCur, readyCur, clk, trn, _, tNot, uNot, stCur⟩ :=
-          admitted_staged_outer_drain_link_up (linkLaws := laws.linkLaws) tcpRows udpRows entries
+          admitted_staged_outer_drain_link_up (linkLaws := laws.linkLaws) tcpRows udpRows
             prior related ready st drain
         exact ⟨cur, rCur, relCur, readyCur, clk, trn, tNot, uNot, stCur⟩
       · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj drain
@@ -165,7 +163,7 @@ theorem routeLifecycle_staged_outer_pull_phase
       · exact Or.inr ⟨t₀, by rw [clockSame]; exact ht₀, hClk0⟩
   obtain ⟨midJoined, midReach, midRows, midClock, midTurn, midSources, midReports, midTcp, midUdp,
     midQuiet, midSt⟩ := maintStep
-  have midReady := PrefixUdp.maintenance_ready udpRows entries (s := s) ready.socketsReady maintained
+  have midReady := PrefixUdp.maintenance_ready udpRows (s := s) ready.socketsReady maintained
   have readyFinal (clockEq : after.stack.last_now = s.stack.last_now) (sourceEq : after.stack = lower) :
       AdmittedNativePollReady udp after next :=
     ⟨readyAfter, readyStackAfter, clockEq.symm ▸ ready.lastNowLeMax, sourceEq.symm ▸ midSources⟩
@@ -176,7 +174,7 @@ theorem routeLifecycle_staged_outer_pull_phase
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
-      exact pull_phase_keeps_udp_count udpRows entries ready.socketsReady native
+      exact pull_phase_keeps_udp_count udpRows ready.socketsReady native
     | true =>
       simp only [↓reduceIte] at run
       obtain ⟨needs, -, run⟩ := Library.bind_ok_inv run
@@ -184,13 +182,13 @@ theorem routeLifecycle_staged_outer_pull_phase
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
         obtain ⟨_, _, rfl⟩ := run
-        exact pull_phase_keeps_udp_count udpRows entries ready.socketsReady native
+        exact pull_phase_keeps_udp_count udpRows ready.socketsReady native
       | true =>
         simp only [↓reduceIte] at run
         obtain ⟨_, hsync, run⟩ := Library.bind_ok_inv run
         simp only [ok.injEq, Prod.mk.injEq] at run
         obtain ⟨_, _, rfl⟩ := run
-        have hAll := pull_phase_keeps_udp_count udpRows entries ready.socketsReady native
+        have hAll := pull_phase_keeps_udp_count udpRows ready.socketsReady native
         have hSyncC := (sync_socket_fields udpRows midReady hsync).2.1
         exact hSyncC.symm.trans hAll
   have hMidPred : socketPred middle := hInvPred hSock hMidCount
@@ -399,7 +397,7 @@ theorem routeLifecycle_poll_before_egress_native
         (fun _ => ⟨mIp, mEth⟩) rel0 q0 rdy0 stO0 received
     obtain ⟨final, pullReach, keptRows, pullReady, pullPred, pullNow, _, pullChg, pullClk, _, pullMed,
       due, reports, tcpNot, udpNot, udpEmp, pullSt⟩ :=
-      routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows entries rxReach rxRows rxReady
+      routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows rxReach rxRows rxReady
         rxPred (fun d => by rw [rxCtx]; exact mtu0 d) rxSt copyValid pulled
     have keptMed := pullMed.trans rxMed
     refine ⟨frames, control', final, dev0 ▸ trace, flag, pullReach,
@@ -427,7 +425,7 @@ theorem routeLifecycle_poll_before_egress_native
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
           cfgReady hSock cfgMtu cfgSt initBoot
       obtain ⟨_, r2, rel2, ready2, pred2, pNow, pCtx, pChg, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
-        routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows entries r1 rel1
+        routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows r1 rel1
           { cfgReady with socketsReady := uRdy1 } (hInvPred hSock c1) cfgMtu st1 copyValid initPull
       obtain ⟨_, r3, rel3, uRdy3, _, t3, u3, c3, st3⟩ :=
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 pred2
@@ -468,7 +466,7 @@ theorem routeLifecycle_poll_before_egress_native
             u3.trans (u2.trans (u1.trans quiet.2))⟩ ready4 st4 received
       obtain ⟨_, r6, rel6, ready6, clearClock, st6⟩ := acqStep r5 rel5 ready5 st5 clrAcq
       obtain ⟨final, r7, rel7, ready7, pred7, finNow, _, finChg, finClk, _, _, finDue, reports, tNot, uNot, _, st7⟩ :=
-        routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows entries r6 rel6 ready6 pred5
+        routeLifecycle_staged_outer_pull_phase laws hInvPred tcpRows udpRows r6 rel6 ready6 pred5
           (fun d => by rw [rxCtx, pCtx]; exact cfgMtu d) st6 copyValid finPull
       refine ⟨frames, control', final, trace, flag, r7,
         ⟨⟨rel7, ready7.socketsReady⟩, ⟨by rw [finClk, clearClock, rxClk, acqClock, pClk]; exact cfgInv.lastNowLeMax,

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsUdpPullOnce
 import StackProofs.Top.Glue.PollReturnsSteps
+import StackProofs.Top.Glue.SocketUdpDrains
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
 
@@ -23,23 +24,25 @@ private abbrev memOf (udp : sockets.UdpMemory UM UE U P Rows Addr) := udp.fictio
 open sockets.udp.UdpSockets
 
 /-- The five loops of `pull_single`, which are one loop in Rust. -/
-private structure SingleLoops (udp : sockets.UdpMemory UM UE U P Rows Addr) (u : UdpState) (now : U64) (out : UdpState) :
+private structure SingleLoops (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpSocks) (now : U64) (out : UdpSocks) :
     Prop where
-  zero : pull_single_loop0 udp u now = ok out
-  one : pull_single_loop1 udp u now = ok out
-  two : pull_single_loop2 udp u now = ok out
-  three : pull_single_loop3 udp u now = ok out
-  four : pull_single_loop4 udp u now = ok out
+  zero : pull_single_loop0 udp us now = ok out
+  one : pull_single_loop1 udp us now = ok out
+  two : pull_single_loop2 udp us now = ok out
+  three : pull_single_loop3 udp us now = ok out
+  four : pull_single_loop4 udp us now = ok out
 
-private theorem single_loops_return (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp)) {n : Usize} (now : U64) :
-    ∀ {u : UdpState}, UdpTableReads (memOf udp) n u → ∃ out, SingleLoops udp u now out ∧
-      UdpTableReads (memOf udp) n out ∧ udpEgressWork (memOf udp) n now out ≤ udpEgressWork (memOf udp) n now u := by
-  intro u
-  induction rank : udpEgressWork (memOf udp) n now u using Nat.strong_induction_on generalizing u with
+private theorem single_loops_return (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp))
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize} (now : U64) :
+    ∀ {us : UdpSocks}, UdpTableReads (memOf udp) n us.udp → ∃ out, SingleLoops udp us now out ∧
+      UdpTableReads (memOf udp) n out.udp ∧
+      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp := by
+  intro us
+  induction rank : udpEgressWork (memOf udp) n now us.udp using Nat.strong_induction_on generalizing us with
   | _ rank ih =>
     intro table
-    obtain ⟨had, next, once, left⟩ := udp_pull_once_returns (Lawful.of_chain storage.metas)
-      (udpRowsOkOfLawful storage.rows) table now
+    obtain ⟨had, next, once, left⟩ := udp_pull_once_returns storage entries table now
     have most_ := left.most
     rw [rank] at most_
     cases had with
@@ -62,22 +65,23 @@ private theorem single_loops_return (storage : StackEffect.StorageSliceVec.UdpSt
       · rw [pull_single_loop3.eq_def]; simp only [once, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]; exact loops.three
       · rw [pull_single_loop4.eq_def]; simp only [once, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]; exact loops.four
 
-private theorem heads_return (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp)) {n : Usize} (now : U64) :
+private theorem heads_return (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp))
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize} (now : U64) :
     ∀ {us : UdpSocks}, UdpTableReads (memOf udp) n us.udp →
-      ∃ out, pull_heads udp us now = ok { us with udp := out } ∧ UdpTableReads (memOf udp) n out ∧
-        udpEgressWork (memOf udp) n now out ≤ udpEgressWork (memOf udp) n now us.udp := by
+      ∃ out, pull_heads udp us now = ok out ∧ UdpTableReads (memOf udp) n out.udp ∧
+        udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp := by
   intro us
   induction rank : udpEgressWork (memOf udp) n now us.udp using Nat.strong_induction_on generalizing us with
   | _ rank ih =>
     intro table
-    obtain ⟨had, next, once, left⟩ := udp_pull_once_returns (Lawful.of_chain storage.metas)
-      (udpRowsOkOfLawful storage.rows) table now
+    obtain ⟨had, next, once, left⟩ := udp_pull_once_returns storage entries table now
     have most_ := left.most
     rw [rank] at most_
-    have again : udpEgressWork (memOf udp) n now next < udpEgressWork (memOf udp) n now us.udp →
-        ∃ out, pull_heads udp { us with udp := next } now = ok { us with udp := out } ∧
-          UdpTableReads (memOf udp) n out ∧ udpEgressWork (memOf udp) n now out ≤ udpEgressWork (memOf udp) n now next := fun less =>
-      ih _ (by rw [← rank]; exact less) (us := { us with udp := next }) rfl left.table
+    have again : udpEgressWork (memOf udp) n now next.udp < udpEgressWork (memOf udp) n now us.udp →
+        ∃ out, pull_heads udp next now = ok out ∧ UdpTableReads (memOf udp) n out.udp ∧
+          udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now next.udp := fun less =>
+      ih _ (by rw [← rank]; exact less) rfl left.table
     cases had with
     | true =>
       obtain less | ⟨no, _⟩ := left.ends
@@ -90,7 +94,7 @@ private theorem heads_return (storage : StackEffect.StorageSliceVec.UdpStorageLa
       simp only [once, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
       exact run
     | false =>
-      by_cases turn : next.turn = us.udp.turn
+      by_cases turn : next.udp.turn = us.udp.turn
       · refine ⟨next, ?_, left.table, most_⟩
         unfold pull_heads
         rw [pull_heads_loop.eq_def]
@@ -116,31 +120,36 @@ private theorem queued_sendable_returns {n : Usize} {u : UdpState} (table : UdpT
   simp only [Udp.queued_is_sendable, source, Std.bind_ok, ready]
   split <;> exact ⟨_, rfl⟩
 
-/-- UDP's reports, taken until it answers nothing. The entries of the table stay. -/
-theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp)) {n : Usize} {us : UdpSocks}
+/-- UDP's reports, taken until it answers nothing. IP's refusals are noted in the entries. -/
+theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp))
+    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize} {us : UdpSocks}
     (table : UdpTableReads (memOf udp) n us.udp) (now : U64) :
-    ∃ out, pull_all udp us now = ok { us with udp := out } ∧ UdpTableReads (memOf udp) n out ∧
-      udpEgressWork (memOf udp) n now out ≤ udpEgressWork (memOf udp) n now us.udp := by
+    ∃ out, pull_all udp us now = ok out ∧ UdpSetPulled udp now us out ∧ UdpTableReads (memOf udp) n out.udp ∧
+      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp := by
+  suffices returns : ∃ out, pull_all udp us now = ok out ∧ UdpTableReads (memOf udp) n out.udp ∧
+      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp from
+    let ⟨out, run, reads⟩ := returns; ⟨out, run, pull_all_pulled run, reads⟩
   unfold pull_all sockets.udp.UdpSockets.rows
   rw [show (memOf udp).fictionet_corelayerRowsSelf_RowsSocketInst.count us.udp.rows = ok n from table.count, Std.bind_ok]
   split
   swap
-  · exact heads_return storage now table
+  · exact heads_return storage entries now table
   rename_i one
-  obtain ⟨out, loops, reads⟩ := single_loops_return storage now table
+  obtain ⟨out, loops, reads⟩ := single_loops_return storage entries now table
   unfold pull_single
   dsimp only
   cases core.option.Option.is_none us.udp.send_error with
-  | false => exact ⟨out, by simp only [Bool.false_eq_true, ↓reduceIte, loops.four, Std.bind_ok], reads⟩
+  | false => exact ⟨out, by simp only [Bool.false_eq_true, ↓reduceIte, loops.four], reads⟩
   | true =>
   by_cases idle : us.udp.deferred_at = core.num.U64.MAX
   swap
-  · exact ⟨out, by simp only [↓reduceIte, idle, loops.three, Std.bind_ok], reads⟩
+  · exact ⟨out, by simp only [↓reduceIte, idle, loops.three], reads⟩
   simp only [↓reduceIte, idle]
   obtain ⟨found, _, acc⟩ := (udpRowsOkOfLawful storage.rows).law.agree us.udp.rows 0#usize
   rw [acc.row, Std.bind_ok]
   cases found with
-  | none => exact ⟨out, by simp only [loops.zero, Std.bind_ok], reads⟩
+  | none => exact ⟨out, by simp only [loops.zero], reads⟩
   | some sock =>
     obtain ⟨es, met, pay, view⟩ := table.views 0#usize sock (by rw [one]; decide) acc.row
     cases es with
@@ -153,8 +162,8 @@ theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLa
         (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst view
       simp only [front, checked, Std.bind_ok]
       cases b with
-      | true => exact ⟨us.udp, by simp, table, Nat.le_refl _⟩
-      | false => exact ⟨out, by simp only [Bool.false_eq_true, ↓reduceIte, loops.two, Std.bind_ok], reads⟩
+      | true => exact ⟨us, by simp, table, Nat.le_refl _⟩
+      | false => exact ⟨out, by simp only [Bool.false_eq_true, ↓reduceIte, loops.two], reads⟩
 
 theorem udp_waiting_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaws (memOf udp)) {n : Usize} {us : UdpSocks}
     (table : UdpTableReads (memOf udp) n us.udp) : ∃ waits, waiting udp us = ok waits := by
@@ -199,7 +208,7 @@ theorem udp_waiting_returns (storage : StackEffect.StorageSliceVec.UdpStorageLaw
 variable (p : PublicProfile)
 
 theorem udp_pull_returns_tables : UdpPullReturns p := fun now tables => by
-  obtain ⟨_, run, reads, _⟩ := udp_pull_all_returns p.storage.udpLayer tables.udp now
+  obtain ⟨_, run, _, reads, _⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries tables.udp now
   exact ⟨_, run, reads⟩
 
 theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
@@ -207,7 +216,7 @@ theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
 
 /-- At one clock the pull leaves UDP no more to do. -/
 theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ table run => by
-  obtain ⟨_, ran, _, most⟩ := udp_pull_all_returns p.storage.udpLayer (us := us) table tick
+  obtain ⟨_, ran, _, _, most⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries (us := us) table tick
   obtain rfl := Library.ok_inj (ran.symm.trans run)
   exact most
 
@@ -219,7 +228,7 @@ theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => 
     | true => exact ⟨_, rfl, live.of_host rfl⟩
     | false => exact ⟨_, rfl, live⟩
   obtain ⟨waits, reads⟩ := udp_waiting_returns p.storage.udpLayer tables.udp
-  obtain ⟨_, all, udp, _⟩ := udp_pull_all_returns p.storage.udpLayer tables.udp now
+  obtain ⟨_, all, _, udp, _⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries tables.udp now
   obtain ⟨quiet, asks⟩ : ∃ quiet, (if core.option.Option.is_none ss.udp.udp.send_error then do
       let b ← sockets.udp.UdpSockets.waiting p.udp ss.udp
       ok (decide ¬ b = true) else ok false) = ok quiet := by

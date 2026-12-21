@@ -78,7 +78,7 @@ inductive ColdWildcardResolvingGuardedPull (udp : sockets.UdpMemory UM UE U P Ro
       (tcpNext : tx.Stack.tcp_first state.ifaceState.stack = ok true)
       (clock : Stack.impl.last_now state.ifaceState.stack = ok state.ifaceState.stack.last_now)
       (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp state.ifaceState.stack.last_now = ok after)
-      (frame : after = { state.sockets.udp with udp := after.udp })
+      (frame : UdpSetAfter udp state.sockets.udp after after.udp (udpPullReports (reads.map (·.answer))))
       (done : ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
         state.ifaceState.stack.last_now history final state.sockets.udp.udp after.udp reads last)
       (atReady : ready { state with sockets := { state.sockets with udp := after } })

@@ -252,7 +252,7 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
   | done free => intro why _ owed; rw [free] at owed; cases owed
   | @step u mid out _ _ _ once rest ih =>
     intro why count owed atRow
-    obtain ⟨_, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     have ran := pull
     rw [pull_ip_refusal_effect mem u now owed atRow] at ran
     obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv ran
@@ -262,7 +262,7 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
     · cases rest with
       | step owed' => cases owed'
       | done free =>
-        exact ⟨[], none_, .ipRefusal owed atRow once pull (.done free), rfl, rfl,
+        exact ⟨[], none_, .ipRefusal owed atRow pull (.done free), rfl, rfl,
           fun _ h => (by cases h), fun _ _ => rfl⟩
     · have owed' : _ = some fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 :=
         congrArg (·.send_error) fields
@@ -274,7 +274,7 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
         obtain ⟨_, sk, read', _, waits⟩ := (tail.mem_iff i).mp h
         obtain rfl := Option.some.inj (Library.ok_inj (left.at_.symm.trans read'))
         cases waits
-      refine ⟨i :: failed, list _ tail, .ipRefusal owed atRow once pull reports,
+      refine ⟨i :: failed, list _ tail, .ipRefusal owed atRow pull reports,
         heads.cons ?_ read left notLater⟩
       rw [fields]
 

@@ -377,9 +377,9 @@ impl Run<'_> {
                     }
                     // A datagram longer than the path takes does not go: the
                     // program is told what does, and sends that.
-                    while let Some(mtu) = self.hosts[0].udp_path_mtu(flow.at[0]) {
-                        let headers = if self.plan.v6 { 48 } else { 28 };
-                        flow.size = flow.size.min(mtu.saturating_sub(headers)).max(1);
+                    let ip = if self.plan.v6 { 40 } else { 20 };
+                    while let Some(mtu) = self.hosts[0].udp_path_mtu(flow.at[0], ip) {
+                        flow.size = flow.size.min(mtu.saturating_sub(ip + 8)).max(1);
                     }
                     while let Some((data, _)) = self.hosts[1].udp_recv(flow.at[1]) {
                         if mismatch(i as u64, 0, &data).is_some() {

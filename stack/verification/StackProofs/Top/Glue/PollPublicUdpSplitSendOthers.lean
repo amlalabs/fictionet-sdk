@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendRun
 import FictionetLayerUdp.Groups.Udp_refuse
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
-import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_icmp_error
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
 
@@ -111,12 +111,12 @@ theorem udpSockets_set_options_kept {udp : sockets.UdpMemory UM UE U P Rows Addr
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
       exact UdpSplitEntryWritten.kept_pending (udpSplitEntryWritten_of_back readEs keepEs at_ _) rfl rfl rfl
 
-theorem udpSockets_take_icmp_error_kept {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
+theorem udpSockets_take_error_kept {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
-    (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp before handle = ok (answer, after)) :
+    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
+    (ran : sockets.udp_calls.UdpSockets.take_error udp before handle = ok (answer, after)) :
     UdpReservationsKept udp before after := by
-  unfold sockets.udp_calls.UdpSockets.take_icmp_error at ran
+  unfold sockets.udp_calls.UdpSockets.take_error at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
   cases r with
   | Err _ =>

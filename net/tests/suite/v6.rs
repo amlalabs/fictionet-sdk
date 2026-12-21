@@ -17,6 +17,7 @@ use fictionet_net::{Limits, Net, TcpListener, TcpStream};
 type V6Net = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
+use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint,
@@ -468,6 +469,9 @@ fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
             .take_error()
             .unwrap()
             .expect("each waiting datagram gets an ICMPv6 error");
+        let UdpError::Icmp(error) = error else {
+            panic!("not an ICMP error: {error:?}");
+        };
         assert_eq!((error.kind, error.code), (1, 3));
         assert!(socket.take_error().unwrap().is_none());
     }
@@ -798,6 +802,26 @@ fn router_advertisement_mtu_above_interface_is_ignored() {
     assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
 }
 
+/// A datagram queued while it fit, dropped when the link's MTU fell below
+/// it, is a refusal its socket reads (Linux's error queue, local origin
+/// `EMSGSIZE` with the MTU): it is not lost without a word.
+#[test]
+fn a_queued_datagram_the_link_no_longer_carries_is_a_refusal_its_socket_reads() {
+    use fictionet_interface_datagrams::SendRefusal;
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    let ua = w.a.bind_udp(5000).unwrap();
+    w.a.udp_mut(&ua)
+        .send_to(&[7; 1300], IpEndpoint::from((v6(B), 5001)))
+        .unwrap();
+    offer_router_mtu(&mut w, 1280);
+    assert_eq!(
+        w.a.udp_mut(&ua).take_error().unwrap(),
+        Some(UdpError::Refused(SendRefusal::TooLarge(1240)))
+    );
+    assert_eq!(w.a.udp_mut(&ua).take_error().unwrap(), None, "read once");
+}
+
 #[test]
 fn a_router_advertisement_s_mtu_is_used() {
     // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
@@ -1070,6 +1094,9 @@ fn exhausted_neighbour_resolution_reports_the_datagram_before_router_failover() 
             .take_error()
             .unwrap()
             .expect("the offer tied to the first router was refused");
+    let UdpError::Icmp(error) = error else {
+        panic!("not an ICMP error: {error:?}");
+    };
     assert_eq!((error.kind, error.code), (1, 3));
     assert!(
         !w.log.borrow().iter().any(|f| is_ns_from_a_for(f, second)),

@@ -45,7 +45,7 @@ theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).2; rfl
 
-theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp))
+theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {cfg : iface.InterfaceOf R MB} {before after : Socks}
     (ran : iface.InterfaceOf.sync_sockets tcp udp cfg before = ok after) : UdpTableAged udp before.udp after.udp := by
   unfold iface.InterfaceOf.sync_sockets at ran
@@ -53,7 +53,7 @@ theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp))
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   cases needs with
   | false => cases Library.ok_inj ran; exact .refl _
-  | true => exact udpSyncSlow_aged storage ran
+  | true => exact udpSyncSlow_aged storage entriesLaw ran
 
 theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
@@ -64,11 +64,11 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
   have start : UdpTableAged udp before.sockets.udp synced.udp := by
     cases first with
     | matched => exact .refl _
-    | regular _ _ sync => exact udpSyncSlow_aged storage sync
+    | regular _ _ sync => exact udpSyncSlow_aged storage entriesLaw sync
     | @bootstrap _ needs _ _ _ sync =>
       cases needs with
       | false => cases Library.ok_inj sync; exact .refl _
-      | true => exact udpSyncSlow_aged storage sync
+      | true => exact udpSyncSlow_aged storage entriesLaw sync
   have frames : UdpTableAged udp synced.udp input.state.sockets.udp := by
     cases rest with
     | regular rx pull =>
@@ -76,9 +76,9 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
     | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
       have pulled := udpPullPhase_aged storage entriesLaw firstPull
       rw [udpBootstrapRead_same refresh] at pulled
-      exact (pulled.trans (udpPrepareSockets_aged storage prepare)).trans
+      exact (pulled.trans (udpPrepareSockets_aged storage entriesLaw prepare)).trans
         ((udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw lastPull))
-  have ended := (start.trans frames).trans (udpEgressLoop_aged storage loop)
+  have ended := (start.trans frames).trans (udpEgressLoop_aged storage entriesLaw loop)
   rw [← udpFinishEgress_same sweep] at ended
   exact ended
 
@@ -93,16 +93,16 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
     generalize entry.sockets = s at entered
     cases entered with
     | matched _ pull => exact udpPullPhase_aged storage entriesLaw pull
-    | regular _ _ sync pull => exact (udpSyncSlow_aged storage sync).trans (udpPullPhase_aged storage entriesLaw pull)
+    | regular _ _ sync pull => exact (udpSyncSlow_aged storage entriesLaw sync).trans (udpPullPhase_aged storage entriesLaw pull)
     | @acquiring _ needs _ _ _ _ _ _ _ _ _ _ sync refresh pull prepare =>
       have first : UdpTableAged udp before.sockets.udp synced.udp := by
         cases needs with
         | false => cases Library.ok_inj sync; exact .refl _
-        | true => exact udpSyncSlow_aged storage sync
+        | true => exact udpSyncSlow_aged storage entriesLaw sync
       have pulled := udpPullPhase_aged storage entriesLaw pull
       rw [udpBootstrapRead_same refresh] at pulled
-      exact (first.trans pulled).trans (udpPrepareSockets_aged storage prepare)
-  have ended := start.trans (udpEgressLoop_aged storage run.loop)
+      exact (first.trans pulled).trans (udpPrepareSockets_aged storage entriesLaw prepare)
+  have ended := start.trans (udpEgressLoop_aged storage entriesLaw run.loop)
   rw [← udpFinishEgress_same run.sweep] at ended
   exact ended
 
@@ -117,10 +117,10 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
     generalize ready.sockets = s at entered
     cases entered with
     | matched _ pull => exact udpPullPhase_aged storage entriesLaw pull
-    | regular _ _ sync pull => exact (udpSyncSlow_aged storage sync).trans (udpPullPhase_aged storage entriesLaw pull)
+    | regular _ _ sync pull => exact (udpSyncSlow_aged storage entriesLaw sync).trans (udpPullPhase_aged storage entriesLaw pull)
     | acquiring _ _ prepare pull again =>
-      exact ((udpPrepareSockets_aged storage prepare).trans (udpPullPhase_aged storage entriesLaw pull)).trans
-        (udpPrepareSockets_aged storage again)
+      exact ((udpPrepareSockets_aged storage entriesLaw prepare).trans (udpPullPhase_aged storage entriesLaw pull)).trans
+        (udpPrepareSockets_aged storage entriesLaw again)
   refine start.trans ?_
   cases run.receive with
   | empty => exact .refl _

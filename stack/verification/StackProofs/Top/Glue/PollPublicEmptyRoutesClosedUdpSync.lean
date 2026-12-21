@@ -197,7 +197,7 @@ theorem socket_arrive_keeps_udp_count
       cases rep <;> try (cases (Library.ok_pair_inj hc).2; rfl)
       rename_i slot _ err
       obtain ⟨_, read, hc⟩ := Library.bind_ok_inv hc
-      obtain ⟨_, _, _, noted, _⟩ := socket_note_icmp_eq udp entries { ss.udp with udp := u } slot err.message
+      obtain ⟨_, _, _, noted, _⟩ := socket_note_error_eq udp entries { ss.udp with udp := u } slot (.Icmp err.message)
       rw [noted] at read
       cases Library.ok_inj read
       cases (Library.ok_pair_inj hc).2

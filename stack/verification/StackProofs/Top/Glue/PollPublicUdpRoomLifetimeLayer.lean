@@ -322,7 +322,7 @@ theorem udpErrorDrain_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : 
   induction steps with
   | done => exact .refl _
   | step _ once _ ih =>
-    obtain ⟨_, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     exact (udpPull_aged storage pull).trans ih
 
 theorem udpPrepare_aged (storage : UdpStorageLaws mem) {u next : Udp} {now : U64}

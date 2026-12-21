@@ -40,8 +40,8 @@ theorem PublicUdpAboveSince.pull {m : PublicModel p} {h : List PublicUdpHistoryI
 theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   intro before next run m at_ synced
   have table : UdpSocketOccupiedTable p.udp next m.base.udpRows :=
-    (udpPullAll_aged p.storage.udpLayer run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
-  have rooms := (udpPullAll_aged p.storage.udpLayer run).rooms p.storage.udpEntries at_.udp.rooms
+    (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
+  have rooms := (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at_.udp.rooms
   have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨at_.udpSince, fun _ here => nomatch here⟩
   rcases udp_pull_all_drain (L := Unit) (At := fun h u => PublicUdpAboveSince m h u) (Did := fun _ _ _ _ _ _ => True)
       (fun since read => ⟨[], _, trivial, since.pull read⟩) start run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, done⟩

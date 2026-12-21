@@ -256,27 +256,27 @@ theorem udp_set_options_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
       exact ⟨.set slot entry rowOf (fun asked => by cases zero_iff.mpr asked) rfl
         (udp_entry_written entries view entryAt _), rfl⟩
 
-/-- `take_icmp_error` hands over the entry's last ICMP error and empties its
+/-- `take_error` hands over the entry's last error and empties its
 place. -/
-inductive UdpIcmpTaken (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : UdpSocks)
+inductive UdpErrorTaken (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : UdpSocks)
     (handle : sockets.UdpHandle) :
-    core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle → Prop where
+    core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle → Prop where
   | stale (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Err ())) (same_ : us' = us) :
-      UdpIcmpTaken udp us us' handle (.Err ())
+      UdpErrorTaken udp us us' handle (.Err ())
   | taken (slot : Usize) (entry : sockets.UdpEntry)
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (fields : us' = { us with entries := us'.entries })
-      (entries : UdpEntryWritten udp us.entries us'.entries slot entry { entry with icmp := none }) :
-      UdpIcmpTaken udp us us' handle (.Ok entry.icmp)
+      (entries : UdpEntryWritten udp us.entries us'.entries slot entry { entry with error := none }) :
+      UdpErrorTaken udp us us' handle (.Ok entry.error)
 
-theorem udp_take_icmp_error_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udp_take_error_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle}
-    {answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
-    (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp us handle = ok (answer, us')) :
-    UdpIcmpTaken udp us us' handle answer ∧ us' = { us with entries := us'.entries } := by
-  unfold sockets.udp_calls.UdpSockets.take_icmp_error at ran
+    {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
+    (ran : sockets.udp_calls.UdpSockets.take_error udp us handle = ok (answer, us')) :
+    UdpErrorTaken udp us us' handle answer ∧ us' = { us with entries := us'.entries } := by
+  unfold sockets.udp_calls.UdpSockets.take_error at ran
   obtain ⟨found, rowOf, ran⟩ := Library.bind_ok_inv ran
   cases found with
   | Err _ =>
@@ -390,7 +390,7 @@ theorem udp_status_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : Ud
 
 #print axioms udp_send_slice_refused_of_run
 #print axioms udp_set_options_of_run
-#print axioms udp_take_icmp_error_of_run
+#print axioms udp_take_error_of_run
 #print axioms udp_options_of_run
 #print axioms udp_status_of_run
 

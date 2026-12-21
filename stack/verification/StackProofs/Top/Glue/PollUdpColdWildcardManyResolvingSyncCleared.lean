@@ -275,24 +275,16 @@ theorem udp_set_sizes_cleared {mem : memory.Memory UM U P Rows Addr} (laws : Row
 
 /-- A native pull with a report owed gives the same report on both tables. -/
 theorem udp_pull_owed_cleared {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsSc mem))
-    {lookups : ColdWildcardLookups} {s s' p : UdpState} {why : Nr} {now : U64} {had : Bool}
+    {lookups : ColdWildcardLookups} {s s' p : UdpState} {why : Nr} {now : U64} {answer : layer.Pulled Ab}
     (cleared : UdpLookupsCleared mem lookups s p) (sound : ∀ i hop, lookups i ≠ .failed hop)
-    (owed : s.send_error = some why) (run : sockets.udp.pull_once mem s now = ok (had, s')) :
-    ∃ p', sockets.udp.pull_once mem p now = ok (had, p') ∧
+    (owed : s.send_error = some why) (pull : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem).pull s now = ok (answer, s')) :
+    ∃ p', (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem).pull p now = ok (answer, p') ∧
       UdpScanCleared mem lookups { s with send_error := none } s' { p with send_error := none } p' := by
   obtain ⟨rowsP, rfl⟩ : ∃ rowsP, p = { s with rows := rowsP } := ⟨_, cleared.frame⟩
   have emptied : UdpLookupsCleared mem lookups { s with send_error := none }
       { s with rows := rowsP, send_error := none } := ⟨rfl, cleared.count, cleared.row, cleared.waits⟩
-  unfold sockets.udp.pull_once at run ⊢
-  obtain ⟨⟨answer, u⟩, pull, run⟩ := Library.bind_ok_inv run
-  suffices step : ∃ p', Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem { s with rows := rowsP } now = ok (answer, p') ∧
-      UdpScanCleared mem lookups { s with send_error := none } u { s with rows := rowsP, send_error := none } p' by
-    obtain ⟨p', pullP, scan⟩ := step
-    refine ⟨p', ?_, ?_⟩
-    · rw [pullP, Std.bind_ok]
-      cases answer <;> (obtain ⟨rfl, _⟩ := Library.ok_pair_inj run; rfl)
-    · cases answer <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact scan)
+  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (answer, s') at pull
+  change ∃ p', Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem { s with rows := rowsP } now = ok (answer, p') ∧ _
   unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at pull ⊢
   simp only [owed] at pull ⊢
   by_cases unfit : s.send_error_at = UNFIT

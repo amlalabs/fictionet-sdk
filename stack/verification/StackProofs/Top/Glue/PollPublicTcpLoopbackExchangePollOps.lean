@@ -194,7 +194,8 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
       apply UScalar.eq_of_val_eq
       rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]; rfl
     refine thenOk hP4 (thenOk hP6 ?_)
-    exact thenOk (set_sizes_loop1_none udpSockMem uSized 0#u64 hUdpErr) rfl
+    exact thenOk (set_sizes_loop1_none udpSockMem
+      { ss.udp with udp := uSized, payload4_max := 1472#usize, payload6_max := 1452#usize } 0#u64 hUdpErr) rfl
   let r0' : UdpRow := { r0 with address := none, checked4 := .Held, checked6 := .Unchecked }
   let r1' : UdpRow := { r1 with address := none, checked4 := .Held, checked6 := .Unchecked }
   let rows1 := alloc.vec.Vec.mk (uSized.rows.slice.set_opt 0#usize (some r0'))

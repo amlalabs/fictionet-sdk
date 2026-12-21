@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
-import FictionetStack.Groups.sockets_udp_UdpSockets_note_icmp
+import StackProofs.Top.Glue.SocketUdpDrains
 
 /-! # A failed IPv6 lookup is told to both transports
 
 TCP fails the connections that wait for it. UDP takes back each datagram that waited for it, one at
-a time, and the loop notes the error on each socket. Each turn takes a datagram off a queue. -/
+a time, and the loop notes the error on each socket. The loop is the drain of UDP's refusals, which ends. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue UdpLayerNoHangs
@@ -68,80 +68,39 @@ private theorem udp_failed_reads (laws : RowsOk mem.fictionet_corelayerRowsSelf_
     unfold Udp.queue_failed_v6
     simp [owed, core.option.Option.is_some]
 
-/-- One pull of an owed refusal, as the loop makes it. -/
-private theorem pull_owed_lowers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n : Usize}
-    {u : Udp UM U P Rows Addr} (table : UdpTableReads mem n u)
-    {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why) (now : U64) :
-    ∃ answer next, Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem u now = ok (answer, next) ∧ UdpTableReads mem n next ∧
-        2 * burst mem n next + errs next < 2 * burst mem n u + errs u := by
-  obtain ⟨_, next, once, scanned⟩ := pull_owed_returns laws table owed now
-  unfold sockets.udp.pull_once at once
-  obtain ⟨⟨answer, next'⟩, pull, once⟩ := Library.bind_ok_inv once
-  simp only [uncurry_apply_pair] at once
-  have there : next' = next := by
-    cases answer <;> exact (Library.ok_pair_inj once).2
-  subst there
-  refine ⟨answer, next', pull, scanned.table, ?_⟩
-  have owes : errs u = 1 := by unfold errs; rw [owed]
-  have most := errs_le next'
-  rcases scanned.fewer with ⟨none_, alike⟩ | less
-  · have zero : errs next' = 0 := by unfold errs; rw [none_]
-    omega
-  · omega
-
 end Udp
 
-private theorem note_icmp_returns (table : p.UdpTable) (at_ : Usize)
-    (message : fictionet_interface_datagrams.IcmpMessage) :
-    ∃ next, sockets.udp.UdpSockets.note_icmp p.udp table at_ message = ok next ∧ next.udp = table.udp := by
-  obtain ⟨entries, back, _, borrow, _⟩ := p.storage.udpEntries table.entries
-  unfold sockets.udp.UdpSockets.note_icmp
-  simp only [borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
-  cases entries[at_]? with
-  | none => exact ⟨_, rfl, rfl⟩
-  | some entry =>
-    cases state : entry.state <;> simp only [state, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
-
-private theorem report_loop_returns {n : Usize} (now : U64) : ∀ {table : p.UdpTable} (changed : Bool),
-    UdpTableReads UdpMem n table.udp →
-    ∃ (last : p.UdpTable) (changed' : Bool), sockets.upper.SocketSet.report_failed_v6_loop p.tcp p.udp table changed now =
-      ok (last.set, last.udp.rows, last.udp.turn, last.udp.chosen, last.udp.source4, last.udp.source6,
-        last.udp.addresses, last.udp.size4_max, last.udp.size6_max, last.udp.send_error, last.udp.send_error_at,
-        last.udp.ephemeral_key, last.udp.ephemeral_binds, last.udp.deferred_at, last.udp.bootstrap, last.udp.too_big,
-        last.entries, last.count, last.queue_entries, last.queue_bytes, last.payload4_max, last.payload6_max, changed') ∧
-      UdpTableReads UdpMem n last.udp := by
-  intro table
-  induction rank : 2 * burst UdpMem n table.udp + errs table.udp using Nat.strong_induction_on generalizing table with
-  | _ rank ih =>
-    intro changed reads
+/-- The loop follows UDP's own pulls to where they end. -/
+private theorem report_loop_of_pulls {now : U64} {u out : Udp p.UM p.U p.P p.Rows p.Addr} {reports : List Ab}
+    (pulls : UdpRefusalPulls UdpMem now u reports out) : ∀ (table : p.UdpTable) (changed : Bool), table.udp = u →
+    ∃ last, sockets.upper.SocketSet.report_failed_v6_loop p.udp table changed now = ok last ∧
+      (udpSetOfFailed last).udp = out := by
+  induction pulls with
+  | done owed =>
+    rintro table changed rfl
+    obtain ⟨last, run⟩ : ∃ last, sockets.upper.SocketSet.report_failed_v6_loop p.udp table changed now = ok last := by
+      rw [sockets.upper.SocketSet.report_failed_v6_loop.eq_def]
+      simp only [owed, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, rfl⟩
+    obtain ⟨⟨_, pulls, _⟩, _⟩ := report_failed_v6_loop_drained run
+    exact ⟨last, run, (pulls.idle owed).2⟩
+  | step owed pull _ ih =>
+    rintro table changed rfl
+    obtain ⟨mid, once, first⟩ := pull_once_of_pull p.storage.udpEntries table pull
+    obtain ⟨last, run, ends⟩ := ih mid true first.udp_eq
+    refine ⟨last, ?_, ends⟩
     rw [sockets.upper.SocketSet.report_failed_v6_loop.eq_def]
-    cases owed : table.udp.send_error with
-    | none =>
-      refine ⟨table, changed, ?_, reads⟩
-      simp only [core.option.Option.is_some, Option.isSome, Bool.false_eq_true, ↓reduceIte, owed]
-    | some why =>
-      obtain ⟨answer, next, pull, after, less⟩ := pull_owed_lowers (udpRowsOkOfLawful p.storage.udpLayer.rows) reads owed now
-      have rest : ∀ {then_ : p.UdpTable} (changed : Bool), then_.udp = next → _ := fun {then_} changed alike =>
-        ih _ (by rw [← rank, alike]; exact less) (table := then_) rfl changed (by rw [alike]; exact after)
-      simp only [core.option.Option.is_some, Option.isSome, ↓reduceIte, pull, Std.bind_ok, uncurry_apply_pair]
-      repeat' split
-      all_goals first
-        | exact rest _ rfl
-        | (obtain ⟨noted, notes, alike⟩ := note_icmp_returns (p := p) { table with udp := next } (by assumption)
-             fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6
-           rw [notes, Std.bind_ok]
-           exact rest _ alike)
+    simp only [owed, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, once, Std.bind_ok, uncurry_apply_pair]
+    exact run
 
 theorem failed_lookup_returns (p : PublicProfile) : FailedLookupReturns p := fun {m ss} now hop some_ tables => by
   obtain ⟨tcp, tells, live⟩ := tables.tcp.failed_v6 now hop some_
   obtain ⟨udp, fails, reads⟩ := udp_failed_reads (udpRowsOkOfLawful p.storage.udpLayer.rows) tables.udp now hop
-  obtain ⟨last, changed, loop, after⟩ :=
-    report_loop_returns (p := p) now (table := { ss.udp with udp }) ss.arrived_changed reads
-  refine ⟨{ ss with tcp := { ss.tcp with host := tcp }, udp := last, arrived_changed := changed }, ?_, live, after⟩
+  obtain ⟨_, _, pulls, after, _⟩ := udp_send_error_drain_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) now reads
+  obtain ⟨last, loop, rfl⟩ := report_loop_of_pulls (p := p) pulls { ss.udp with udp } ss.arrived_changed rfl
   unfold sockets.upper.SocketSet.report_failed_v6
   rw [tells, Std.bind_ok, fails, Std.bind_ok, loop, Std.bind_ok]
-  rfl
+  exact ⟨_, rfl, live, after⟩
 
 #print axioms TcpTableLive.failed_v6
 #print axioms failed_lookup_returns

@@ -400,39 +400,46 @@ theorem RetainedUdpSyncRel.pull_ip_refusal_step
       rewrap_retained_pending_sources hLv hSrcSame (fun _ _ _ => by rw [hs'Eq]) mode',
       hLv, fun h0 => hSl (by rw [hs'Eq] at h0; exact h0)⟩
 
-/-- A report list in native drain order. Each entry comes from the same
-`pull_once` and lower `Udp.pull` on the reached before/after states. -/
+/-- A report list in native drain order. Each entry comes from UDP's
+own pull on the reached before/after states. -/
 inductive UdpSendErrorDrainReports (mem : memory.Memory UM U P Rows Addr) (now : U64) :
     UdpState → UdpState → List Ab → Prop where
   | done {u : UdpState}
       (noError : u.send_error = none) :
       UdpSendErrorDrainReports mem now u u []
-  | unfit {u mid out : UdpState} {why : Nr} {had : Bool} {reports : List Ab}
+  | unfit {u mid out : UdpState} {why : Nr} {reports : List Ab}
       (pending : u.send_error = some why)
       (atUnfit : u.send_error_at = UNFIT)
-      (pullOnce : sockets.udp.pull_once mem u now = ok (had, mid))
       (pulled : (UdpTakes mem).pull u now = ok (.Up (.Sent (.Refused .DoesNotFit)), mid))
       (rest : UdpSendErrorDrainReports mem now mid out reports) :
       UdpSendErrorDrainReports mem now u out (.Sent (.Refused .DoesNotFit) :: reports)
-  | ipRefusal {u mid out : UdpState} {why : Nr} {had : Bool} {reports : List Ab}
+  | ipRefusal {u mid out : UdpState} {why : Nr} {reports : List Ab}
       (pending : u.send_error = some why)
       (atRow : u.send_error_at ≠ UNFIT)
-      (pullOnce : sockets.udp.pull_once mem u now = ok (had, mid))
       (pulled : (UdpTakes mem).pull u now =
         ok (.Up (.IpResult (some u.send_error_at) (.Refused why)), mid))
       (rest : UdpSendErrorDrainReports mem now mid out reports) :
       UdpSendErrorDrainReports mem now u out (.IpResult (some u.send_error_at) (.Refused why) :: reports)
 
-/-- Forget the reports while retaining the same native drain endpoints and
-`pull_once` steps. -/
+/-- Forget the reports while retaining the same native drain endpoints and pulls. -/
 theorem UdpSendErrorDrainReports.toDrain {mem : memory.Memory UM U P Rows Addr} {now : U64}
     {u out : UdpState} {reports : List Ab}
     (recorded : UdpSendErrorDrainReports mem now u out reports) :
     UdpSendErrorDrain mem now u out := by
   induction recorded with
   | done noError => exact .done noError
-  | unfit pending _ once _ _ ih => exact .step pending once ih
-  | ipRefusal pending _ once _ _ ih => exact .step pending once ih
+  | unfit pending _ pull _ ih => exact .step pending pull ih
+  | ipRefusal pending _ pull _ ih => exact .step pending pull ih
+
+/-- The same drain, as the socket layer reads it. -/
+theorem UdpSendErrorDrainReports.toPulls {mem : memory.Memory UM U P Rows Addr} {now : U64}
+    {u out : UdpState} {reports : List Ab}
+    (recorded : UdpSendErrorDrainReports mem now u out reports) :
+    UdpRefusalPulls mem now u reports out := by
+  induction recorded with
+  | done noError => exact .done noError
+  | unfit pending _ pull _ ih => exact .step pending pull ih
+  | ipRefusal pending _ pull _ ih => exact .step pending pull ih
 
 /-- Lift any `UdpSendErrorDrain` (`set_sizes_loop0` or `set_sizes_loop1`) across
 `RetainedUdpSyncRel` in BOTH `.synced` and `.pendingCheck` modes, yielding
@@ -459,14 +466,13 @@ theorem RetainedUdpSyncRel.drain_send_errors_ordered
     exact ⟨[], q, tagged, [], .done noErr, by simpa [pullHistoryOfReports] using rel,
       (fun _ _ _ hp => by simpa [pullHistoryOfReports] using hp), noErr, rfl,
       (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩), (fun hne => (hne noErr).elim)⟩
-  | @step u mid out why had someErr hpull rest ih =>
-    obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
+  | @step u mid out why p someErr hPull rest ih =>
     by_cases hUnfit : u.send_error_at = UNFIT
     · obtain ⟨hp, es1, q1, tagged1, rel1, hPend1, hLv1, hSlot1⟩ := rel.pull_unfit_step rows hSendFacts someErr hUnfit hPull
       subst hp
       obtain ⟨es2, q2, tagged2, reports, orderedRest, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2⟩ := ih rel1
       refine ⟨es1 ++ es2, q2, tagged2, .Sent (.Refused .DoesNotFit) :: reports,
-        .unfit someErr hUnfit hpull hPull orderedRest,
+        .unfit someErr hUnfit hPull orderedRest,
         by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using rel2,
         (fun r4 r6 ta hp => by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using hPend2 r4 r6 ta (hPend1 r4 r6 ta hp)),
         hOutNone, hLv2.trans hLv1, (fun h0 => by rw [someErr] at h0; cases h0), ?_⟩
@@ -477,7 +483,7 @@ theorem RetainedUdpSyncRel.drain_send_errors_ordered
       subst hp
       obtain ⟨es2, q2, tagged2, reports, orderedRest, rel2, hPend2, hOutNone, hLv2, hIdle2, hSlot2⟩ := ih rel1
       refine ⟨es1 ++ es2, q2, tagged2, .IpResult (some u.send_error_at) (.Refused why) :: reports,
-        .ipRefusal someErr hUnfit hpull hPull orderedRest,
+        .ipRefusal someErr hUnfit hPull orderedRest,
         by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using rel2,
         (fun r4 r6 ta hp => by simpa only [pullHistoryOfReports, List.flatMap_cons, List.append_assoc] using hPend2 r4 r6 ta (hPend1 r4 r6 ta hp)),
         hOutNone, hLv2.trans hLv1, (fun h0 => by rw [someErr] at h0; cases h0), ?_⟩

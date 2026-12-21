@@ -161,9 +161,7 @@ theorem idle_link_pull_reaches {initial joined : Layers} {deviceMtu : U32}
 
 /-- The link report hands the resolution failure to both transports.
 UDP drains the resulting send errors before either transport is unblocked. -/
-theorem failed_v6_report_reaches {initial : Layers} {deviceMtu : U32}
-    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+theorem failed_v6_report_reaches {initial : Layers} {deviceMtu : U32} :
     FailedV6ReportHook (R := R) (MB := MB) tcp udp (openPollApi tcp udp deviceMtu) initial := by
   intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
     _ _ _ prior pull delivered read _ _ _ callback resume
@@ -181,7 +179,7 @@ theorem failed_v6_report_reaches {initial : Layers} {deviceMtu : U32}
   obtain ⟨pair, failed, reports⟩ := socket_failure_then_udp_calls
     (tcp := tcp) (udp := udp)
     (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
-    entries turn control.holder lower control.transportPending callback
+    turn control.holder lower control.transportPending callback
   have notified : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial
       ⟨lower, pair, control.transportPending⟩ :=
     Reach.call (now := now) (q := .inr (.failedPull now)) (x := .inr true)
@@ -192,12 +190,10 @@ theorem failed_v6_report_reaches {initial : Layers} {deviceMtu : U32}
   exact Reach.call (now := now) (q := .inr .unblock) (x := .inr true)
     drained trivial (chainScheduleApi.call_unblock unblocked)
 
-/-- Replay the native link and transport drains from the UDP entry storage law. -/
-theorem prefixReplay_with_addressed_pulls {initial : Layers} {deviceMtu : U32}
-    (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+/-- Replay the native link and transport drains. -/
+theorem prefixReplay_with_addressed_pulls {initial : Layers} {deviceMtu : U32} :
     PrefixReplay tcp udp (openPollApi tcp udp deviceMtu) initial where
-  reportFailedV6 := failed_v6_report_reaches entries
+  reportFailedV6 := failed_v6_report_reaches
   idleLink := idle_link_pull_reaches
   transportReports := pull_transports_addressed_reaches
 
@@ -214,7 +210,7 @@ theorem PrefixLive.of_open_poll_operations {initial : Layers} {deviceMtu : U32}
     PrefixConfigBridge tcp udp (openPollApi tcp udp deviceMtu) initial
       (PrefixLive tcp udp (PollReach tcp udp (openPollApi tcp udp deviceMtu) initial)) :=
   PrefixLive.of_operations tcpRows udpRows entries
-    (prefixReplay_with_addressed_pulls entries) operations
+    prefixReplay_with_addressed_pulls operations
 
 #print axioms pull_transports_addressed_reaches
 #print axioms pull_transports_addressed_reaches_by_rows

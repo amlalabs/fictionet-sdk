@@ -58,7 +58,7 @@ theorem coldWildcardMany_first_sync_to_egress
       obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
       exact valid.of_cache_eq primary addresses
     obtain ⟨afterPull, validPull, le', lhe', ie', ihe', lowerPull⟩ :=
-      coldWildcardMany_public_pull_with_lower_of_run storage entries addresses layerFacts.send_facts
+      coldWildcardMany_public_pull_with_lower_of_run storage addresses layerFacts.send_facts
         hands ipMtu afterRx validRx udpRx pull
     obtain ⟨last, added, lastLive, eq⟩ := afterPull
     refine ⟨frames, le ++ le', lhe ++ lhe', ie ++ ie', ihe ++ ihe', trace, flag,
@@ -73,7 +73,7 @@ theorem coldWildcardMany_first_sync_to_egress
       rw [udpEq]
       exact initial
     obtain ⟨firstReach, beforeRxValid, le, lhe, ie, ihe, beforeRxLower⟩ :=
-      coldWildcardMany_public_pull_with_lower_of_run storage entries addresses layerFacts.send_facts
+      coldWildcardMany_public_pull_with_lower_of_run storage addresses layerFacts.send_facts
         hands ipMtu lower valid firstLive firstPull
     obtain ⟨hFirst, esFirst, hFirstLive, hFirstEq⟩ := firstReach
     obtain ⟨hPrepared, esPrep, hPrepLive, hPrepEq⟩ :=
@@ -88,7 +88,7 @@ theorem coldWildcardMany_first_sync_to_egress
       exact acqValid.of_cache_eq primary addr
     obtain ⟨clearValid, _, _, clearLower⟩ := coldWildcardIngress_set_acquiring4 afterRx validRx clear
     obtain ⟨finalReach, finalValid, le'', lhe'', ie'', ihe'', finalLower⟩ :=
-      coldWildcardMany_public_pull_with_lower_of_run storage entries addresses layerFacts.send_facts
+      coldWildcardMany_public_pull_with_lower_of_run storage addresses layerFacts.send_facts
         hands ipMtu clearLower clearValid udpRx lastPull
     obtain ⟨last, esLast, lastLive, lastEq⟩ := finalReach
     let enable := match beforeRxIface.stack.link.medium with | .Ethernet => active | .Ip => false

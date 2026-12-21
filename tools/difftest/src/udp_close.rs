@@ -16,6 +16,7 @@ use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::iface::LinkSources;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Config, Error, Limits, Net, OwnedNet, UdpSocket};
@@ -272,7 +273,10 @@ impl Subject for Ours {
             datagrams,
             error: error.map_or_else(
                 || "none".into(),
-                |e| format!("icmp type {} code {}", e.kind, e.code),
+                |e| match e {
+                    UdpError::Icmp(m) => format!("icmp type {} code {}", m.kind, m.code),
+                    UdpError::Refused(why) => format!("refused {why:?}"),
+                },
             ),
         })
     }

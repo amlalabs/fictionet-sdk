@@ -130,7 +130,8 @@ theorem bare_ip_loopback_udp_set_sizes (ss : AppVecSockets)
   apply thenOk udpSizes
   apply thenOk payload_limits.1
   apply thenOk payload_limits.2
-  exact thenOk (set_sizes_loop1_none udpMemory sized now noError) rfl
+  exact thenOk (set_sizes_loop1_none udpMemory
+    { ss.udp with udp := sized, payload4_max := 1472#usize, payload6_max := 1452#usize } now noError) rfl
 
 #print axioms bare_ip_loopback_udp_set_sizes
 

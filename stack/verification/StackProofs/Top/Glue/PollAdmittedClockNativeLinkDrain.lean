@@ -65,7 +65,7 @@ private theorem udp_error_drain_reaches_at {deviceMtu : U32}
   | done _ => cases origin; exact .start
   | @step _ mid _ _ _ _ pulled _ ih =>
     cases origin
-    obtain ⟨report, read⟩ := pull_once_to_pull Udp pulled
+    obtain ⟨report, read⟩ : ∃ p, (udpLayerTakes Udp).pull _ _ = ok (p, _) := ⟨_, pulled⟩
     let middle : Layers := { joined with upper := { joined.upper with second := mid } }
     have called : (openPollApi tcp udp deviceMtu).call joined tick (.inl (.Second (.inr ()))) =
         ok (.inl (.Second (.inr report)), middle) := by
@@ -75,9 +75,7 @@ private theorem udp_error_drain_reaches_at {deviceMtu : U32}
       .step .start rfl (.call (q := .inl (.Second (.inr ()))) trivial called)
     exact reached.append (ih (joined := middle) rfl)
 
-private theorem failed_v6_report_replays_at {initial : Layers} {deviceMtu : U32}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+private theorem failed_v6_report_replays_at {initial : Layers} {deviceMtu : U32} :
     FailedV6ReportReplay tcp udp
       (fun tick => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial) := by
   intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
@@ -94,7 +92,7 @@ private theorem failed_v6_report_replays_at {initial : Layers} {deviceMtu : U32}
     chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
       (ipLearns R MB) read
   obtain ⟨udpAfter, failed, steps⟩ :=
-    socket_failed_v6_drain tcp udp entries turn control.holder callback
+    socket_failed_v6_drain tcp udp turn control.holder callback
   let pair : TransportPair TM UM B G C O U P Rows Addr :=
     { socketPair middle turn control.holder with second := udpAfter }
   have notified : PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = now) initial
@@ -126,8 +124,6 @@ private theorem idle_link_pull_reaches_at {initial joined : Layers} {deviceMtu :
 the exact native drain replay at the input stack's clock. -/
 theorem drain_link_up_reaches_at_current_time
     {initial : Layers} {deviceMtu : U32}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {next : Stack R MB} {before after : Socks} {control : Control}
     (prior : PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = s.stack.last_now) initial
       (joinedView s before control))
@@ -142,7 +138,7 @@ theorem drain_link_up_reaches_at_current_time
     drain_link_up_replays tcp udp (control := control)
       (Inv := fun tick => PollReachAt tcp udp (openPollApi tcp udp deviceMtu) (· = tick) initial)
       (fun live read => .step live rfl (.pull read))
-      prior ran (failed_v6_report_replays_at entries)
+      prior ran (failed_v6_report_replays_at)
   exact ⟨idle_link_pull_reaches_at drained stopped, clock, turn, due, tcpNotice, udpNotice⟩
 
 private theorem udp_error_reports_keep_ceiling
@@ -161,7 +157,7 @@ private theorem udp_error_reports_keep_ceiling
   | done _ => cases origin; exact live
   | @step _ mid _ _ _ _ pulled _ ih =>
     cases origin
-    obtain ⟨report, read⟩ := pull_once_to_pull Udp pulled
+    obtain ⟨report, read⟩ : ∃ p, (udpLayerTakes Udp).pull _ _ = ok (p, _) := ⟨_, pulled⟩
     have called : (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp)).call
         joined.upper.second tick (.inr ()) = ok (.inr report, mid) := by
       dsimp only [udpLayerTakes] at read
@@ -183,9 +179,7 @@ private theorem failed_v6_reports_keep_ceiling
       (TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial} :
     FailedV6ReportReplay tcp udp
       (fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state) := by
   intro l0 l1 i0 i1 i2 s middle after control turn now hop rec
@@ -202,7 +196,7 @@ private theorem failed_v6_reports_keep_ceiling
     chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes linkTold
       (ipLearns R MB) read
   obtain ⟨udpAfter, failed, steps⟩ :=
-    socket_failed_v6_drain tcp udp entries turn control.holder callback
+    socket_failed_v6_drain tcp udp turn control.holder callback
   let pair : TransportPair TM UM B G C O U P Rows Addr :=
     { socketPair middle turn control.holder with second := udpAfter }
   obtain ⟨history, chain⟩ := live
@@ -235,8 +229,6 @@ theorem drain_link_up_keeps_ceiling
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {next : Stack R MB} {before after : Socks} {control : Control}
     (cap : s.stack.last_now.val < U64.max)
     (live : OuterChainInvAtIpCeiling bundle s.stack.last_now (joinedView s before control))
@@ -247,7 +239,7 @@ theorem drain_link_up_keeps_ceiling
     drain_link_up_replays tcp udp (control := control)
       (Inv := fun tick state => tick.val < U64.max ∧ OuterChainInvAtIpCeiling bundle tick state)
       (fun live read => ⟨live.1, bundle.outerPullAtCeiling _ live.1 live.2 read⟩)
-      ⟨cap, live⟩ ran (failed_v6_reports_keep_ceiling entries)
+      ⟨cap, live⟩ ran (failed_v6_reports_keep_ceiling)
   have native := network_pull_nothing_of_link_pull (ip := next.ip)
     (inner := control.networkPending) stopped
   exact ⟨_, chain_lower_pull_none_at
@@ -265,8 +257,6 @@ theorem admitted_staged_outer_drain_link_up
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {next : Stack R MB} {before after : Socks} {control : Control}
     (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
     (related : RelatedByRows TcpRows s before control joined)
@@ -290,7 +280,7 @@ theorem admitted_staged_outer_drain_link_up
     rw [← initialView]
     exact .start
   obtain ⟨fixed, clock, turn, _, tcpNotice, udpNotice⟩ :=
-    drain_link_up_reaches_at_current_time entries entryReach native
+    drain_link_up_reaches_at_current_time entryReach native
   have reachable : PollReach tcp udp (openPollApi tcp udp deviceMtu) joined final :=
     (reachAt_weaken_sized (fun request _ _ => by cases request <;> trivial) fixed).toReach
   have ipClock : joined.lower.upper.host.now.val ≤ s.stack.last_now.val := by
@@ -302,7 +292,7 @@ theorem admitted_staged_outer_drain_link_up
     · left
       have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap stable ipClock cap
       rw [initialView] at ceiling
-      exact (drain_link_up_keeps_ceiling entries cap ceiling native).to_outer
+      exact (drain_link_up_keeps_ceiling cap ceiling native).to_outer
     · have stagedKept := staged
       have targetLive := AdmittedOuterChainInvAtLinkStage.at_target staged
       obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkStage⟩, _, _, _⟩, _⟩, _, _⟩ := staged
@@ -330,10 +320,10 @@ theorem admitted_staged_outer_drain_link_up
           rw [related.2]; rfl
         have ceiling := OuterChainInvAtIpCeiling.of_outer_of_cap targetLive ipClock cap
         rw [same] at ceiling
-        exact (drain_link_up_keeps_ceiling (s := shifted) entries cap ceiling nativeAtTarget).to_outer
+        exact (drain_link_up_keeps_ceiling (s := shifted) cap ceiling nativeAtTarget).to_outer
   obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper tcp udp) ran
   have nextReady : AdmittedNativePollReady udp { s with stack := next } after :=
-    ⟨PrefixUdp.drain_link_ready udpRows entries ready.socketsReady ran,
+    ⟨PrefixUdp.drain_link_ready udpRows ready.socketsReady ran,
       (drain_link_up_keeps_ready (socketUpper tcp udp) ran ready.lowerReady).1,
       clock.symm ▸ ready.lastNowLeMax, ready.udpSources.of_cache_eq sources addresses⟩
   exact ⟨final, prior.append (with_addressed_config_api reachable allowTcp), ⟨kept, rfl⟩,

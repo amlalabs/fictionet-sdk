@@ -576,27 +576,16 @@ theorem drain_link_up_replays
     | some hop =>
       have hhandedOrig : (socketUpper tcp udp).failed_v6 u0 st.last_now hop = ok u1 := hhanded
       change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp u0 st.last_now hop = ok u1 at hhanded
-      unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6
-        sockets.upper.SocketSet.report_failed_v6 at hhanded
-      obtain ⟨tFail, htFail, hhanded⟩ := Library.bind_ok_inv hhanded
-      obtain ⟨uFail, huFail, hhanded⟩ := Library.bind_ok_inv hhanded
-      obtain ⟨res, hrepLoop, hhanded⟩ := Library.bind_ok_inv hhanded
-      cases Library.ok_inj hhanded
+      obtain ⟨tFail, uFail, _, htFail, huFail, hpulls, _, hu1⟩ := socket_failed_v6_eq hhanded
+      have hhost : u1.tcp.host = tFail := by rw [hu1]
       have htbFailT := tcp_failed_v6_keeps_too_big (tcpMem tcp) htFail
       have htbFailU := udp_failed_v6_keeps_too_big (udpMem udp) huFail
-      have htbRepU := report_failed_v6_loop_keeps_too_big tcp udp st.last_now
-        { u0.udp with udp := uFail } u0.arrived_changed res hrepLoop
+      have htbRepU : u1.udp.udp.too_big = uFail.too_big :=
+        hpulls.toPulls.keeps (Q := fun u => u.too_big = uFail.too_big)
+          (fun pull same => (udp_pull_keeps_too_big (udpMem udp) pull).trans same) rfl
       cases herr : uFail.send_error with
       | none =>
-        rw [sockets.upper.SocketSet.report_failed_v6_loop.eq_def] at hrepLoop
-        simp only [herr, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-          ok.injEq] at hrepLoop
-        subst res
-        have huFailEta : fictionet_layer_udp.Udp.mk uFail.rows uFail.turn uFail.chosen
-            uFail.source4 uFail.source6 uFail.addresses uFail.size4_max uFail.size6_max none
-            uFail.send_error_at uFail.ephemeral_key uFail.ephemeral_binds uFail.deferred_at
-            uFail.bootstrap uFail.too_big = uFail := by
-          cases uFail; cases herr; rfl
+        have hsame : u1.udp.udp = uFail := (hpulls.idle herr).2
         have hfailPair : (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst.failed_v6
             ⟨u0.tcp.host, fictionet_layer_tcp.PROTOCOL, u0.udp.udp, fictionet_layer_udp.PROTOCOL,
               st.turn, control.holder⟩ st.last_now hop =
@@ -607,18 +596,19 @@ theorem drain_link_up_replays
             layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
           unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.failed_v6
           simp only [htFail, huFail, bind_ok]
-        rw [huFailEta] at hunbPair htbUnbU
+        rw [hhost, hsame] at hunbPair
         have hstep := chain_pull_taken (transportsTakes (tcpMem tcp) (udpMem udp))
           (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
           (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
           (pending := control.transportPending) hnetPull hnetRead hfailPair hunbPair
         obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hstep)
-        exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans htbFailT), htbU.trans (htbUnbU.trans htbFailU)⟩
+        exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans (hhost ▸ htbFailT)),
+          htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
       | some why =>
         have hstep := reportHook l0 l1 i0 i1 i2 u0 _ u2 control st.turn st.last_now hop rec
           tFail uFail why hreach hpull hdeliv hread htFail huFail herr hhandedOrig htold
         obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr hstep
-        exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans htbFailT),
+        exact ⟨lLast, hreach', hstop, htbT.trans (htbUnbT.trans (hhost ▸ htbFailT)),
           htbU.trans (htbUnbU.trans (htbRepU.trans htbFailU))⟩
 
 theorem drain_link_up_reaches

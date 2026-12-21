@@ -547,7 +547,7 @@ private theorem drain_keeps_bootstrap
   induction drain with
   | done _ => rfl
   | @step u mid _ _ _ someErr once _ ih =>
-    obtain ⟨_, hpull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, hpull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     dsimp only [udpLayerTakes,
       Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull
     unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull

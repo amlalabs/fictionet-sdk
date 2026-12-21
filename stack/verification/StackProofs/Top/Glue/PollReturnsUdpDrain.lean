@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
 import StackProofs.Top.Glue.PollEntryUdpSizeNative
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Top.Glue.SocketUdpDrains
 import UdpLayer.Lemmas.NoHangs.Measure
 
 /-! # The drain of UDP's refusals ends
@@ -17,6 +18,8 @@ namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 local notation "UdpState" => Udp UM U P Rows Addr
+local notation "UdpTakes" =>
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
 
 private abbrev rowsDr (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
@@ -185,10 +188,10 @@ theorem udp_queue_failed_scanned (rows : RowsOk (rowsDr mem)) {n : Usize} {u : U
     obtain rfl := Library.ok_inj (refused.symm.trans refuse)
     exact ⟨⟨after.count, after.views, after.addresses, after.bootstrap⟩, .inr ((burst_rows rfl).trans_lt fewer)⟩
 
-/-- One pull of an owed refusal. -/
+/-- One pull of an owed refusal, by UDP itself. -/
 theorem pull_owed_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState}
     (table : UdpTableReads mem n u) {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why)
-    (now : U64) : ∃ had next, sockets.udp.pull_once mem u now = ok (had, next) ∧ UdpScanned mem n u next := by
+    (now : U64) : ∃ p next, (UdpTakes mem).pull u now = ok (p, next) ∧ UdpScanned mem n u next := by
   have cleared : UdpTableReads mem n { u with send_error := none } :=
     ⟨table.count, table.views, table.addresses, table.bootstrap⟩
   have alike : burst mem n { u with send_error := none } = burst mem n u := burst_rows rfl
@@ -210,36 +213,33 @@ theorem pull_owed_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState
           refine ⟨mid, ?_, dropped.table, .inr (alike ▸ fewer)⟩
           unfold Udp.queue_failed_v6
           simp [slot, core.option.Option.is_some]
-    refine ⟨true, next, ?_, scanned⟩
-    unfold sockets.udp.pull_once
-      Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    refine ⟨.Up (.Sent (.Refused .DoesNotFit)), next, ?_, scanned⟩
+    change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      mem u now = _
+    unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
     simp only [owed]
-    rw [ite_eq_left unfit, drops, Std.bind_ok, fails, Std.bind_ok, Std.bind_ok]
-    rfl
+    rw [ite_eq_left unfit, drops, Std.bind_ok, fails, Std.bind_ok]
   · obtain ⟨next, fails, scanned⟩ := udp_queue_failed_scanned rows cleared rfl
-    refine ⟨true, next, ?_, scanned.table, alike ▸ scanned.fewer⟩
+    refine ⟨.Up (.IpResult (some u.send_error_at) (.Refused why)), next, ?_, scanned.table, alike ▸ scanned.fewer⟩
     have pulled := pull_ip_refusal_effect mem u now owed unfit
     rw [fails, Std.bind_ok] at pulled
-    unfold sockets.udp.pull_once
-    rw [show Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem u now = _ from pulled, Std.bind_ok]
-    rfl
+    exact pulled
 
 /-- From any table, the drain reaches a state that owes nothing. -/
 theorem udp_send_error_drain_returns (rows : RowsOk (rowsDr mem)) {n : Usize} (now : U64) {u : UdpState}
     (table : UdpTableReads mem n u) :
-    ∃ last, UdpSendErrorDrain mem now u last ∧ UdpTableReads mem n last ∧ last.send_error = none := by
+    ∃ reports last, UdpRefusalPulls mem now u reports last ∧ UdpTableReads mem n last ∧ last.send_error = none := by
   generalize size : burst mem n u = k
   induction k using Nat.strong_induction_on generalizing u with
   | _ k ih =>
     cases owed : u.send_error with
-    | none => exact ⟨u, .done owed, table, owed⟩
+    | none => exact ⟨_, u, .done owed, table, owed⟩
     | some why =>
       obtain ⟨_, next, pull, after, fewer⟩ := pull_owed_returns rows table owed now
       rcases fewer with ⟨free, _⟩ | less
-      · exact ⟨next, .step owed pull (.done free), after, free⟩
-      · obtain ⟨last, rest, done⟩ := ih _ (by omega) after rfl
-        exact ⟨last, .step owed pull rest, done⟩
+      · exact ⟨_, next, .step owed pull (.done free), after, free⟩
+      · obtain ⟨_, last, rest, done⟩ := ih _ (by omega) after rfl
+        exact ⟨_, last, .step owed pull rest, done⟩
 
 #print axioms udp_drop_unfit_returns
 #print axioms udp_send_error_drain_returns

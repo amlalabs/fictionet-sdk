@@ -15,7 +15,7 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 /-- Remove invalidates the handle and application reports before consulting
 whether the retained send queue has any datagrams left. -/
 def udpClosingEntry (entry : sockets.UdpEntry) : sockets.UdpEntry :=
-  { entry with tag := 0#u64, state := .Leaving, icmp := none, pending := sockets.udp.Pending.NONE }
+  { entry with tag := 0#u64, state := .Leaving, error := none, pending := sockets.udp.Pending.NONE }
 
 structure UdpMarkedClosing (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (before mid : UdpSocks) (slot : Usize) (entries : Slice sockets.UdpEntry)

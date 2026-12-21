@@ -308,7 +308,7 @@ theorem admitted_routedMixed_poll_step_dispatch
         (AdmittedRouteLifecycleStagedLive bundle lawsNoSync.linkLaws socketPred)
         initial out.ifaceState out.sockets controlOut final ∧
       AdmittedLayerStatesLive bundle final := by
-  refine admitted_routedMixed_poll_step_from_prefix hInvPred tcpRows udpLaws.rows sizeBound ipHeaderBound
+  refine admitted_routedMixed_poll_step_from_prefix hInvPred tcpRows udpLaws.rows entries sizeBound ipHeaderBound
     exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv (fun {input} prepared => ?_) returned
   cases syncAdm with
   | zeroNamed hZero =>

@@ -6,7 +6,7 @@ import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_written
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_recv_slice
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
-import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_icmp_error
+import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 
 /-! # Per-operation `UdpSocketTableInv` preservation across `UdpSockets` facade methods
 
@@ -389,16 +389,16 @@ theorem udpSockets_set_options_preserves_tableInv
 
 /-- `UdpSockets.take_icmp_error` leaves `us.udp` untouched and preserves
 `UdpSocketTableInv`. -/
-theorem udpSockets_take_icmp_error_preserves_tableInv
+theorem udpSockets_take_error_preserves_tableInv
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {h : sockets.UdpHandle}
-    {res : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle}
+    {res : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle}
     (inv : UdpSocketTableInv udp us) (hNz : h.tag ≠ 0#u64)
-    (hTake : sockets.udp_calls.UdpSockets.take_icmp_error udp us h = ok (res, us')) :
+    (hTake : sockets.udp_calls.UdpSockets.take_error udp us h = ok (res, us')) :
     us'.udp = us.udp ∧ us'.count = us.count ∧ UdpSocketTableInv udp us' := by
-  unfold sockets.udp_calls.UdpSockets.take_icmp_error at hTake
+  unfold sockets.udp_calls.UdpSockets.take_error at hTake
   obtain ⟨r, hRowOf, hTake⟩ := Library.bind_ok_inv hTake
   cases r with
   | Err _ =>
@@ -413,11 +413,11 @@ theorem udpSockets_take_icmp_error_preserves_tableInv
     obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
     rw [hMut0, Std.bind_ok] at hTake
     simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hTake
-    cases hOpt : core.option.Option.take eSlot.icmp with
+    cases hOpt : core.option.Option.take eSlot.error with
     | mk o1 o2 =>
       simp only [hOpt] at hTake
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTake)
-      let eUpd : sockets.UdpEntry := { eSlot with icmp := o2 }
+      let eUpd : sockets.UdpEntry := { eSlot with error := o2 }
       have hRefNew := hView0 (es.set_opt slot (some eUpd)) (by simp [Slice.length, Slice.set_opt_val_eq])
       exact ⟨rfl, rfl, inv.of_named_slot_update (eNew := eUpd) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩
         hRefNew rfl (fun _ _ => rfl)⟩
@@ -432,6 +432,6 @@ end FacadeTablePreservation
 #print axioms udpSockets_recv_preserves_tableInv
 #print axioms udpSockets_recv_slice_preserves_tableInv
 #print axioms udpSockets_set_options_preserves_tableInv
-#print axioms udpSockets_take_icmp_error_preserves_tableInv
+#print axioms udpSockets_take_error_preserves_tableInv
 
 end StackGlue.Poll

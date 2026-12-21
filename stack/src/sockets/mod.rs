@@ -28,8 +28,8 @@ pub use tcp::{
     TcpSockets, TcpStatus,
 };
 pub use udp::{
-    BindError, BootstrapError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets,
-    UdpStatus, UdpTo,
+    BindError, BootstrapError, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
+    UdpSockets, UdpStatus, UdpTo,
 };
 
 /// TCP memory of a socket set: the layer's arenas and one entry per row.
@@ -166,7 +166,8 @@ pub struct UdpEntry {
     pub(crate) tag: u64,
     pub(crate) generation: u32,
     pub(crate) state: Use,
-    pub(crate) icmp: Option<fictionet_interface_datagrams::IcmpMessage>,
+    /// The socket's last error, until read.
+    pub(crate) error: Option<UdpError>,
     pub(crate) hop_limit: Option<u8>,
     pub(crate) df_mode: fictionet_interface_datagrams::DfMode,
     /// The datagram `send_room` last placed and the poll count it placed
@@ -180,7 +181,7 @@ impl UdpEntry {
         tag: 0,
         generation: 0,
         state: Use::Free,
-        icmp: None,
+        error: None,
         hop_limit: None,
         df_mode: fictionet_interface_datagrams::DfMode::Want,
         pending: udp::Pending::NONE,

@@ -61,7 +61,7 @@ theorem ColdWildcardDropsPulled.refill {mem : memory.Memory UM U P Rows Addr} {n
       rw [fills, List.getElem?_map, List.getElem?_append_left (by rw [← fills, count]; exact early),
         coldWildcardDropReports, List.getElem?_map, here]
       rfl
-    obtain ⟨before, after, at_, mid, why, had, _, none_, pulls, owed, _, _, pulled, _⟩ := reports.pulled answer
+    obtain ⟨before, after, at_, mid, why, _, none_, pulls, owed, _, pulled, _⟩ := reports.pulled answer
     obtain rfl := List.length_eq_zero_iff.mp none_
     cases pulls
     refine ⟨[], u, mid, tracked₁, .nil u, rfl, ?_, taken, pulled⟩
@@ -103,8 +103,7 @@ theorem ColdWildcardManyPendingSync.drain_in_order
     refine ⟨[], l, h, q, tagged, tracked, refusal, ?_, .nil _ _, fun _ _ here => by simp at here, ps⟩
     rw [show coldWildcardOwed u refusal = [] by simp [coldWildcardOwed, free]]
     exact .done free
-  | @step u mid final why had owed once rest ih =>
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
+  | @step u mid final why p owed pull rest ih =>
     obtain ⟨report, es, q₁, tagged₁, tracked₁, refusal₁, drops, rfl, hOwed, owed₁, gone, frame,
       ps₁, _, _, _⟩ := ps.pull_report_step hRows hSendFacts phases owed pull
     obtain ⟨later, l', h', q', tagged', tracked', refusal', reports, gone', pulled, ps'⟩ :=
@@ -121,13 +120,13 @@ theorem ColdWildcardManyPendingSync.drain_in_order
           simp [coldWildcardOwed, owed, atUnfit]
         obtain rfl := (Prod.mk.inj (List.cons.inj (hOwed.symm.trans slot)).1).1
         rw [slot]
-        exact .unfit owed atUnfit once pull reports
+        exact .unfit owed atUnfit pull reports
       · have slot : coldWildcardOwed u refusal =
             [(.IpResult (some u.send_error_at) (.Refused why), refusal.map Prod.fst)] := by
           simp [coldWildcardOwed, owed, atUnfit]
         obtain rfl := (Prod.mk.inj (List.cons.inj (hOwed.symm.trans slot)).1).1
         rw [slot]
-        exact .ipRefusal owed atUnfit once pull reports
+        exact .ipRefusal owed atUnfit pull reports
     · intro k d here
       obtain ⟨answers, at_, after, left, pulls, number, chain, taken, answered⟩ := next k d here
       refine ⟨report :: answers, at_, after, left, .cons (by rw [owed]; simp) pull pulls, ?_, chain, taken, answered⟩

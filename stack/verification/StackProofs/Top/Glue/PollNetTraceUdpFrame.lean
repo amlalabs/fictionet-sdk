@@ -19,7 +19,7 @@ theorem UdpSocketOccupiedTable.settings {udp : sockets.UdpMemory UM UE U P Rows 
     (fields : us' = { us with entries := us'.entries })
     (written : UdpEntryWritten udp us.entries us'.entries slot entry next) (state : next.state = entry.state)
     (generation : next.generation = entry.generation) (tag : next.tag = entry.tag)
-    (pending : next.pending = entry.pending) (icmp : next.icmp = entry.icmp ∨ next.icmp = none) :
+    (pending : next.pending = entry.pending) (error : next.error = entry.error ∨ next.error = none) :
     UdpSocketOccupiedTable udp us' capacity := by
   obtain ⟨old, new, readOld, readNew, at_, value⟩ := written
   obtain ⟨entries, read, length, count, each⟩ := table.backing
@@ -48,7 +48,7 @@ theorem UdpSocketOccupiedTable.settings {udp : sockets.UdpMemory UM UE U P Rows 
       cases was : entry.state <;> rw [was] at before
       · exact before
       · exact before
-      · exact ⟨before.1, icmp.elim (·.trans before.2.1) id, before.2.2⟩
+      · exact ⟨before.1, error.elim (·.trans before.2.1) id, before.2.2⟩
     · rw [List.getElem?_set_ne (Ne.symm same)] at here
       exact each i found below (by rw [slice_getElem?_eq_val]; exact here)
 

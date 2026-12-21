@@ -50,28 +50,8 @@ private theorem drain_unique {mem : memory.Memory UM U P Rows Addr} {now : U64}
 private theorem reports_unique {mem : memory.Memory UM U P Rows Addr} {now : U64} {n : Usize}
     {u out : UdpState} {reports₁ reports₂ : List Ab}
     (first : UdpSendErrorDrainReports mem now u out reports₁)
-    (second : SetSizesDrainTrace mem now n u out reports₂) : reports₁ = reports₂ := by
-  induction first generalizing reports₂ with
-  | done empty =>
-    cases second with
-    | done _ => rfl
-    | unfit pending => rw [empty] at pending; cases pending
-    | ipRefusal pending => rw [empty] at pending; cases pending
-  | unfit pending atUnfit _ pulled _ ih =>
-    cases second with
-    | done empty => rw [empty] at pending; cases pending
-    | unfit _ _ again _ _ _ _ rest =>
-      cases (Library.ok_pair_inj (pulled.symm.trans again)).2
-      exact congrArg _ (ih rest)
-    | ipRefusal _ atRow => exact (atRow atUnfit).elim
-  | ipRefusal pending atRow _ pulled _ ih =>
-    cases second with
-    | done empty => rw [empty] at pending; cases pending
-    | unfit _ atUnfit => exact (atRow atUnfit).elim
-    | ipRefusal pending' _ again _ rest =>
-      cases Option.some.inj (pending.symm.trans pending')
-      cases (Library.ok_pair_inj (pulled.symm.trans again)).2
-      exact congrArg _ (ih rest)
+    (second : SetSizesDrainTrace mem now n u out reports₂) : reports₁ = reports₂ :=
+  (second.pulls.unique first.toPulls).1
 
 /-- The seven native sync steps determine every intermediate state. -/
 private theorem sync_steps_unique {s : iface.InterfaceOf R MB} {ss ss' : Socks}

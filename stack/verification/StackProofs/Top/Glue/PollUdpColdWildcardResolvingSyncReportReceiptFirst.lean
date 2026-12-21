@@ -67,9 +67,8 @@ theorem udp_failed_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows :
     refine ⟨[], tracked, lookups, ?_, .nil _ _ _, fun _ => rfl, fun _ _ here => by simp at here⟩
     rw [show coldWildcardOwed u refusal = [] by simp [coldWildcardOwed, free]]
     exact .done free
-  | @step u mid final why had owed once rest ih =>
+  | @step u mid final why p owed pull rest ih =>
     have other := atRow.resolve_left (by rw [owed]; simp)
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
     change (UdpTakes mem).pull u now = ok (p, mid) at pull
     obtain ⟨⟨why', rfl⟩, failed⟩ := udp_pull_other (by rw [owed]; simp) other pull
     obtain rfl : why' = why := by
@@ -92,7 +91,7 @@ theorem udp_failed_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows :
       obtain rfl := none_ rfl
       refine ⟨[], tracked', lookups', ?_, gone, fun _ => rfl, fun _ _ here => by simp at here⟩
       rw [slot]
-      exact .ipRefusal owed other once pull reports
+      exact .ipRefusal owed other pull reports
     · obtain ⟨d, one, err, at_, inside⟩ := udp_queue_failed_drop rows (u := { u with send_error := none }) count queued
         waits rfl failed free
       obtain ⟨later, tracked', lookups', reports, gone, _, taken⟩ := ih (d.occ.map (·, .NoRoute))
@@ -104,12 +103,12 @@ theorem udp_failed_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows :
         cases d.occ <;> rfl
       refine ⟨d :: later, tracked', lookups', ?_, .cons one gone, fun h => by (rw [owed] at h; cases h), fun k e here => ?_⟩
       · rw [slot, show coldWildcardDropReports (d :: later) = _ from coldWildcardDropReports_append [d] later, ← midSlot]
-        exact .ipRefusal owed other once pull reports
+        exact .ipRefusal owed other pull reports
       · cases k with
         | zero =>
           obtain rfl := Option.some.inj here
           rw [midSlot] at reports
-          obtain ⟨before, _, read, _, _, _, _, none_, pulls, _, _, _, answer, _⟩ :=
+          obtain ⟨before, _, read, _, _, _, none_, pulls, _, _, answer, _⟩ :=
             reports.pulled (k := 0) (report := d.report) rfl
           obtain rfl := List.length_eq_zero_iff.mp none_
           cases pulls
@@ -125,25 +124,8 @@ theorem udp_failed_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows :
 /-- A native drain gives one list of reports. -/
 theorem UdpSendErrorDrainReports.unique {mem : memory.Memory UM U P Rows Addr} {now : U64} {u v v' : UdpState}
     {reports reports' : List Ab} (one : UdpSendErrorDrainReports mem now u v reports)
-    (two : UdpSendErrorDrainReports mem now u v' reports') : reports = reports' := by
-  induction one generalizing reports' with
-  | done free => cases two with
-    | done => rfl
-    | unfit owed => rw [free] at owed; cases owed
-    | ipRefusal owed => rw [free] at owed; cases owed
-  | unfit owed at_ _ pulled _ ih => cases two with
-    | done free => rw [free] at owed; cases owed
-    | unfit _ _ _ pulled' rest =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj (pulled.symm.trans pulled')
-      rw [ih rest]
-    | ipRefusal _ other => exact (other at_).elim
-  | ipRefusal owed at_ _ pulled _ ih => cases two with
-    | done free => rw [free] at owed; cases owed
-    | unfit _ other => exact (at_ other).elim
-    | ipRefusal owed' _ _ pulled' rest =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj (pulled.symm.trans pulled')
-      obtain rfl := Option.some.inj (owed.symm.trans owed')
-      rw [ih rest]
+    (two : UdpSendErrorDrainReports mem now u v' reports') : reports = reports' :=
+  (two.toPulls.unique one.toPulls).1
 
 /-- The failed heads of a drain are fixed by its reports: each names its row, and
 no row loses two. -/

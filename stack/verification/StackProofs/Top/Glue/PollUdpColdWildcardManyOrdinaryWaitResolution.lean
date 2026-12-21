@@ -205,8 +205,6 @@ private theorem failed_lookup_state {mem : memory.Memory UM U P Rows Addr} (stor
 theorem coldWildcardMany_socket_failed_v6_refuses
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {before after : Socks} {now token : U64}
     {history : ColdWildcardEgressHistory} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (count : before.udp.count = n)
@@ -214,7 +212,7 @@ theorem coldWildcardMany_socket_failed_v6_refuses
       history.events.ordinary history.events.pulls q tagged history.tracked history.refusal)
     (run : (socketUpper tcp udp).failed_v6 before now token = ok after) :
     ∃ failed q', ColdWildcardLookupRefused udp c₀ facts₀ n now token history q q' tagged before after failed := by
-  obtain ⟨marked, _, native, drain, counted⟩ := socket_failed_v6_fields tcp udp entries run
+  obtain ⟨marked, _, native, drain, counted⟩ := socket_failed_v6_fields tcp udp run
   obtain ⟨failed, list, reports, gone⟩ := udp_failed_v6_reports_of_run (udpRowsOkOfLawful storage.rows)
     st.body.count st.notUnfit native drain
   obtain ⟨q', live, state⟩ := failed_lookup_state storage history.events.wildcards st list native drain

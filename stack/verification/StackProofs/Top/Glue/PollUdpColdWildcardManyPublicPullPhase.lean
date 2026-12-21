@@ -63,8 +63,6 @@ the possible second socket sync. The quiet bit is exactly the one read
 after pulling transports and before any socket sync. -/
 theorem coldWildcardMany_public_pull_phase_of_run
     (storage : UdpStorageLaws Memory)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp) (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
     {history : ColdWildcardEgressHistory}
@@ -88,7 +86,7 @@ theorem coldWildcardMany_public_pull_phase_of_run
   have valid' := pull_phase_preserves_udp_sources tcp udp valid copies run
   have afterNotice : history.Reaches udp c₀ facts₀ n afterLink := by
     split at link
-    · exact coldWildcardMany_drain_link_up_of_run storage entries link initial
+    · exact coldWildcardMany_drain_link_up_of_run storage link initial
     · cases (Library.ok_pair_inj link).2
       exact ColdWildcardEgressHistory.reaches_self initial
   obtain ⟨hLink, esLink, stateLink, linkEq⟩ := afterNotice

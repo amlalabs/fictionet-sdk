@@ -144,7 +144,7 @@ theorem ColdWildcardResolvingRefill.drained {mem : memory.Memory UM U P Rows Add
         udpHeadsRemoved] using state
   | @step u' mid out why _ owed once _ ih =>
     intro u l h q tagged tracked lookups ordered scan refill
-    obtain ⟨_, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     -- The next pull hands the report up and scans again.
     have next : ∀ {l₁ h₁ q₁ tagged₁ tracked₁ lookups₁ refusal},
         ColdWildcardManyResolvingState mem c₀ facts₀ n u' l₁ h₁ q₁ tagged₁ tracked₁ lookups₁ refusal →
@@ -240,7 +240,7 @@ theorem ColdWildcardManyResolvingState.drain_failed_lookup {mem : memory.Memory 
   cases drain with
   | done free => rw [free] at owed; cases owed
   | step _ once rest =>
-    obtain ⟨_, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨rfl, atRow, l₂, h₂, q₂, _, taken, refill⟩ :=
       st.pull_send_error (udpRowsOkOfLawful storage.rows) [] owed pull
     have scan := (pull_ip_refusal_effect mem u now owed atRow).symm.trans pull

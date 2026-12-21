@@ -55,7 +55,7 @@ theorem publicSource_send_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows
   obtain ⟨refused, same_, fields⟩ := udp_send_slice_refused_of_run storage entriesLaw ran
   exact ⟨refused, by rw [fields], initial.same_rows same_⟩
 
-/-- `set_options`, `take_icmp_error`, and a refused `bind`, `send_slice` or
+/-- `set_options`, `take_error`, and a refused `bind`, `send_slice` or
 `send_written`. -/
 theorem NativeUdpFacadeCall.preserves_public {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg}
     {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicSourceHistory} {set : Sockets} {us' : UdpSocks}

@@ -187,7 +187,7 @@ theorem mixed_poll_before_egress_with_sync
         emptySixFit_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
           cfgReady hSock cfgMtu cfgSt initBoot
       have hPred1 : socketPred _ :=
-        hInvPred hSock (prepare_sockets_bootstrap_pollFrame udpRows cfgReady.socketsReady.readable initBoot)
+        hInvPred hSock (prepare_sockets_bootstrap_pollFrame udpRows entries cfgReady.socketsReady.readable initBoot)
       obtain ⟨_, r2, rel2, ready2, pred2, pNow, pCtx, _, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
         mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries r1 rel1
           { cfgReady with socketsReady := uRdy1 } hPred1 st1 copyValid
@@ -198,7 +198,7 @@ theorem mixed_poll_before_egress_with_sync
         emptySixFit_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 pred2
           (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
       have hPred3 : socketPred _ :=
-        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows ready2.socketsReady.readable refBoot)
+        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows entries ready2.socketsReady.readable refBoot)
       have acqStep : ∀ {s0 : iface.InterfaceOf R MB} {ss0 : Socks} {ctrl : Control} {j0 : Layers} {act : Bool} {nxt : Stack R MB},
           PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial j0 →
           RelatedByRows TcpRows s0 ss0 ctrl j0 →
@@ -253,7 +253,7 @@ theorem mixed_poll_before_egress_with_sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       have hSyncPred : socketPred synced :=
-        hInvPred hSock (sync_sockets_slow_pollFrame udpRows cfgReady.socketsReady.readable sync)
+        hInvPred hSock (sync_sockets_slow_pollFrame udpRows entries cfgReady.socketsReady.readable sync)
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
         { cfgReady with socketsReady := hSyncReady } hSyncPred
         cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
@@ -392,7 +392,7 @@ theorem admitted_mixed_poll_step_dispatch
       AdmittedLayerStatesLive bundle final := by
   have hMtuStart : ∀ {ip log h}, Rel₂ ip log h → ip.host.config.mtu.val = start.ifaceState.cx.device_ip_mtu.val :=
     fun rel => by rw [stateInv.startLive.2.1]; exact ipMtuEq rel
-  refine admitted_mixed_poll_step_from_prefix hInvPred tcpRows udpLaws.rows sizeBound ipHeaderBound
+  refine admitted_mixed_poll_step_from_prefix hInvPred tcpRows udpLaws.rows entries sizeBound ipHeaderBound
     exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv (fun {input} prepared => ?_) returned
   cases syncAdm with
   | zeroNamed hZero =>

@@ -1,10 +1,11 @@
 import StackProofs.Top.Glue.TransportReportDrain
+import StackProofs.Top.Glue.SocketUdpLoops
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 
 /-! # Draining UDP reports in the typed socket set
 
 Each report comes from the transport pair. The set keeps UDP's complete
-writeback and leaves the socket entries, including their ICMP errors, alone. -/
+writeback, and notes each refusal of a socket's datagram in that socket's entry. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_udp
@@ -127,66 +128,9 @@ variable (udp : sockets.UdpMemory X E U P D A)
 
 open sockets.udp.UdpSockets
 
-/-- The five copies of the one-row loop and the multiple-row loop all
-consume the same UDP reports and write back the same complete state. -/
-private structure SocketUdpLoops (s : sockets.udp.UdpSockets X E U P D A)
-    (now : U64) (out : Udp X U P D A) : Prop where
-  heads : pull_heads udp s now = ok { s with udp := out }
-  noRow : pull_single_loop0 udp s.udp now = ok out
-  noHead : pull_single_loop1 udp s.udp now = ok out
-  notReady : pull_single_loop2 udp s.udp now = ok out
-  deferred : pull_single_loop3 udp s.udp now = ok out
-  pending : pull_single_loop4 udp s.udp now = ok out
-
-private theorem socket_udp_stop
-    {s : sockets.udp.UdpSockets X E U P D A} {now : U64} {out : Udp X U P D A}
-    (read : sockets.udp.pull_once udp.fictionet_layer_udpmemoryMemoryInst s.udp now =
-      ok (false, out)) (turn : out.turn = s.udp.turn) :
-    SocketUdpLoops udp s now out := by
-  constructor
-  · unfold pull_heads
-    rw [pull_heads_loop.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      ite_eq_left turn]
-  · rw [pull_single_loop0.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  · rw [pull_single_loop1.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  · rw [pull_single_loop2.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  · rw [pull_single_loop3.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  · rw [pull_single_loop4.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-
-private theorem socket_udp_continue
-    {s : sockets.udp.UdpSockets X E U P D A} {now : U64} {next out : Udp X U P D A}
-    (read : sockets.udp.pull_once udp.fictionet_layer_udpmemoryMemoryInst s.udp now =
-      ok (true, next))
-    (tail : SocketUdpLoops udp { s with udp := next } now out) :
-    SocketUdpLoops udp s now out := by
-  constructor
-  · unfold pull_heads
-    rw [pull_heads_loop.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.heads
-  · rw [pull_single_loop0.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.noRow
-  · rw [pull_single_loop1.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.noHead
-  · rw [pull_single_loop2.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.notReady
-  · rw [pull_single_loop3.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.deferred
-  · rw [pull_single_loop4.eq_def]
-    simp only [read, Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
-    exact tail.pending
-
 private theorem socket_udp_loops_eq
+    (stored : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (host : fictionet_layer_tcp.Tcp T B G C O) (quiet : host.reports_owed = false)
     (now : U64) (turn holder : layer.Turn)
@@ -196,21 +140,21 @@ private theorem socket_udp_loops_eq
     {c : Cfg} {n : Usize} {facts : Udp.Host.Facts} (sendFacts : facts.sendFacts = sendFactsOf c)
     (s : sockets.udp.UdpSockets X E U P D A) {q : Udp.Host.Run} {ups : List Up'}
     (sim : Sim udp.fictionet_layer_udpmemoryMemoryInst c s.udp q ups n) :
-    ∃ out reports after,
-      SocketUdpLoops udp s now out ∧
+    ∃ s' reports after,
+      SocketUdpLoops udp s now s' ∧ UdpSetAfter udp s s' s'.udp reports ∧
       UdpReportSuffix tcp udp.fictionet_layer_udpmemoryMemoryInst now turn holder
-        ⟨host, s.udp⟩ reports ⟨host, out⟩ ∧
-      Sim udp.fictionet_layer_udpmemoryMemoryInst c out after
+        ⟨host, s.udp⟩ reports ⟨host, s'.udp⟩ ∧
+      Sim udp.fictionet_layer_udpmemoryMemoryInst c s'.udp after
         (ups ++ reports.map (fun x => .record x)) n := by
   suffices ∀ rank (state : sockets.udp.UdpSockets X E U P D A)
       (run : Udp.Host.Run) (log : List Up'),
       2 * run.sending.length + run.errors.length = rank →
       Sim udp.fictionet_layer_udpmemoryMemoryInst c state.udp run log n →
-      ∃ out reports after,
-        SocketUdpLoops udp state now out ∧
+      ∃ s' reports after,
+        SocketUdpLoops udp state now s' ∧ UdpSetAfter udp state s' s'.udp reports ∧
         UdpReportSuffix tcp udp.fictionet_layer_udpmemoryMemoryInst now turn holder
-          ⟨host, state.udp⟩ reports ⟨host, out⟩ ∧
-        Sim udp.fictionet_layer_udpmemoryMemoryInst c out after
+          ⟨host, state.udp⟩ reports ⟨host, s'.udp⟩ ∧
+        Sim udp.fictionet_layer_udpmemoryMemoryInst c s'.udp after
           (log ++ reports.map (fun x => .record x)) n by
     exact this _ s q ups rfl sim
   intro rank
@@ -223,20 +167,22 @@ private theorem socket_udp_loops_eq
         udp.fictionet_layer_udpmemoryMemoryInst state.udp now = ok (p, next) := result
     have pair := pair_pulls_udp_when_tcp_quiet tcp udp.fictionet_layer_udpmemoryMemoryInst
       now turn holder (s := ⟨host, state.udp⟩) quiet result
+    obtain ⟨mid, once, noted⟩ := pull_once_of_pull stored state call
+    have reads := noted.udp_eq
     cases p with
     | Nothing =>
       have sameTurn := quiet_pull_turn _ rows related (step.nothing rfl) call
-      refine ⟨next, [], nextRun, socket_udp_stop udp ?_ sameTurn, .done pair, step.sim⟩
-      simp only [sockets.udp.pull_once, call, Std.bind_ok, Std.uncurry_apply_pair]
+      refine ⟨mid, [], nextRun, .stop once (by rw [reads]; exact sameTurn), by rw [reads]; exact noted,
+        .done (by rw [reads]; exact pair), by rw [reads]; exact step.sim⟩
     | Taken => exact False.elim (step.not_taken rfl)
     | Up report =>
       have smaller := step.shrinks report rfl
       rw [rankEq] at smaller
-      obtain ⟨out, rest, after, loops, trace, finalSim⟩ :=
-        ih _ smaller { state with udp := next } nextRun (log ++ [.record report]) rfl step.sim
-      refine ⟨out, report :: rest, after, socket_udp_continue udp ?_ loops, .step pair trace, ?_⟩
-      · simp only [sockets.udp.pull_once, call, Std.bind_ok, Std.uncurry_apply_pair]
-      · simpa only [List.map_cons, List.append_assoc, List.singleton_append] using finalSim
+      obtain ⟨last, rest, after, loops, others, trace, finalSim⟩ :=
+        ih _ smaller mid nextRun (log ++ [.record report]) rfl (by rw [reads]; exact step.sim)
+      rw [reads] at trace
+      refine ⟨last, report :: rest, after, .next once loops, noted.trans others, .step pair trace, ?_⟩
+      simpa only [List.map_cons, List.append_assoc, List.singleton_append] using finalSim
 
 private theorem queued_sendable_returns
     (mem : memory.Memory X U P D A)
@@ -255,15 +201,15 @@ the translated layer returns nothing and writes back the same state. -/
 private theorem socket_udp_single
     (rowLaw : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {q : Udp.Host.Run} {ups : List Up'} {now : U64}
-    {s : sockets.udp.UdpSockets X E U P D A} {out : Udp X U P D A}
+    {s s' : sockets.udp.UdpSockets X E U P D A}
     (sim : Sim udp.fictionet_layer_udpmemoryMemoryInst c s.udp q ups 1#usize)
-    (loops : SocketUdpLoops udp s now out) :
-    pull_single udp s now = ok { s with udp := out } := by
+    (loops : SocketUdpLoops udp s now s') :
+    pull_single udp s now = ok s' := by
   let mem := udp.fictionet_layer_udpmemoryMemoryInst
   unfold pull_single
   cases err : s.udp.send_error with
   | some _ =>
-    simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte, loops.pending, Std.bind_ok]
+    simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte, loops.pending]
   | none =>
     simp only [core.option.Option.is_none, Option.isNone, ↓reduceIte]
     by_cases stamp : s.udp.deferred_at = core.num.U64.MAX
@@ -271,7 +217,7 @@ private theorem socket_udp_single
       obtain ⟨slot, _, access⟩ := rowLaw.law.agree s.udp.rows 0#usize
       rw [access.row, Std.bind_ok]
       cases slot with
-      | none => simp only [loops.noRow, Std.bind_ok]
+      | none => simp only [loops.noRow]
       | some sock =>
         obtain ⟨_, all, _, _⟩ := sim.rows
         obtain ⟨entries, _, _, view⟩ := (all 0#usize sock (by decide) access.row).tx
@@ -287,43 +233,42 @@ private theorem socket_udp_single
           dsimp only [mem] at front checked
           simp only [front, checked, Std.bind_ok]
           cases b with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte, loops.notReady, Std.bind_ok]
+          | false => simp only [Bool.false_eq_true, ↓reduceIte, loops.notReady]
           | true =>
             have idle := pull_sendable_single mem s.udp now sock head sim.count access.row front
               err stamp checked
             have call : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
                 mem s.udp now = ok (.Nothing, s.udp) := idle
-            have stopped : sockets.udp.pull_once mem s.udp now = ok (false, s.udp) := by
-              simp only [sockets.udp.pull_once, call, Std.bind_ok, Std.uncurry_apply_pair]
-            have unchanged := socket_udp_stop udp (s := s) stopped rfl
-            have value := Library.ok_inj (loops.noRow.symm.trans unchanged.noRow)
-            subst out
-            rfl
-    · rw [ite_eq_right stamp, loops.deferred, Std.bind_ok]
+            have stopped := pull_once_unnoted (udp := udp) s call rfl
+            rw [(SocketUdpLoops.stop stopped rfl).unique loops]
+            simp only [↓reduceIte]
+    · rw [ite_eq_right stamp, loops.deferred]
 
 /-- After the TCP reports run out the typed UDP table drains exactly the
-pair's UDP suffix, including the last empty pull. Every field outside the
-UDP host is unchanged. The resulting host still realizes the UDP run with
+pair's UDP suffix, including the last empty pull. The refusals among the reports
+are noted in the entries, and every other field outside the UDP host is unchanged. The resulting host still realizes the UDP run with
 all reports in the same order. -/
 theorem socket_udp_pull_all_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (host : fictionet_layer_tcp.Tcp T B G C O) (quiet : host.reports_owed = false)
     (now : U64) (turn holder : layer.Turn)
+    (stored : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (law : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rowLaw : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {n : Usize} {facts : Udp.Host.Facts} (sendFacts : facts.sendFacts = sendFactsOf c)
     (s : sockets.udp.UdpSockets X E U P D A) {q : Udp.Host.Run} {ups : List Up'}
     (sim : Sim udp.fictionet_layer_udpmemoryMemoryInst c s.udp q ups n) :
-    ∃ out reports after,
-      pull_all udp s now = ok { s with udp := out } ∧
+    ∃ s' reports after,
+      pull_all udp s now = ok s' ∧ UdpSetAfter udp s s' s'.udp reports ∧
       UdpReportSuffix tcp udp.fictionet_layer_udpmemoryMemoryInst now turn holder
-        ⟨host, s.udp⟩ reports ⟨host, out⟩ ∧
-      Sim udp.fictionet_layer_udpmemoryMemoryInst c out after
+        ⟨host, s.udp⟩ reports ⟨host, s'.udp⟩ ∧
+      Sim udp.fictionet_layer_udpmemoryMemoryInst c s'.udp after
         (ups ++ reports.map (fun x => .record x)) n := by
-  obtain ⟨out, reports, after, loops, trace, related⟩ :=
-    socket_udp_loops_eq udp tcp host quiet now turn holder law rowLaw sendFacts s sim
-  refine ⟨out, reports, after, ?_, trace, related⟩
+  obtain ⟨s', reports, after, loops, noted, trace, related⟩ :=
+    socket_udp_loops_eq udp stored tcp host quiet now turn holder law rowLaw sendFacts s sim
+  refine ⟨s', reports, after, ?_, noted, trace, related⟩
   simp only [pull_all, sockets.udp.UdpSockets.rows, sim.count, Std.bind_ok]
   split
   · rename_i one

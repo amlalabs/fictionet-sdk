@@ -1,13 +1,11 @@
 //! The set as the stack's upper layer: IP hands TCP and UDP records to the
 //! layers the set holds, and the poll pulls what they owe their sockets.
 
-use fictionet_core::layer::{Arrival, Layer, Learns, PairRefusal, Pulled, Routed, Takes};
-use fictionet_interface_datagrams::{
-    IcmpMessage, SendRefusal, SendResult, Specific, TooBig, Up, Upward,
-};
+use fictionet_core::layer::{Arrival, Layer, Learns, PairRefusal, Routed, Takes};
+use fictionet_interface_datagrams::{Specific, TooBig, Up, Upward};
 use fictionet_interface_datagrams_with_ports::FromUdp;
 
-use super::{SocketSet, TcpMemory, UdpMemory};
+use super::{SocketSet, TcpMemory, UdpError, UdpMemory};
 use crate::facade::{aux_gen_set, has_aux_flag, select_transport_wake};
 use crate::{IpAbove, IpRefusal, Upper};
 
@@ -64,14 +62,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         self.tcp.host.failed_v6(now, hop);
         self.udp.udp.failed_v6(now, hop);
         while self.udp.udp.send_error.is_some() {
-            if let Pulled::Up(FromUdp::IpResult {
-                handle: Some(at),
-                result: SendResult::Refused(SendRefusal::AddressUnreachable6),
-            }) = Takes::pull(&mut self.udp.udp, now)
-            {
-                self.udp.note_icmp(at, IcmpMessage::ADDRESS_UNREACHABLE6);
-                self.arrived_changed = true;
-            }
+            let _ = self.udp.pull_once(now);
+            self.arrived_changed = true;
         }
     }
 
@@ -158,7 +150,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     fn arrive_udp_cold<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>> {
         match Takes::arrive(&mut self.udp.udp, now, above) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
-                self.udp.note_icmp(handle, e.message);
+                self.udp.note_error(handle, UdpError::Icmp(e.message));
                 self.arrived_changed = true;
                 None
             }

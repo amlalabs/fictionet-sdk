@@ -183,8 +183,6 @@ pull-phase return. The IP state reached by its notice drain validates any
 configuration cache copied by the same pull. -/
 theorem coldWildcardMany_public_pull_with_lower_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
@@ -201,7 +199,7 @@ theorem coldWildcardMany_public_pull_with_lower_of_run
     ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
       final.stack (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) := by
   obtain ⟨valid', udp', lower, afterLink, changed, pulled, drain, _, sync, _, _⟩ :=
-    coldWildcardMany_public_pull_phase_of_run storage entries addresses hSendFacts valid
+    coldWildcardMany_public_pull_phase_of_run storage addresses hSendFacts valid
       (fun path copy => by
         rcases path with rfl | ⟨_, native⟩
         · exact live.ip.stack_copied_udpSourcesValid copy

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryUdpSizeSpec
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Top.Glue.PollEntryUdpConfig
+import StackProofs.Top.Glue.SocketUdpSizesNotes
 
 /-! Whole-call replay of `UdpSockets.set_sizes`, `set_sizes_loop1`, and
 `InterfaceOf.sync_sockets_slow` under dynamic UDP size limits (fixed addresses,
@@ -129,6 +130,15 @@ inductive SetSizesDrainTrace (mem : memory.Memory UM U P Rows Addr) (now : U64) 
       (rest : SetSizesDrainTrace mem now n mid out reports) :
       SetSizesDrainTrace mem now n u out (.IpResult (some u.send_error_at) (.Refused why) :: reports)
 
+/-- The trace is the drain with its reports. -/
+theorem SetSizesDrainTrace.pulls {mem : memory.Memory UM U P Rows Addr} {now : U64} {n : Usize}
+    {u out : UdpState} {reports : List Ab} (trace : SetSizesDrainTrace mem now n u out reports) :
+    UdpRefusalPulls mem now u reports out := by
+  induction trace with
+  | done noErr => exact .done noErr
+  | unfit someErr _ pull _ _ _ _ _ ih => exact .step someErr pull ih
+  | ipRefusal someErr _ pull _ _ ih => exact .step someErr pull ih
+
 /-- Purely native exact trace, field frame, two-phase report order (`k` `DoesNotFit`
 refusals followed by `IpResult` refusals), and front-fit postcondition for `UdpSendErrorDrain`. -/
 theorem udp_send_error_drain_exact_trace
@@ -155,8 +165,7 @@ theorem udp_send_error_drain_exact_trace
     intro _ h; rcases h with ⟨_, hSome, _⟩ | hFit
     · rw [noErr] at hSome; cases hSome
     · exact hFit
-  | @step u mid out why had someErr hpull rest ih =>
-    obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
+  | @step u mid out why p someErr hPull rest ih =>
     by_cases hUnfit : u.send_error_at = UNFIT
     · obtain ⟨rfl, uMid, hDrop, hDropOut, hQf, hNoop⟩ := pull_unfit_exact mem someErr hUnfit hcount hPull
       obtain ⟨hCntMid, hS4Mid, hS6Mid, hSrc4Mid, hSrc6Mid, hAddrMid⟩ :=
@@ -216,9 +225,10 @@ theorem udp_send_error_drain_exact_trace
 /-- Purely native exact characterization of `UdpSockets.set_sizes_loop1`. -/
 theorem set_sizes_loop1_exact_trace
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (hRows : RowsLawful (uRows (uMem udp)))
-    {u : UdpState} {now : U64} {n : Usize} {out} (hcount : (uRows (uMem udp)).count u.rows = ok n)
-    (run : sockets.udp.UdpSockets.set_sizes_loop1 udp u now = ok out) :
-    let final : UdpState := unpackUdp U P out
+    {us : UdpSocks} {now : U64} {n : Usize} {out} (hcount : (uRows (uMem udp)).count us.udp.rows = ok n)
+    (run : sockets.udp.UdpSockets.set_sizes_loop1 udp us now = ok out) :
+    let u : UdpState := us.udp
+    let final : UdpState := (udpSetOf out).udp
     ∃ reports,
       SetSizesDrainTrace (uMem udp) now n u final reports ∧ UdpSendErrorDrain (uMem udp) now u final ∧
       final.send_error = none ∧ final.size4_max = u.size4_max ∧ final.size6_max = u.size6_max ∧
@@ -230,7 +240,7 @@ theorem set_sizes_loop1_exact_trace
           ((∃ why, u.send_error = some why ∧ u.send_error_at = UNFIT) ∨
             AllFrontsFitBelow (uMem udp) u.rows u.size4_max u.size6_max n) →
           AllFrontsFitBelow (uMem udp) final.rows final.size4_max final.size6_max n) := by
-  obtain ⟨hdrain, _⟩ := set_sizes_loop1_to_drain udp now u out run
+  obtain ⟨hdrain, _⟩ := set_sizes_loop1_to_drain udp now us out run
   obtain ⟨reports, hTr, hNone, _, hS4, hS6, hSrc4, hSrc6, hAddr, k, ipR, hEq, hIp, _, hFit⟩ :=
     udp_send_error_drain_exact_trace (uMem udp) hRows hcount hdrain
   exact ⟨reports, hTr, hdrain, hNone, hS4, hS6, hSrc4, hSrc6, hAddr, k, ipR, hEq, hIp, hFit⟩
@@ -256,13 +266,16 @@ theorem udp_sockets_set_sizes_native_exact
       (ipReports = [] → AllFrontsFitBelow (uMem udp) us'.udp.rows s4 s6 n) ∧
       sockets.udp.payload_max s4 LENGTH4_MAX = ok us'.payload4_max ∧
       sockets.udp.payload_max s6 LENGTH6_MAX = ok us'.payload6_max ∧
-      us'.set = us.set ∧ us'.entries = us.entries ∧ us'.count = us.count ∧
+      UdpSetAfter udp { us with payload4_max := us'.payload4_max, payload6_max := us'.payload6_max } us'
+        us'.udp (preReports ++ postReports) ∧
+      us'.set = us.set ∧ us'.count = us.count ∧
       us'.queue_entries = us.queue_entries ∧ us'.queue_bytes = us.queue_bytes := by
+  obtain ⟨uPreN, uSizedN, preN, postN, prePulls, sizedN, postPulls, hp4, hp6, noted⟩ := set_sizes_noted run
   unfold sockets.udp.UdpSockets.set_sizes at run
   obtain ⟨out0, hloop0, run⟩ := Library.bind_ok_inv run; obtain ⟨uSized, hset, run⟩ := Library.bind_ok_inv run
-  obtain ⟨p4, hp4, run⟩ := Library.bind_ok_inv run; obtain ⟨p6, hp6, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨out1, hloop1, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run
-  obtain ⟨hpre, hpreNone, hSetEq, hEntEq, hCntEq, hQeEq, hQbEq⟩ := set_sizes_loop0_to_drain udp now us out0 hloop0
+  obtain ⟨hpre, hpreNone, _, _, _, _, _⟩ := set_sizes_loop0_to_drain udp now us out0 hloop0
   obtain ⟨preRep, hPreTr, _, hPreCnt, _, _, hPreSrc4, hPreSrc6, hPreAddr, _⟩ :=
     udp_send_error_drain_exact_trace (uMem udp) hRows hcount hpre
   let uPre : UdpState :=
@@ -280,14 +293,20 @@ theorem udp_sockets_set_sizes_native_exact
   refine ⟨uPre, uSized, preRep, postRep, k, ipR, hPreTr, hpre, hpreNone, hset, hDrop, hPostTr, hPostDrain,
     hPostEq, hIpAll, hPostNone, hPostS4.trans hSizedS4, hPostS6.trans hSizedS6,
     (hPostSrc4.trans hSizedSrc4).trans hPreSrc4, (hPostSrc6.trans hSizedSrc6).trans hPreSrc6,
-    (hPostAddr.trans hSizedAddr).trans hPreAddr, ?_, hp4, hp6, hSetEq, hEntEq, hCntEq, hQeEq, hQbEq⟩
+    (hPostAddr.trans hSizedAddr).trans hPreAddr, ?_, hp4, hp6, ?_, noted.set_eq, noted.count_eq,
+    noted.queue_entries_eq, noted.queue_bytes_eq⟩
+  rotate_left
+  · obtain ⟨rfl, rfl⟩ := prePulls.unique hPreTr.pulls
+    cases Library.ok_inj (hset.symm.trans sizedN)
+    obtain ⟨rfl, _⟩ := postPulls.unique hPostTr.pulls
+    exact noted
   intro hIpNil
   have hFitPost := hPostFit hIpNil (by
     cases hDrop with
     | none hAll hEq => right; rw [hEq]; exact hAll
     | dropped _ _ _ _ _ lenLim _ _ _ _ _ _ hEq => left; refine ⟨.TooLarge lenLim, ?_, ?_⟩ <;> rw [hEq])
-  change AllFrontsFitBelow (uMem udp) (unpackUdp U P out1).rows
-    (unpackUdp U P out1).size4_max (unpackUdp U P out1).size6_max n at hFitPost
+  change AllFrontsFitBelow (uMem udp) (udpSetOf out1).udp.rows
+    (udpSetOf out1).udp.size4_max (udpSetOf out1).udp.size6_max n at hFitPost
   rw [hPostS4, hSizedS4, hPostS6, hSizedS6] at hFitPost; exact hFitPost
 
 /-! ## Section 2: Dynamic-sizes RFC drain induction -/
@@ -332,8 +351,7 @@ theorem udp_send_error_drain_preserves_size_rel
       (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩), (fun hne => (hne noErr).elim), 0, [], rfl,
       (fun _ hm => by cases hm), (fun _ => rfl), (fun hne _ => (hne noErr).elim), ?_⟩
     intro _ ⟨_, hSome, _⟩; rw [noErr] at hSome; cases hSome
-  | @step u mid out why had someErr hpull rest ih =>
-    obtain ⟨p, hPull⟩ := pull_once_to_pull mem hpull
+  | @step u mid out why p someErr hPull rest ih =>
     by_cases hUnfit : u.send_error_at = UNFIT
     · obtain ⟨hp, es1, q1, tagged1, rel1, hSz1, _, hSlot1⟩ :=
         rel.pull_unfit_step rows hSendFacts someErr hUnfit hPull; subst hp
@@ -381,12 +399,13 @@ theorem udp_send_error_drain_preserves_size_rel
 /-- Dynamic-sizes RFC lift of `UdpSockets.set_sizes_loop1`. -/
 theorem set_sizes_loop1_preserves_size_rel
     (udp : sockets.UdpMemory UM UE U P Rows Addr) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {u : UdpState} {now : U64} {out} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
+    {us : UdpSocks} {now : U64} {out} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
     {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)}
     (hRows : RowsLawful (uRows (uMem udp))) (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (rel : UdpSizeStateRel (uMem udp) c₀ facts₀ n u l h q tagged)
-    (run : sockets.udp.UdpSockets.set_sizes_loop1 udp u now = ok out) :
-    let final : UdpState := unpackUdp U P out
+    (rel : UdpSizeStateRel (uMem udp) c₀ facts₀ n us.udp l h q tagged)
+    (run : sockets.udp.UdpSockets.set_sizes_loop1 udp us now = ok out) :
+    let u : UdpState := us.udp
+    let final : UdpState := (udpSetOf out).udp
     ∃ es q' tagged' reports,
       UdpSizeStateRel (uMem udp) c₀ facts₀ n final (l ++ es) (h ++ pullHistoryOfReports reports) q' tagged' ∧
       final.send_error = none ∧ q'.appliedSizes = q.appliedSizes ∧
@@ -397,7 +416,7 @@ theorem set_sizes_loop1_preserves_size_rel
         (∀ r ∈ ipReports, ∃ hd why, r = .IpResult (some hd) (.Refused why)) ∧
         (ipReports = [] → (∃ why, u.send_error = some why ∧ u.send_error_at = UNFIT) →
           AllFrontsFitBelow (uMem udp) final.rows final.size4_max final.size6_max n) := by
-  obtain ⟨hdrain, _⟩ := set_sizes_loop1_to_drain udp now u out run
+  obtain ⟨hdrain, _⟩ := set_sizes_loop1_to_drain udp now us out run
   obtain ⟨es, q', tagged', rep, rel', hNone, hSz, hIdle, hSlot, k, ipR, hEq, hIp, _, _, hFit⟩ :=
     udp_send_error_drain_preserves_size_rel hRows hSendFacts rel hdrain
   exact ⟨es, q', tagged', rep, rel', hNone, hSz, hIdle, hSlot, k, ipR, hEq, hIp, hFit⟩
@@ -405,14 +424,14 @@ theorem set_sizes_loop1_preserves_size_rel
 /-- Compose `Udp.set_sizes` with `set_sizes_loop1_preserves_size_rel` from `.normal` mode (`uPre.send_error = none`). -/
 theorem udp_set_sizes_and_drain_preserves_size_rel
     (udp : sockets.UdpMemory UM UE U P Rows Addr) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n s4 s6 : Usize}
-    {uPre uSized : UdpState} {now : U64} {out} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
+    {uPre : UdpState} {sized : UdpSocks} {now : U64} {out} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
     {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)}
     (hRows : RowsLawful (uRows (uMem udp))) (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (rel : UdpSizeStateRel (uMem udp) c₀ facts₀ n uPre l h q tagged)
     (hNoErr : uPre.send_error = none) (hSlotPre : q.res.ReportSlotSound)
-    (hset : Udp.set_sizes (uMem udp) uPre s4 s6 = ok uSized)
-    (hloop : sockets.udp.UdpSockets.set_sizes_loop1 udp uSized now = ok out) :
-    let final : UdpState := unpackUdp U P out
+    (hset : Udp.set_sizes (uMem udp) uPre s4 s6 = ok sized.udp)
+    (hloop : sockets.udp.UdpSockets.set_sizes_loop1 udp sized now = ok out) :
+    let final : UdpState := (udpSetOf out).udp
     ∃ es q' tagged' reports,
       UdpSizeStateRel (uMem udp) c₀ facts₀ n final
         (l ++ .setSizes s4 s6 :: es) (h ++ pullHistoryOfReports reports) q' tagged' ∧
@@ -426,7 +445,7 @@ theorem udp_set_sizes_and_drain_preserves_size_rel
     set_sizes_loop1_preserves_size_rel udp hRows hSendFacts rel1 hloop
   refine ⟨es, q', tagged', rep, by simpa only [List.append_assoc, List.singleton_append] using rel2,
     hOutNone, hSzEq, ?_, k, ipR, hRepEq, hIpAll, ?_⟩
-  · cases hSizedErr : uSized.send_error with
+  · cases hSizedErr : sized.udp.send_error with
     | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdle2 hSizedErr; rw [hQEq]; exact hSlotPre
     | some _ => exact hSlot2 (by rw [hSizedErr]; simp)
   · intro hIpNil
@@ -439,8 +458,8 @@ theorem udp_set_sizes_and_drain_preserves_size_rel
     | none hAll hEq => obtain ⟨hFinEq, _, _, _, _⟩ := hIdle2 (by rw [hEq, hNoErr]); rw [hFinEq, hEq]; exact hAll
     | dropped _ _ _ _ _ lenLim _ _ _ _ _ _ hEq =>
       have hFit := hFit2 hIpNil ⟨.TooLarge lenLim, by rw [hEq], by rw [hEq]⟩
-      change AllFrontsFitBelow (uMem udp) (unpackUdp U P out).rows
-        (unpackUdp U P out).size4_max (unpackUdp U P out).size6_max n at hFit
+      change AllFrontsFitBelow (uMem udp) (udpSetOf out).udp.rows
+        (udpSetOf out).udp.size4_max (udpSetOf out).udp.size6_max n at hFit
       rw [hS4, hSizedS4, hS6, hSizedS6] at hFit; exact hFit
 
 /-- Full whole-call dynamic-sizes RFC lift of `UdpSockets.set_sizes` from any pre-sync
@@ -475,7 +494,7 @@ theorem udp_sockets_set_sizes_preserves_size_rel
     k, ipR, hPostEq, hIpAll, hFit⟩ :=
     udp_set_sizes_and_drain_preserves_size_rel udp hRows hSendFacts relPre hpreNone hSlotPre hset hloop1
   refine ⟨esPre ++ .setSizes s4 s6 :: esPost, qPost, taggedPost, preRep, postRep,
-    by simpa only [unpackUdp, pullHistoryOfReports, List.flatMap_append, List.append_assoc] using relPost,
+    by simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using relPost,
     hPostNone, hPostSz, hSlotPost, k, ipR, hPostEq, hIpAll, hFit⟩
 
 /-! ## Section 3: `LayerSyncStep` `setSizes` branch and `PollEntrySocketSyncReplay` integration -/

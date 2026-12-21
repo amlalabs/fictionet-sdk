@@ -57,15 +57,15 @@ theorem UdpPullAllReads.drain {H L : Type} {mem : memory.Memory UM U P Rows Addr
       (udpLayerTakes mem).pull u now = ok (p, u') → ∃ left h', Did h u p left h' u' ∧ At h' u')
     {u out : UdpState} {reads : List (layer.Pulled Ab × UdpState)} {h : H} (at_ : At h u)
     (native : UdpPullAllReads mem now single u reads out) :
-    ∃ reads lefts h', UdpPullDrain mem now single Did h u reads lefts h' out ∧ At h' out := by
+    ∃ lefts h', UdpPullDrain mem now single Did h u reads lefts h' out ∧ At h' out := by
   induction native generalizing h with
   | last read stop =>
     obtain ⟨left, h', did, after⟩ := local_ at_ read
-    exact ⟨_, _, h', .last read stop did, after⟩
+    exact ⟨_, h', .last read stop did, after⟩
   | step read more _ ih =>
     obtain ⟨left, middle, did, after⟩ := local_ at_ read
-    obtain ⟨reads, lefts, h', drain, last⟩ := ih after
-    exact ⟨_, _, h', .step read more did drain, last⟩
+    obtain ⟨lefts, h', drain, last⟩ := ih after
+    exact ⟨_, h', .step read more did drain, last⟩
 
 /-- Every `pull_all` that returns, with the law of one pull as a premise. -/
 theorem udp_pull_all_drain {H L : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -75,8 +75,9 @@ theorem udp_pull_all_drain {H L : Type} {udp : sockets.UdpMemory UM UE U P Rows 
       ∃ left h', Did h u p left h' u' ∧ At h' u')
     {s out : UdpSocks} {h : H} (at_ : At h s.udp) (run : sockets.udp.UdpSockets.pull_all udp s now = ok out) :
     (UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp ∧ out = s) ∨
-    (¬ UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp ∧ out = { s with udp := out.udp } ∧
+    (¬ UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp ∧
       ∃ (rows : Usize) (reads : List (layer.Pulled Ab × UdpState)) (lefts : List L) (h' : H),
+        UdpSetAfter udp s out out.udp (udpPullReports (reads.map Prod.fst)) ∧
         udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count s.udp.rows =
           ok rows ∧
         UdpPullDrain udp.fictionet_layer_udpmemoryMemoryInst now (decide (rows = 1#usize)) Did h s.udp reads lefts
@@ -92,8 +93,8 @@ theorem udp_pull_all_drain {H L : Type} {udp : sockets.UdpMemory UM UE U P Rows 
       Std.bind_ok] at run
     exact (Library.ok_inj run).symm
   · obtain ⟨rows, reads, count, native, frame⟩ := udp_pull_all_reads udp run
-    obtain ⟨reads, lefts, h', drain, last⟩ := UdpPullAllReads.drain local_ at_ native
-    exact .inr ⟨fast, frame, rows, reads, lefts, h', count, drain, last⟩
+    obtain ⟨lefts, h', drain, last⟩ := UdpPullAllReads.drain local_ at_ native
+    exact .inr ⟨fast, rows, reads, lefts, h', frame, count, drain, last⟩
 
 /-- What each pull did, added up over the loop. -/
 theorem UdpPullDrain.total {H L : Type} {mem : memory.Memory UM U P Rows Addr} {now : U64} {single : Bool}

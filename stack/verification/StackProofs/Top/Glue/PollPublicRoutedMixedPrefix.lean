@@ -178,7 +178,7 @@ theorem routedMixed_poll_before_egress_with_sync
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
           cfgReady hSock cfgMtu cfgSt initBoot
       have hPred1 : socketPred _ :=
-        hInvPred hSock (prepare_sockets_bootstrap_pollFrame udpRows cfgReady.socketsReady.readable initBoot)
+        hInvPred hSock (prepare_sockets_bootstrap_pollFrame udpRows entries cfgReady.socketsReady.readable initBoot)
       obtain ⟨_, r2, rel2, ready2, pred2, pNow, pCtx, _, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
         mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries r1 rel1
           { cfgReady with socketsReady := uRdy1 } hPred1 st1 copyValid
@@ -189,7 +189,7 @@ theorem routedMixed_poll_before_egress_with_sync
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 pred2
           (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
       have hPred3 : socketPred _ :=
-        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows ready2.socketsReady.readable refBoot)
+        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows entries ready2.socketsReady.readable refBoot)
       have acqStep : ∀ {s0 : iface.InterfaceOf R MB} {ss0 : Socks} {ctrl : Control} {j0 : Layers} {act : Bool} {nxt : Stack R MB},
           PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial j0 →
           RelatedByRows TcpRows s0 ss0 ctrl j0 →
@@ -244,7 +244,7 @@ theorem routedMixed_poll_before_egress_with_sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       have hSyncPred : socketPred synced :=
-        hInvPred hSock (sync_sockets_slow_pollFrame udpRows cfgReady.socketsReady.readable sync)
+        hInvPred hSock (sync_sockets_slow_pollFrame udpRows entries cfgReady.socketsReady.readable sync)
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
         { cfgReady with socketsReady := hSyncReady } hSyncPred
         cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
@@ -336,6 +336,8 @@ theorem admitted_routedMixed_poll_step_from_prefix
     {start out : State} {control : Control} {timestamp : time.Instant} {answer : iface.PollResult}
     (hInvPred : PollFrameInvariant udp socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (ipHeaderBound : b₂ ≤ U32.max)
     (exactTx : ∀ now, ExactTxGrant driver now)
@@ -408,7 +410,7 @@ theorem admitted_routedMixed_poll_step_from_prefix
       | Sent =>
         exact admitted_transport_sent_at_cursor (turn := turn) tcpRows udpRows medium
           (fun _ => ipPayloadFits) (fun _ => bareIpMtus) ethCoherent (exactTx input.now) cursor step
-    have hLift := egressHistorySpec_with_poll_frame_inv udpRows
+    have hLift := egressHistorySpec_with_poll_frame_inv udpRows entries
       (fun pt h => h.2.1.socketsReady.readable) hInvPred hBase
     have hEq : (fun pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr =>
           AdmittedStableEgressPoint bundle input.state.ifaceState.stack.last_now pt ∧
@@ -493,7 +495,7 @@ theorem admitted_routedMixed_poll_step_at_reached_clock
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws socketPred) initial out.ifaceState out.sockets controlOut final ∧
       AdmittedLayerStatesLive bundle final := by
-  refine admitted_routedMixed_poll_step_from_prefix hInvPred tcpRows udpRows sizeBound
+  refine admitted_routedMixed_poll_step_from_prefix hInvPred tcpRows udpRows entries sizeBound
     ipHeaderBound exactTx linkMediumStable ipPayloadFits bareIpMtus ethCoherent stateInv ?_ returned
   intro _ prepared
   exact routedMixed_poll_before_egress_with_sync laws hInvPred tcpRows udpRows entries stateInv.prior

@@ -112,7 +112,7 @@ theorem udp_error_drain_inv {s : Hosts} {start finish : Udp}
   induction drain generalizing H with
   | done _ => exact ⟨[], by simpa using live⟩
   | @step start _ _ _ _ _ pull _ ih =>
-    obtain ⟨p, read⟩ := pull_once_to_pull UdpMem pull
+    obtain ⟨p, read⟩ : ∃ p, (udpLayerTakes UdpMem).pull _ _ = ok (p, _) := ⟨_, pull⟩
     obtain ⟨rs, kept⟩ := ih (udp_pull_inv tcp udp readUdp
       (s := { s with second := start }) read live)
     cases p with
@@ -126,8 +126,6 @@ include readUdp in
 premises are the network and UDP pull fields of their layer laws at this
 clock, and the transport pair's unblocked field. -/
 theorem socket_failed_v6_inv {okT : U64 → Prop}
-    (law : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (res : JoinResolution (networkTakes R MB) (PairOps) IL (Both) okT) (clock : okT now)
     (lower : ∀ {s h}, IL s h →
       ∃ p t, (networkTakes R MB).pull s now = ok (p, t) ∧ IL t (h ++ pulled p))
@@ -154,7 +152,7 @@ theorem socket_failed_v6_inv {okT : U64 → Prop}
       ok (some hop, ⟨l₁, i₂, control.networkPending⟩) :=
     chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst StackDriven.Prepare.linkTakes
       linkTold (ipLearns R MB) take
-  obtain ⟨_, failure, drain⟩ := socket_failed_v6_drain tcp udp law turn control.holder fail
+  obtain ⟨_, failure, drain⟩ := socket_failed_v6_drain tcp udp turn control.holder fail
   have failed := chain_failure res clock lower read taken failure live
   obtain ⟨rs, reports⟩ := udp_error_drain_inv tcp udp readUdp
     (s := socketPair s₁ turn control.holder) drain failed

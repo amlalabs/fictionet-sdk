@@ -90,17 +90,12 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (no
     (UdpLayerSim.first_effect mem ss.udp.udp 0#usize (some m)).2 (.socket rowA front)
   have chosen := bare_ip_loopback_next_sender ss.udp.udp a b rows sendA emptyB
   obtain ⟨port, tos, hop, df, held⟩ := entry
-  have pull : sockets.udp.pull_once udpMemory.fictionet_layer_udpmemoryMemoryInst ss.udp.udp now =
-      ok (false, ss.udp.udp) := by
-    unfold sockets.udp.pull_once
-    change (do
-      let (p, next) ← Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem ss.udp.udp now
-      match p with
-      | .Up _ => ok (true, next)
-      | .Taken => ok (true, next)
-      | .Nothing => ok (false, next)) = _
+  have layerPull : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      mem ss.udp.udp now = ok (.Nothing, ss.udp.udp) := by
     simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
       noError, idle, chosen, head, unspecified_source, Udp.sendable, held, fit]
+  have pull : sockets.udp.UdpSockets.pull_once udpMemory ss.udp now = ok (false, ss.udp) :=
+    (pull_once_unnoted (udp := udpMemory) (p := .Nothing) (out := ss.udp.udp) ss.udp layerPull rfl).trans rfl
   unfold sockets.udp.UdpSockets.pull_all
   apply thenOk rowCount
   have two : (2#usize : Usize) ≠ 1#usize := by decide

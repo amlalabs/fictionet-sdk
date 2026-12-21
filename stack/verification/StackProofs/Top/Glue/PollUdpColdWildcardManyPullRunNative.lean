@@ -81,31 +81,18 @@ theorem udp_pull_nothing_no_error (mem : fictionet_layer_udp.memory.Memory UM U 
             | kept => exact free1
             | dropped _ => simp [UdpLayerSim.answerOf] at answer; split at answer <;> cases answer
 
-private theorem pull_once_false (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {now : U64}
-    (run : sockets.udp.pull_once mem u now = ok (false, u')) :
-    (udpLayerTakes mem).pull u now = ok (.Nothing, u') := by
-  unfold sockets.udp.pull_once at run
-  obtain ⟨⟨p, u1⟩, native, run⟩ := Library.bind_ok_inv run
-  cases p with
-  | Nothing => cases (Library.ok_pair_inj run).2; exact native
-  | _ => cases (Library.ok_pair_inj run).1
-
-/-- The UDP state in the result of the loop over several rows. -/
-private abbrev headsResult {E : Type}
-    (res : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
-      Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-      fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × E) :
-    fictionet_layer_udp.Udp UM U P Rows Addr :=
-  let (_, rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error,
-    send_error_at, ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, _) := res
-  { rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error,
-    send_error_at, ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big }
-
 /-- What a drain loop has shown about its result. -/
-private abbrev EndsIdle (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr) (now : U64)
-    (out : fictionet_layer_udp.Udp UM U P Rows Addr) : Prop :=
-  ∃ u, (udpLayerTakes mem).pull u now = ok (.Nothing, out)
+private abbrev EndsIdle (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64)
+    (out : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
+  ∃ u, (udpLayerTakes udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (.Nothing, out.udp)
+
+private theorem pull_once_false {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s s' : sockets.udp.UdpSockets UM UE U P Rows Addr} {now : U64}
+    (run : sockets.udp.UdpSockets.pull_once udp s now = ok (false, s')) : EndsIdle udp now s' := by
+  obtain ⟨p, native, answers, _⟩ := pull_once_inv run
+  cases p with
+  | Nothing => exact ⟨_, native⟩
+  | _ => cases answers
 
 /-- One loop of `pull_single`, by the induction principle of its fixed point. -/
 local macro "single_loop_ends" induct:term : tactic => `(tactic| (
@@ -114,7 +101,7 @@ local macro "single_loop_ends" induct:term : tactic => `(tactic| (
   · intro loop ih u u' run
     obtain ⟨⟨b, u1⟩, once, run⟩ := Library.bind_ok_inv run
     cases b with
-    | false => cases Library.ok_inj run; exact ⟨u, pull_once_false _ once⟩
+    | false => cases Library.ok_inj run; exact pull_once_false once
     | true => exact ih u1 u' run))
 
 /-- The last pull of a drain answers `Nothing`. -/
@@ -123,25 +110,25 @@ theorem udp_pull_all_last (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (run : sockets.udp.UdpSockets.pull_all udp s now = ok out) :
     ∃ u, (udpLayerTakes udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (.Nothing, out.udp) := by
   have loop0 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop0 udp u now = ok u' →
-      EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now u' := by
+      EndsIdle udp now u' := by
     single_loop_ends (sockets.udp.UdpSockets.pull_single_loop0.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle _ now u'))
+      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
   have loop1 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop1 udp u now = ok u' →
-      EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now u' := by
+      EndsIdle udp now u' := by
     single_loop_ends (sockets.udp.UdpSockets.pull_single_loop1.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle _ now u'))
+      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
   have loop2 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop2 udp u now = ok u' →
-      EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now u' := by
+      EndsIdle udp now u' := by
     single_loop_ends (sockets.udp.UdpSockets.pull_single_loop2.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle _ now u'))
+      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
   have loop3 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop3 udp u now = ok u' →
-      EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now u' := by
+      EndsIdle udp now u' := by
     single_loop_ends (sockets.udp.UdpSockets.pull_single_loop3.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle _ now u'))
+      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
   have loop4 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop4 udp u now = ok u' →
-      EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now u' := by
+      EndsIdle udp now u' := by
     single_loop_ends (sockets.udp.UdpSockets.pull_single_loop4.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle _ now u'))
+      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
   unfold sockets.udp.UdpSockets.pull_all at run
   obtain ⟨_, count, run⟩ := Library.bind_ok_inv run
   split at run
@@ -150,43 +137,43 @@ theorem udp_pull_all_last (udp : sockets.UdpMemory UM UE U P Rows Addr)
     cases owed : s.udp.send_error with
     | some _ =>
       simp only [owed, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact loop4 _ _ drain
+      exact loop4 _ _ run
     | none =>
       simp only [owed, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
       by_cases clear : s.udp.deferred_at = core.num.U64.MAX
       · simp only [clear, ↓reduceIte] at run
         obtain ⟨place, row, run⟩ := Library.bind_ok_inv run
         cases place with
-        | none => obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact loop0 _ _ drain
+        | none => exact loop0 _ _ run
         | some sock =>
           obtain ⟨front, head, run⟩ := Library.bind_ok_inv run
           cases front with
-          | none => obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact loop1 _ _ drain
+          | none => exact loop1 _ _ run
           | some m =>
             obtain ⟨b, sendable, run⟩ := Library.bind_ok_inv run
             cases b with
             | true =>
               cases Library.ok_inj run
               exact ⟨s.udp, UdpLayerSim.pull_sendable_single _ s.udp now sock m count row head owed clear sendable⟩
-            | false => obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact loop2 _ _ drain
+            | false => exact loop2 _ _ run
       · simp only [clear, ↓reduceIte] at run
-        obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact loop3 _ _ drain
-  · unfold sockets.udp.UdpSockets.pull_heads at run
+        exact loop3 _ _ run
+  · rw [pull_heads_eq] at run
     have heads : ∀ st res, sockets.udp.UdpSockets.pull_heads_loop udp st now = ok res →
-        EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now (headsResult res) := by
+        EndsIdle udp now (udpSetOf res) := by
       apply sockets.udp.UdpSockets.pull_heads_loop.fixpoint_induct udp now
         (motive := fun loop => ∀ st res, loop st = ok res →
-          EndsIdle udp.fictionet_layer_udpmemoryMemoryInst now (headsResult res))
+          EndsIdle udp now (udpSetOf res))
       · exact Loop.answers_admissible1 _
       · intro loop ih st res run
         obtain ⟨⟨b, u1⟩, once, run⟩ := Library.bind_ok_inv run
         cases b with
-        | true => exact ih { st with udp := u1 } res run
+        | true => exact ih u1 res run
         | false =>
-          change (if u1.turn = st.udp.turn then _ else _) = ok res at run
+          change (if u1.udp.turn = st.udp.turn then _ else _) = ok res at run
           split at run
-          · cases Library.ok_inj run; exact ⟨st.udp, pull_once_false _ once⟩
-          · exact ih { st with udp := u1 } res run
+          · cases Library.ok_inj run; exact pull_once_false once
+          · exact ih u1 res run
     obtain ⟨res, drain, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact heads s res drain

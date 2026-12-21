@@ -37,8 +37,8 @@ inductive ColdWildcardApplicationCall {UM UE U P Rows Addr : Type} (udp : socket
       (answer : core.result.Result Unit sockets.udp.UdpOptionsError)
       (ran : sockets.udp_calls.UdpSockets.set_options udp us handle options = ok (answer, us'))
   | takeIcmpError (handle : sockets.UdpHandle)
-      (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
-      (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp us handle = ok (answer, us'))
+      (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle)
+      (ran : sockets.udp_calls.UdpSockets.take_error udp us handle = ok (answer, us'))
   | options (handle : sockets.UdpHandle)
       (answer : core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle)
       (ran : sockets.udp_calls.UdpSockets.options udp us handle = ok answer) (same_ : us' = us)
@@ -109,7 +109,7 @@ theorem coldWildcardResolving_application_reaches {udp : sockets.UdpMemory UM UE
   | setOptions handle options answer ran =>
     exact keep (coldWildcardResolving_set_options_of_run entriesLaw initial ran).2.2
   | takeIcmpError handle answer ran =>
-    exact keep (coldWildcardResolving_take_icmp_error_of_run entriesLaw initial ran).2.2
+    exact keep (coldWildcardResolving_take_error_of_run entriesLaw initial ran).2.2
   | options _ _ _ same_ | status _ _ _ same_ =>
     exact keep (initial.same_udp (by rw [same_]) (by rw [same_]))
 

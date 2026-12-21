@@ -12,7 +12,7 @@ use std::rc::Rc;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::DfMode;
+use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
@@ -126,7 +126,11 @@ impl Host {
     }
 
     fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
-        self.net.udp_mut(&self.socket).take_error().unwrap()
+        match self.net.udp_mut(&self.socket).take_error().unwrap() {
+            Some(UdpError::Icmp(m)) => Some(m),
+            Some(other) => panic!("not an ICMP error: {other:?}"),
+            None => None,
+        }
     }
 
     fn send_queue(&mut self) -> usize {
@@ -603,4 +607,34 @@ fn a_learned_path_mtu_returns_to_the_link_mtu_after_ten_minutes() {
     assert_eq!(host.udp_max_sizes(local, remote).1, 1360);
     poll_at(&mut host, 600_000);
     assert_eq!(host.udp_max_sizes(local, remote).1, 1460);
+}
+
+/// A datagram longer than the path is known to take does not go, and the
+/// program is told so (RFC 1122 section 4.1.3.3; RFC 1191 section 6.1), as
+/// after the Fragmentation Needed that taught the path: a program that hears
+/// nothing sends the same length for ever and none arrives (long seed
+/// 300005483712: 201 datagrams of 1400 octets on a path of 1280).
+#[test]
+fn a_datagram_over_the_known_path_mtu_tells_its_socket() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let sent = host.send(to, 1400);
+    host.arrive(frag_needed(&sent, 1280));
+    assert!(host.take_icmp_error().is_some(), "control: told once");
+
+    let taken = host.net.udp_mut(&host.socket).send_to(&[7; 1400], to);
+    host.poll();
+    assert!(
+        host.outbound.borrow().is_empty(),
+        "it does not fit the path"
+    );
+    assert_eq!(host.send_queue(), 0, "nor does it wait");
+    assert_eq!(taken, Ok(()));
+    let mut told = || host.net.udp_mut(&host.socket).take_error().unwrap();
+    assert_eq!(
+        told(),
+        Some(UdpError::Refused(SendRefusal::TooLarge(1260))),
+        "the most IP carries on the path, the UDP header included"
+    );
+    assert_eq!(told(), None, "read once");
 }

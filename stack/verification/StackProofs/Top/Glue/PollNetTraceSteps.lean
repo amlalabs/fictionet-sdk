@@ -58,7 +58,7 @@ import StackProofs.Top.Glue.PollNetTraceStepRemoveUdp
 import StackProofs.Top.Glue.PollNetTraceStepCloseUdp
 import StackProofs.Top.Glue.PollNetTraceStepBindUdp
 import StackProofs.Top.Glue.PollNetTraceStepSetUdpOptions
-import StackProofs.Top.Glue.PollNetTraceStepTakeUdpIcmpError
+import StackProofs.Top.Glue.PollNetTraceStepTakeUdpError
 import StackProofs.Top.Glue.PollNetTraceStepPermitBootstrap
 import StackProofs.Top.Glue.PollNetTraceStepEndBootstrap
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -144,7 +144,7 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_steps reached ran
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
   | setUdpOptions _ _ _ _ _ ran => exact PublicCall.setUdpOptions_steps reached ran
-  | takeUdpIcmpError _ _ _ _ ran => exact PublicCall.takeUdpIcmpError_steps reached ran
+  | takeUdpError _ _ _ _ ran => exact PublicCall.takeUdpError_steps reached ran
   | permitBootstrap _ _ _ _ ran => exact PublicCall.permitBootstrap_steps reached ran
   | endBootstrap _ _ _ _ ran => exact PublicCall.endBootstrap_steps reached ran
   | udpSendSlice _ _ _ _ _ _ ran => exact PublicCall.udpSendSlice_steps reached ran

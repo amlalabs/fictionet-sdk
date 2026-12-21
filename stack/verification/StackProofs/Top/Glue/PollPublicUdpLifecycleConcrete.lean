@@ -444,7 +444,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       hPLen, hPay4, hPay6, hEnds, core.result.Result.Insts.CoreOpsTry.branch,
       hE1Hop, hE1Df, hSockPort, hSockTx, hPushA]
     have hEq1 :
-        ({ tag := t1, generation := eA.generation, state := eA.state, icmp := eA.icmp,
+        ({ tag := t1, generation := eA.generation, state := eA.state, error := eA.error,
            hop_limit := none, df_mode := fictionet_interface_datagrams.DfMode.Want,
            pending := { eA.pending with len := core.num.Usize.MAX } } : sockets.UdpEntry) = eAPend := by
       simp [eAPend, eA, sockets.UdpEntry.EMPTY]

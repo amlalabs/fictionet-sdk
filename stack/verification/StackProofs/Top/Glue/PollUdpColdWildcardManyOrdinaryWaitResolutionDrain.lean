@@ -143,7 +143,7 @@ theorem ColdWildcardManyOwingState.drain_failed {mem : memory.Memory UM U P Rows
   induction drain generalizing l h q tagged tracked refusal wcLog why with
   | done free => rw [free] at owed; cases owed
   | @step u mid out _ _ _ once rest ih =>
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
+    obtain ⟨p, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨rfl, _, l₁, h₁, q₁, log₁, taken, refill⟩ := st.body.pull_send_error
       (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept
       (st.notUnfit.resolve_left (by rw [owed]; simp)) owed pull

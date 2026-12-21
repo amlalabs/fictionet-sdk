@@ -3,7 +3,8 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_interface_datagrams::{DfMode, IcmpMessage};
+use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
+use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp};
 
 use super::{
@@ -163,13 +164,28 @@ pub const fn payload_max(size: usize, length_max: usize) -> usize {
     most.saturating_sub(fictionet_layer_udp::HEADER)
 }
 
-/// Takes UDP's next report; whether another pull is needed.
-#[inline]
-fn pull_once<M: fictionet_layer_udp::Memory>(udp: &mut Udp<M>, now: u64) -> bool {
-    match Takes::pull(udp, now) {
-        Pulled::Nothing => false,
-        Pulled::Taken => true,
-        Pulled::Up(_report) => true,
+/// What a UDP socket's error reads: an ICMP error about a datagram it
+/// queued, or IP's refusal of one that never went (Linux's error queue, of
+/// ICMP or of local origin).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UdpError {
+    /// An ICMP error about a datagram the socket sent (RFC 1122 section
+    /// 4.1.3.3), or Address Unreachable for one whose IPv6 next hop did not
+    /// answer (RFC 4861 section 7.2.2).
+    Icmp(IcmpMessage),
+    /// IP refused a datagram the socket queued: `TooLarge` when it is longer
+    /// than its path takes, with the most octets that go, the UDP header's
+    /// eight among them (Linux's `EMSGSIZE`), and the rest of IP's refusals.
+    Refused(SendRefusal),
+}
+
+/// The error a socket reads for IP's refusal `why` of a datagram it queued:
+/// for a failed IPv6 neighbour resolution, the ICMP indication RFC 4861
+/// section 7.2.2 gives each packet that waited for it.
+const fn error_of(why: SendRefusal) -> UdpError {
+    match why {
+        SendRefusal::AddressUnreachable6 => UdpError::Icmp(IcmpMessage::ADDRESS_UNREACHABLE6),
+        _ => UdpError::Refused(why),
     }
 }
 
@@ -296,7 +312,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Leaving;
             e.tag = 0;
-            e.icmp = None;
+            e.error = None;
             e.pending = Pending::NONE;
         }
         self.free_if_settled(at);
@@ -328,15 +344,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         self.count = self.count.saturating_sub(1);
     }
 
-    /// An ICMP error for row `at`, kept when a handle names the row: no
+    /// An error for row `at`, the socket's last, kept when a handle names the row: no
     /// one can read a leaving one's.
     #[cold]
     #[inline(never)]
-    pub(crate) fn note_icmp(&mut self, at: usize, message: IcmpMessage) {
+    pub(crate) fn note_error(&mut self, at: usize, error: UdpError) {
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             let state = e.state;
             if matches!(state, Use::Named) {
-                e.icmp = Some(message);
+                e.error = Some(error);
             }
         }
     }
@@ -409,6 +425,23 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         total
     }
 
+    /// Takes UDP's next report, keeping a refusal of a datagram a socket
+    /// queued as that socket's error; whether another pull is needed.
+    #[inline]
+    pub(crate) fn pull_once(&mut self, now: u64) -> bool {
+        match Takes::pull(&mut self.udp, now) {
+            Pulled::Nothing => false,
+            Pulled::Up(FromUdp::IpResult {
+                handle: Some(at),
+                result: SendResult::Refused(why),
+            }) => {
+                self.note_error(at, error_of(why));
+                true
+            }
+            Pulled::Taken | Pulled::Up(_) => true,
+        }
+    }
+
     /// UDP's `pull`, until it answers nothing.
     #[cold]
     #[inline(never)]
@@ -431,7 +464,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         {
             return;
         }
-        while pull_once(&mut self.udp, now) {}
+        while self.pull_once(now) {}
     }
 
     /// Pulls reports and checks the queued head UDP selects. A silent
@@ -441,7 +474,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     fn pull_heads(&mut self, now: u64) {
         loop {
             let turn = self.udp.turn;
-            if !pull_once(&mut self.udp, now) && (self.udp.turn == turn) {
+            if !self.pull_once(now) && (self.udp.turn == turn) {
                 break;
             }
         }
@@ -453,13 +486,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     #[inline(never)]
     pub(crate) fn set_sizes(&mut self, size4_max: usize, size6_max: usize, now: u64) {
         while self.udp.send_error.is_some() {
-            let _ = pull_once(&mut self.udp, now);
+            let _ = self.pull_once(now);
         }
         self.udp.set_sizes(size4_max, size6_max);
         self.payload4_max = payload_max(size4_max, fictionet_layer_udp::LENGTH4_MAX);
         self.payload6_max = payload_max(size6_max, fictionet_layer_udp::LENGTH6_MAX);
         while self.udp.send_error.is_some() {
-            let _ = pull_once(&mut self.udp, now);
+            let _ = self.pull_once(now);
         }
     }
 

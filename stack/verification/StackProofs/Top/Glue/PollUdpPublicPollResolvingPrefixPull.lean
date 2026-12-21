@@ -56,7 +56,7 @@ theorem coldWildcardResolving_pull_phase
       ∃ noticed tagged' notices le lhe ie ihe,
         ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n start.stack history tagged before
           lower noticed tagged' notified notices ∧
-        UdpEntriesNoted udp before.udp notified.udp (udpFailureNotes notices) ∧
+        UdpEntriesNoted udp before.udp notified.udp (udpReportNotes notices) ∧
         noticed.AtQueued udp c₀ facts₀ n notified tagged' ∧
         ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor lower target
           (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by

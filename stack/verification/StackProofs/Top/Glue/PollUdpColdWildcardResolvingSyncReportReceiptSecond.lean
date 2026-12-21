@@ -106,9 +106,8 @@ theorem udp_unfit_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows : 
     refine ⟨[], tracked, ?_, .nil _ _, fun _ _ here => by simp at here, fun _ h => by (cases h), fun _ => rfl⟩
     rw [show coldWildcardOwed u refusal = [] by simp [coldWildcardOwed, free]]
     exact .done free
-  | @step u mid final why had owed once rest ih =>
+  | @step u mid final why p owed pull rest ih =>
     have atUnfit := unfit.resolve_left (by rw [owed]; simp)
-    obtain ⟨p, pull⟩ := pull_once_to_pull mem once
     change (UdpTakes mem).pull u now = ok (p, mid) at pull
     obtain ⟨rfl, checked, dropped, failed⟩ := udp_pull_unfit (by rw [owed]; simp) atUnfit pull
     have slot : coldWildcardOwed u refusal = [(.Sent (.Refused .DoesNotFit), refusal.map Prod.fst)] := by
@@ -123,7 +122,7 @@ theorem udp_unfit_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows : 
       obtain rfl := none_ rfl
       refine ⟨[], tracked', ?_, gone, fun _ _ here => by simp at here, fun _ h => by (cases h), fun _ => rfl⟩
       rw [slot]
-      exact .unfit owed atUnfit once pull reports
+      exact .unfit owed atUnfit pull reports
     · obtain rfl := udp_queue_failed_filled filled failed
       have sizes := (udp_pull_owed_keeps rows (by rw [owed]; simp) pull).1
       obtain ⟨later, tracked', reports, gone, pulled, all_, _⟩ := ih (d.occ.map (·, .NoRoute))
@@ -133,7 +132,7 @@ theorem udp_unfit_drain_in_order {mem : memory.Memory UM U P Rows Addr} (rows : 
         filled unfit' reports pulled
       refine ⟨d :: later, tracked', ?_, .cons one gone, fun k e here => ?_, fun e he => ?_,
         fun h => by (rw [owed] at h; cases h)⟩
-      · rw [slot]; exact .unfit owed atUnfit once pull reports
+      · rw [slot]; exact .unfit owed atUnfit pull reports
       · obtain ⟨answers, at_, last, left, pulls, number, chain, taken, answered⟩ := pulled k e here
         refine ⟨_ :: answers, at_, last, left, .cons (by rw [owed]; simp) pull pulls, ?_, chain, taken, answered⟩
         rw [slot, List.length_cons, List.length_singleton]; omega

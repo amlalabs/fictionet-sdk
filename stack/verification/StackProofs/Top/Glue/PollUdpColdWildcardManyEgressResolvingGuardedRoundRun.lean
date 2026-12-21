@@ -96,7 +96,7 @@ theorem coldWildcardResolving_guarded_pull_after_retry
     obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     obtain rfl := Library.ok_inj clock
-    obtain ⟨frame, final, reads, last, done, at_⟩ :=
+    obtain ⟨final, reads, last, frame, done, at_⟩ :=
       coldWildcardResolving_egress_pull_all storage sendFacts pulled initial
     exact ⟨_, _, .pulled goes clock pulled frame done (laws.pull clock pulled startReady initial) at_⟩
 

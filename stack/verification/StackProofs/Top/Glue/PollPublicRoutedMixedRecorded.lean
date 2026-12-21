@@ -29,8 +29,8 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       (ran : sockets.udp_calls.UdpSockets.set_options udp before handle options = ok (answer, after)) :
       NativeUdpFacadeCall udp before after
   | takeIcmpError {before after : UdpSocks} (handle : sockets.UdpHandle)
-      (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
-      (ran : sockets.udp_calls.UdpSockets.take_icmp_error udp before handle = ok (answer, after)) :
+      (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle)
+      (ran : sockets.udp_calls.UdpSockets.take_error udp before handle = ok (answer, after)) :
       NativeUdpFacadeCall udp before after
   | bindRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (localEndpoint : sockets.ListenEndpoint) (error : sockets.udp.BindError)

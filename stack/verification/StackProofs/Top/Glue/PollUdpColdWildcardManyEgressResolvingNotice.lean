@@ -33,8 +33,6 @@ theorem ColdWildcardResolvingHistory.reaches_trans {history middle : ColdWildcar
 /-- The native lower-link notice loop, from any lookups. -/
 theorem coldWildcardResolving_drain_link_up_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : Sockets} {start final : Stack R MB} {history : ColdWildcardResolvingHistory}
     (run : Stack.drain_link_up (socketUpper tcp udp) start before = ok (final, after))
     (initial : history.At udp c₀ facts₀ n before) :
@@ -66,7 +64,7 @@ theorem coldWildcardResolving_drain_link_up_of_run
         exact ih (coldWildcardResolving_unblocked_of_run storage unblocked state).2
       | some token =>
         obtain ⟨_, _, _, _, _, _, _, _, live, _⟩ :=
-          coldWildcardResolving_socket_failed_v6_of_run storage entries (token := token) handed state
+          coldWildcardResolving_socket_failed_v6_of_run storage (token := token) handed state
         exact ColdWildcardResolvingHistory.reaches_trans rfl rfl
           (ih (coldWildcardResolving_unblocked_of_run storage unblocked live).2)
   exact fold native initial

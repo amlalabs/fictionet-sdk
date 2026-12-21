@@ -386,13 +386,10 @@ theorem prefixReplay_withRoutesCalls
 the existing `prefixReplay_with_addressed_pulls` (`PollEntryAddressedPulls`). -/
 theorem prefixReplay_with_open_poll_routes
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {initial : Layers} {deviceMtu : U32}
-    (entries : Machines.Storage.SliceLawful
-      udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) :
+    {initial : Layers} {deviceMtu : U32} :
     PrefixReplay (R := R) (MB := MB) tcp udp (openPollRoutesApi tcp udp deviceMtu) initial :=
   prefixReplay_withRoutesCalls (fun {init} =>
-    prefixReplay_with_addressed_pulls (initial := init) (deviceMtu := deviceMtu) entries)
+    prefixReplay_with_addressed_pulls (initial := init) (deviceMtu := deviceMtu))
 
 /-- Construct `PrefixOperations` for `chainRoutesApi api` with `routesApplied`
 completely discharged (requiring only `syncSocketsSlow` and `setAcquiring4`).
@@ -457,7 +454,7 @@ theorem prefixLive_of_open_poll_routes_operations
     PrefixConfigBridge tcp udp (openPollRoutesApi tcp udp deviceMtu) initial
       (PrefixLive tcp udp (PollReach tcp udp (openPollRoutesApi tcp udp deviceMtu) initial)) :=
   PrefixLive.of_operations tcpRows udpRows entries
-    (prefixReplay_with_open_poll_routes entries)
+    (prefixReplay_with_open_poll_routes)
     (prefixOperations_with_routes syncSocketsSlow setAcquiring4)
 
 end RoutesReplay

@@ -66,7 +66,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
     | false =>
       obtain ⟨_, all, pulled⟩ := Library.bind_ok_inv pulled
       cases Library.ok_inj pulled
-      exact first.trans (udpPullAll_aged storage all)
+      exact first.trans (udpPullAll_aged storage entriesLaw all)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
   obtain ⟨⟨changed, stack, mid⟩, maintained, _⟩ := Library.bind_ok_inv native
@@ -88,7 +88,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
       obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
-      exact first.trans (udpSyncSlow_aged storage synced)
+      exact first.trans (udpSyncSlow_aged storage entriesLaw synced)
 
 variable {driver : device.Device D} {now : time.Instant}
 
@@ -97,7 +97,7 @@ def egressAdvanceState : EgressAdvance State → State
   | .next out _ => out
   | .stop out _ _ => out
 
-private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpStorageLaws (memOf udp))
+private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {s : State} {changed : Bool} {adv : EgressAdvance State}
     (ran : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv) :
     UdpTableAged udp s.sockets.udp (egressAdvanceState adv).sockets.udp := by
@@ -141,11 +141,11 @@ private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpS
             obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
             obtain ⟨_, all, ran⟩ := Library.bind_ok_inv ran
             cases Library.ok_inj ran
-            exact first.trans (udpPullAll_aged storage all)
+            exact first.trans (udpPullAll_aged storage entriesLaw all)
   · rw [ite_eq_right act] at ran
     cases Library.ok_inj ran; exact .refl _
 
-private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpStorageLaws (memOf udp))
+private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {start out : State} {before changed resume : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
@@ -157,12 +157,12 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
         UdpTableAged udp a.sockets.udp b.sockets.udp := by
       intro a b m c r run
       induction run with
-      | stop ran => exact egress_round_aged storage ran
-      | next ran _ ih => exact (egress_round_aged storage ran).trans ih
+      | stop ran => exact egress_round_aged storage entriesLaw ran
+      | next ran _ ih => exact (egress_round_aged storage entriesLaw ran).trans ih
     have whole := rounds turns
     exact whole
 
-private theorem pull_after_retry_aged (storage : UdpStorageLaws (memOf udp)) {s : State} {ready : Socks}
+private theorem pull_after_retry_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : State} {ready : Socks}
     (run : pullAfterRetry udp s = ok ready) : UdpTableAged udp s.sockets.udp ready.udp := by
   unfold pullAfterRetry at run
   obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
@@ -173,24 +173,24 @@ private theorem pull_after_retry_aged (storage : UdpStorageLaws (memOf udp)) {s 
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, all, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact udpPullAll_aged storage all
+    exact udpPullAll_aged storage entriesLaw all
 
 /-- The whole egress loop, resumed as often as it asks. -/
-theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (memOf udp)) {start out : State}
+theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
   obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
-  have first := until_blocked_aged storage blocking
+  have first := until_blocked_aged storage entriesLaw blocking
   have resumed : ∀ {a b : State}, ResumeRun driver now tcp udp isIp udpEmpty tcpIdle a b →
       UdpTableAged udp a.sockets.udp b.sockets.udp := by
     intro a b run
     induction run with
     | @stop st _ ready _ pulled phase =>
-      exact (pull_after_retry_aged storage pulled).trans
-        (until_blocked_aged storage (egress_phase_to_run (start := { st with sockets := ready }) phase))
+      exact (pull_after_retry_aged storage entriesLaw pulled).trans
+        (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))
     | @again st _ _ ready _ pulled phase _ ih =>
-      exact ((pull_after_retry_aged storage pulled).trans
-        (until_blocked_aged storage (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
+      exact ((pull_after_retry_aged storage entriesLaw pulled).trans
+        (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
   cases resume with
   | false => cases tail; exact first
   | true => exact first.trans (resumed tail)

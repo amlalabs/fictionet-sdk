@@ -144,7 +144,7 @@ theorem coldWildcardResolving_report_drain {mem : memory.Memory UM U P Rows Addr
       by rw [same_]; simpa [ColdWildcardEgressEvents.empty] using st, by rw [same_]; simpa using logged,
       fun _ _ impossible => (by cases impossible), fun t _ _ hop failed => (sound _ hop failed).elim⟩
   | @step u mid out why _ owed once _ ih =>
-    obtain ⟨_, actual⟩ := pull_once_to_pull mem once
+    obtain ⟨_, actual⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨rfl, atRow, l₁, h₁, q₁, wcLog₁, taken, refill⟩ := st.pull_send_error rows [] owed actual
     obtain ⟨more, moreLookups, q₂, tagged₂, tracked₂, lookups₂, refusal₂, st₂, logged₂, drained, went⟩ :=
       refill_step st.body.ordered logged refill
@@ -166,7 +166,7 @@ theorem coldWildcardResolving_report_drain {mem : memory.Memory UM U P Rows Addr
           fun _ _ impossible => by cases impossible⟩
     subst lEq hEq
     refine ⟨_ :: reports, (first.append more).append later, moreLookups ++ laterLookups, q₃, tagged₃, tracked₃,
-      .ipRefusal owed atRow once actual native, empty,
+      .ipRefusal owed atRow actual native, empty,
       by simpa only [ColdWildcardEgressEvents.append, List.append_assoc] using st₃,
       by simpa only [List.append_assoc] using logged₃, fun occ why' same_ => ?_, fun t ht pos hop failed => ?_⟩
     · obtain ⟨report, event⟩ := reported occ why' same_
@@ -199,8 +199,6 @@ before, left its queue, and its `AddressUnreachable6` was pulled for its row.
 Every other lookup stays. -/
 theorem coldWildcardResolving_socket_failed_v6_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : Sockets} {tick token : U64} {history : ColdWildcardResolvingHistory}
     (run : (socketUpper tcp udp).failed_v6 before tick token = ok after)
     (initial : history.At udp c₀ facts₀ n before) :
@@ -220,7 +218,7 @@ theorem coldWildcardResolving_socket_failed_v6_of_run
           (.IpResult (some t.occ.slot) (.Refused .AddressUnreachable6)) ∈ added.wildcards ∧
         .refused t.occ hop ∈ lookupAdded := by
   have rows := udpRowsOkOfLawful storage.rows
-  obtain ⟨failed, _, step, drain, count⟩ := socket_failed_v6_fields tcp udp entries run
+  obtain ⟨failed, _, step, drain, count⟩ := socket_failed_v6_fields tcp udp run
   obtain ⟨named, logged, q, tagged, st⟩ := initial
   have count' := count.trans named
   have failedLog : ColdWildcardLookupsLogged history.base.tracked (fun i => (history.lookups i).fail token)

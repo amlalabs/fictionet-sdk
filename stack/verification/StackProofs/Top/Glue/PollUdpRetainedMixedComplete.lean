@@ -499,6 +499,8 @@ theorem retained_udp_sockets_pull_and_turn_tableInv
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {ss : Socks} (hTable : UdpSocketTableInv udp ss.udp) :
     (∀ {now : U64} {us' : sockets.udp.UdpSockets UM UE U P Rows Addr},
       sockets.udp.UdpSockets.pull_all udp ss.udp now = ok us' →
@@ -510,7 +512,7 @@ theorem retained_udp_sockets_pull_and_turn_tableInv
       UdpSocketTableInv udp ss'.udp) := by
   obtain ⟨n, hCnt, _⟩ := hTable.count
   refine ⟨fun hPull => ?_, fun hTurn => ?_⟩
-  · exact (udp_pull_all_pollFrame udpRows ⟨n, hCnt⟩ hPull).preserves_tableInv hTable
+  · exact (udp_pull_all_pollFrame udpRows entries ⟨n, hCnt⟩ hPull).preserves_tableInv hTable
   · exact PollFrameInvariant.of_tableInv udp hTable (turn_pollFrame udpRows ⟨n, hCnt⟩ hTurn)
 
 end SocketAndEgressObservation

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollUdpRetainedBundleDrain
 /-! # One native pull of a drain
 
 `UdpSendErrorDrainReports` lists the reports of a whole drain.
-`UdpReportPulled` is one of them with the native call that answered it: the
+`UdpReportPulled` is one of them with UDP's own pull that answered it: the
 pulls before it, the state it read, and the rest of the same drain. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -36,10 +36,9 @@ inductive UdpReportPulls (mem : memory.Memory UM U P Rows Addr) (now : U64) :
 `report`. `reports` are all the answers of that drain. -/
 def UdpReportPulled (mem : memory.Memory UM U P Rows Addr) (now : U64) (u out : UdpState)
     (reports : List Ab) (k : Nat) (report : Ab) : Prop :=
-  ∃ before after at_ mid why had, reports = before ++ report :: after ∧ before.length = k ∧
+  ∃ before after at_ mid why, reports = before ++ report :: after ∧ before.length = k ∧
     UdpReportPulls mem now u at_ before ∧
     at_.send_error = some why ∧ (report = .Sent (.Refused .DoesNotFit) ↔ at_.send_error_at = UNFIT) ∧
-    sockets.udp.pull_once mem at_ now = ok (had, mid) ∧
     (UdpTakes mem).pull at_ now = ok (.Up report, mid) ∧
     UdpSendErrorDrainReports mem now mid out after
 
@@ -51,22 +50,22 @@ theorem UdpSendErrorDrainReports.pulled {mem : memory.Memory UM U P Rows Addr} {
     UdpReportPulled mem now u out reports k report := by
   induction drain generalizing k with
   | done => simp at here
-  | unfit pending atUnfit once pulled rest ih =>
+  | unfit pending atUnfit pulled rest ih =>
     cases k with
     | zero =>
       obtain rfl := Option.some.inj here
-      exact ⟨[], _, _, _, _, _, rfl, rfl, .nil _, pending, by simp [atUnfit], once, pulled, rest⟩
+      exact ⟨[], _, _, _, _, rfl, rfl, .nil _, pending, by simp [atUnfit], pulled, rest⟩
     | succ k =>
-      obtain ⟨before, after, at_, mid, why, had, rfl, rfl, pulls, facts⟩ := ih here
-      exact ⟨_ :: before, after, at_, mid, why, had, rfl, rfl, .cons (by simp [pending]) pulled pulls, facts⟩
-  | ipRefusal pending atRow once pulled rest ih =>
+      obtain ⟨before, after, at_, mid, why, rfl, rfl, pulls, facts⟩ := ih here
+      exact ⟨_ :: before, after, at_, mid, why, rfl, rfl, .cons (by simp [pending]) pulled pulls, facts⟩
+  | ipRefusal pending atRow pulled rest ih =>
     cases k with
     | zero =>
       obtain rfl := Option.some.inj here
-      exact ⟨[], _, _, _, _, _, rfl, rfl, .nil _, pending, by simp [atRow], once, pulled, rest⟩
+      exact ⟨[], _, _, _, _, rfl, rfl, .nil _, pending, by simp [atRow], pulled, rest⟩
     | succ k =>
-      obtain ⟨before, after, at_, mid, why, had, rfl, rfl, pulls, facts⟩ := ih here
-      exact ⟨_ :: before, after, at_, mid, why, had, rfl, rfl, .cons (by simp [pending]) pulled pulls, facts⟩
+      obtain ⟨before, after, at_, mid, why, rfl, rfl, pulls, facts⟩ := ih here
+      exact ⟨_ :: before, after, at_, mid, why, rfl, rfl, .cons (by simp [pending]) pulled pulls, facts⟩
 
 end UdpReportPull
 

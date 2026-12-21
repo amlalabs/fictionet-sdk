@@ -30,15 +30,13 @@ theorem udp_error_drain_reaches_joined {joined : Layers} {tick : U64} {next : Ud
   | done _ => cases origin; exact Reach.start
   | @step _ mid _ _ _ _ pull _ ih =>
     cases origin
-    obtain ⟨_, read⟩ := pull_once_to_pull UdpMem pull
+    obtain ⟨_, read⟩ : ∃ p, (udpLayerTakes UdpMem).pull _ _ = ok (p, _) := ⟨_, pull⟩
     let middle : Layers := { joined with upper := { joined.upper with second := mid } }
     exact PollReach.append (udp_report_pull_reaches_joined read) (ih (joined := middle) rfl)
 
 /-- A successful socket failure callback factors into one pair failure
 and a sequence of addressed UDP calls, before either transport resumes. -/
 theorem socket_failure_then_udp_calls
-    (law : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s after : sockets.SocketSet TM UM TE B G C O UE U P D A}
     (turn holder : layer.Turn) (lower : Network R MB) (pending : layer.Pending StackDriven.IpReq)
     {tick hop : U64}
@@ -47,7 +45,7 @@ theorem socket_failure_then_udp_calls
       (StackDriven.Prepare.transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst UdpMem).LayerInst.failed_v6
         (socketPair s turn holder) tick hop = ok pair ∧
       Reached ⟨lower, pair, pending⟩ ⟨lower, socketPair after turn holder, pending⟩ := by
-  obtain ⟨failed, failure, drain⟩ := socket_failed_v6_drain tcp udp law turn holder run
+  obtain ⟨failed, failure, drain⟩ := socket_failed_v6_drain tcp udp turn holder run
   refine ⟨_, failure, ?_⟩
   exact udp_error_drain_reaches_joined
     (joined := ⟨lower, { socketPair after turn holder with second := failed }, pending⟩) drain
