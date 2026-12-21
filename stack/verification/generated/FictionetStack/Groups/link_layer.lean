@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.given_Routing_NONE
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_advance
@@ -21,7 +22,6 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_configure_loop0
-public import FictionetStack.Groups.Routing_NONE
 public import FictionetStack.Groups.ip_layer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -102,7 +102,7 @@ def Stack.new
               link := link1,
               ip,
               turn := fictionet_core.layer.Turn.First
-            } a 0#usize a1 0#usize Routing.NONE
+            } a 0#usize a1 0#usize fictionet_layer_ip.given.Routing.NONE
         ok (some stack)
 
 end fictionet_stack

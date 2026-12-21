@@ -244,7 +244,8 @@ fn default_route(
 ) -> Result<(), Code> {
     let mut list = [Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED); IFACE_MAX_ROUTE_COUNT];
     let mut held = 0;
-    let kept = s.net.routes().iter().filter(|r| !is_default(r)).copied();
+    let routes = s.net.routes();
+    let kept = routes.iter().filter(|r| !is_default(r)).copied();
     for r in kept.chain(route) {
         *list.get_mut(held).ok_or(Code::RouteTableFull)? = r;
         held += 1;

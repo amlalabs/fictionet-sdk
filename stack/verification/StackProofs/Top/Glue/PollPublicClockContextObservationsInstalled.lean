@@ -21,7 +21,7 @@ variable {R MB : Usize}
 
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
 theorem stack_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} (bounds : IpNativeLiveBounds before.ip)
+    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} (bounds : IpNativeLiveBounds before.ip)
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
   native_configure_installs4 bounds.toLiveBounds ran

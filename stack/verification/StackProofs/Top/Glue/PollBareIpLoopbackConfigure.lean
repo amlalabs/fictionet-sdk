@@ -20,8 +20,8 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 private theorem count_within (count : Usize) (small : count < 8#usize) :
     address_count count = ok count := by
-  have maximum : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-    unfold IFACE_MAX_ADDR_COUNT ADDRESSES
+  have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT ADDRESSES
     obtain ⟨v, run, value⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [run, ok.injEq]
     exact UScalar.eq_of_val_eq (by simpa using value)
@@ -211,7 +211,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       next.link.receive_limit = core.num.Usize.MAX ∧ Stack.sync_link_due next = ok next := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
+  have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE
     rfl
   have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
@@ -227,8 +227,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     arp_due := core.num.U64.MAX }
   have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link fresh.noBroadcasts fresh.neighbours
     fresh.neighboursUsed rfl (initEmptySlice U32) rfl
-  have gateway : ({ h with config := { h.config with gateway4 := Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-    have zero : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+  have gateway : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
+    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
     have config : h.config = initStackIpConfig 1500#usize true := fresh.config
     rw [zero, ← show h.config.gateway4 = 0#u32 by rw [config]; rfl]
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
@@ -237,10 +237,10 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   obtain ⟨_, configuredIp, applyConfig⟩ := standard_ip_configured ip
     (by change s.ip.host.config.mtu = _; rw [fresh.config]; rfl) fresh.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
-  have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) Routing.NONE.gateway6 =
+  have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
       ok { configuredIp with host := { configuredIp.host with six := { configuredIp.host.six with
         changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } } := by
-    rw [show Routing.NONE.gateway6 = 0#u128 from by unfold Routing.NONE; rfl]
+    rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
     apply ip_configure6_empty_on_empty
     · rw [applyConfig.outEq]; exact fresh.host6Empty
     · rw [applyConfig.outEq]; exact fresh.icmpEmpty
@@ -440,7 +440,7 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
     ∃ (s next : iface.InterfaceOf R0 MB0),
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some s, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure s bareIpLoopbackAddressing = ok (true, next) ∧
+      iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs = ok (true, next) ∧
       next.cx.addressing = bareIpLoopbackAddressing ∧ next.cx.device_ip_mtu = 1500#u32 ∧
       next.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.stack.link.medium = .Ip ∧
       next.stack.ip.host.v4_len = 1#usize ∧
@@ -457,12 +457,16 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
   obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits, generation,
     noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩ :=
     bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports stamp make mtu)
-  refine ⟨s, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack },
-    make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
+  have configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing =
+      ok (true, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack }) := by
+    unfold iface.InterfaceOf.configure
+    exact thenOk setup rfl
+  obtain ⟨kept, setRun⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes make) configured
+  let installed : iface.InterfaceOf R0 MB0 :=
+    { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := stack }
+  refine ⟨s, { installed with cx := { installed.cx with given_addrs := kept } }, make, setRun, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
     (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, generation,
     noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩
-  unfold iface.InterfaceOf.configure
-  exact thenOk setup rfl
 
 #print axioms bare_ip_loopback_interface_configure
 

@@ -136,7 +136,7 @@ private theorem address_count_val {n len : Usize} (run : address_count n = ok le
   unfold address_count at run
   obtain ⟨most, mostRun, run⟩ := Library.bind_ok_inv run
   have eight : most.val = 8 := by
-    unfold IFACE_MAX_ADDR_COUNT at mostRun
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT at mostRun
     have := Library.mul_val mostRun
     rw [this]; simp [ADDRESSES]
   by_cases less : n < most
@@ -162,7 +162,7 @@ private theorem configure_taken_bounds {before : Stack R MB} {taken : StackHost 
 
 /-- The stages after the IPv4 addresses are installed keep them. -/
 private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : Stack R MB}
-    {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
     out.ip.host.v4 = stages.hostV4.v4 ∧ out.ip.host.v4_len = stages.hostV4.v4_len := by
   have ipEq := stages.returned_layers.2.1
@@ -189,7 +189,7 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
 
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
 theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {floor : Nat}
+    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     (bounds : IpLiveBounds before.ip floor)
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) := by

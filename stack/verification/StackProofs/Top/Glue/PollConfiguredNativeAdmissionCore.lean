@@ -85,7 +85,7 @@ local notation "UdpRows" =>
 eliminating any per-call `IpRoutesStep` premise. -/
 def IpConfigureCommitStep (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop) : Prop :=
   ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List E₂} {h₂ : List PollIpEv},
     Rel₂ before.ip g₂ h₂ →
     Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
@@ -153,7 +153,7 @@ structure LinkStagedClockLaws (R MB : Usize)
     (atTarget link t).owed_up_len = link.owed_up_len ∧
     (atTarget link t).device_mtu = link.device_mtu
   configure_batch : ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g : List E₁} {h : List PollLinkEv},
     Stage before.link t₀ g h →
     t₀.val ≤ before.last_now.val →
@@ -185,7 +185,7 @@ whose `Stack.configure` stays directly inside `Rel₁` (such as bare IP or
 disabled-IPv6 Ethernet). -/
 def linkStagedClockLaws_of_direct (R MB : Usize)
     (configureDirect : ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-      {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+      {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
       {g : List E₁} {h : List PollLinkEv},
       Rel₁ before.link g h →
       before.link.now.val ≤ before.last_now.val →

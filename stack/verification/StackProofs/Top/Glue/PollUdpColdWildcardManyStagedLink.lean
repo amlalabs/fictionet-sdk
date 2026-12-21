@@ -103,7 +103,7 @@ theorem coldWildcardStagedLower.first_poll
     (initial : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before.stack target ll lh il ih)
     (valid : StackUdpSourcesValid before.stack)
     (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms before.now.micros = ok before.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
     (advance : iface.InterfaceOf.advance_time before timestamp = ok (tick, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfgState) :
     ∃ target' le ie, ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor

@@ -58,7 +58,7 @@ accepted or refused, which sends none of them. -/
 theorem PublicOwedAt.configured {before out : Stack p.R p.MB} {l more : List IpNativeRoutedEv}
     {point : IpOwedPoint p.R p.MB} (owed : PublicOwedAt before.ip l point)
     {v4 : Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize} {v6 : Array fictionet_layer_ip.Cidr6 8#usize}
-    {n6 : Usize} {routing : Routing} {accepted : Bool}
+    {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) (silent : ipOwedOutputs more = []) :
     ∃ next, IpOwedCalls [⟨.configure v4 n4 v6 n6 routing accepted, before.last_now, before.ip, out.ip⟩] point.ip point.book next.ip next.book ∧
       PublicOwedAt out.ip (l ++ more) next := by

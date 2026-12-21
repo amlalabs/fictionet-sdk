@@ -74,7 +74,7 @@ variable {R MB : Usize}
 them. The IPv6 withdrawal and installation are two distinct native calls. -/
 structure NativeStackConfigureStages (before : Stack R MB)
     (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
-    (routing : Routing) (out : Stack R MB) where
+    (routing : fictionet_layer_ip.given.Routing) (out : Stack R MB) where
   len4 : Usize
   len6 : Usize
   valid4 : Slice Cidr4
@@ -126,7 +126,7 @@ structure NativeStackConfigureStages (before : Stack R MB)
 /-- The accepted native call produces the ordered stages at its actual
 input and output. -/
 theorem Stack_configure_native_stages {before out : Stack R MB}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
     Nonempty (NativeStackConfigureStages before v4 n4 v6 n6 routing out) := by
   unfold Stack.configure at ran
@@ -169,7 +169,7 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
 
 /-- A native refusal did not enter the configuration stages. -/
 theorem stack_configure_native_refused {before out : Stack R MB}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (false, out)) :
     out = before := by
   unfold Stack.configure at ran
@@ -187,7 +187,7 @@ theorem stack_configure_native_refused {before out : Stack R MB}
 /-- The final cache and deadline calls retain the actual installed layers
 and the input clock and lower turn. -/
 theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.link = stages.linkInstalled ∧ out.ip = stages.configuredV6 ∧
       out.last_now = before.last_now ∧ out.turn = before.turn := by

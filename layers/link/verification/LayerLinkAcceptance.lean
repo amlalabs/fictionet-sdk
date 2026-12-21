@@ -250,31 +250,13 @@ theorem link_starts_net_default :
       ↓reduceIte, decide_false, Bool.or_self, Bool.false_eq_true, decide_true, Bool.and_self]
   rw [hlay, Std.bind_ok, hfit, Std.bind_ok, LinkEffect.min_device_mtu_eq,
     LinkEffect.max_device_mtu_eq, Std.bind_ok]
-  simp only [Std.bind_ok, lift, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, MTU,
+  simp only [memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, MTU,
     show ¬ (3000#u64 = 0#u64) by decide, show ¬ (1500#u32 < 68#u32) by decide,
     show ¬ (1500#u32 > 65535#u32) by decide,
     not_true_eq_false, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-  have hidx : ∀ k (hk : k < 6),
-      Array.index_usize defaultMac (UScalar.ofNatCore k (by scalar_tac)) =
-        ok (defaultMac.val.getD k 0#u8) := by
-    intro k hk
-    obtain ⟨b, hb, hbv⟩ := LinkStationSend.ok_of_spec
-      (Std.Array.index_usize_spec defaultMac (UScalar.ofNatCore k (by scalar_tac))
-        (by simp [defaultMac.property]; exact hk))
-    rw [hb, hbv]
-    have hlt : k < defaultMac.val.length := by rw [defaultMac.property]; exact hk
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-  have h0 : Array.index_usize defaultMac 0#usize = ok 2#u8 := hidx 0 (by omega)
-  have h1 : Array.index_usize defaultMac 1#usize = ok 0#u8 := hidx 1 (by omega)
-  have h2 : Array.index_usize defaultMac 2#usize = ok 0#u8 := hidx 2 (by omega)
-  have h3 : Array.index_usize defaultMac 3#usize = ok 0#u8 := hidx 3 (by omega)
-  have h4 : Array.index_usize defaultMac 4#usize = ok 0#u8 := hidx 4 (by omega)
-  have h5 : Array.index_usize defaultMac 5#usize = ok 1#u8 := hidx 5 (by omega)
-  rw [h0, Std.bind_ok, h1, Std.bind_ok, h2, Std.bind_ok, h3, Std.bind_ok, h4, Std.bind_ok,
-    h5, Std.bind_ok]
-  simp only [show (true && (((2#u8 &&& 1#u8) != 0#u8) ||
-      decide ((((((2#u8 ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 1#u8) = 0#u8))) = false by decide,
-    Bool.false_eq_true, ↓reduceIte]
+  rw [LinkEffect.station_allowed_spec, Std.bind_ok,
+    show LinkEffect.isInvalidEthAddress .Ethernet defaultMac = false by decide]
+  simp only [Bool.not_false, ↓reduceIte]
   obtain ⟨r0, hinto, hr0⟩ := LinkEffect.Nd.into_stream_spec defaultSources.nd
   obtain ⟨nonces, hnonces, -⟩ := LinkEffect.Nd.dad_into_stream_spec defaultSources.dad
   obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS

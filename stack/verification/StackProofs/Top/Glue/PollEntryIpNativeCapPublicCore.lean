@@ -184,7 +184,7 @@ private theorem emptyRoutesCap_staged_outer_stack_configure
     (laws : EmptySixFitBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ socketPred)
     (ipConfigureEmpty : IpConfigureEmptyCommitStep (R := R) (MB := MB) Rel₂)
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {pre : Layers}
     (hLinkEq : pre.lower.lower = before.link) (hIpEq : pre.lower.upper = before.ip)
     (hClk : before.link.now.val ≤ before.last_now.val)
@@ -534,7 +534,7 @@ theorem emptyRoutesCap_iface_configure_step
         rw [← same] at ipLive; exact copyValid ipLive copied)
       have maxBound : stack.last_now ≤ facade.MAX_INSTANT_MS := by
         rw [hFields.2.1]; exact stateInv.lastNowLeMax
-      have hClock : facade.micros_to_ms s.now.micros = ok stack.last_now := by
+      have hClock : fictionet_core.clock.micros_to_ms s.now.micros = ok stack.last_now := by
         rw [hFields.2.1]; exact stateInv.clockMicros
       exact ⟨current, ⟨rows, reached, maxBound, hClock, hFields.2.2.1, stateInv.quiet,
         ⟨⟨⟨stateInv.startLive.1.1.socketsReady, hReadyStack.1, maxBound, sources⟩,

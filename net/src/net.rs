@@ -467,7 +467,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
 
     /// The addresses.
     #[must_use]
-    pub fn ip_addrs(&self) -> &[IpCidr] {
+    pub fn ip_addrs(&self) -> crate::iface::IpAddrs {
         self.iface.ip_addrs()
     }
 
@@ -487,7 +487,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
 
     /// The routes.
     #[must_use]
-    pub fn routes(&self) -> &[Route] {
+    pub fn routes(&self) -> crate::iface::RouteList {
         self.iface.routes()
     }
 

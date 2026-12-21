@@ -1,5 +1,6 @@
 import FictionetLayerLink
 import Library
+import LinkLayer.Effect.StationAllowed
 
 /-! # `Link::new`, the one place proofs read it
 
@@ -13,26 +14,6 @@ open fictionet_layer_link
 set_option autoImplicit false
 
 namespace LinkEffect
-
-/-- Pure Ethernet-address validity check performed by `Link.new`. -/
-def isInvalidEthAddress (medium : Medium) (address : Std.Array U8 6#usize) : Bool :=
-  let isEth := match medium with | .Ethernet => true | .Ip => false
-  let b0 := address.val[0]'(by rw [address.property]; decide)
-  let b1 := address.val[1]'(by rw [address.property]; decide)
-  let b2 := address.val[2]'(by rw [address.property]; decide)
-  let b3 := address.val[3]'(by rw [address.property]; decide)
-  let b4 := address.val[4]'(by rw [address.property]; decide)
-  let b5 := address.val[5]'(by rw [address.property]; decide)
-  let lowBit := b0 &&& 1#u8
-  let allOr := ((((b0 ||| b1) ||| b2) ||| b3) ||| b4) ||| b5
-  isEth && ((lowBit != 0#u8) || decide (allOr = 0#u8))
-
-private theorem array6_index (a : Std.Array U8 6#usize) (i : Usize) (n : Nat)
-    (heq : i.val = n) (hi : n < 6) :
-    Std.Array.index_usize a i = ok (a.val[n]'(by rw [a.property]; exact hi)) := by
-  unfold Std.Array.index_usize
-  simp only [Std.Array.getElem?_Usize_eq, heq]
-  rw [List.getElem?_eq_getElem (by rw [a.property]; exact hi)]
 
 /-- Named initial fields of a `Link` constructed by `Link.new`. -/
 structure LinkNewFields
@@ -233,20 +214,11 @@ theorem link_new_to_run
         · have hle : deviceMtu.val ≤ 65535 := by scalar_tac
           simp only [not_true_eq_false, decide_false, Bool.false_or, hzero, hlow, hover, Bool.false_eq_true,
             ↓reduceIte] at h
-          have h0 := array6_index address 0#usize 0 rfl (by decide)
-          have h1 := array6_index address 1#usize 1 rfl (by decide)
-          have h2 := array6_index address 2#usize 2 rfl (by decide)
-          have h3 := array6_index address 3#usize 3 rfl (by decide)
-          have h4 := array6_index address 4#usize 4 rfl (by decide)
-          have h5 := array6_index address 5#usize 5 rfl (by decide)
+          rw [station_allowed_spec, Std.bind_ok] at h
           cases hbad : isInvalidEthAddress medium address with
           | true =>
             have hnone : ok none = ok res := by
-              have hbad' := hbad
-              cases medium <;>
-                simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
-                simp only [hbad', ↓reduceIte] at h <;>
-                exact h
+              simpa only [hbad, Bool.not_true, Bool.false_eq_true, ↓reduceIte] using h
             obtain rfl := Result.ok_injective hnone
             exact .badAddress hlay hfit hpos hlo hle hbad
           | false =>
@@ -261,11 +233,8 @@ theorem link_new_to_run
               let s3 ← core.slice.Slice.fill OwedUp.Insts.CoreCloneClone s2 NOTHING_UP
               ok (some (newLink arenas medium address deviceMtu n (as_mut_back s1) (as_mut_back1 s3)
                 config.addresses config.upward_notices config.unreachable_ms))) = ok res := by
-              have hbad' := hbad
-              cases medium <;>
-                simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
-                simp only [hbad', Bool.false_eq_true, ↓reduceIte] at h <;>
-                exact h
+              simp only [hbad, Bool.not_false, ↓reduceIte] at h
+              exact h
             obtain ⟨ndState, hnd, h'⟩ := Library.bind_ok_inv h'
             obtain ⟨⟨nbSlice, nbBack⟩, hnbMut, h'⟩ := Library.bind_ok_inv h'
             obtain ⟨nbFilled, hnbFill, h'⟩ := Library.bind_ok_inv h'
@@ -314,12 +283,6 @@ theorem link_new_of_run
     (r : LinkNewRun mem config arenas medium address sources deviceMtu res) :
     Link.new mem config arenas medium address sources deviceMtu = ok res := by
   unfold Link.new
-  have h0 := array6_index address 0#usize 0 rfl (by decide)
-  have h1 := array6_index address 1#usize 1 rfl (by decide)
-  have h2 := array6_index address 2#usize 2 rfl (by decide)
-  have h3 := array6_index address 3#usize 3 rfl (by decide)
-  have h4 := array6_index address 4#usize 4 rfl (by decide)
-  have h5 := array6_index address 5#usize 5 rfl (by decide)
   match r with
   | .unfit (layoutCall := hlay) (fitCall := hfit) =>
     simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq]
@@ -340,10 +303,8 @@ theorem link_new_of_run
     have hnotsmall : ¬ deviceMtu < 68#u32 := by scalar_tac
     have hnotgt : ¬ deviceMtu > 65535#u32 := by scalar_tac
     simp only [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq, not_true_eq_false, decide_false, Bool.false_or,
-      hnz, hnotsmall, hnotgt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-    cases medium <;>
-      simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad ⊢ <;>
-      simp only [hbad, ↓reduceIte]
+      hnz, hnotsmall, hnotgt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, station_allowed_spec, hbad,
+      Bool.not_true]
   | .created (layoutCall := hlay) (fitCall := hfit) (holdPos := hpos) (mtuMin := hlo) (mtuLe := hle)
       (valid := hbad) (ndCall := hnd) (nbMut := hnbMut) (nbFill := hnbFill) (upMut := hupMut)
       (upFill := hupFill) (fields := hf) =>
@@ -355,12 +316,10 @@ theorem link_new_of_run
     have hlinkEq := hf.eq_newLink.symm
     unfold newLink at hlinkEq
     simp only [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq, not_true_eq_false, decide_false, Bool.false_or,
-      hnz, hnotsmall, hnotgt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-    cases medium <;>
-      simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad ⊢ <;>
-      simp only [hbad, Bool.false_eq_true, ↓reduceIte, hnd, hnbMut, hnbFill, hupMut, hupFill,
-        Std.bind_ok, Std.uncurry_apply_pair, ok.injEq, Option.some.injEq] <;>
-      exact hlinkEq
+      hnz, hnotsmall, hnotgt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, station_allowed_spec, hbad,
+      Bool.not_false, hnd, hnbMut, hnbFill, hupMut, hupFill, Std.uncurry_apply_pair, ok.injEq,
+      Option.some.injEq]
+    exact hlinkEq
 
 /-- Characterization of `Link::new` in terms of `LinkNewRun`. -/
 theorem link_new_effect

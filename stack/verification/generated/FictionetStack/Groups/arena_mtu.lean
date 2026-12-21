@@ -2,13 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_PortSource
+public import FictionetLayerIp.Groups.given_GivenAddrs
+public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerLink.Groups.Sources
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Routing_NONE
+public import FictionetStack.Groups.iface_Addressing_NONE
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
 public import FictionetStack.Groups.Stack_set_loopback
@@ -75,7 +77,9 @@ def iface.InterfaceOf.new
           {
             addressing := iface.Addressing.NONE,
             device_ip_mtu := i2,
-            ports := s
+            ports := s,
+            given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE,
+            given_routes := fictionet_layer_ip.given.GivenRoutes.NONE
           },
         changed := false,
         stack := stack1

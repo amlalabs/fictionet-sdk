@@ -36,7 +36,7 @@ variable {R MB : Usize}
 
 /-- Joint guard replacing Link clock equality with monotonic `link.now ≤ last_now`,
 keeping `CombinedIpScope6Guard` as an independent existing guard. -/
-def CombinedClockRoutesGuard (self : Stack R MB) (addrs6Len : Usize) (routing : Routing) : Prop :=
+def CombinedClockRoutesGuard (self : Stack R MB) (addrs6Len : Usize) (routing : fictionet_layer_ip.given.Routing) : Prop :=
   CombinedLinkMonotonicGuard self addrs6Len ∧ CombinedIpScope6Guard self routing
 
 /-- Joint two-clock evolving Link + IP configuration relation on the same stack. -/
@@ -82,7 +82,7 @@ theorem CombinedClockRoutesRel.pending_reports_agree
 theorem stack_configure_preserves_combinedClockRoutesRel
     {c₀ : _root_.Link.Calls.Config} {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hGuard : CombinedClockRoutesGuard self addrs6Len routing)

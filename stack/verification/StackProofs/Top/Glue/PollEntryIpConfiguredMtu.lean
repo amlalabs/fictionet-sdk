@@ -53,7 +53,7 @@ theorem IpEgressMtu.of_preserved_fields
 configured device MTU and the IPv6 link MTU. -/
 theorem IpConfiguredPostCommit.keeps_ipEgressMtu
     {mtu : Usize} {before out : Stack R MB}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
     (start : IpEgressMtu mtu before.ip) :
     IpEgressMtu mtu out.ip := by

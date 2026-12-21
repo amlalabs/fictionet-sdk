@@ -65,7 +65,8 @@ pub use owned::{OwnedTcp, OwnedTcpRow, OwnedUdp, OwnedUdpRow};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
-use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
+use fictionet_stack::{GivenCidr, GivenRoute};
 
 /// The entropy sources, one per consumer of randomness.
 pub use fictionet_core::{
@@ -73,8 +74,7 @@ pub use fictionet_core::{
 };
 pub use fictionet_layer_link::Sources as LinkSources;
 pub(crate) use types::{Config, RouteTableFull};
-pub use types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
-use types::{IpAddrs, RouteList};
+pub use types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, RouteList};
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
 /// is below 68 octets or past what the link takes, or on Ethernet the
@@ -102,9 +102,6 @@ pub(crate) struct AddressRefused;
 /// [`message_arena(mtu)`][message_arena].
 pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<R, MB>,
-    hardware: HardwareAddress,
-    addrs: IpAddrs,
-    routes: RouteList,
     /// The secret key of TCP's ISNs (RFC 6528 section 3), for the sets.
     pub(crate) tcp_key: [u8; 32],
     /// The secret key of TCP's SYN cookies, for the sets.
@@ -114,8 +111,8 @@ pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
 impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Interface")
-            .field("hardware", &self.hardware)
-            .field("addrs", &self.addrs)
+            .field("hardware", &self.hardware_addr())
+            .field("addrs", &self.ip_addrs())
             .finish_non_exhaustive()
     }
 }
@@ -125,6 +122,55 @@ pub(crate) const fn address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
         IpAddress::Ipv6(v6) => Address::V6(v6.octets()),
+    }
+}
+
+/// An address as the stack keeps it.
+const fn given_of(cidr: IpCidr) -> GivenCidr {
+    GivenCidr {
+        address: address_of(cidr.address()),
+        prefix_len: cidr.prefix_len(),
+    }
+}
+
+/// An address the stack keeps, on the wire.
+const fn cidr_of(given: GivenCidr) -> IpCidr {
+    IpCidr::of_parts(ip_of(given.address), given.prefix_len)
+}
+
+/// The microseconds of an optional instant.
+const fn micros_of(t: Option<Instant>) -> Option<i64> {
+    match t {
+        Some(t) => Some(t.total_micros()),
+        None => None,
+    }
+}
+
+/// The instant of optional microseconds.
+const fn instant_of(micros: Option<i64>) -> Option<Instant> {
+    match micros {
+        Some(m) => Some(Instant::from_micros(m)),
+        None => None,
+    }
+}
+
+/// A route as the stack keeps it.
+const fn given_route_of(route: Route) -> GivenRoute {
+    GivenRoute {
+        cidr: given_of(route.cidr),
+        via_router: address_of(route.via_router),
+        preferred_until: micros_of(route.preferred_until),
+        expires_at: micros_of(route.expires_at),
+    }
+}
+
+/// A route the stack keeps, as the caller gave it.
+const fn route_of(given: GivenRoute) -> Route {
+    Route {
+        cidr: cidr_of(given.cidr),
+        via_router: ip_of(given.via_router),
+        preferred_until: instant_of(given.preferred_until),
+        expires_at: instant_of(given.expires_at),
     }
 }
 
@@ -165,9 +211,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         core.stack_mut().set_receive_limit(config.receive_limit);
         Ok(Self {
             core,
-            hardware: config.hardware_addr,
-            addrs: IpAddrs::new(),
-            routes: RouteList::new(),
             tcp_key: config.isn_key.into_key(),
             cookie_key: match config.cookie_key {
                 Some(k) => Some(k.into_key()),
@@ -248,7 +291,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// The hardware address.
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {
-        self.hardware
+        match self.core.stack().hardware_addr() {
+            Some(address) => HardwareAddress::Ethernet(EthernetAddress(address)),
+            None => HardwareAddress::Ip,
+        }
     }
 
     /// Updates the interface's hardware address.
@@ -262,22 +308,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &mut self,
         addr: HardwareAddress,
     ) -> Result<(), HardwareAddrRefused> {
-        let stack = self.core.stack_mut();
-        match (stack.medium(), addr) {
-            (fictionet_layer_link::Medium::Ethernet, HardwareAddress::Ethernet(eth)) => {
-                let a = eth.0;
-                let zero = (a[0] | a[1] | a[2] | a[3] | a[4] | a[5]) == 0;
-                if zero | ((a[0] & 1) != 0) || !stack.set_ethernet_addr(a) {
-                    return Err(HardwareAddrRefused);
-                }
-                self.hardware = addr;
-                Ok(())
-            }
-            (fictionet_layer_link::Medium::Ip, HardwareAddress::Ip) => {
-                self.hardware = addr;
-                Ok(())
-            }
-            _ => Err(HardwareAddrRefused),
+        let address = match addr {
+            HardwareAddress::Ethernet(eth) => Some(eth.0),
+            HardwareAddress::Ip => None,
+        };
+        if self.core.stack_mut().set_hardware_addr(address) {
+            Ok(())
+        } else {
+            Err(HardwareAddrRefused)
         }
     }
 
@@ -285,7 +323,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// as for an ARP packet from it): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1).
-    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: crate::wire::EthernetAddress) {
+    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
         self.core
             .stack_mut()
             .learn_neighbour4(address.to_bits(), link.0);
@@ -293,8 +331,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The interface's addresses.
     #[must_use]
-    pub fn ip_addrs(&self) -> &[IpCidr] {
-        &self.addrs
+    pub fn ip_addrs(&self) -> IpAddrs {
+        let mut list = IpAddrs::new();
+        for &given in self.core.ip_addrs() {
+            let _ = list.push(cidr_of(given));
+        }
+        list
     }
 
     /// The source for `destination`: an address on its network, else the
@@ -314,27 +356,27 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// `AddressRefused`, with the addresses as they were, for more than
     /// [`IFACE_MAX_ADDR_COUNT`], or an address a host may not hold.
     pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), AddressRefused> {
-        let mut addrs = IpAddrs::new();
-        for &cidr in cidrs {
-            if addrs.push(cidr).is_err() {
-                return Err(AddressRefused);
-            }
+        // One more place than the stack holds, so a longer list reaches its check.
+        let mut given = [fictionet_stack::NO_GIVEN_CIDR; IFACE_MAX_ADDR_COUNT + 1];
+        for (place, &cidr) in given.iter_mut().zip(cidrs) {
+            *place = given_of(cidr);
         }
-        let before = self.addrs;
-        self.addrs = addrs;
-        let addressing = self.addressing();
-        if self.core.configure(&addressing) {
+        let count = cidrs.len().min(given.len());
+        if self.core.set_ip_addrs(given.get(..count).unwrap_or(&[])) {
             Ok(())
         } else {
-            self.addrs = before;
             Err(AddressRefused)
         }
     }
 
     /// The routes.
     #[must_use]
-    pub fn routes(&self) -> &[Route] {
-        &self.routes
+    pub fn routes(&self) -> RouteList {
+        let mut list = RouteList::new();
+        for &given in self.core.routes() {
+            let _ = list.push(route_of(given));
+        }
+        list
     }
 
     /// Replaces the routes with `routes`, from the next poll on.
@@ -344,27 +386,16 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// `RouteTableFull`, with the routes as they were, for more than
     /// [`IFACE_MAX_ROUTE_COUNT`].
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
-        let mut list = RouteList::new();
-        for &route in routes {
-            if list.push(route).is_err() {
-                return Err(RouteTableFull);
-            }
+        // One more place than the stack holds, so a longer list reaches its check.
+        let mut given = [fictionet_stack::NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT + 1];
+        for (place, &route) in given.iter_mut().zip(routes) {
+            *place = given_route_of(route);
         }
-        self.routes = list;
-        let addressing = self.addressing();
-        self.core.set_addressing(addressing);
-        Ok(())
-    }
-
-    /// The addresses and routes as the stack takes them.
-    fn addressing(&self) -> fictionet_stack::iface::Addressing {
-        let (v4, n4, v6, n6) = self.addrs.split_cidrs();
-        fictionet_stack::iface::Addressing {
-            v4,
-            n4,
-            v6,
-            n6,
-            routing: self.routes.routing(&self.addrs),
+        let count = routes.len().min(given.len());
+        if self.core.set_routes(given.get(..count).unwrap_or(&[])) {
+            Ok(())
+        } else {
+            Err(RouteTableFull)
         }
     }
 

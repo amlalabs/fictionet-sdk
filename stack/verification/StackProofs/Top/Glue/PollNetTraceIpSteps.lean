@@ -12,7 +12,9 @@ namespace StackGlue.Poll
 /-- The steps of the call that can call IP, in the order the native code took them, each with
 the calls of IP it made. For a poll they follow its own native run from its first call to its
 last, and no step is left out. A setter of the stack is one call of IP, at the stack's last
-clock. Any other call has none, so IP is then the very same. -/
+clock; `setIpAddrs` is one, the `configure` of the list `of` kept, split, with the routes kept routed
+over it, unless `of` refused the list.
+Any other call has none, so IP is then the very same. -/
 def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     (steps : List (IpStepMade p.R p.MB p.UdpTurn)) : Prop :=
   let own (op : IpOp) : List (IpStepMade p.R p.MB p.UdpTurn) :=
@@ -22,8 +24,12 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | .pollEgress timestamp _ _ _ => PollEgressSteps p before timestamp steps
   | .pollIngressSingle timestamp _ _ _ => PollIngressSingleSteps p before timestamp steps
   | .pollMaintenance timestamp _ _ => PollMaintenanceSteps p before.ifaceState timestamp steps
-  | .configure addressing answer .. => steps = own (.configure addressing.v4 addressing.n4 addressing.v6 addressing.n6
-      addressing.routing answer)
+  | .setIpAddrs cidrs answer .. =>
+    (fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none ∧ steps = []) ∨
+    ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
+      fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
+      fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
+      steps = own (.configure v4 n4 v6 n6 routing answer)
   | .setAnyIp on .. => steps = own (.setAnyIp on)
   | .setReassemblyTimeout ms .. => steps = own (.setReassembly ms)
   | .joinGroup4 group answer .. => steps = own (.join4 group answer)
@@ -41,6 +47,16 @@ theorem PublicCall.IpSteps.one {p : PublicProfile} {before after : p.State} {cal
   | pollEgress => exact PollEgressSteps.one x y
   | pollIngressSingle => exact PollIngressSingleSteps.one x y
   | pollMaintenance => exact PollMaintenanceSteps.one x y
+  | setIpAddrs =>
+    rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, routed, rfl⟩ <;>
+      rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', routed', rfl⟩
+    · rfl
+    · cases Library.ok_inj (refused.symm.trans listed')
+    · cases Library.ok_inj (listed.symm.trans refused')
+    · cases Library.ok_inj (listed.symm.trans listed')
+      cases Library.ok_inj (split.symm.trans split')
+      cases Library.ok_inj (routed.symm.trans routed')
+      rfl
   | _ => exact Eq.trans x (Eq.symm y)
 
 #print axioms PublicCall.IpSteps.one

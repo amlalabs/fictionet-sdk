@@ -48,7 +48,7 @@ def routedRowNarrow : routes.Route4 := ⟨routedPrefix4, 25#u8, routedHopNarrow,
 def routedRowTwin : routes.Route4 := ⟨routedPrefix4, 24#u8, routedHopTwin, 18446744073709551615#u64⟩
 
 /-- The default gateway and the two static IPv4 rows `r0, r1`, in that order. -/
-def routedLoopbackRouting (r0 r1 : routes.Route4) : Routing where
+def routedLoopbackRouting (r0 r1 : routes.Route4) : fictionet_layer_ip.given.Routing where
   gateway4 := routedDefault4
   gateway6 := 0#u128
   routes4 := Array.make 8#usize [r0, r1, routes.NO_ROUTE4, routes.NO_ROUTE4, routes.NO_ROUTE4,
@@ -68,8 +68,8 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 private theorem count_within (count : Usize) (small : count < 8#usize) :
     address_count count = ok count := by
-  have maximum : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-    unfold IFACE_MAX_ADDR_COUNT ADDRESSES
+  have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT ADDRESSES
     obtain ⟨v, run, value⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [run, ok.injEq]
     exact UScalar.eq_of_val_eq (by simpa using value)

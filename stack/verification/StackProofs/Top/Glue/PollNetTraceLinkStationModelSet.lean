@@ -16,14 +16,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- An address the rule takes: no group. Every address the public setter takes is one. -/
-theorem StationAddressAllowed.individual {address : Std.Array U8 6#usize} (allowed : StationAddressAllowed address) :
+theorem station_individual {address : Std.Array U8 6#usize} (allowed : LinkEffect.isInvalidEthAddress .Ethernet address = false) :
     _root_.Link.Eth.isGroup (macOf address) = false := by
   have six : address.val.length = 6 := address.property
   have first : address.val.getD 0 0#u8 = address.val[0]'(by omega) := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
   rw [LinkLayerEthArrive.isGroup_macOf, first, decide_eq_false_iff_not]
   intro odd
-  unfold StationAddressAllowed LinkEffect.isInvalidEthAddress at allowed
+  unfold LinkEffect.isInvalidEthAddress at allowed
   simp only [Bool.true_and, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at allowed
   have low := congrArg UScalar.val allowed.1
   rw [UScalar.val_and, show (1#u8).val = 2 ^ 1 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at low

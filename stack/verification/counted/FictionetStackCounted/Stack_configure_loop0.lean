@@ -12,10 +12,10 @@ public import FictionetLayerLinkCounted.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.Link_withdraw4_loop
 public import FictionetLayerLinkCounted.nd_Nd_own_place
 public import FictionetLayerLinkCounted.nd_needs_dad
-public import FictionetStackCounted.IFACE_MAX_ROUTE_COUNT
 public import FictionetStackCounted.IpArena
 public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr6_loop
+public import FictionetStackCounted.install_routes_loop0
 public import FictionetStackCounted.rotl64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -258,7 +258,7 @@ def Stack.configure
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
-  (routing : Routing) :
+  (routing : fictionet_layer_ip.given.Routing) :
   C (Bool × (Stack R MB))
   := counted_do
   _root_.Counted.tick.{0}
@@ -717,7 +717,7 @@ theorem Stack.configure.up
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
-  (routing : Routing)  :
+  (routing : fictionet_layer_ip.given.Routing)  :
     Up (fictionet_stack.Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) (Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) := by
   have := @fictionet_stack.Counted.address_count.up
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.up
@@ -741,7 +741,7 @@ theorem Stack.configure.down
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
-  (routing : Routing)  :
+  (routing : fictionet_layer_ip.given.Routing)  :
     Down (fictionet_stack.Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) (Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) := by
   have := @fictionet_stack.Counted.address_count.down
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.down
@@ -765,7 +765,7 @@ theorem Stack.configure.erase
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
-  (routing : Routing)  :
+  (routing : fictionet_layer_ip.given.Routing)  :
     Erases (fictionet_stack.Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) (Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing) :=
   Erases.of (Stack.configure.up self addrs4 addrs4_len addrs6 addrs6_len routing) (Stack.configure.down self addrs4 addrs4_len addrs6 addrs6_len routing)
 

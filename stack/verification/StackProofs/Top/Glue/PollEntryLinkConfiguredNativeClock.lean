@@ -197,7 +197,7 @@ collapsing immediately to `OuterChainInv bundle post` when
 `addrs6Len = 0#usize ∨ self.link.now = self.last_now`. -/
 theorem outerChainInv_clock_stack_configure {bundle : EthBundle}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {pre : Layers}
     (hLinkEq : pre.lower.lower = self.link) (hIpEq : pre.lower.upper = self.ip)
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))

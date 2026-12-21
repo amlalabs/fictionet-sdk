@@ -78,8 +78,8 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
   | pollAt => exact reached.pollAt_returns _
   | pollDelay => exact reached.pollDelay_returns _
-  | configure => exact reached.configure_returns _
-  | setAddressing => exact PublicAsk.setAddressing_returns _
+  | setIpAddrs => exact reached.setIpAddrs_returns _
+  | setRoutes => exact PublicAsk.setRoutes_returns _
   | setAnyIp => exact reached.setAnyIp_returns _
   | joinGroup4 => exact reached.joinGroup4_returns _
   | joinGroup6 => exact reached.joinGroup6_returns _
@@ -89,12 +89,15 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | hasGroup6 => exact reached.hasGroup6_returns _
   | setReceiveLimit => exact PublicAsk.setReceiveLimit_returns _
   | setReassemblyTimeout => exact PublicAsk.setReassemblyTimeout_returns _
-  | setHardwareAddr => exact PublicAsk.setHardwareAddr_returns _ _
+  | setHardwareAddr => exact PublicAsk.setHardwareAddr_returns _
   | sourceFor => exact PublicAsk.sourceFor_returns _
   | directedBroadcast => exact PublicAsk.directedBroadcast_returns _
   | deviceIpMtu => exact PublicAsk.deviceIpMtu_returns
   | readNow => exact PublicAsk.readNow_returns
   | readAddressing => exact PublicAsk.readAddressing_returns
+  | readIpAddrs => exact PublicAsk.readIpAddrs_returns
+  | readRoutes => exact PublicAsk.readRoutes_returns
+  | readHardwareAddr => exact PublicAsk.readHardwareAddr_returns
   | readMedium => exact PublicAsk.readMedium_returns
   | readReceiveLimit => exact PublicAsk.readReceiveLimit_returns
   | readReassemblyTimeout => exact PublicAsk.readReassemblyTimeout_returns

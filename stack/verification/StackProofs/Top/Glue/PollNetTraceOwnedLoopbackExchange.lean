@@ -86,7 +86,7 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   mintedB : handleB.tag ≠ 0#u64
   (pkt filled : Slice U8)
   count : Usize
-  configure : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss = ok (.Ok handleA, added₁)
   addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
   bindA : sockets.udp_calls.UdpSockets.bind OwnedLoopbackNet.udp added₂.udp handleA { address := none, port := portA } =
@@ -130,7 +130,7 @@ abbrev final : OwnedLoopbackNet.State := ⟨e.iface3, ⟨[], none⟩, { e.delive
 /-- The whole exchange: the setup, the send, two reads that find nothing, the two polls and the reads
 after them. -/
 def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final :=
-  .cons (.configure bareIpLoopbackAddressing true e.iface1 e.configure) <|
+  .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) <|
   .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
@@ -346,7 +346,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, emitted := final, delivered := readied
       bound₁ := u₃, bound₂ := u₄, queued := u₅, taken := u₈, handleA := a, handleB := b, mintedA, mintedB, pkt := frame
-      filled, count := total, configure := configured, addA := pair.first, addB := pair.second, bindA := ranA
+      filled, count := total, setIpAddrs := configured, addA := pair.first, addB := pair.second, bindA := ranA
       bindB := ranB, send := ranSend, earlyA := recv_same (missing out).1, earlyB := recv_same (missing out).2
       firstPoll := now ▸ poll₁, secondPoll := clock₂ ▸ poll₂, lateA := recv_same (observe out outFits).2, recvB
       againB := recv_same again },

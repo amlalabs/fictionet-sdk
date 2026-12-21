@@ -98,10 +98,10 @@ theorem PublicMaintenanceRun.fields {before timed configured after : iface.Inter
 theorem MaintenanceClock.times {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
     (run : MaintenanceClock before timestamp timed)
     (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms before.now.micros = ok before.stack.last_now) :
+    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now) :
     timed.stack.last_now.val = max before.stack.last_now.val (microsToMsVal timestamp.micros) ∧
       before.now.micros.val ≤ timed.now.micros.val ∧ timed.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-      facade.micros_to_ms timed.now.micros = ok timed.stack.last_now := by
+      fictionet_core.clock.micros_to_ms timed.now.micros = ok timed.stack.last_now := by
   cases run with
   | same eq =>
     obtain ⟨ms, read, value, _⟩ := micros_to_ms_spec before.now.micros
@@ -119,10 +119,10 @@ theorem PublicMaintenanceRun.times {before timed configured after : iface.Interf
     {timestamp : time.Instant} {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
     (run : PublicMaintenanceRun before timestamp timed configured records lower changed after)
     (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms before.now.micros = ok before.stack.last_now) :
+    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now) :
     after.stack.last_now.val = max before.stack.last_now.val (microsToMsVal timestamp.micros) ∧
       before.now.micros.val ≤ after.now.micros.val ∧ after.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-      facade.micros_to_ms after.now.micros = ok after.stack.last_now := by
+      fictionet_core.clock.micros_to_ms after.now.micros = ok after.stack.last_now := by
   obtain ⟨now, _, _, clock, _⟩ := run.fields
   rw [now, clock]
   exact run.clock.times maxTime timeRead

@@ -124,7 +124,7 @@ theorem public_poll_history_joined_open_api
     (related : Related start.ifaceState start.sockets control joined)
     (prior : PollReach tcp udp (openPollApi tcp udp deviceMtu) initial joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
       min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)

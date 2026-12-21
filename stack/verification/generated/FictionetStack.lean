@@ -12,8 +12,6 @@ public import FictionetStack.Groups.device_Medium
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.facade_MAX_INSTANT_MS
 public import FictionetStack.Groups.facade_MAX_INSTANT_MICROS
-public import FictionetStack.Groups.facade_micros_to_ms
-public import FictionetStack.Groups.facade_ms_to_micros
 public import FictionetStack.Groups.facade_ClampedTime
 public import FictionetStack.Groups.facade_effective_micros
 public import FictionetStack.Groups.facade_poll_at_micros
@@ -24,7 +22,7 @@ public import FictionetStack.Groups.facade_UdpLayout
 public import FictionetStack.Groups.facade_ScanBounds
 public import FictionetStack.Groups.facade_ClampedTurns
 public import FictionetStack.Groups.facade_SlotBounds
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_mask4
 public import FictionetStack.Groups.select_source6
 public import FictionetStack.Groups.select_source4_loop
@@ -95,9 +93,8 @@ public import FictionetStack.Groups.deliver_link_up_notice
 public import FictionetStack.Groups.Stack_all_addresses_loop
 public import FictionetStack.Groups.Stack_first_addresses
 public import FictionetStack.Groups.rotl64
-public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.contains_addr6_loop
-public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.time_Instant_total_micros
@@ -119,7 +116,7 @@ public import FictionetStack.Groups.iface_PollIngressSingleResult_Insts_CoreClon
 public import FictionetStack.Groups.iface_PollIngressSingleResult_Insts_CoreMarkerStructuralPartialEq
 public import FictionetStack.Groups.iface_PollIngressSingleResult_Insts_CoreCmpPartialEqPollIngressSingleResult_eq
 public import FictionetStack.Groups.iface_Addressing_Insts_CoreCloneClone_clone
-public import FictionetStack.Groups.Routing_NONE
+public import FictionetStack.Groups.iface_Addressing_NONE
 public import FictionetStack.Groups.iface_Went_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
@@ -135,6 +132,10 @@ public import FictionetStack.Groups.iface_InterfaceOf_context_ref
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
+public import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
+public import FictionetStack.Groups.iface_InterfaceOf_set_routes
+public import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
+public import FictionetStack.Groups.iface_InterfaceOf_routes
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.NoTransports
 public import FictionetStack.Groups.Upper_pull_default
@@ -149,10 +150,6 @@ public import FictionetStack.Groups.reassembly_arena
 public import FictionetStack.Groups.message_arena
 public import FictionetStack.Groups.STANDARD_REASSEMBLY
 public import FictionetStack.Groups.STANDARD_MESSAGES
-public import FictionetStack.Groups.Routing_Insts_CoreCloneClone_clone
-public import FictionetStack.Groups.Routing_Insts_CoreMarkerStructuralPartialEq
-public import FictionetStack.Groups.Routing_Insts_CoreCmpPartialEqRouting_eq
-public import FictionetStack.Groups.Routing_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetStack.Groups.Stack_medium
 public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
@@ -162,7 +159,8 @@ public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.Stack_receive_limit
 public import FictionetStack.Groups.Stack_set_receive_limit
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
-public import FictionetStack.Groups.Stack_set_ethernet_addr
+public import FictionetStack.Groups.Stack_set_hardware_addr
+public import FictionetStack.Groups.Stack_hardware_addr
 public import FictionetStack.Groups.Stack_learn_neighbour4
 public import FictionetStack.Groups.Stack_join_group4
 public import FictionetStack.Groups.Stack_join_group6

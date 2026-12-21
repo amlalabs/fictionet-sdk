@@ -177,7 +177,7 @@ section Configuration
 
 variable {before out : Stack R MB}
   {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
-  {routing : Routing}
+  {routing : fictionet_layer_ip.given.Routing}
 
 /-- A message still owed is one that was owed, with perhaps another next hop, which the
 IPv6 recheck gave it or left. -/

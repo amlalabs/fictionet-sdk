@@ -36,6 +36,7 @@ public import FictionetCore.Groups.byte_stream_ReceiveBuffer_readable
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_release_run
 public import FictionetCore.Groups.byte_stream_EmptyEndStream
 public import FictionetCore.Groups.byte_stream_Credit
+public import FictionetCore.Groups.clock_micros_to_ms
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Address_is_v6

@@ -40,7 +40,7 @@ private theorem maintenance_staged_configured
     (initial : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before.stack target ll lh il ih)
     (valid : StackUdpSourcesValid before.stack)
     (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms before.now.micros = ok before.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
     (clock : MaintenanceClock before timestamp timed) (routes : MaintenanceRoutes timed configured) :
     ∃ target' le ie, ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor
         configured.stack target' (ll ++ le) lh (il ++ ie) ih ∧
@@ -224,7 +224,7 @@ theorem public_maintenance_lower
     (linkTime : start.stack.link.now.val ≤ callTime start.stack.last_now)
     (valid : StackUdpSourcesValid start.stack)
     (maxTime : start.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.now.micros = ok start.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.now.micros = ok start.stack.last_now)
     (run : iface.InterfaceOf.poll_maintenance start timestamp = ok final) :
     ∃ timed configured records lower changed target' le ie ihe,
       PublicMaintenanceRun start timestamp timed configured records lower changed final ∧
@@ -235,7 +235,7 @@ theorem public_maintenance_lower
       final.stack.link.medium = start.stack.link.medium ∧
       final.stack.link.now.val ≤ callTime final.stack.last_now ∧
       StackUdpSourcesValid final.stack ∧ final.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-      facade.micros_to_ms final.now.micros = ok final.stack.last_now := by
+      fictionet_core.clock.micros_to_ms final.now.micros = ok final.stack.last_now := by
   have call := callNow_eq_of_le_max_instant_ms maxTime
   have staged : ∃ target₀, ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor
       start.stack target₀ ll lh il ih := by

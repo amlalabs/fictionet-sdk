@@ -28,8 +28,8 @@ structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop 
   broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link
   linkMtu : before.link.device_mtu.val = mtu.val
   noIp4 : before.ip.host.v4_len = 0#usize
-  gateway4 : before.ip.host.config.gateway4 = Routing.NONE.gateway4
-  noRoutes : install_routes before.ip.host Routing.NONE = ok before.ip.host
+  gateway4 : before.ip.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4
+  noRoutes : install_routes before.ip.host fictionet_layer_ip.given.Routing.NONE = ok before.ip.host
   bounds : IpLiveBounds before.ip
   noSix : before.ip.host.six.len = 0#usize
   capacity : stackV6Cap before.ip = 4
@@ -56,7 +56,7 @@ theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (no
   obtain ⟨_, configuredProof⟩ := IpEffect.configured_to_run _ _ _ configured
   have noIp4 : before.ip.host.v4_len = 0#usize := by
     rw [ipEq, configuredProof.outEq]; exact noV4
-  have routes : install_routes before.ip.host Routing.NONE = ok before.ip.host := by
+  have routes : install_routes before.ip.host fictionet_layer_ip.given.Routing.NONE = ok before.ip.host := by
     apply install_routes_none_id
     · rw [ipEq, configuredProof.outEq]; exact noR4
     · rw [ipEq, configuredProof.outEq]; exact noR6
@@ -90,7 +90,7 @@ theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (no
         unfold fictionet_layer_ip.ADDRESSES
         rfl)
   refine ⟨by rw [linkEq]; exact noLink4, by rw [linkEq]; exact noLink6, broadcasts,
-    by rw [linkMtu, castMtu], noIp4, by simp [cfgEq, initStackIpConfig, Routing.NONE], routes, bounds,
+    by rw [linkMtu, castMtu], noIp4, by simp [cfgEq, initStackIpConfig, fictionet_layer_ip.given.Routing.NONE], routes, bounds,
     by rw [ipEq, configuredProof.outEq]; exact noSix, ?_,
     by rw [cfgEq]; rfl, by rw [cfgEq]; rfl, inv.owed⟩
   unfold stackV6Cap

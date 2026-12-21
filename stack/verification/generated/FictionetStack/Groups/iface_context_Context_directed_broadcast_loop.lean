@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_mask4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

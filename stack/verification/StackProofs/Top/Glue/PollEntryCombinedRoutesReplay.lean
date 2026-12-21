@@ -43,7 +43,7 @@ abbrev CombinedLiveLookups {R MB : Usize} (ip : StackDriven.IpState R MB) (now :
       ok ((hop6Of (staticGw.getD (liveGateway6 ip)) (liveAddrs6 ip) dst6).map (fun gw => .V6 (core.num.U128.to_be_bytes gw))))
 
 /-- Effective post-configuration IPv4/IPv6 routes and default routers after `Stack.configure`. -/
-abbrev CombinedEffectiveRoutes {R MB : Usize} (beforeIp afterIp : StackDriven.IpState R MB) (routing : Routing) : Prop :=
+abbrev CombinedEffectiveRoutes {R MB : Usize} (beforeIp afterIp : StackDriven.IpState R MB) (routing : fictionet_layer_ip.given.Routing) : Prop :=
   liveGateway4 afterIp = routing.gateway4 ∧
   liveRoutes4 afterIp = routing.routes4.val.take (min routing.routes4_len.val (min 8 beforeIp.host.route_limits.1.val)) ∧
   liveRoutes6 afterIp = routing.routes6.val.take (min routing.routes6_len.val (min 8 beforeIp.host.route_limits.2.val)) ∧
@@ -232,7 +232,7 @@ both evolving models in the nested 4-layer `ChainInv` under `CombinedRoutesGuard
 theorem chain_outer_stack_configure_combined_step
     {state : layer.Chain (Network R MB) U Rq₃ StackDriven.IpReq SendRef}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev WireFrame Ab'' Rq₃ Ur₃ DevFrame DevFrame Q₃ A₃ SendRef)}
     (hLinkEq : state.lower.lower = self.link) (hIpEq : state.lower.upper = self.ip)
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))

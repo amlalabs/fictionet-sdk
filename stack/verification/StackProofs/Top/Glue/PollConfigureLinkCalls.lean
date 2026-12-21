@@ -71,7 +71,7 @@ inductive LinkAddress4Run : StackDriven.LinkState → StackDriven.LinkState → 
       LinkAddress4Run link out
 
 variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-  {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+  {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The withdrawals and installs of one accepted configuration, between its
 own intermediate Links. -/

@@ -13,7 +13,7 @@ variable {R MB : Usize}
 theorem configure_eq
   (self : Stack R MB) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
   (addrs4_len : Std.Usize) (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize)
-  (addrs6_len : Std.Usize) (routing : Routing) :
+  (addrs6_len : Std.Usize) (routing : fictionet_layer_ip.given.Routing) :
     Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = (do
   let len4 ← address_count addrs4_len
   let len6 ← address_count addrs6_len

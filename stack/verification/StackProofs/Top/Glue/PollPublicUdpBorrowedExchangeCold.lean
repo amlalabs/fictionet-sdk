@@ -344,7 +344,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       -- Actual `InterfaceOf.new` and `InterfaceOf.configure` at `7172/6000` (`192.0.2.1/32`).
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports
         ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1) ∧
+      iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       -- Actual cold borrowed `&mut [T]` construction (`device_mtu = 0`, `HostConfig.ZERO`, `NONE`).
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       BuilderColdStart bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
@@ -480,7 +480,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     ss, s₁, s₂, s₃, s₄, s₅, sSync, s₆, s₇, s₈,
     hA, hB, mPre, { mPre with entry := .Outbound portA .Held 0#u8 none .Want },
     pkt, udpOut, buf, count, d,
-    cfg.ifaceNew, cfg.ifaceConfigure, start, hCold,
+    cfg.ifaceNew, cfg.ifaceSetIpAddrs, start, hCold,
     start.tcpMtu, start.udpSource4, start.udpSource6, start.udpSize4Max, start.udpSize6Max,
     start.udpAddresses, start.udpPay4Max, start.udpPay6Max, start.configGen,
     hAdd1, hAdd2, hNe, hBind1, hBind2, hColdCallSend, hSend, hLoc5, hEnt5,
@@ -507,7 +507,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
       (d : FictionetSpec.Ip.Ipv4Datagram),
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports
         ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1) ∧
+      iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       ss.tcp.host.device_mtu = 0#u32 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧

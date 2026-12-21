@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Tuple

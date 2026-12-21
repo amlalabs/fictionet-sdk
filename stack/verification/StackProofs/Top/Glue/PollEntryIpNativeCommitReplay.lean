@@ -22,7 +22,7 @@ theorem IpNativeEvolvedAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -75,7 +75,7 @@ theorem IpNativeEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
@@ -89,7 +89,7 @@ theorem IpNativeEvolvedRel.commit_step
 this run keep. -/
 theorem stack_configure_native_readback
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
     (owed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp frames)

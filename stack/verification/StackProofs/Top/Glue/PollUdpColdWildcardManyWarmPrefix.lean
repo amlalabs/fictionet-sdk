@@ -64,7 +64,7 @@ theorem public_indexed_udp_poll_to_staged_egress
     (lower : ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor start.ifaceState.stack target ll lh il ih)
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, finish.toTuple)) :
     ∃ frames eff timed cfg synced,

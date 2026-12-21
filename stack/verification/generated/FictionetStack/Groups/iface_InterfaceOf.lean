@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.sockets_udp_UdpSockets

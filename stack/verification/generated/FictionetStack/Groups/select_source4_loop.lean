@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.mask4
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.select_source6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

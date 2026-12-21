@@ -89,7 +89,7 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
     (lower : ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor start.ifaceState.stack target ll lh il ih)
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       { start.sockets with udp := queued } = ok (answer, finish.toTuple)) :
     ∃ observed frames eff timed cfg synced pre post esPre esPost oldAddrs,
@@ -165,7 +165,7 @@ theorem public_cold_udp_sends_to_staged_egress
     (lower : ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor start.ifaceState.stack target ll lh il ih)
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       { start.sockets with udp := queued } = ok (answer, finish.toTuple)) :
     ∃ observed frames eff timed cfg synced pre post esPre esPost oldAddrs,

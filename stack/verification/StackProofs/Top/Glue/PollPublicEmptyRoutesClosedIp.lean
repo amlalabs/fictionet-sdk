@@ -192,7 +192,7 @@ native table (with `1280 ≤ mtu` when nonzero). -/
 def IpConfigureEmptySixFitCommitStep {E₂ : Type}
     (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop) : Prop :=
   ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List E₂} {h₂ : List PollIpEv},
     Rel₂ before.ip g₂ h₂ →
     EmptyRouting routing →

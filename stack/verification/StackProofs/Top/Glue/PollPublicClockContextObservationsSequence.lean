@@ -50,7 +50,7 @@ def NativeMixedDeferredCalls.TcpHandlesTagged {deviceMtu : U32} {before after : 
 poll needs to keep the TCP table ready. -/
 structure TcpPollReady (tcp : sockets.TcpMemory TM TE B G C O) (s : State) : Prop where
   bound : s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clock : facade.micros_to_ms s.ifaceState.now.micros = ok s.ifaceState.stack.last_now
+  clock : fictionet_core.clock.micros_to_ms s.ifaceState.now.micros = ok s.ifaceState.stack.last_now
   sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
 
 /-- `permit_ipv4_bootstrap` leaves the TCP half of the socket set. -/

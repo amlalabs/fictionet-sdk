@@ -66,13 +66,37 @@ fn an_all_zero_or_multicast_ethernet_address_is_refused_later() {
 }
 
 #[test]
+fn the_hardware_address_is_the_links() {
+    let ethernet = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
+    let other = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 9]));
+    // An IP device given an Ethernet address runs IP: no hardware address.
+    let (mut a, _) = links();
+    let mut net = Net::builder(super::net_config_of(ethernet, 1, 1))
+        .limits(Limits::new())
+        .build(&mut a, Instant::ZERO)
+        .unwrap();
+    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
+    assert_eq!(net.set_hardware_addr(other), Err(Error::HardwareAddress));
+    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
+    // An Ethernet device given no hardware address runs IP as well.
+    let (mut d, _) = FixedPipe::pair();
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(Limits::new())
+        .build(&mut d, Instant::ZERO)
+        .unwrap();
+    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
+    assert_eq!(net.set_hardware_addr(other), Err(Error::HardwareAddress));
+    assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
+}
+
+#[test]
 fn an_address_a_host_may_not_hold_is_refused_and_the_old_ones_kept() {
     let (mut a, _) = links();
     let mut net = net_at(&mut a, 1, 1, net_limits(0, 0));
     let before = net.ip_addrs().to_vec();
     let got = net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap()]);
     assert_eq!(got, Err(Error::Address));
-    assert_eq!(net.ip_addrs(), &before[..]);
+    assert_eq!(&net.ip_addrs()[..], &before[..]);
 }
 
 #[test]
@@ -84,19 +108,19 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
         .map(|n| IpCidr::new(IpAddress::v4(10, 0, 0, 1 + n), 24).unwrap())
         .collect();
     assert_eq!(net.set_ip_addrs(&many), Err(Error::Address));
-    assert_eq!(net.ip_addrs(), &before[..]);
+    assert_eq!(&net.ip_addrs()[..], &before[..]);
     assert_eq!(net.set_ip_addrs(&many[1..]), Ok(()));
-    assert_eq!(net.ip_addrs(), &many[1..]);
+    assert_eq!(&net.ip_addrs()[..], &many[1..]);
 
     let route = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     assert_eq!(net.set_routes(&[route]), Ok(()));
     let many = vec![route; IFACE_MAX_ROUTE_COUNT + 1];
     assert_eq!(net.set_routes(&many), Err(Error::RouteTableFull));
-    assert_eq!(net.routes(), &[route]);
+    assert_eq!(&net.routes()[..], &[route]);
     assert_eq!(net.set_routes(&many[1..]), Ok(()));
-    assert_eq!(net.routes(), &many[1..]);
+    assert_eq!(&net.routes()[..], &many[1..]);
     assert_eq!(net.set_routes(&[]), Ok(()));
-    assert_eq!(net.routes(), &[]);
+    assert_eq!(&net.routes()[..], &[]);
 }
 
 #[test]

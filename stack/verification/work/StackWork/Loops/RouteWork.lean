@@ -1,6 +1,6 @@
 import FictionetStackCounted.IpArena
 import StackWork.Loops.AddressWork
-import FictionetStackCounted.IFACE_MAX_ROUTE_COUNT
+import FictionetStackCounted.install_routes_loop0
 
 /-! # Work of the bounded route installation traversals -/
 
@@ -22,20 +22,20 @@ private theorem add_route6_work {R MB : Usize} (host : AddressHost R MB) (r : fi
   unfold fictionet_layer_ip.Counted.Host.add_route6
   bound_done
 
-theorem install_routes_loop0_rounds_le {R MB : Usize} (host : AddressHost R MB) (routing : Routing)
+theorem install_routes_loop0_rounds_le {R MB : Usize} (host : AddressHost R MB) (routing : fictionet_layer_ip.given.Routing)
     (at_ : Usize) :
     Bounded (install_routes_loop0 host routing at_)
-      ((IFACE_MAX_ROUTE_COUNT.val - at_.val) * 3) := by
-  generalize hk : IFACE_MAX_ROUTE_COUNT.val - at_.val = k
+      ((fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - at_.val) * 3) := by
+  generalize hk : fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing host at_ with
   | _ k ih =>
     subst hk
     rw [install_routes_loop0]
     bound_ite
     · rename_i hlt
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ IFACE_MAX_ROUTE_COUNT (by scalar_tac)
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT (by scalar_tac)
       have IH : ∀ host, Bounded (install_routes_loop0 host routing nxt)
-          ((IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
+          ((fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
         fun host => ih _ (by scalar_tac) host nxt rfl
       have routeCost := add_route4_work (R := R) (MB := MB)
       clear ih
@@ -46,28 +46,28 @@ theorem install_routes_loop1_rounds_le {R MB : Usize} (host : AddressHost R MB)
     (routes : Array fictionet_layer_ip.routes.Route6 8#usize)
     (limit at_ : Usize) :
     Bounded (install_routes_loop1 host routes limit at_)
-      ((IFACE_MAX_ROUTE_COUNT.val - at_.val) * 3) := by
-  generalize hk : IFACE_MAX_ROUTE_COUNT.val - at_.val = k
+      ((fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - at_.val) * 3) := by
+  generalize hk : fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing host at_ with
   | _ k ih =>
     subst hk
     rw [install_routes_loop1]
     bound_ite
     · rename_i hlt
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ IFACE_MAX_ROUTE_COUNT (by scalar_tac)
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT (by scalar_tac)
       have IH : ∀ host, Bounded (install_routes_loop1 host routes limit nxt)
-          ((IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
+          ((fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
         fun host => ih _ (by scalar_tac) host nxt rfl
       have routeCost := add_route6_work (R := R) (MB := MB)
       clear ih
       bound_done
     · bound_done
 
-theorem install_routes_work {R MB : Usize} (host : AddressHost R MB) (routing : Routing) :
+theorem install_routes_work {R MB : Usize} (host : AddressHost R MB) (routing : fictionet_layer_ip.given.Routing) :
     Bounded (install_routes host routing) 51 := by
   unfold install_routes
-  have capacity : (IFACE_MAX_ROUTE_COUNT.val - (0#usize).val) * 3 = 24 := by
-    unfold IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
+  have capacity : (fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT.val - (0#usize).val) * 3 = 24 := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
     scalar_tac
   have first : ∀ (host : AddressHost R MB), Bounded (install_routes_loop0 host routing 0#usize) 24 := by
     intro host

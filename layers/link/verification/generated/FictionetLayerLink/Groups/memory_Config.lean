@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
+public import FictionetLayerLink.Groups.station_allowed
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.memory_owed_up_places
@@ -98,25 +99,9 @@ def Link.new
     MIN_DEVICE_MTU)) || (device_mtu > i)
   then ok none
   else
-    let b1 ←
-      match medium with
-      | Medium.Ethernet => ok true
-      | Medium.Ip => ok false
-    let i1 ← Array.index_usize address 0#usize
-    let i2 ← lift (i1 &&& 1#u8)
-    let i3 ← Array.index_usize address 1#usize
-    let i4 ← lift (i1 ||| i3)
-    let i5 ← Array.index_usize address 2#usize
-    let i6 ← lift (i4 ||| i5)
-    let i7 ← Array.index_usize address 3#usize
-    let i8 ← lift (i6 ||| i7)
-    let i9 ← Array.index_usize address 4#usize
-    let i10 ← lift (i8 ||| i9)
-    let i11 ← Array.index_usize address 5#usize
-    let i12 ← lift (i10 ||| i11)
-    if b1 && ((i2 != 0#u8) || (i12 = 0#u8))
-    then ok none
-    else
+    let b1 ← station_allowed medium address
+    if b1
+    then
       let n ←
         nd.Nd.new memoryMemoryInst sources.nd sources.dad arenas.own
           arenas.neighbours6 arenas.routers6 arenas.destinations6 device_mtu
@@ -164,5 +149,6 @@ def Link.new
           last_deferral := When.Never,
           prior_deferral := When.Never
         })
+    else ok none
 
 end fictionet_layer_link

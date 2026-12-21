@@ -19,10 +19,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- An address the public setter and the constructor take on Ethernet: not zero, and no group. -/
-def StationAddressAllowed (address : Std.Array U8 6#usize) : Prop :=
-  LinkEffect.isInvalidEthAddress .Ethernet address = false
-
 /-- The source address of an Ethernet frame. -/
 def frameSource (octets : Slice U8) : List U8 := (octets.val.drop 6).take 6
 
@@ -114,7 +110,7 @@ theorem fixed {clock : U64} {address : Std.Array U8 6#usize}
 
 /-- If every setting was an allowed one, so is the address set now. -/
 theorem allowed (reached : StationAddressReached changes frames link)
-    (each : ∀ change ∈ changes, StationAddressAllowed change.address) : StationAddressAllowed link.address := by
+    (each : ∀ change ∈ changes, LinkEffect.isInvalidEthAddress .Ethernet change.address = false) : LinkEffect.isInvalidEthAddress .Ethernet link.address = false := by
   obtain ⟨_, last, rfl, current, _⟩ := reached.current
   rw [current]
   exact each last (by simp)

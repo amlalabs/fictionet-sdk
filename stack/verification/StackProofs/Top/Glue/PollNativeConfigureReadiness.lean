@@ -16,7 +16,7 @@ theorem stack_configure_keeps_ready
     {st st' : Stack R MB}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} {applied : Bool}
+    {routing : fictionet_layer_ip.given.Routing} {applied : Bool}
     (hCfg : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (applied, st'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by

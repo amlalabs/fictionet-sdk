@@ -31,7 +31,7 @@ theorem IpEvolvedRel.configure_result
     {six : Whole.Six} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {log : List IpEvolvedEv} {h : List IpEv}
     (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h) :

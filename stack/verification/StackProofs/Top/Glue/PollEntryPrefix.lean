@@ -194,7 +194,7 @@ structure EgressEntryInv
     (input.isIp = false → input.state.ifaceState.stack.link.medium = .Ethernet)
   nowEq : input.state.ifaceState.now = input.now
   lastNowLeMax : input.state.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clockMicros : facade.micros_to_ms input.now.micros = ok input.state.ifaceState.stack.last_now
+  clockMicros : fictionet_core.clock.micros_to_ms input.now.micros = ok input.state.ifaceState.stack.last_now
   changedFalse : input.state.ifaceState.changed = false
   linkDueSynced :
     input.state.ifaceState.stack.link_due.val =
@@ -306,7 +306,7 @@ theorem ordinary_before_egress_prefix
       (isIp = false → start.ifaceState.stack.link.medium = .Ethernet))
     (nowEq : start.ifaceState.now = now)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : facade.micros_to_ms now.micros = ok start.ifaceState.stack.last_now)
+    (clockMicros : fictionet_core.clock.micros_to_ms now.micros = ok start.ifaceState.stack.last_now)
     (changedFalse : start.ifaceState.changed = false)
     (linkDue : start.ifaceState.stack.link_due.val =
       min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
@@ -358,7 +358,7 @@ theorem acquisition_before_egress_prefix
     (related : Related start.ifaceState start.sockets control joined)
     (nowEq : start.ifaceState.now = now)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : facade.micros_to_ms now.micros = ok start.ifaceState.stack.last_now)
+    (clockMicros : fictionet_core.clock.micros_to_ms now.micros = ok start.ifaceState.stack.last_now)
     (changedFalse : start.ifaceState.changed = false)
     (linkDue : start.ifaceState.stack.link_due.val =
       min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
@@ -446,7 +446,7 @@ theorem poll_before_egress_prefix
     (prior : PollReach tcp udp api initial joined)
     (related : Related start.ifaceState start.sockets control joined)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
       min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
@@ -478,7 +478,7 @@ theorem poll_before_egress_prefix
       Related stCfg start.sockets control jCfg ∧
       stCfg.now = now ∧
       stCfg.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-      facade.micros_to_ms now.micros = ok stCfg.stack.last_now ∧
+      fictionet_core.clock.micros_to_ms now.micros = ok stCfg.stack.last_now ∧
       stCfg.changed = false ∧
       stCfg.stack.link_due.val = min stCfg.stack.link.due.val stCfg.stack.link.arp_due.val ∧
       ((isIp = true → stCfg.stack.link.medium = .Ip) ∧
@@ -576,7 +576,7 @@ theorem poll_before_egress_steady_reaches
       Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (true, s1, ss1) →
       facade.needs_config_sync ss1.config_gen s1.config_gen = ok false)
     (lastNowLeMax : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clockMicros : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (clockMicros : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (linkDue : start.ifaceState.stack.link_due.val =
       min start.ifaceState.stack.link.due.val start.ifaceState.stack.link.arp_due.val)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)

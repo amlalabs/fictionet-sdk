@@ -127,7 +127,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       ready receiveReady spareQuiet
   obtain ⟨hQuiet0, hNow0, hChg0⟩ :=
     bare_ip_loopback_configured_interface_quiet sources ports loopbackZeroInstant f.iface0 f.iface1
-      f.ifaceNew f.ifaceCfg f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
+      f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
       loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
   obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef, _, _⟩ :=

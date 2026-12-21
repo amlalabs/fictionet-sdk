@@ -27,7 +27,7 @@ namespace StackGlue.Poll
 section EmptyRoutePredicates
 
 /-- Both static route tables carried in a `Routing` table are empty. -/
-def EmptyRouting (routing : Routing) : Prop :=
+def EmptyRouting (routing : fictionet_layer_ip.given.Routing) : Prop :=
   routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize
 
 /-- An interface context carries only empty static IPv4 and IPv6 route tables. -/
@@ -76,7 +76,7 @@ theorem emptyContextRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : devi
   have hAddr := (iface_new_initial_facts driver address linkSources ports dev dev' now s ifaceNew).addressingNone
   unfold EmptyContextRoutes EmptyRouting
   rw [hAddr]
-  simp [iface.Addressing.NONE, Routing.NONE]
+  simp [iface.Addressing.NONE, fictionet_layer_ip.given.Routing.NONE]
 
 /-- `InterfaceOf.new` starts with empty IPv4 and IPv6 static route tables on `s.stack.ip`. -/
 theorem ipNativeEmptyRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
@@ -99,7 +99,7 @@ theorem ipNativeEmptyRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : dev
 an IP state with empty static routes. -/
 theorem stack_configure_true_empty_routes {R MB : Usize}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
     (owed : Owes (ipMem R MB) before.ip.host.icmp frames)

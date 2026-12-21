@@ -39,7 +39,7 @@ checks succeed at the reached configured host. In particular a same-prefix
 route replacement alone does not justify keeping an old redirect. -/
 theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (src dst : U32) (tos : U8) (gateway : U32) :
     (out.ip.host.redirect4_set = true ∧ out.ip.host.redirect4_src = src ∧
       out.ip.host.redirect4_dst = dst ∧ out.ip.host.redirect4_tos = tos ∧

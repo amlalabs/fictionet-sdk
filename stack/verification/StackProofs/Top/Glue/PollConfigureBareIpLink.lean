@@ -108,7 +108,7 @@ theorem configure_loop3_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Conf
 theorem NativeStackConfigureStages.LinkCalls.bareIpConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added) (hrel : BareIpConfigRel c₀ self.link g₁ h₁) :
@@ -134,7 +134,7 @@ theorem NativeStackConfigureStages.LinkCalls.bareIpConfigRel {R MB : Usize}
 theorem stack_configure_link_preserves_bareIpConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hrel : BareIpConfigRel c₀ self.link g₁ h₁) :

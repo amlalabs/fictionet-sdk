@@ -778,7 +778,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       (final : AppVecSockets) (frame : Slice U8) (packet : Ipv4Datagram),
       iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, s) ∧
+      iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
       ss.tcp.host.device_mtu = 0#u32 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧

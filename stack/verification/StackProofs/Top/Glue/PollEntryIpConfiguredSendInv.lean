@@ -248,7 +248,7 @@ theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) :
 `IpConfiguredSendInv` (since `Stack.configure` clears both `last4` and `last6`). -/
 theorem of_post_commit
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)

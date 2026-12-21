@@ -81,7 +81,7 @@ theorem chain_outer_stack_configure_disabledV6_link_step {R MB : Usize} {c₀ : 
         fictionet_interface_datagrams.SendRefusal)
       U Rq₃ Rq₂ fictionet_interface_datagrams.SendRefusal}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab'' Rq₃ Ur₃
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₃ A₃
       fictionet_interface_datagrams.SendRefusal)}

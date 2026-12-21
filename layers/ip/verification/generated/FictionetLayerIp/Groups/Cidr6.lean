@@ -28,4 +28,17 @@ structure Cidr6 where
   address : Std.U128
   «prefix» : Std.U8
 
+/-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Cidr6}::clone]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Cidr6.Insts.CoreCloneClone.clone (self : Cidr6) : Result Cidr6 := do
+  ok self
+
+/-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Cidr6}]
+    Source: 'layers/ip/src/lib.rs' -/
+@[reducible]
+def Cidr6.Insts.CoreCloneClone : core.clone.Clone Cidr6 := {
+  clone := Cidr6.Insts.CoreCloneClone.clone
+}
+
 end fictionet_layer_ip

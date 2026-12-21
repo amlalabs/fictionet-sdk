@@ -94,7 +94,7 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   marked : StackConfigGenMarked after.ifaceState.stack.config_gen
   deviceMtu : after.ifaceState.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu
   maxTime : after.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  timeRead : facade.micros_to_ms after.ifaceState.now.micros = ok after.ifaceState.stack.last_now
+  timeRead : fictionet_core.clock.micros_to_ms after.ifaceState.now.micros = ok after.ifaceState.stack.last_now
   installed : InstalledRoutesFrom after.ifaceState m.applied
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows

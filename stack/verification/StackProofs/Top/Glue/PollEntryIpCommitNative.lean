@@ -111,7 +111,7 @@ private def fourOf (host : StackDifftest.StackHost R MB) :=
 /-- The Redirect in force after the native call is the one the change works out. -/
 theorem commit_redirect_native {before out : Stack R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
-    {routing : Routing} {floor : Nat} {base : Config}
+    {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (bounds : IpLiveBounds before.ip floor)
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
@@ -281,7 +281,7 @@ theorem sixFlags_reported {q : Whole.Six} {six : Configured6} (same : q.configur
 /-- The native change fits the state before it. `paths` and the two clauses on the IPv6
 table are those every configured state keeps. -/
 theorem commit_fits_native {before out : Stack R MB}
-    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : Routing} {floor : Nat}
+    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     {c : Config} {q : Whole.State}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
     (paths : ConfiguredPaths c (redirOf before.ip.host) q.paths)
@@ -340,7 +340,7 @@ theorem commit_fits_native {before out : Stack R MB}
 are the change's, read on the state `q` whose messages the ring held before. -/
 theorem commit_native {before out : Stack R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
-    {routing : Routing} {floor : Nat} {base c : Config} {q : Whole.State}
+    {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base c : Config} {q : Whole.State}
     (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { base with

@@ -1,5 +1,5 @@
 import FictionetStack.Groups.IpArena
-import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+import FictionetLayerIp.Groups.routes_ROUTES
 import FictionetLayerLink.Groups.memory_Arrays
 
 open Aeneas Aeneas.Std

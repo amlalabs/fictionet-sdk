@@ -499,6 +499,15 @@ impl IpCidr {
         prefix_len: 0,
     };
 
+    /// `address/prefix_len` as the stack keeps it, which took it from
+    /// [`IpCidr::new`].
+    pub(crate) const fn of_parts(address: IpAddress, prefix_len: u8) -> Self {
+        Self {
+            address,
+            prefix_len,
+        }
+    }
+
     /// `address/prefix_len`.
     ///
     /// # Errors

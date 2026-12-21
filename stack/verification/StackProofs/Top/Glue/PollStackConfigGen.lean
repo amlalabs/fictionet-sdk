@@ -104,7 +104,7 @@ rejected returns. -/
 theorem stack_configure_preserves_config_gen_marked {st st' : Stack R MB} {applied : Bool}
     {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing}
+    {routing : fictionet_layer_ip.given.Routing}
     (hBefore : StackConfigGenMarked st.config_gen)
     (hCfg : Stack.configure st v4 n4 v6 n6 routing = ok (applied, st')) :
     StackConfigGenMarked st'.config_gen := by

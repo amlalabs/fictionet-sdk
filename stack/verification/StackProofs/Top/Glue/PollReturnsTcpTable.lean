@@ -11,7 +11,7 @@ import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 /-! # What every public call keeps of the TCP table, beside `PublicReached`
 
 `add_tcp` and `options` return only on a table that counts its named sockets and whose stored times
-fit a `Duration`. A new socket set has both, and each of the 68 calls keeps them. The count goes
+fit a `Duration`. A new socket set has both, and each of the 72 calls keeps them. The count goes
 with what `TcpTableReady` says beside it, which the poll's proof already carries. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -50,7 +50,6 @@ private theorem PublicCall.socket_step (call : PublicCall p before after) :
   | tcpSendWritten _ _ _ _ _ ran => exact .tcp (.send_written ran)
   | tcpRecvSlice _ _ _ _ _ _ ran => exact .tcp (.recv_slice ran)
   | tcpConsume _ _ _ _ _ ran => exact .tcp (.consume ran)
-  | setHardwareAddr _ _ _ _ _ ran => cases ran <;> exact .untouched rfl
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -154,7 +153,6 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | tcpSendWritten _ minted _ _ _ ran => exact ready.call minted (tcp_send_written_kept entries ran)
   | tcpRecvSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_recv_slice_kept ran)
   | tcpConsume _ minted _ _ _ ran => exact ready.call minted (tcp_consume_kept ran)
-  | setHardwareAddr _ _ _ _ _ ran => cases ran <;> exact ready
   | addUdp _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

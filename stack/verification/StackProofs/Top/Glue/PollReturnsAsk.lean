@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceCall
 
 /-! # That a public call returns
 
-`PublicAsk p` is what a caller hands to one of the 68 calls: the constructor of `PublicCall` with
+`PublicAsk p` is what a caller hands to one of the 72 calls: the constructor of `PublicCall` with
 its arguments and without its answer. `ask.Returns before` says that the native call, run on these
 arguments at the state `before`, returns. `PublicAsk.Returns.call` reads it back as a `PublicCall`
 with exactly this ask, so no call of the trace is left out and none is another one. -/
@@ -22,8 +22,8 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | syncSockets
   | pollAt (timestamp : time.Instant)
   | pollDelay (timestamp : time.Instant)
-  | configure (addressing : iface.Addressing)
-  | setAddressing (addressing : iface.Addressing)
+  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr)
+  | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute)
   | setAnyIp (on : Bool)
   | joinGroup4 (group : U32)
   | joinGroup6 (group : U128)
@@ -31,7 +31,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | leaveGroup6 (group : U128)
   | setReceiveLimit (limit : Usize)
   | setReassemblyTimeout (ms : U64)
-  | setHardwareAddr (hardware wanted : NetHardwareAddress)
+  | setHardwareAddr (address : Option (Std.Array U8 6#usize))
   | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize)
   | drawPort
   | sourceFor (remote : fictionet_core.addresses.Address)
@@ -39,6 +39,9 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | deviceIpMtu
   | readNow
   | readAddressing
+  | readIpAddrs
+  | readRoutes
+  | readHardwareAddr
   | readMedium
   | readReceiveLimit
   | readReassemblyTimeout
@@ -110,11 +113,10 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .pollDelay timestamp =>
     ∃ (answer : Option time.Duration) (next : p.Iface), iface.InterfaceOf.poll_delay p.tcp p.udp
       before.ifaceState timestamp before.sockets = ok (answer, next)
-  | .configure addressing =>
-    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.configure before.ifaceState addressing = ok (answer,
-      next)
-  | .setAddressing addressing =>
-    ∃ (next : p.Iface), iface.InterfaceOf.set_addressing before.ifaceState addressing = ok next
+  | .setIpAddrs cidrs =>
+    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)
+  | .setRoutes routes =>
+    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
   | .setAnyIp on =>
     ∃ (next : Stack p.R p.MB), Stack.set_any_ip before.ifaceState.stack on = ok next
   | .joinGroup4 group =>
@@ -133,9 +135,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (next : Stack p.R p.MB), Stack.set_receive_limit before.ifaceState.stack limit = ok next
   | .setReassemblyTimeout ms =>
     ∃ (next : Stack p.R p.MB), Stack.set_reassembly_timeout_ms before.ifaceState.stack ms = ok next
-  | .setHardwareAddr hardware wanted =>
-    ∃ (kept : NetHardwareAddress) (answer : NetHardwareAnswer) (after : p.State), NetStationCall p before
-      hardware wanted answer after kept
+  | .setHardwareAddr address =>
+    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_hardware_addr before.ifaceState.stack address = ok
+      (answer, next)
   | .learnNeighbour4 address link =>
     ∃ (next : Stack p.R p.MB), Stack.learn_neighbour4 before.ifaceState.stack address link = ok next
   | .drawPort =>
@@ -152,6 +154,12 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : time.Instant), iface.InterfaceOf.impl.now before.ifaceState = ok answer
   | .readAddressing =>
     ∃ (answer : iface.Addressing), iface.InterfaceOf.addressing before.ifaceState = ok answer
+  | .readIpAddrs =>
+    ∃ (answer : Slice fictionet_layer_ip.given.GivenCidr), iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
+  | .readRoutes =>
+    ∃ (answer : Slice fictionet_layer_ip.given.GivenRoute), iface.InterfaceOf.routes before.ifaceState = ok answer
+  | .readHardwareAddr =>
+    ∃ (answer : Option (Std.Array U8 6#usize)), Stack.hardware_addr before.ifaceState.stack = ok answer
   | .readMedium =>
     ∃ (answer : fictionet_layer_link.Medium), Stack.medium before.ifaceState.stack = ok answer
   | .readReceiveLimit =>
@@ -297,8 +305,8 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .syncSockets _ _ => .syncSockets
   | .pollAt timestamp _ _ _ => .pollAt timestamp
   | .pollDelay timestamp _ _ _ => .pollDelay timestamp
-  | .configure addressing _ _ _ => .configure addressing
-  | .setAddressing addressing _ _ => .setAddressing addressing
+  | .setIpAddrs cidrs _ _ _ => .setIpAddrs cidrs
+  | .setRoutes routes _ _ _ => .setRoutes routes
   | .setAnyIp on _ _ => .setAnyIp on
   | .joinGroup4 group _ _ _ => .joinGroup4 group
   | .joinGroup6 group _ _ _ => .joinGroup6 group
@@ -306,7 +314,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .leaveGroup6 group _ _ _ => .leaveGroup6 group
   | .setReceiveLimit limit _ _ => .setReceiveLimit limit
   | .setReassemblyTimeout ms _ _ => .setReassemblyTimeout ms
-  | .setHardwareAddr hardware wanted _ _ _ _ => .setHardwareAddr hardware wanted
+  | .setHardwareAddr address _ _ _ => .setHardwareAddr address
   | .learnNeighbour4 address link _ _ => .learnNeighbour4 address link
   | .drawPort _ _ _ => .drawPort
   | .sourceFor remote _ _ => .sourceFor remote
@@ -314,6 +322,9 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .deviceIpMtu _ _ => .deviceIpMtu
   | .readNow _ _ => .readNow
   | .readAddressing _ _ => .readAddressing
+  | .readIpAddrs _ _ => .readIpAddrs
+  | .readRoutes _ _ => .readRoutes
+  | .readHardwareAddr _ _ => .readHardwareAddr
   | .readMedium _ _ => .readMedium
   | .readReceiveLimit _ _ => .readReceiveLimit
   | .readReassemblyTimeout _ _ => .readReassemblyTimeout
@@ -386,12 +397,12 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case pollDelay timestamp =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .pollDelay timestamp answer next ran, rfl⟩
-  case configure addressing =>
+  case setIpAddrs cidrs =>
     obtain ⟨answer, next, ran⟩ := returns
-    exact ⟨_, .configure addressing answer next ran, rfl⟩
-  case setAddressing addressing =>
-    obtain ⟨next, ran⟩ := returns
-    exact ⟨_, .setAddressing addressing next ran, rfl⟩
+    exact ⟨_, .setIpAddrs cidrs answer next ran, rfl⟩
+  case setRoutes routes =>
+    obtain ⟨answer, next, ran⟩ := returns
+    exact ⟨_, .setRoutes routes answer next ran, rfl⟩
   case setAnyIp on =>
     obtain ⟨next, ran⟩ := returns
     exact ⟨_, .setAnyIp on next ran, rfl⟩
@@ -413,9 +424,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case setReassemblyTimeout ms =>
     obtain ⟨next, ran⟩ := returns
     exact ⟨_, .setReassemblyTimeout ms next ran, rfl⟩
-  case setHardwareAddr hardware wanted =>
-    obtain ⟨kept, answer, after, ran⟩ := returns
-    exact ⟨_, .setHardwareAddr hardware wanted kept answer after ran, rfl⟩
+  case setHardwareAddr address =>
+    obtain ⟨answer, next, ran⟩ := returns
+    exact ⟨_, .setHardwareAddr address answer next ran, rfl⟩
   case learnNeighbour4 address link =>
     obtain ⟨next, ran⟩ := returns
     exact ⟨_, .learnNeighbour4 address link next ran, rfl⟩
@@ -437,6 +448,15 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case readAddressing =>
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .readAddressing answer ran, rfl⟩
+  case readIpAddrs =>
+    obtain ⟨answer, ran⟩ := returns
+    exact ⟨_, .readIpAddrs answer ran, rfl⟩
+  case readRoutes =>
+    obtain ⟨answer, ran⟩ := returns
+    exact ⟨_, .readRoutes answer ran, rfl⟩
+  case readHardwareAddr =>
+    obtain ⟨answer, ran⟩ := returns
+    exact ⟨_, .readHardwareAddr answer ran, rfl⟩
   case readMedium =>
     obtain ⟨answer, ran⟩ := returns
     exact ⟨_, .readMedium answer ran, rfl⟩

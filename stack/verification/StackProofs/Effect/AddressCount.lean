@@ -13,8 +13,8 @@ set_option autoImplicit false
 namespace StackEffect
 
 /-- `IFACE_MAX_ADDR_COUNT` is eight. -/
-theorem iface_max_addr_count_eq : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-  unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
+theorem iface_max_addr_count_eq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+  unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
   obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
     (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
   rw [hv, Result.ok.injEq]

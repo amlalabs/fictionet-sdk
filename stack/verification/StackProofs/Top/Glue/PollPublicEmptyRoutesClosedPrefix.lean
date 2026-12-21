@@ -555,7 +555,7 @@ theorem emptySixFit_iface_configure_step
         rw [← same] at ipLive; exact copyValid ipLive copied)
       have maxBound : stack.last_now ≤ facade.MAX_INSTANT_MS :=
         hReadyStack.2.symm ▸ stateInv.ifaceInvariants.lastNowLeMax
-      have clockMicros : facade.micros_to_ms s.now.micros = ok stack.last_now := by
+      have clockMicros : fictionet_core.clock.micros_to_ms s.now.micros = ok stack.last_now := by
         rw [hReadyStack.2]; exact stateInv.ifaceInvariants.clockMicros
       have invAfter : PollIfaceInvariants { sAddr with stack := stack, changed := false } :=
         ⟨maxBound, clockMicros, hFields.2.2.1⟩

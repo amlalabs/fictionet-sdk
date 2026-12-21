@@ -82,7 +82,7 @@ private theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len
 
 theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     stages.keptRedirect.icmp = before.ip.host.icmp := by
   have took := native_configure_take_redirect4_readback
     (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
@@ -126,7 +126,7 @@ The actual returned stack preserves both tables, occupancy flags, geometry
 and the host clock at which those entries are interpreted. -/
 theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.ip.host.pmtu4 = before.ip.host.pmtu4 ∧ out.ip.host.has_pmtu4 = before.ip.host.has_pmtu4 ∧
     out.ip.host.pmtu6 = before.ip.host.pmtu6 ∧ out.ip.host.has_pmtu6 = before.ip.host.has_pmtu6 ∧
     out.ip.host.path_mtu_entries = before.ip.host.path_mtu_entries ∧ out.ip.host.now = before.ip.host.now := by
@@ -184,7 +184,7 @@ private def nativeStaticRouteFields (host : StackDifftest.StackHost R MB) :=
 
 theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.ip.host.routes4_len.val = min routing.routes4_len.val (min 8 before.ip.host.route_limits.1.val) ∧
     out.ip.host.routes6_len.val = min routing.routes6_len.val (min 8 before.ip.host.route_limits.2.val) ∧
     out.ip.host.routes4.val.take out.ip.host.routes4_len.val =
@@ -252,7 +252,7 @@ IPv4 and then IPv6 on the same actual return. The ring retains the original IDs
 in the surviving FIFO order. -/
 theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (laws : MemLaws (ipMem R MB))
+    {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem R MB))
     (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)

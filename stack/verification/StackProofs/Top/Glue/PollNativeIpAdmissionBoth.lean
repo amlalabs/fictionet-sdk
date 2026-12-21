@@ -185,7 +185,7 @@ theorem IpOwedKept.both {now : U64} {changed4 middle changed6 last : StackDiffte
 /-- The host at which the IPv4 check of `configure` ran has the IPv4 settings of the host on
 return: the two differ only in the IPv6 addresses and router. -/
 theorem NativeStackConfigureStages.settings4 {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     (ipAdmissionView stages.keptRedirect).SameSettings .V4 (ipAdmissionView out.ip.host) := by
   have rechecked := revalidate_ring_only stages.recheckV4
@@ -225,7 +225,7 @@ theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
 
 /-- `configure`, accepted or refused. -/
 theorem IpCallKeeps.configure {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {accepted : Bool}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) :
     IpCallKeeps (.configure v4 n4 v6 n6 routing accepted) before.last_now before.ip out.ip := by
   cases accepted with

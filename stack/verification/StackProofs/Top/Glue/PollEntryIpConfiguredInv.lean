@@ -278,7 +278,7 @@ theorem someUnique_iff {six : Configured6} : SomeUnique six ↔ IpLayerSix.assig
 
 /-- An address IP holds after a configuration was reported unique before it. -/
 theorem IpConfiguredPostCommit.unique_before {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
-    {addrs6_len : Usize} {routing : Routing} {floor : Nat}
+    {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out floor)
     (held : liveAddrs6 out.ip ≠ []) : SomeUnique before.ip.host.six := by
   have unique : SomeUnique out.ip.host.six := someUnique_iff.mpr fun none_ => held (by
@@ -450,7 +450,7 @@ theorem build_post_commit_inv
 before it, with the messages the two rechecks of this run keep. -/
 theorem ipConfiguredInv_of_post_commit
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}

@@ -55,7 +55,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       (a b : sockets.UdpHandle) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay read : Slice U8),
       iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, s) ∧
+      iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.cx.addressing = bareIpLoopbackAddressing ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧
       s.stack.sizes = (1480#usize, 1460#usize) ∧ s.stack.link.medium = .Ip ∧
@@ -441,7 +441,7 @@ theorem bare_ip_loopback_owned_udp_exchange
       (a b : sockets.UdpHandle) (frame : Slice U8),
       iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, configured) ∧
+      iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, configured) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
       (initialTcpMtu = 0#u32 → StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) ∧
       sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory ss = ok (.Ok a, one) ∧

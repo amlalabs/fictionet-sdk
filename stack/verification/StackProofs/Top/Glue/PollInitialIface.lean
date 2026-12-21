@@ -327,7 +327,7 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     obtain ⟨hSome, hDev⟩ := Prod.mk.inj (Library.ok_inj hNew)
     cases Option.some.inj hSome
     subst hDev
-    have hMicros : facade.micros_to_ms now.micros = ok initMs := by
+    have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
       unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
       simpa only [Std.bind_ok] using hInstMs
     obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros

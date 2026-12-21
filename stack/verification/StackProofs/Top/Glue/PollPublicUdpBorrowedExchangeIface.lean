@@ -4,8 +4,8 @@ import StackProofs.Effect.Stack.FreshIp
 /-! # Full field readback for the configured bare-IP loopback interface
 
 Composes `bare_ip_loopback_interface` (`InterfaceOf.new` at `7172#usize / 6000#usize`
-with `bareIpLoopbackDevice`) and `InterfaceOf.configure` installing `192.0.2.1/32`
-(`bareIpLoopbackAddressing`), exposing every link, IP, clock, address, size, and
+with `bareIpLoopbackDevice`) and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`
+(`bareIpLoopbackCidrs`, made into `bareIpLoopbackAddressing`), exposing every link, IP, clock, address, size, and
 generation field needed to execute actual `InterfaceOf.poll` egress and ingress. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -96,12 +96,12 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
   exact congrArg ok hIdem
 
 /-- Complete state readback of the bare-IP loopback interface after public
-`InterfaceOf.new` and `InterfaceOf.configure` installing `192.0.2.1/32`. -/
+`InterfaceOf.new` and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`. -/
 structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) : Prop where
   ifaceNew : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
     ok (some s0, ⟨[], none⟩)
-  ifaceConfigure : iface.InterfaceOf.configure s0 bareIpLoopbackAddressing = ok (true, next)
+  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs s0 bareIpLoopbackCidrs = ok (true, next)
   nowEq : next.now = stamp
   changedFalse : next.changed = false
   addressingEq : next.cx.addressing = bareIpLoopbackAddressing
@@ -144,8 +144,8 @@ structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
 
 private theorem count_within_8 (count : Usize) (small : count < 8#usize) :
     address_count count = ok count := by
-  have maximum : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-    unfold IFACE_MAX_ADDR_COUNT ADDRESSES
+  have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT ADDRESSES
     obtain ⟨v, run, value⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [run, ok.injEq]
     exact UScalar.eq_of_val_eq (by simpa using value)
@@ -163,7 +163,7 @@ private theorem empty_prefix_arr {α : Type} {n : Usize} (a : Array α n) :
   rw [run]; congr 1; apply Slice.ext; rw [value.1]; simp [initEmptySlice, List.slice]
 
 /-- Constructive witness of `BareIpLoopbackConfigured` from actual public
-`InterfaceOf.new` and `InterfaceOf.configure`. -/
+`InterfaceOf.new` and `InterfaceOf.set_ip_addrs`. -/
 theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     (ports : entropy.PortSource) (stamp : time.Instant) :
     ∃ s0 next, BareIpLoopbackConfigured s0 next sources ports stamp := by
@@ -235,7 +235,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   -- Execute `Stack.configure` on `s0.stack` with `bareIpLoopbackAddressing`.
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
+  have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have hostReset : ({ s0.stack.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s0.stack.ip.host := by
     rw [← has4]
@@ -248,8 +248,8 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link1 hLinkAdv.2.2.2.2.2.2.2.2.1
     hLinkAdv.2.2.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
-  have hDefaultRouter4 : ({ h with config := { h.config with gateway4 := Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-    have zero : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+  have hDefaultRouter4 : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
+    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
     rw [zero, ← show h.config.gateway4 = 0#u32 by change s0.stack.ip.host.config.gateway4 = _; rw [cfgEq]; rfl]
   have emptyRoutes := install_routes_none_id h r4 r6 l4 l4u l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
@@ -266,10 +266,10 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     have h1 : wCfg.p4 = p.1 := congrArg Prod.fst hEq
     rw [h1]; exact UScalar.eq_of_val_eq hPV.1
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
-  have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s0.stack.last_now (initEmptySlice Cidr6) Routing.NONE.gateway6 =
+  have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s0.stack.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
       ok { configuredIp with host := { configuredIp.host with six := { configuredIp.host.six with
         changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } } := by
-    rw [show Routing.NONE.gateway6 = 0#u128 from by unfold Routing.NONE; rfl]
+    rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
     apply ip_configure6_empty_on_empty
     · rw [applyConfig.outEq]; exact has6
     · rw [applyConfig.outEq]; exact quietIcmp
@@ -354,7 +354,8 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
   have ifaceCfg : iface.InterfaceOf.configure s0 bareIpLoopbackAddressing = ok (true, next) := by
     unfold iface.InterfaceOf.configure; exact thenOk stackCfg rfl
-  refine ⟨s0, next, make, ifaceCfg, f.nowEq, rfl, rfl, mtu,
+  obtain ⟨given, setRun⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes make) ifaceCfg
+  refine ⟨s0, { next with cx := { next.cx with given_addrs := given } }, make, setRun, f.nowEq, rfl, rfl, mtu,
     by change outStack.link.medium = _; rw [copyLink]; exact hLinkAdv.1,
     by change outStack.link.receive_limit = _; rw [copyLink]; exact hLinkAdv.2.1,
     by change outStack.link.device_mtu = _; rw [copyLink]; exact hLinkAdv.2.2.1,

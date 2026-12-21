@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceHardwareAddress
+import StackProofs.Top.Glue.PollNetTraceProfile
 import FictionetStack
 
 /-! # The public calls of a network
@@ -14,9 +14,9 @@ the caller left there.
 A caller cannot make a handle: its fields are private, and the sockets give out none
 with tag zero. `minted` says so. The handle may be stale, or of another set.
 
-`setHardwareAddr` is the whole call of `net`, with what it refuses by itself, since the
-stack's own setter takes a group address and `net` never gives it one. `hardware` is the
-field `net` keeps beside the stack. -/
+Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
+`setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
+`setHardwareAddr` the stack's, which is the link's. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -61,11 +61,11 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (answer, next)) :
       PublicCall p before (before.withIface next)
   -- What sets the interface.
-  | configure (addressing : iface.Addressing) (answer : Bool) (next : p.Iface)
-      (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (answer, next)) :
+  | setIpAddrs (cidrs : Slice fictionet_layer_ip.given.GivenCidr) (answer : Bool) (next : p.Iface)
+      (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
       PublicCall p before (before.withIface next)
-  | setAddressing (addressing : iface.Addressing) (next : p.Iface)
-      (ran : iface.InterfaceOf.set_addressing before.ifaceState addressing = ok next) :
+  | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
+      (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
       PublicCall p before (before.withIface next)
   | setAnyIp (on : Bool) (next : Stack p.R p.MB)
       (ran : Stack.set_any_ip before.ifaceState.stack on = ok next) :
@@ -88,8 +88,9 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setReassemblyTimeout (ms : U64) (next : Stack p.R p.MB)
       (ran : Stack.set_reassembly_timeout_ms before.ifaceState.stack ms = ok next) :
       PublicCall p before (before.withStack next)
-  | setHardwareAddr (hardware wanted kept : NetHardwareAddress) (answer : NetHardwareAnswer) (after : p.State)
-      (ran : NetStationCall p before hardware wanted answer after kept) : PublicCall p before after
+  | setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : Stack p.R p.MB)
+      (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+      PublicCall p before (before.withStack next)
   | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize) (next : Stack p.R p.MB)
       (ran : Stack.learn_neighbour4 before.ifaceState.stack address link = ok next) :
       PublicCall p before (before.withStack next)
@@ -111,6 +112,15 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       PublicCall p before before
   | readAddressing (answer : iface.Addressing)
       (ran : iface.InterfaceOf.addressing before.ifaceState = ok answer) :
+      PublicCall p before before
+  | readIpAddrs (answer : Slice fictionet_layer_ip.given.GivenCidr)
+      (ran : iface.InterfaceOf.ip_addrs before.ifaceState = ok answer) :
+      PublicCall p before before
+  | readRoutes (answer : Slice fictionet_layer_ip.given.GivenRoute)
+      (ran : iface.InterfaceOf.routes before.ifaceState = ok answer) :
+      PublicCall p before before
+  | readHardwareAddr (answer : Option (Std.Array U8 6#usize))
+      (ran : Stack.hardware_addr before.ifaceState.stack = ok answer) :
       PublicCall p before before
   | readMedium (answer : fictionet_layer_link.Medium)
       (ran : Stack.medium before.ifaceState.stack = ok answer) :

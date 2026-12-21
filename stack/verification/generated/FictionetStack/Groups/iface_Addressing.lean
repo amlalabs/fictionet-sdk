@@ -5,8 +5,9 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.given_GivenAddrs
+public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_Route6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,17 +25,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::Routing]
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-structure Routing where
-  gateway4 : Std.U32
-  gateway6 : Std.U128
-  routes4 : Array fictionet_layer_ip.routes.Route4 8#usize
-  routes4_len : Std.Usize
-  routes6 : Array fictionet_layer_ip.routes.Route6 8#usize
-  routes6_len : Std.Usize
-
 /-- [fictionet_stack::iface::Addressing]
     Source: 'stack/src/iface.rs'
     Visibility: public -/
@@ -43,7 +33,7 @@ structure iface.Addressing where
   n4 : Std.Usize
   v6 : Array fictionet_layer_ip.Cidr6 8#usize
   n6 : Std.Usize
-  routing : Routing
+  routing : fictionet_layer_ip.given.Routing
 
 /-- [fictionet_stack::iface::context::Context]
     Source: 'stack/src/iface/context.rs'
@@ -52,5 +42,7 @@ structure iface.context.Context where
   addressing : iface.Addressing
   device_ip_mtu : Std.U32
   ports : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
+  given_addrs : fictionet_layer_ip.given.GivenAddrs
+  given_routes : fictionet_layer_ip.given.GivenRoutes
 
 end fictionet_stack

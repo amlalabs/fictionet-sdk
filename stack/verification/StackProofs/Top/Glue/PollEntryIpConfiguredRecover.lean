@@ -30,7 +30,7 @@ revalidated ICMP obligations, live reassemblies, and preserved reading history. 
 theorem configured_commit_recovers_ip_control
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
@@ -58,7 +58,7 @@ theorem configured_commit_recovers_ip_control
 theorem configured_commit_recovers_ip_control_of_stable
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
@@ -84,7 +84,7 @@ two premises do. -/
 theorem configured_commit_recovers_ip_control_of_staged
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {baseIp : StackDriven.IpState R MB}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
@@ -319,7 +319,7 @@ a Redirect stays in force, no legacy IPv4 owed frames, and no legacy IPv4 reasse
 theorem configured_commit_recovers_full_ipInv
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}

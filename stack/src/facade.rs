@@ -16,19 +16,7 @@ pub const MAX_INSTANT_MS: u64 = 9_223_372_036_854_775;
 pub const MAX_INSTANT_MICROS: i64 = 9_223_372_036_854_775_000;
 
 /// Converts signed microseconds to whole non-negative milliseconds.
-#[must_use]
-#[allow(
-    clippy::inline_always,
-    reason = "single-point clock conversion stays inline in poll entry points"
-)]
-#[cfg_attr(not(feature = "small"), inline(always))]
-pub const fn micros_to_ms(micros: i64) -> u64 {
-    if micros < 0 {
-        0
-    } else {
-        (micros as u64) / 1000
-    }
-}
+pub use fictionet_core::micros_to_ms;
 
 /// Converts whole milliseconds to microseconds, saturating at [`MAX_INSTANT_MICROS`].
 #[must_use]

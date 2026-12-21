@@ -317,7 +317,7 @@ theorem public_indexed_udp_poll_device_history_of_turn_calls
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (ready : LowerStackReady start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     {turnReady : Stack R MB → List PollLinkEv → Prop}
     (native : ∀ (input : Input), EgressNativeLinkDeviceTurnLaws driver input.now tcp udp input.isIp
       (IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih) turnReady)
@@ -385,7 +385,7 @@ theorem public_indexed_udp_poll_device_history_of_native_calls
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (ready : LowerStackReady start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (native : ∀ (input : Input), FreshEgressNativeLinkDeviceLaws driver input.now tcp udp input.isIp
       (IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih))
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev

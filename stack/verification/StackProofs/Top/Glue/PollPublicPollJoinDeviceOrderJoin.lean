@@ -40,9 +40,6 @@ theorem PublicCall.deviceOrder {before after : p.State} (call : PublicCall p bef
     have again := all []
     rw [List.nil_append] at again
     exact ⟨entries, calls, again, order⟩
-  | setHardwareAddr _ _ _ _ _ ran =>
-    have same : after.dev = before.dev := by cases ran <;> rfl
-    exact ⟨[], [], rfl, by rw [same]; exact .done _⟩
   | _ => exact ⟨[], [], rfl, .done _⟩
 
 private abbrev rowPlain (row : PublicStepRow p.recording) : PublicStepRow p := ⟨row.step, row.before.plain, row.after.plain⟩

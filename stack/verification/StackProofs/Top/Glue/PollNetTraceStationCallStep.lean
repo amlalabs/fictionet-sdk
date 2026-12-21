@@ -1,12 +1,13 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceStationCallLink
-import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedSetter
+import LinkLayer.Top.Hardware
 
 /-! # The stack's address setter at a reached state
 
-On Ethernet the native call changes the Link's address and no other field of the
-state. The model gets one event at the end of the Link log, and nothing crosses a
-side of the Link. On bare IP the stack's setter answers false and nothing changes.
+On Ethernet, given an address that is neither zero nor a group, the native call
+changes the Link's address and no other field of the state. The model gets one event
+at the end of the Link log, and nothing crosses a side of the Link. Every other call
+changes nothing: it answers true on bare IP given no address, false otherwise.
 The call has no clock: the event takes the place in the log where the call was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -124,23 +125,45 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
   all_goals exact fun _ held => nomatch held
 
 /-- Every return of the stack's setter: its answer, the state it leaves, and the reached state
-after it. -/
-theorem stack_set_ethernet_addr_moves (reached : PublicReached p before model)
-    {address : Std.Array U8 6#usize} {answer : Bool} {next : Stack p.R p.MB}
-    (ran : Stack.set_ethernet_addr before.ifaceState.stack address = ok (answer, next))
-    (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
-    (before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
-      before.withStack next = EgressState.withStation before address ∧
-      PublicReached p (before.withStack next) (model.withStation address individual)) ∨
-    (before.ifaceState.stack.link.medium = .Ip ∧ answer = false ∧ before.withStack next = before ∧
-      PublicReached p (before.withStack next) model) := by
-  rcases stack_set_ethernet_addr_reached ran (stationAddressReached_start _) with
-    ⟨ethernet, yes, rfl, _⟩ | ⟨bare, no, rfl⟩
-  · exact .inl ⟨ethernet, yes, rfl, reached.withStation ethernet address individual⟩
-  · exact .inr ⟨bare, no, rfl, reached⟩
+after it. The link's match picks the arm: Ethernet with an address `station_allowed` takes is the
+first, every other case the second. -/
+theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
+    {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : Stack p.R p.MB}
+    (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
+      address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
+      before.withStack next = EgressState.withStation before station ∧
+      PublicReached p (before.withStack next) (model.withStation station (station_individual valid))) ∨
+    ((answer = true ↔ before.ifaceState.stack.link.medium = .Ip ∧ address = none) ∧
+      before.withStack next = before ∧ PublicReached p (before.withStack next) model) := by
+  unfold Stack.set_hardware_addr at ran
+  cases medium : before.ifaceState.stack.link.medium
+  · cases address with
+    | none =>
+      rw [LinkHardware.set_hardware_addr_ethernet_none _ _ medium, Std.bind_ok] at ran
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact .inr ⟨by simp, rfl, reached⟩
+    | some station =>
+      cases valid : LinkEffect.isInvalidEthAddress .Ethernet station
+      · rw [LinkHardware.set_hardware_addr_ethernet_valid _ _ _ medium valid, Std.bind_ok] at ran
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+        exact .inl ⟨station, valid, rfl, rfl, rfl, rfl,
+          reached.withStation medium station (station_individual valid)⟩
+      · rw [LinkHardware.set_hardware_addr_ethernet_invalid _ _ _ medium valid, Std.bind_ok] at ran
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+        exact .inr ⟨by simp, rfl, reached⟩
+  · cases address with
+    | none =>
+      rw [LinkHardware.set_hardware_addr_ip_none _ _ medium, Std.bind_ok] at ran
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact .inr ⟨by simp, rfl, reached⟩
+    | some station =>
+      rw [LinkHardware.set_hardware_addr_ip_some _ _ _ medium, Std.bind_ok] at ran
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact .inr ⟨by simp, rfl, reached⟩
 
 #print axioms PublicReached.withStation
 #print axioms station_valid
-#print axioms stack_set_ethernet_addr_moves
+#print axioms stack_set_hardware_addr_moves
 
 end StackGlue.Poll

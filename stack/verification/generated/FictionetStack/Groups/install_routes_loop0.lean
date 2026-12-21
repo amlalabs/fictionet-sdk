@@ -15,7 +15,6 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.routes_ROUTES
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,12 +33,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::IFACE_MAX_ROUTE_COUNT]
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def IFACE_MAX_ROUTE_COUNT : Std.Usize := fictionet_layer_ip.routes.ROUTES
-
 /-- [fictionet_stack::install_routes]: loop 0:
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
@@ -52,7 +45,8 @@ def install_routes_loop0
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (routing : Routing) («at» : Std.Usize) :
+  61#usize)) (routing : fictionet_layer_ip.given.Routing) («at» : Std.Usize)
+  :
   Result ((fictionet_layer_ip.Host (IpArena R MB) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -63,7 +57,8 @@ def install_routes_loop0
     61#usize)) × (Array fictionet_layer_ip.routes.Route6 8#usize) ×
     Std.Usize)
   := do
-  if («at» < routing.routes4_len) && («at» < IFACE_MAX_ROUTE_COUNT)
+  if («at» < routing.routes4_len) && («at» <
+    fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)
   then
     let r ← Array.index_usize routing.routes4 «at»
     let (_, host1) ←
@@ -98,7 +93,7 @@ def install_routes_loop1
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize))
   := do
-  if («at» < i) && («at» < IFACE_MAX_ROUTE_COUNT)
+  if («at» < i) && («at» < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)
   then
     let r ← Array.index_usize a «at»
     let (_, host1) ←
@@ -121,7 +116,7 @@ def install_routes
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (routing : Routing) :
+  61#usize)) (routing : fictionet_layer_ip.given.Routing) :
   Result (fictionet_layer_ip.Host (IpArena R MB) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array

@@ -1,5 +1,5 @@
 import StackProofs.Effect.Stack.DrainNotice
-import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+import FictionetLayerIp.Groups.routes_ROUTES
 import IpLayer.Top.Routes.Lookup4Loop
 import StorageLaws
 
@@ -16,8 +16,8 @@ namespace StackEffect
 
 variable {R MB : Usize}
 
-private theorem route_capacity : IFACE_MAX_ROUTE_COUNT = 8#usize := by
-  unfold IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
+private theorem route_capacity : fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT = 8#usize := by
+  unfold fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
   rfl
 
 private theorem take_through_write {A : Type} (table : List A) (i : Nat) (entry : A)
@@ -144,7 +144,7 @@ private theorem add_route6_readback (host : StackHost R MB) (entry : routes.Rout
     have kept : back places = host.routes6 := Aeneas.Std.Array.ext _ _ ((written places size).trans vals)
     rw [ite_eq_left full, kept]
 
-private theorem install_routes_loop0_readback (initial : StackHost R MB) (routing : Routing)
+private theorem install_routes_loop0_readback (initial : StackHost R MB) (routing : fictionet_layer_ip.given.Routing)
     (cursor : Usize) (stored : Array routes.Route4 8#usize) (storedCount : Usize)
     (aligned : storedCount.val = accepted cursor.val initial.route_limits.fst.val)
     (readPrefix : stored.val.take storedCount.val = routing.routes4.val.take storedCount.val)
@@ -160,8 +160,8 @@ private theorem install_routes_loop0_readback (initial : StackHost R MB) (routin
     rw [install_routes_loop0]
     by_cases visit : cursor.val < min routing.routes4_len.val 8
     · have earlier : cursor < routing.routes4_len := by scalar_tac
-      have inside : cursor < IFACE_MAX_ROUTE_COUNT := by rw [route_capacity]; scalar_tac
-      have enter : (decide (cursor < routing.routes4_len) && decide (cursor < IFACE_MAX_ROUTE_COUNT)) = true := by
+      have inside : cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT := by rw [route_capacity]; scalar_tac
+      have enter : (decide (cursor < routing.routes4_len) && decide (cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)) = true := by
         simp [earlier, inside]
       simp only [enter, ↓reduceIte]
       have indexBound : cursor.val < routing.routes4.length := by scalar_tac
@@ -204,11 +204,11 @@ private theorem install_routes_loop0_readback (initial : StackHost R MB) (routin
           simp only [accepted] at aligned ⊢
           omega
         exact ih _ less following stored storedCount nextCount readPrefix nextBound rfl
-    · have stay : (decide (cursor < routing.routes4_len) && decide (cursor < IFACE_MAX_ROUTE_COUNT)) = false := by
+    · have stay : (decide (cursor < routing.routes4_len) && decide (cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)) = false := by
         by_cases smaller : cursor < routing.routes4_len
         · have smallerVal : cursor.val < routing.routes4_len.val := smaller
           have full : ¬ cursor.val < 8 := fun lt => visit (Nat.lt_min.mpr ⟨smallerVal, lt⟩)
-          have noCap : ¬ cursor < IFACE_MAX_ROUTE_COUNT := by
+          have noCap : ¬ cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT := by
             rw [route_capacity]
             exact full
           simp [noCap]
@@ -234,8 +234,8 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (incomi
     rw [install_routes_loop1]
     by_cases visit : cursor.val < min requested.val 8
     · have earlier : cursor < requested := by scalar_tac
-      have inside : cursor < IFACE_MAX_ROUTE_COUNT := by rw [route_capacity]; scalar_tac
-      have enter : (decide (cursor < requested) && decide (cursor < IFACE_MAX_ROUTE_COUNT)) = true := by
+      have inside : cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT := by rw [route_capacity]; scalar_tac
+      have enter : (decide (cursor < requested) && decide (cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)) = true := by
         simp [earlier, inside]
       simp only [enter, ↓reduceIte]
       have indexBound : cursor.val < incoming.length := by scalar_tac
@@ -278,11 +278,11 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (incomi
           simp only [accepted] at aligned ⊢
           omega
         exact ih _ less following stored storedCount nextCount readPrefix nextBound rfl
-    · have stay : (decide (cursor < requested) && decide (cursor < IFACE_MAX_ROUTE_COUNT)) = false := by
+    · have stay : (decide (cursor < requested) && decide (cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT)) = false := by
         by_cases smaller : cursor < requested
         · have smallerVal : cursor.val < requested.val := smaller
           have full : ¬ cursor.val < 8 := fun lt => visit (Nat.lt_min.mpr ⟨smallerVal, lt⟩)
-          have noCap : ¬ cursor < IFACE_MAX_ROUTE_COUNT := by
+          have noCap : ¬ cursor < fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT := by
             rw [route_capacity]
             exact full
           simp [noCap]
@@ -295,7 +295,7 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (incomi
 /-- The stack installs the ordered active prefix of each configured table.
 Each prefix is clipped by the configured count, the eight-entry storage
 capacity and the corresponding host limit. Other host fields are framed. -/
-theorem install_routes_readback (host : StackHost R MB) (routing : Routing) :
+theorem install_routes_readback (host : StackHost R MB) (routing : fictionet_layer_ip.given.Routing) :
     ∃ table4 count4 table6 count6,
       install_routes host routing = ok (withRoutes6 (withRoutes4 host table4 count4) table6 count6) ∧
       count4.val = min routing.routes4_len.val (min 8 host.route_limits.1.val) ∧
@@ -321,7 +321,7 @@ theorem install_routes_readback (host : StackHost R MB) (routing : Routing) :
 
 /-- The native static lookups on the installed tables select an unexpired
 longest-prefix route among the accepted configuration entries. -/
-theorem install_routes_lookup_rfc (host : StackHost R MB) (routing : Routing) :
+theorem install_routes_lookup_rfc (host : StackHost R MB) (routing : fictionet_layer_ip.given.Routing) :
     ∃ configured, install_routes host routing = ok configured ∧
       (∀ (dst : U32) (now : U64), ∃ res,
         routes.lookup4 configured.routes4.to_slice configured.routes4_len dst now = ok res ∧

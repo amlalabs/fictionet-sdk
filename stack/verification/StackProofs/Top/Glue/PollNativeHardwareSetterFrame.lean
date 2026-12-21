@@ -1,0 +1,42 @@
+import FictionetStack
+import Library
+import LinkLayer.Top.Hardware
+
+/-! # The stack's hardware address setter writes the link's address alone
+
+The setter and the reader return on every stack. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- Whatever `set_hardware_addr` answers, the stack after it is the stack before with the link's
+address in place of its own (`LinkHardware.set_hardware_addr_spec`). -/
+theorem stack_set_hardware_addr_frame {s next : Stack R MB} {address : Option (Std.Array U8 6#usize)}
+    {answer : Bool} (ran : Stack.set_hardware_addr s address = ok (answer, next)) :
+    ∃ x, next = { s with link := { s.link with address := x } } := by
+  unfold Stack.set_hardware_addr at ran
+  rw [LinkHardware.set_hardware_addr_spec, Std.bind_ok] at ran
+  split at ran <;> (try split at ran) <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran; exact ⟨_, rfl⟩)
+
+/-- The setter returns on every stack, with any argument. -/
+theorem stack_set_hardware_addr_returns (s : Stack R MB) (address : Option (Std.Array U8 6#usize)) :
+    ∃ answer next, Stack.set_hardware_addr s address = ok (answer, next) := by
+  unfold Stack.set_hardware_addr
+  rw [LinkHardware.set_hardware_addr_spec, Std.bind_ok]
+  split <;> (try split) <;> exact ⟨_, _, rfl⟩
+
+/-- The reader returns on every stack. -/
+theorem stack_hardware_addr_returns (s : Stack R MB) : ∃ answer, Stack.hardware_addr s = ok answer := by
+  unfold Stack.hardware_addr
+  exact ⟨_, LinkHardware.hardware_addr_spec _ _⟩
+
+#print axioms stack_set_hardware_addr_frame
+#print axioms stack_set_hardware_addr_returns
+#print axioms stack_hardware_addr_returns
+
+end StackGlue.Poll

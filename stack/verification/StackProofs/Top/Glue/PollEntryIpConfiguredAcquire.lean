@@ -431,7 +431,7 @@ IPv4 one and then the IPv6 one, each on the host it ran on. -/
 theorem ipConfigPollRel_post_commit_fields
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpLayerTop.IpEv}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpConfigPollRel hosts ctor before.ip g₂ h₂) :

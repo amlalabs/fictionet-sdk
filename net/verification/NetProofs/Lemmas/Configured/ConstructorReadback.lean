@@ -343,8 +343,8 @@ theorem stack_new_readback_parts {R MB : Usize}
         simp only [Result.ok.injEq, Option.some.injEq] at start
         subst start
         rw [StackEffect.configure_eq] at hconf
-        have himax_eq : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-          unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
+        have himax_eq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+          unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
           obtain ⟨v, hv, hvv⟩ := ok_of_spec
             (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
           rw [hv, Result.ok.injEq]
@@ -472,9 +472,9 @@ theorem stack_new_readback_parts {R MB : Usize}
             subst hip_cfg
             rfl
         have hhost_gw4_id :
-            ({ ip.host with config := { ip.host.config with gateway4 := Routing.NONE.gateway4 } } :
+            ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
               ArrayIpHost R MB) = ip.host := by
-          have none4 : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+          have none4 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
           rw [none4]
           exact congrArg (·.host) hip_gw4_id
         obtain ⟨host1, hinstall, hconf⟩ := bind_eq_ok_elim hconf
@@ -502,7 +502,7 @@ theorem stack_new_readback_parts {R MB : Usize}
         simp only [fictionet_layer_ip.Host.keep_redirect4, Std.bind_ok] at hconf
         rw [StackGlue.Poll.revalidate_empty_owed ip_cfg 0#u64 .V4 hcfg_icmp, Std.bind_ok] at hconf
         obtain ⟨ip_c6, hip_c6, hconf⟩ := bind_eq_ok_elim hconf
-        have hnone6 : Routing.NONE.gateway6 = 0#u128 := by unfold Routing.NONE; rfl
+        have hnone6 : fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
         rw [hnone6] at hip_c6
         change fictionet_layer_ip.Ip.configure6 (IpMem R MB) ip_cfg 0#u64
           (emptySlice fictionet_layer_ip.Cidr6) 0#u128 = ok ip_c6 at hip_c6

@@ -163,14 +163,15 @@ theorem stack_group_call_timed {before after : Stack R MB} {answer : Bool}
 /-- The setters that write the link alone. -/
 theorem stack_link_call_timed {before after : Stack R MB}
     (ran : (∃ limit, Stack.set_receive_limit before limit = ok after) ∨
-      (∃ address answer, Stack.set_ethernet_addr before address = ok (answer, after)) ∨
+      (∃ (address : Option (Std.Array U8 6#usize)) (answer : Bool),
+        Stack.set_hardware_addr before address = ok (answer, after)) ∨
       ∃ address link, Stack.learn_neighbour4 before address link = ok after) : StackTimed before after := by
   rcases ran with ⟨_, ran⟩ | ⟨_, _, ran⟩ | ⟨_, _, ran⟩
   · unfold Stack.set_receive_limit at ran
     pop ran; cases Library.ok_inj ran; exact .refl _
-  · unfold Stack.set_ethernet_addr at ran
-    pop ran
-    split at ran <;> (cases (Library.ok_pair_inj ran).2; exact .refl _)
+  · unfold Stack.set_hardware_addr at ran
+    pop2 ran
+    cases (Library.ok_pair_inj ran).2; exact .refl _
   · unfold Stack.learn_neighbour4 at ran
     pop2 ran; cases Library.ok_inj ran; exact .refl _
 

@@ -61,7 +61,7 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   marked : StackConfigGenMarked s.stack.config_gen
   deviceMtu : s.cx.device_ip_mtu = m.base.mtu
   maxTime : s.stack.last_now ≤ facade.MAX_INSTANT_MS
-  timeRead : facade.micros_to_ms s.now.micros = ok s.stack.last_now
+  timeRead : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
 

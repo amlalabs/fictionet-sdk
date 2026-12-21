@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.select_source4_loop
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.ephemeral_port

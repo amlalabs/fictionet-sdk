@@ -46,7 +46,7 @@ poll relation with the actual updated IP state and the same readings. -/
 theorem IpRecoveredPollRel.configure
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {log : List IpConfigEv} {history : List IpLayerTop.IpEv}
     (live : IpRecoveredPollRel hosts ctor before.ip log history)
     (run : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :

@@ -47,7 +47,7 @@ theorem ColdWildcardLowerAt.configured
     (live : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih)
     (ready : LowerStackReady stack) (maxTime : stack.last_now ≤ facade.MAX_INSTANT_MS)
     {out : Stack R MB} {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} {len4 : Usize}
-    {addrs6 : Array fictionet_layer_ip.Cidr6 8#usize} {len6 : Usize} {routing : Routing}
+    {addrs6 : Array fictionet_layer_ip.Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (ran : Stack.configure stack addrs4 len4 addrs6 len6 routing = ok (true, out)) :
     ∃ target le ie, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor out target
       (ll ++ le) lh (il ++ ie) ih ∧ ipOwedOutputs ie = [] := by

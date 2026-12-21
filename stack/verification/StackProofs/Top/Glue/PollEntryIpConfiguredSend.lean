@@ -261,7 +261,7 @@ theorem ipConfiguredSend_egress_cycle_after_commit_at_poll_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {before out : Stack R MB} {addrs4 : Std.Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing} {q : Whole.State} {now : U64}
+    {addrs6 : Std.Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing} {q : Whole.State} {now : U64}
     (ready : LowerStackReady out) (publicTime : out.last_now ≤ facade.MAX_INSTANT_MS)
     (hnow : out.last_now.val ≤ now.val)
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)

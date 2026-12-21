@@ -199,7 +199,7 @@ structure BareIpLoopbackTcpPairFixture
   ifaceNew :
     iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceCfg : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
@@ -398,7 +398,7 @@ theorem bare_ip_loopback_tcp_pair_fixture
   exact ⟨{
     iface0 := s0, iface1 := s1, closedRow, tcp0, tcp1, udp0, ss0, ss1, ss2,
     server := hServer, client := hClient, tag,
-    ifaceNew := hNew, ifaceCfg := hCfg, addressing := hAddr, deviceMtu := hMtu,
+    ifaceNew := hNew, ifaceSetIpAddrs := hCfg, addressing := hAddr, deviceMtu := hMtu,
     sources4 := hSrc4, mediumIp := hMed, v4Len := hV4Len, v4Head := hV4Head,
     addrHead := hAddrHead, stackSizes := hSizes,
     tcpNew := ⟨row, hTcpNew⟩, tcpMtu := hTcpMtu, udpNew := hUdpNew, sockNew := hSockNew,
@@ -469,7 +469,7 @@ structure BareIpLoopbackTcpThreeFixture
   ifaceNew :
     iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceCfg : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
@@ -673,7 +673,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
   exact ⟨{
     iface0 := s0, iface1 := s1, closedRow, tcp0, tcp1, udp0, ss0, ss1, ss2,
     server := hServer, client := hClient, tag,
-    ifaceNew := hNew, ifaceCfg := hCfg, addressing := hAddr, deviceMtu := hMtu,
+    ifaceNew := hNew, ifaceSetIpAddrs := hCfg, addressing := hAddr, deviceMtu := hMtu,
     sources4 := hSrc4, mediumIp := hMed, v4Len := hV4Len, v4Head := hV4Head,
     addrHead := hAddrHead, stackSizes := hSizes,
     tcpNew := ⟨row, hTcpNew⟩, tcpMtu := hTcpMtu, udpNew := hUdpNew, sockNew := hSockNew,

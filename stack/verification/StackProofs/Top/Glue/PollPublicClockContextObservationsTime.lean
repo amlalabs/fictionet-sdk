@@ -65,9 +65,9 @@ theorem ms_to_micros_val (ms : U64) :
     omega
 
 theorem micros_to_ms_val (micros : I64) :
-    ∃ ms, facade.micros_to_ms micros = ok ms ∧
+    ∃ ms, fictionet_core.clock.micros_to_ms micros = ok ms ∧
       (ms.val : Int) = if micros.val < 0 then 0 else micros.val / 1000 := by
-  unfold facade.micros_to_ms
+  unfold fictionet_core.clock.micros_to_ms
   by_cases neg : micros < 0#i64
   · have : micros.val < 0 := neg
     exact ⟨0#u64, by simp [neg], by simp [this]⟩
@@ -142,7 +142,7 @@ theorem poll_delay_micros_val {base wake : I64} (order : base.val ≤ wake.val) 
 /-- The two facade steps after the socket and stack deadlines answer exactly
 `PublicWakeAnswer`, at any clock and any timestamp. -/
 theorem public_wake_answer_of_formula (lastNow : U64) (timestamp : time.Instant) (wake now : U64)
-    (clamped : ∀ raw, facade.micros_to_ms timestamp.micros = ok raw →
+    (clamped : ∀ raw, fictionet_core.clock.micros_to_ms timestamp.micros = ok raw →
       now = if raw < lastNow then lastNow else raw) :
     ∃ base at_ delay, facade.effective_micros lastNow timestamp.micros = ok base ∧
       facade.poll_at_micros base

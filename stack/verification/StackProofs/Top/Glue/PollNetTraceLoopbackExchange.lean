@@ -80,7 +80,7 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
   mintedB : handleB.tag ≠ 0#u64
   (pkt filled : Slice U8)
   count : Usize
-  configure : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addA : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp ss = ok (.Ok handleA, added₁)
   addB : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
   bindA : sockets.udp_calls.UdpSockets.bind LoopbackNet.udp added₂.udp handleA { address := none, port := portA } =
@@ -123,7 +123,7 @@ abbrev final : LoopbackNet.State := ⟨e.iface3, ⟨[], none⟩, { e.delivered w
 /-- The whole exchange: the setup, the send, two reads that find nothing, the two polls and the reads
 after them. -/
 def calls : PublicTrace LoopbackNet (initial iface0 ss) e.final :=
-  .cons (.configure bareIpLoopbackAddressing true e.iface1 e.configure) <|
+  .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.setIpAddrs) <|
   .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
@@ -187,7 +187,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, emitted := s₆, delivered := s₇, bound₁ := u₃, bound₂ := u₄
       queued := u₅, taken := u₈, handleA := hA, handleB := hB, mintedA, mintedB, pkt, filled := buf, count
-      configure := configured, addA, addB, bindA, bindB, send, earlyA := recv_same earlyA
+      setIpAddrs := configured, addA, addB, bindA, bindB, send, earlyA := recv_same earlyA
       earlyB := recv_same earlyB, firstPoll := poll1, secondPoll := poll2, lateA := recv_same lateA, recvB
       againB := recv_same againB },
     udpOut, d, distinct, total, octets, encodes, src, dst, proto, payload, udpEncodes⟩

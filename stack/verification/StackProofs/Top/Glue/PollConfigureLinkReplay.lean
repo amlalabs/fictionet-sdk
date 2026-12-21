@@ -93,7 +93,7 @@ theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now time : U64}
 
 /-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
 theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : Stack R MB}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
     {Rel : StackDriven.LinkState → List LinkConfigEv → Prop} {time : U64}
     (address4 : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →

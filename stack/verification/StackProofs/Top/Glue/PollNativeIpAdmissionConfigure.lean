@@ -136,7 +136,7 @@ theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now
 returned host does: the two differ only in the IPv6 addresses and router. -/
 theorem NativeStackConfigureStages.reading4 {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (clock : U64) :
     (ipAdmissionView stages.keptRedirect).recheck .V4 clock =
       (ipAdmissionView out.ip.host).recheck .V4 clock := by
@@ -158,7 +158,7 @@ private def lengths (host : StackDifftest.StackHost R MB) : Usize × Usize := (h
 the IPv6 addresses it had before, and at the clock it had before. -/
 theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     stages.keptRedirect.v4_len.val ≤ 4 ∧ stages.keptRedirect.v6_len = before.ip.host.v6_len ∧
       stages.keptRedirect.now = before.ip.host.now := by
   have took := native_configure_take_redirect4_readback
@@ -210,7 +210,7 @@ and its order. The two stages at which the native checks ran are given, each wit
 equality to the returned reading for its family. -/
 theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (laws : MemLaws (ipMem R MB)) (fits6 : before.ip.host.v6_len.val ≤ 4)
+    {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem R MB)) (fits6 : before.ip.host.v6_len.val ≤ 4)
     (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.Configure
 import StackProofs.Effect.Stack.FreshIp
@@ -200,8 +201,8 @@ private theorem empty_slice_prefix {α : Type} {n : Usize} (a : Array α n) :
 
 private theorem address_count_small (c : Usize) (h : c < 8#usize) :
     address_count c = ok c := by
-  have hMax : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-    unfold IFACE_MAX_ADDR_COUNT ADDRESSES
+  have hMax : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT ADDRESSES
     obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [hv]; congr 1; exact UScalar.eq_of_val_eq (by simpa using hvv)
   unfold address_count
@@ -220,7 +221,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     (stamp : time.Instant) (before after : iface.InterfaceOf 7172#usize 6000#usize)
     (newCall : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
       ⟨[], none⟩ stamp = ok (some before, ⟨[], none⟩))
-    (configureCall : iface.InterfaceOf.configure before bareIpLoopbackAddressing = ok (true, after))
+    (setIpAddrsCall : iface.InterfaceOf.set_ip_addrs before bareIpLoopbackCidrs = ok (true, after))
     (deviceMtu : after.cx.device_ip_mtu = 1500#u32)
     (mediumIp : after.stack.link.medium = .Ip)
     (sources4 : after.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
@@ -250,7 +251,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       have hStEq : before.stack = st1 :=
         congrArg iface.InterfaceOf.stack (Option.some.inj hSome).symm
       rw [hStEq]
-      have hMicros : facade.micros_to_ms stamp.micros = ok initMs := by
+      have hMicros : fictionet_core.clock.micros_to_ms stamp.micros = ok initMs := by
         unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
         simpa only [Std.bind_ok] using hInstMs
       obtain ⟨msSpec, hMsEq, hMsVal, _⟩ := micros_to_ms_spec stamp.micros
@@ -265,7 +266,13 @@ theorem bare_ip_loopback_configured_interface_quiet
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
   subst caps
   have hMtu0 : before.cx.device_ip_mtu = 1500#u32 := by
-    have hCfg := configureCall
+    obtain ⟨addressing, mid, hCfg, hMid⟩ : ∃ addressing mid,
+        iface.InterfaceOf.configure before addressing = ok (true, mid) ∧ after.cx.device_ip_mtu = mid.cx.device_ip_mtu := by
+      rcases set_ip_addrs_run setIpAddrsCall with ⟨h, -⟩ | ⟨h, -⟩ | ⟨-, addressing, mid, _, configured, -, rfl⟩
+      · cases h
+      · cases h
+      · exact ⟨addressing, mid, configured, rfl⟩
+    rw [hMid] at deviceMtu
     unfold iface.InterfaceOf.configure at hCfg
     obtain ⟨⟨b, sCfg⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
     dsimp only at hCfg
@@ -380,21 +387,21 @@ theorem bare_ip_loopback_configured_interface_quiet
       ok (true, next) := by
     have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
     have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-    have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
+    have routing : bareIpLoopbackAddressing.routing = fictionet_layer_ip.given.Routing.NONE := by
       unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
     have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
       rw [← hIp0Fields.2.2.2.2.2.2.2.1]
     have noBcast := set_ipv4_broadcasts_noop_on_fresh link1 hLinkFields.2.2.2.2.1 hNb
       hLinkFields.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
-    have gw : ({ h with config := { h.config with gateway4 := Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-      have z : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+    have gw : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
+      have z : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
       rw [z, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]
     have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) Routing.NONE.gateway6 =
+    have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 =
         ok ip6Out := by
-      rw [show Routing.NONE.gateway6 = 0#u128 from by unfold Routing.NONE; rfl]
+      rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
       apply ip_configure6_empty_on_empty
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.2.2.1
       · rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1
@@ -448,12 +455,13 @@ theorem bare_ip_loopback_configured_interface_quiet
         (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1))
       (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl)))))))
   let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
-  have hIface1Eq : after =
-      { before with cx := cx1, changed := false, stack := next } := by
+  obtain ⟨given, hIface1Eq⟩ : ∃ given, after =
+      { before with cx := { cx1 with given_addrs := given }, changed := false, stack := next } := by
     have hCall : iface.InterfaceOf.configure before bareIpLoopbackAddressing =
         ok (true, { before with cx := cx1, changed := false, stack := next }) := by
       unfold iface.InterfaceOf.configure; exact thenOk hCfgRun rfl
-    exact congrArg Prod.snd (Result.ok_injective (configureCall.symm.trans hCall))
+    obtain ⟨given, hSet⟩ := bare_ip_loopback_set_ip_addrs (iface_new_given_routes newCall) hCall
+    exact ⟨given, congrArg Prod.snd (Result.ok_injective (setIpAddrsCall.symm.trans hSet))⟩
   have hDueMax : out.link.due = core.num.U64.MAX ∧ out.link.arp_due = core.num.U64.MAX := by
     rw [copyLink]; exact ⟨hLinkFields.2.2.2.2.2.2.2.2.2.2.1, rfl⟩
   have hNextEq : next = { out with link_due := core.num.U64.MAX } := by

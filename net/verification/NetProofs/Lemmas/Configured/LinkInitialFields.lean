@@ -59,19 +59,8 @@ theorem link_new_initial_fields
   split at hnew
   · simp at hnew
   · obtain ⟨b1, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i0, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i1, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i2, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i3, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i4, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i5, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i6, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i7, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i8, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i9, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i10, _, hnew⟩ := bind_eq_ok_elim hnew
-    obtain ⟨i11, _, hnew⟩ := bind_eq_ok_elim hnew
     split at hnew
+    rotate_left
     · simp at hnew
     · obtain ⟨nd0, hnd, hnew⟩ := bind_eq_ok_elim hnew
       obtain ⟨⟨s_nb, back_nb⟩, hmut_nb, hnew⟩ := bind_eq_ok_elim hnew

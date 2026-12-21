@@ -210,7 +210,7 @@ theorem arrive_other_station {link after : ArrayLink} {now : U64}
 /-- A whole IPv4 frame to the address set now goes up to IP, whatever was set before. -/
 theorem arrive_current_station {link : ArrayLink} {now : U64}
     {frame : fictionet_interface_frames.Wire (Slice U8)}
-    (ethernet : link.medium = .Ethernet) (allowed : StationAddressAllowed link.address)
+    (ethernet : link.medium = .Ethernet) (allowed : LinkEffect.isInvalidEthAddress .Ethernet link.address = false)
     (to_ : frame.bytes.val.take 6 = link.address.val) (kind : (frame.bytes.val.drop 12).take 2 = [8#u8, 0#u8])
     (least : 60 ≤ frame.bytes.length) (most : frame.bytes.length ≤ 1996)
     (fits : frame.bytes.length ≤ link.receive_limit.val) :
@@ -229,7 +229,7 @@ theorem arrive_current_station {link : ArrayLink} {now : U64}
   have single : link.address.val[0]! &&& 1#u8 = 0#u8 := by
     have own : 0 < link.address.val.length := by rw [link.address.property]; decide
     have valid := allowed
-    unfold StationAddressAllowed isInvalidEthAddress at valid
+    unfold isInvalidEthAddress at valid
     simp only [Bool.true_and, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at valid
     rw [getElem!_pos link.address.val 0 own]
     exact valid.1

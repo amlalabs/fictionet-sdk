@@ -47,7 +47,7 @@ def orderWitnessAddrs4 : Array Cidr4 8#usize :=
     [orderWitnessCidr4, orderWitnessZeroCidr4, orderWitnessZeroCidr4, orderWitnessZeroCidr4,
      orderWitnessZeroCidr4, orderWitnessZeroCidr4, orderWitnessZeroCidr4, orderWitnessZeroCidr4]
 
-private def orderWitnessRouting (r0 r1 : routes.Route4) : Routing where
+private def orderWitnessRouting (r0 r1 : routes.Route4) : fictionet_layer_ip.given.Routing where
   gateway4 := 0#u32
   gateway6 := 0#u128
   routes4 := Array.make 8#usize [r0, r1, orderWitnessZeroRoute4, orderWitnessZeroRoute4,
@@ -57,11 +57,11 @@ private def orderWitnessRouting (r0 r1 : routes.Route4) : Routing where
   routes6_len := 0#usize
 
 /-- Routing table installing `[orderWitnessRowBcast exp, orderWitnessRowUnicast exp]`. -/
-def orderWitnessRoutingBcastFirst (exp : U64) : Routing :=
+def orderWitnessRoutingBcastFirst (exp : U64) : fictionet_layer_ip.given.Routing :=
   orderWitnessRouting (orderWitnessRowBcast exp) (orderWitnessRowUnicast exp)
 
 /-- Routing table installing `[orderWitnessRowUnicast exp, orderWitnessRowBcast exp]`. -/
-def orderWitnessRoutingUnicastFirst (exp : U64) : Routing :=
+def orderWitnessRoutingUnicastFirst (exp : U64) : fictionet_layer_ip.given.Routing :=
   orderWitnessRouting (orderWitnessRowUnicast exp) (orderWitnessRowBcast exp)
 
 private theorem orderWitness_bcast_true : bcastHop4 [orderWitnessCidr4] orderWitnessBcastRouter = true := by decide
@@ -174,7 +174,7 @@ private theorem orderWitness_holds_src
 
 /-- With no IPv6 address asked for, none is installed. -/
 private theorem orderWitness_no_addrs6 {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
-    {routing : Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
+    {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
     liveAddrs6 out.ip = [] := by
   rw [List.eq_nil_iff_forall_not_mem]
   intro e inside
@@ -185,7 +185,7 @@ private theorem orderWitness_no_addrs6 {before out : Stack R MB} {addrs6 : Array
 
 /-- Without a Redirect before a configuration there is none after it. -/
 private theorem orderWitness_redirect {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
-    {len6 : Usize} {routing : Routing} (post : IpNativePostCommit before addrs6 len6 routing out)
+    {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 len6 routing out)
     (off : before.ip.host.redirect4_set = false) : out.ip.host.redirect4_set = false := by
   rcases post.redirect with same | same
   · exact same
@@ -251,7 +251,7 @@ theorem orderWitness_addrs_valid_true (s4 : Slice Cidr4) (s6 : Slice Cidr6)
 `addrs4_len = 1#usize`, `addrs6_len = 0#usize`, and arbitrary `routing`
 is necessarily accepted (`applied = true`). -/
 theorem orderWitness_stack_configure_accepts
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {routing : Routing} {applied : Bool}
+    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing} {applied : Bool}
     (hcfg : Stack.configure before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (applied, out)) :
     applied = true := by
   cases applied with
@@ -274,7 +274,7 @@ theorem orderWitness_stack_configure_accepts
     exact absurd (Library.ok_pair_inj hcfg).1 (by decide)
 
 private theorem orderWitness_liveAddrs4_eq
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {routing : Routing}
+    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing}
     (bounds : IpNativeLiveBounds before.ip) (hlim4 : 1 ≤ before.ip.host.address_limits.1.val)
     (hcfg : Stack.configure before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (true, out)) :
     liveAddrs4 out.ip = [orderWitnessCidr4] := by

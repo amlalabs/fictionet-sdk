@@ -55,7 +55,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       (h h' : List UdpPullHistoryItem) (occ : ColdWildcardOccurrence),
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, configured) ∧
+      iface.InterfaceOf.set_ip_addrs fresh bareIpLoopbackCidrs = ok (true, configured) ∧
       StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss ∧
       StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
@@ -103,7 +103,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   obtain ⟨fresh', configured', cfg⟩ := bare_ip_loopback_configured sources ports stamp
   have eqFresh : fresh' = fresh := Option.some.inj (Prod.mk.inj (Library.ok_inj (cfg.ifaceNew.symm.trans ifaceNew))).1
   subst fresh'
-  have eqConfigured : configured' = configured := (Prod.mk.inj (Library.ok_inj (cfg.ifaceConfigure.symm.trans configure))).2
+  have eqConfigured : configured' = configured := (Prod.mk.inj (Library.ok_inj (cfg.ifaceSetIpAddrs.symm.trans configure))).2
   subst configured'
   let storage := vecUdpStorageLaws .Off
   have sourcesValid := owned_iface_sources_valid cfg

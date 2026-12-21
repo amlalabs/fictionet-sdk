@@ -22,8 +22,8 @@ section PostCommitFields
 
 variable {R MB : Usize}
 
-private theorem iface_max_addr_count_eq : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-  unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
+private theorem iface_max_addr_count_eq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+  unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
   obtain ⟨v, hv, hval⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
   rw [hv, ok.injEq]; exact UScalar.eq_of_val_eq (by simpa using hval)
 
@@ -185,7 +185,7 @@ on the host with the new addresses and routes and the Redirect put back or not, 
 IPv6 recheck on the host with its IPv6 addresses installed. -/
 def NativeStackConfigureStages.rechecked {before out : Stack R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (frames : List StackBoundary.Frame) : List StackBoundary.Frame :=
   let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
   IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
@@ -196,7 +196,7 @@ def NativeStackConfigureStages.rechecked {before out : Stack R MB}
 `Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)`. -/
 structure IpConfiguredPostCommit
     (before : Stack R MB) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
-    (routing : Routing) (out : Stack R MB) (floor : Nat := 576) : Prop where
+    (routing : fictionet_layer_ip.given.Routing) (out : Stack R MB) (floor : Nat := 576) : Prop where
   aux : IpConfigAuxPreserved before.ip out.ip
   bounds : IpLiveBounds out.ip floor
   configEq : out.ip.host.config =
@@ -265,7 +265,7 @@ private theorem configure6_counts_change {ip after : StackDriven.IpState R MB} {
 
 private theorem stack_configure_post_commit_native_with_events
     {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (hb : IpLiveBounds before.ip floor)
@@ -556,7 +556,7 @@ private theorem stack_configure_post_commit_native_with_events
 this same run keep. -/
 theorem stack_configure_post_commit_native
     {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (hb : IpLiveBounds before.ip floor)
@@ -571,7 +571,7 @@ and the messages owed after are those the two rechecks of this run keep. -/
 theorem stack_configure_post_commit_body
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     {q : Whole.State} {liveOwed : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
@@ -587,7 +587,7 @@ theorem stack_configure_post_commit_body
 theorem stack_configure_post_commit_fields
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpConfigRel hosts ctor before.ip g₂ h₂) :

@@ -68,7 +68,7 @@ private theorem add_route6_keeps_host {R MB : Usize} {host host' : StackHost R M
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {routing : Routing}
+theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {routing : fictionet_layer_ip.given.Routing}
     (run : install_routes host routing = ok host') :
     host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
     host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
@@ -306,7 +306,7 @@ abbrev StackConfigureSteps := @NativeStackConfigureStages
 turn, and clock preserved across the successful call. -/
 theorem stack_configure_factor {R MB : Usize}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (hcfg : Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
     Nonempty (StackConfigureSteps self addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
     LinkConfigStable self.link out.link ∧ IpConfigStable self.ip out.ip ∧

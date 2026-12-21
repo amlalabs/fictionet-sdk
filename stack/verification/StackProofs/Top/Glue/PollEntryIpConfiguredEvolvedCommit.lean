@@ -20,7 +20,7 @@ invariant at the state the rule gives. `base` is `c` but for its two gateways. N
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
 theorem IpEvolvedInv.commit
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {base c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}

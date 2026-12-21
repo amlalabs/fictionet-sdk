@@ -184,6 +184,8 @@ public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.spaced_from
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.NOTHING_OWED
+public import FictionetLayerLink.Groups.station_allowed
+public import FictionetLayerLink.Groups.Link_hardware_addr
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone

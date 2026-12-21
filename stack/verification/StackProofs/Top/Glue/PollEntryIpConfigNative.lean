@@ -272,7 +272,7 @@ theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
 /-- 4. `.installRoutes routing` installs the ordered clipped prefixes of `routes4`
 and `routes6`, framing `IpConfigStable`, `host.icmp`, addresses, gateways, and `six`. -/
 theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
-    (routing : Routing) :
+    (routing : fictionet_layer_ip.given.Routing) :
     ∃ ip',
       applyIpRoutesCall ip (.installRoutes routing) = ok ip' ∧
       IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
@@ -474,7 +474,7 @@ theorem ipv4_replace_and_route_native_witness {R MB : Usize}
     (hV4 : liveAddrs4 ip₀ = [oldCidr4]) (hGw : liveGateway4 ip₀ = oldGw4)
     (hR4 : ip₀.host.routes4_len = 0#usize) (hRedir : ip₀.host.redirect4_set = false)
     (hAddrLim : 1 ≤ ip₀.host.address_limits.1.val) (hRouteLim : 1 ≤ ip₀.host.route_limits.1.val)
-    {routing : Routing} (hRoutingLen : routing.routes4_len = 1#usize)
+    {routing : fictionet_layer_ip.given.Routing} (hRoutingLen : routing.routes4_len = 1#usize)
     (hRouting0 : routing.routes4.val[0]? = some staticRoute4) :
     ∃ ip₁ ip₂ ip₃ ip₄ ip₅,
       applyIpRoutesCall ip₀ .clearAddrs4 = ok ip₁ ∧

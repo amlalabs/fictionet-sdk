@@ -5,7 +5,7 @@ public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetLayerTcp.Groups.user_EPHEMERAL_FIRST
-public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.iface_Addressing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

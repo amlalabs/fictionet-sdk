@@ -131,7 +131,7 @@ and establishes `SixFitBounds out.ip` whenever `addrs6Len ≤ 4` and any nonzero
 `addrs6Len` runs on a `1280 ≤ mtu` interface. -/
 theorem stack_configure_true_six_fit {R MB : Usize}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
     (owed : Owes (ipMem R MB) before.ip.host.icmp frames)

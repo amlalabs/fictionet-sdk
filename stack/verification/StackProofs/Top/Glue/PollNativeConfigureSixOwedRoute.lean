@@ -52,7 +52,7 @@ theorem native_configure_six_owed_route {before after : StackEffect.StackIp R MB
 survivors, using exactly the route host exposed by its own configure-six call. -/
 theorem NativeStackConfigureStages.owed_six_route
     {Id : Type} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) stages.recheckedV4.icmp (pending.map Prod.snd))

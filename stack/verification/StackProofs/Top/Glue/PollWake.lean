@@ -29,10 +29,10 @@ abbrev ifaceWake
     (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
     (networkTakes R MB) (networkTold R MB) (transportsLearns tcp udp)
 
-/-- `facade.micros_to_ms` never fails. -/
+/-- `micros_to_ms` never fails. -/
 theorem micros_to_ms_total (micros : I64) :
-    ∃ ms, facade.micros_to_ms micros = ok ms := by
-  unfold facade.micros_to_ms
+    ∃ ms, fictionet_core.clock.micros_to_ms micros = ok ms := by
+  unfold fictionet_core.clock.micros_to_ms
   by_cases hNeg : micros < 0#i64
   · exact ⟨0#u64, by simp [hNeg]⟩
   · simp only [hNeg, ↓reduceIte, lift, Std.bind_ok]

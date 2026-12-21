@@ -37,7 +37,7 @@ inductive IpRoutesCall where
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
-  | installRoutes (routing : Routing)
+  | installRoutes (routing : fictionet_layer_ip.given.Routing)
   | configured
   | keepRedirect4 (now : U64) (learned : Option Redirect4)
   | recheckOwedV4 (now : U64)

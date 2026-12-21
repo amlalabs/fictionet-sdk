@@ -84,47 +84,10 @@ pub const STANDARD_REASSEMBLY: usize = reassembly_arena(1500);
 /// The ICMP message arena of a stack configured for a 1500-octet link.
 pub const STANDARD_MESSAGES: usize = message_arena(1500);
 
-/// Combined IPv4 and IPv6 address capacity of the inline IP layer.
-pub const IFACE_MAX_ADDR_COUNT: usize = 2 * IP_ADDRESSES;
-
-/// The most routes of each family an interface holds besides the
-/// prefixes of its own addresses: as many as IP's static route table.
-pub const IFACE_MAX_ROUTE_COUNT: usize = IP_ROUTES;
-
-/// What [`Stack::configure`] routes by.
-///
-/// The IPv4 and IPv6 default gateways (`0` for none), and the static
-/// routes IP searches before them, longest prefix first and only until
-/// each expires. Under `any_ip`
-/// a static route whose gateway is one of the host's own addresses makes
-/// IP take datagrams for its prefix ([`Stack::set_any_ip`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Routing {
-    /// The IPv4 default gateway, or `0`.
-    pub gateway4: u32,
-    /// The IPv6 default router, or `0` for the one Router Discovery finds.
-    pub gateway6: u128,
-    /// The static IPv4 routes, the first `routes4_len` of them.
-    pub routes4: [Route4; IFACE_MAX_ROUTE_COUNT],
-    /// How many of `routes4` are routes.
-    pub routes4_len: usize,
-    /// The static IPv6 routes, the first `routes6_len` of them.
-    pub routes6: [Route6; IFACE_MAX_ROUTE_COUNT],
-    /// How many of `routes6` are routes.
-    pub routes6_len: usize,
-}
-
-impl Routing {
-    /// No gateway and no static route.
-    pub const NONE: Self = Self {
-        gateway4: 0,
-        gateway6: 0,
-        routes4: [NO_ROUTE4; IFACE_MAX_ROUTE_COUNT],
-        routes4_len: 0,
-        routes6: [NO_ROUTE6; IFACE_MAX_ROUTE_COUNT],
-        routes6_len: 0,
-    };
-}
+pub use fictionet_layer_ip::{
+    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
+    NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
+};
 
 /// `count`, at most [`IFACE_MAX_ADDR_COUNT`]: the addresses of a list given
 /// to [`Stack::configure`] that it reads.
@@ -583,16 +546,16 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;
     }
 
-    /// Updates the Ethernet hardware address; returns `false` if the stack's
-    /// medium is not Ethernet.
-    pub const fn set_ethernet_addr(&mut self, address: [u8; 6]) -> bool {
-        let medium = self.link.medium;
-        if matches!(medium, LinkMedium::Ethernet) {
-            self.link.address = address;
-            true
-        } else {
-            false
-        }
+    /// Sets the hardware address: on Ethernet one neither all-zero nor a
+    /// group, on IP none. `false`, with nothing changed, for any other.
+    pub const fn set_hardware_addr(&mut self, address: Option<[u8; 6]>) -> bool {
+        self.link.set_hardware_addr(address)
+    }
+
+    /// The hardware address: the link's on Ethernet, none on IP.
+    #[must_use]
+    pub const fn hardware_addr(&self) -> Option<[u8; 6]> {
+        self.link.hardware_addr()
     }
 
     /// Applies IPv4/IPv6 interface addresses, default gateways and static

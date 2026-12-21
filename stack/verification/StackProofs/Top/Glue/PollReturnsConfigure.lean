@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
+import IpLayer.Top.Given.Total
 
 /-! # `configure` returns from every reached state
 
-For any addresses, counts and routes the caller gives. The configuration an interface owes
-itself, `routes_due`, is the same call. -/
+For any addresses, counts and routes. The configuration an interface owes itself, `routes_due`,
+is the same call, and so is `set_ip_addrs` once the list given is split and routed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
@@ -94,7 +95,7 @@ private theorem prefix_returns {α : Type} {n : Usize} (table : Std.Array α n) 
 /-- `configure` returns on every stack whose Link takes the requests, with any IP state in bounds. -/
 theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_now Takes) (takes : Takes s.link)
     (ready : IpConfigReady s.ip) (v4 : Std.Array Cidr4 8#usize) (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize)
-    (routing : Routing) : ∃ answer, Stack.configure s v4 n4 v6 n6 routing = ok answer := by
+    (routing : fictionet_layer_ip.given.Routing) : ∃ answer, Stack.configure s v4 n4 v6 n6 routing = ok answer := by
   obtain ⟨len4, counts4, fits4⟩ := address_count_returns n4
   obtain ⟨len6, counts6, fits6⟩ := address_count_returns n6
   obtain ⟨asked4, reads4⟩ := prefix_returns v4 (limit := len4) fits4
@@ -174,7 +175,7 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
       exact ⟨_, (linkRequestsRun_noIpv6 cfg _).any_receive_limit, _, _, _, stage⟩
 
 theorem PublicReached.stack_configure_returns (reached : PublicReached p before m) (v4 : Std.Array Cidr4 8#usize)
-    (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : Routing) :
+    (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing) :
     ∃ answer, Stack.configure before.ifaceState.stack v4 n4 v6 n6 routing = ok answer :=
   let ⟨_, runs, takes⟩ := reached.link_requests_run
   StackGlue.Poll.stack_configure_returns runs takes reached.ipRead.configReady v4 n4 v6 n6 routing
@@ -189,16 +190,37 @@ theorem PublicReached.routes_due_returns (reached : PublicReached p before m) :
   rw [run, Std.bind_ok, uncurry_apply_pair]
   exact ⟨_, rfl⟩
 
-theorem PublicReached.configure_returns (reached : PublicReached p before m) (addressing : iface.Addressing) :
-    (PublicAsk.configure addressing : PublicAsk p).Returns before := by
-  obtain ⟨⟨accepted, next⟩, run⟩ := reached.stack_configure_returns addressing.v4 addressing.n4 addressing.v6
-    addressing.n6 addressing.routing
-  change ∃ answer next, iface.InterfaceOf.configure before.ifaceState addressing = ok (answer, next)
-  unfold iface.InterfaceOf.configure
-  rw [run, Std.bind_ok, uncurry_apply_pair]
-  cases accepted <;> exact ⟨_, _, rfl⟩
+/-- `set_ip_addrs` returns from every reached state, for any list: `of`, `split` and `routing`
+return on every list (IP's I1, I8, I9), and the `configure` after them returns
+(`stack_configure_returns`). -/
+theorem PublicReached.setIpAddrs_returns (reached : PublicReached p before m)
+    (cidrs : Slice fictionet_layer_ip.given.GivenCidr) :
+    (PublicAsk.setIpAddrs cidrs : PublicAsk p).Returns before := by
+  change ∃ answer next, iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)
+  obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok given := by
+    by_cases past : 8 < cidrs.length
+    · exact ⟨_, (IpGiven.given_addrs_of_spec cidrs).1 past⟩
+    · obtain ⟨_, kept, -⟩ := (IpGiven.given_addrs_of_spec cidrs).2 (by omega)
+      exact ⟨_, kept⟩
+  unfold iface.InterfaceOf.set_ip_addrs
+  rw [listed, Std.bind_ok]
+  cases given with
+  | none => exact ⟨_, _, rfl⟩
+  | some addrs =>
+    obtain ⟨⟨v4, n4, v6, n6⟩, split⟩ := IpGiven.given_addrs_split_ok addrs
+    obtain ⟨routing, routed⟩ := IpGiven.given_routes_routing_ok before.ifaceState.cx.given_routes addrs
+    obtain ⟨⟨accepted, stack⟩, run⟩ := reached.stack_configure_returns v4 n4 v6 n6 routing
+    have configured : ∃ b mid, iface.InterfaceOf.configure before.ifaceState { v4, n4, v6, n6, routing } =
+        ok (b, mid) := by
+      unfold iface.InterfaceOf.configure
+      rw [run, Std.bind_ok, uncurry_apply_pair]
+      cases accepted <;> exact ⟨_, _, rfl⟩
+    obtain ⟨b, mid, configured⟩ := configured
+    simp only [split, routed, Std.bind_ok, uncurry_apply_pair]
+    rw [configured, Std.bind_ok]
+    cases b <;> exact ⟨_, _, rfl⟩
 
-#print axioms PublicReached.configure_returns
+#print axioms PublicReached.setIpAddrs_returns
 #print axioms PublicReached.routes_due_returns
 
 end StackGlue.Poll

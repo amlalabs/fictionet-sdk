@@ -408,7 +408,7 @@ theorem setRouter4_step (rel : IpConfigRel hosts ctor ip g₂ h₂) (gw4 : U32) 
   exact ⟨_, hrun, hgw, hv4, hr4, hr6, hicmp, hst,
     ⟨q, liveOwed, body.step_staged (fun _ h => IpConfigEv.noConfusion h) hst hb' (by rw [hicmp]; exact body.live_owed)⟩⟩
 
-theorem installRoutes_step (rel : IpConfigRel hosts ctor ip g₂ h₂) (routing : Routing) :
+theorem installRoutes_step (rel : IpConfigRel hosts ctor ip g₂ h₂) (routing : fictionet_layer_ip.given.Routing) :
     ∃ ip', applyIpRoutesCall ip (.installRoutes routing) = ok ip' ∧
       ip'.host.routes4_len.val = min routing.routes4_len.val (min 8 ip.host.route_limits.1.val) ∧
       ip'.host.routes6_len.val = min routing.routes6_len.val (min 8 ip.host.route_limits.2.val) ∧

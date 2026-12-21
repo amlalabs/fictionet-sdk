@@ -31,6 +31,7 @@ extern crate alloc;
 
 mod addresses;
 pub mod byte_stream;
+mod clock;
 mod deque;
 pub mod endpoints;
 mod entropy;
@@ -44,6 +45,7 @@ mod table;
 mod timers;
 
 pub use addresses::{Address, Prefix};
+pub use clock::micros_to_ms;
 pub use deque::Deque;
 pub use entropy::{
     ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource,

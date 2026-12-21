@@ -100,7 +100,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       -- 1. Cold builder construction (`device_mtu = 0`, `HostConfig.ZERO`, `NONE`).
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some iface0, ⟨[], none⟩) ∧
-      iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1) ∧
+      iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1) ∧
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       -- 2. Pre-poll `add_udp` × 2, wildcard `bind` × 2 (entering `RetainedUdpBundleRel`),
       --    separate lower `Udp.call .Send = DoesNotFit`, and public `send_slice` enqueue.
@@ -530,7 +530,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     hA, hB, c₀, facts₀, l₄, l₄ ++ esSync, h₄, h₄ ++ pullHistoryOfReports (preRep ++ postRep),
     occ, preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
     len, uAfterEmit, wireOut,
-    cfg.ifaceNew, cfg.ifaceConfigure, start,
+    cfg.ifaceNew, cfg.ifaceSetIpAddrs, start,
     hAdd1, hAdd2, hBind1, hBind2, hRet4, hColdCallSend, hSend,
     hOccSlot, hOccFam, hOccSrc, hOccDst, hOccRem, hOccPay,
     hWc5Raw, hNotAcc5,

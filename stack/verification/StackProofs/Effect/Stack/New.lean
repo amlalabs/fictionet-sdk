@@ -1,5 +1,5 @@
 import FictionetStack.Groups.IpArena
-import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+import FictionetLayerIp.Groups.routes_ROUTES
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
@@ -111,7 +111,7 @@ theorem new_eq
                 link := link1,
                 ip,
                 turn := fictionet_core.layer.Turn.First
-              } a1 0#usize a2 0#usize Routing.NONE
+              } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
           ok (some stack)) := by
   rfl
 

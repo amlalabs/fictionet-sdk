@@ -89,7 +89,7 @@ end DisabledV6EthClockRel
 /-- `Stack.configure` keeps the relation at the same later clock, and the Link's own. -/
 theorem stack_configure_link_preserves_disabledV6EthClockRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing} {t : U64}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing} {t : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (run : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (rel : DisabledV6EthClockRel c₀ self.link t l h) :

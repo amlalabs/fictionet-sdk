@@ -17,7 +17,9 @@ use crate::facade::{
 };
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
 use crate::time::{Duration, Instant};
-use crate::{IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu};
+use crate::{
+    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu,
+};
 
 mod context;
 mod egress;
@@ -159,6 +161,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 addressing: Addressing::NONE,
                 device_ip_mtu: mtu as u32,
                 ports: ports.into_stream(),
+                given_addrs: GivenAddrs::NONE,
+                given_routes: GivenRoutes::NONE,
             },
             changed: false,
             stack,
@@ -217,6 +221,61 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     pub const fn set_addressing(&mut self, addressing: Addressing) {
         self.cx.addressing = addressing;
         self.changed = true;
+    }
+
+    /// Replaces the addresses with `cidrs`, now, with the routes routed
+    /// over them. `false`, with nothing changed, for more than
+    /// [`IFACE_MAX_ADDR_COUNT`] or an address a host may not hold (IP's
+    /// rules, [`InterfaceOf::configure`]).
+    pub fn set_ip_addrs(&mut self, cidrs: &[GivenCidr]) -> bool {
+        let Some(addrs) = GivenAddrs::of(cidrs) else {
+            return false;
+        };
+        let (v4, n4, v6, n6) = addrs.split();
+        let addressing = Addressing {
+            v4,
+            n4,
+            v6,
+            n6,
+            routing: self.cx.given_routes.routing(&addrs),
+        };
+        if !self.configure(&addressing) {
+            return false;
+        }
+        self.cx.given_addrs = addrs;
+        true
+    }
+
+    /// Replaces the routes with `routes`; they apply at the next poll.
+    /// `false`, with nothing changed, for more than
+    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT).
+    pub fn set_routes(&mut self, routes: &[GivenRoute]) -> bool {
+        let Some(list) = GivenRoutes::of(routes) else {
+            return false;
+        };
+        self.cx.given_routes = list;
+        let (v4, n4, v6, n6) = self.cx.given_addrs.split();
+        let routing = list.routing(&self.cx.given_addrs);
+        self.set_addressing(Addressing {
+            v4,
+            n4,
+            v6,
+            n6,
+            routing,
+        });
+        true
+    }
+
+    /// The addresses the interface was given, in the order given.
+    #[must_use]
+    pub fn ip_addrs(&self) -> &[GivenCidr] {
+        self.cx.given_addrs.as_slice()
+    }
+
+    /// The routes the interface was given, in the order given.
+    #[must_use]
+    pub fn routes(&self) -> &[GivenRoute] {
+        self.cx.given_routes.as_slice()
     }
 
     /// Clamps time monotonically to `timestamp`.

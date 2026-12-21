@@ -38,7 +38,7 @@ theorem public_maintenance_history
     (linkTime : start.ifaceState.stack.link.now.val ≤ callTime start.ifaceState.stack.last_now)
     (valid : StackUdpSourcesValid start.ifaceState.stack)
     (maxTime : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (sockets : history.At udp c₀ facts₀ n start.sockets)
     (related : Related start.ifaceState start.sockets control joined)
     (run : iface.InterfaceOf.poll_maintenance start.ifaceState timestamp = ok final) :

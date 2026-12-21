@@ -135,11 +135,6 @@ theorem PublicCall.Valid.deviceReceipt {before after : p.State} {call : PublicCa
         rw [List.mem_singleton.mp here]; exact ⟨timed, native.advance⟩
       · intro _ _ _ here
         cases List.mem_singleton.mp here; rfl
-  | setHardwareAddr _ _ _ _ _ ran =>
-    have same : after.dev = before.dev := by cases ran <;> rfl
-    exact ⟨[], by rw [same]; exact .done _,
-      by rw [physical_of_events valid, show PublicObservation.device seen = [] from device]; rfl,
-      fun _ no => (nomatch no), fun _ _ _ no => (nomatch no)⟩
   | _ =>
     exact ⟨[], .done _, by rw [physical_of_events valid, show PublicObservation.device seen = [] from device]; rfl,
       fun _ no => (nomatch no), fun _ _ _ no => (nomatch no)⟩

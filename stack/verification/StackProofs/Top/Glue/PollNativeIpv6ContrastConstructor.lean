@@ -108,8 +108,8 @@ private theorem runThen {α β : Type} {run : Result α} {a : α} {f : α → Re
 
 private theorem initial_address_count :
     address_count 0#usize = ok 0#usize := by
-  have maximum : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-    unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
+  have maximum : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
     obtain ⟨v, run, value⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [run, ok.injEq]
     exact UScalar.eq_of_val_eq (by simpa using value)
@@ -218,15 +218,15 @@ theorem native_stack_constructor_576
       sources := (0#u32, 0#u128), addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
       sizes := (0#usize, 0#usize), link := active, ip := ip, turn := fictionet_core.layer.Turn.First }
   have ip6Step : fictionet_layer_ip.Ip.configure6 (ipMem R0 MB0) configuredIp before.last_now
-      (initEmptySlice fictionet_layer_ip.Cidr6) Routing.NONE.gateway6 = ok ip6 := by
-    rw [show Routing.NONE.gateway6 = 0#u128 from by unfold Routing.NONE; rfl]
+      (initEmptySlice fictionet_layer_ip.Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 = ok ip6 := by
+    rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
     exact ip6Run
   obtain ⟨copied, copiedRun⟩ := standard_empty_stack_copied ({ before with ip := ip6 } : Stack R0 MB0)
     ipCfgV4 ipCfgV6
-  have gateway : ({ ip.host with config := { ip.host.config with gateway4 := Routing.NONE.gateway4 } }) = ip.host := by
+  have gateway : ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } }) = ip.host := by
     cases h : ip.host
     simp only [h] at config
-    have zero : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
     rw [zero, config]
     rfl
   have host : ({ ip.host with v4_len := 0#usize }) = ip.host := by
@@ -275,7 +275,7 @@ theorem native_stack_constructor_576
     dsimp only [out]
     split <;> rfl
   have setup : ∃ s, Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
-      0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize Routing.NONE = ok (true, s) := by
+      0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE = ok (true, s) := by
     refine ⟨out, ?_⟩
     rw [StackEffect.configure_eq]
     refine runThen initial_address_count (runThen initial_address_count
@@ -305,7 +305,7 @@ theorem native_stack_constructor_576
   simp only [lift, Std.bind_ok, cast, fits, ↓reduceIte, linkRun, ipRun, LinkEffect.advance_eq]
   change (do
     let (_, st) ← Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
-      0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize Routing.NONE
+      0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE
     ok (some st)) = _
   rw [setupRun]
   simp

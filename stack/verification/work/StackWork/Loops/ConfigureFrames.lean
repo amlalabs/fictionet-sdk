@@ -241,7 +241,7 @@ theorem configure_loop1_keeps (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) 
     · rw [← Result.ok_injective run]
       exact ⟨KeepsLimits.refl host, fit⟩
 
-theorem install_routes_loop0_keeps (routing : Routing) :
+theorem install_routes_loop0_keeps (routing : fictionet_layer_ip.given.Routing) :
     ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),
       install_routes_loop0 host routing at_ = ok r → Routes4Fit host →
         KeepsLimits host r.1 ∧ Routes4Fit r.1 ∧ r.1.v4_len = host.v4_len := by
@@ -290,7 +290,7 @@ theorem install_routes_loop1_keeps (a : Array fictionet_layer_ip.routes.Route6 8
 
 /-- **The route installation keeps IP's queue and limits and its IPv4
 addresses**, and leaves at most the route limit of routes of each family. -/
-theorem install_routes_keeps (host host' : StackHost R MB) (routing : Routing)
+theorem install_routes_keeps (host host' : StackHost R MB) (routing : fictionet_layer_ip.given.Routing)
     (run : install_routes host routing = ok host') :
     KeepsLimits host host' ∧ Routes4Fit host' ∧ Routes6Fit host' ∧ host'.v4_len = host.v4_len := by
   unfold install_routes at run

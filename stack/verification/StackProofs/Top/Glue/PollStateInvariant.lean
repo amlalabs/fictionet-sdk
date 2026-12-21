@@ -32,7 +32,7 @@ local notation "ipMem" => StackEffect.Tx.ipMem R MB
 (`PollHeadline.lean:124-127`). -/
 structure PollIfaceInvariants (s : iface.InterfaceOf R MB) : Prop where
   lastNowLeMax : s.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clockMicros : facade.micros_to_ms s.now.micros = ok s.stack.last_now
+  clockMicros : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
   linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
 
 /-- Socket-set concrete invariants required at poll entry (`quiet` plus the
@@ -85,7 +85,7 @@ structure PollLiveState
   related : Related ifaceState sockets control joined
   prior : PollReach tcp udp api initial joined
   lastNowLeMax : ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clockMicros : facade.micros_to_ms ifaceState.now.micros = ok ifaceState.stack.last_now
+  clockMicros : fictionet_core.clock.micros_to_ms ifaceState.now.micros = ok ifaceState.stack.last_now
   linkDue : ifaceState.stack.link_due.val =
     min ifaceState.stack.link.due.val ifaceState.stack.link.arp_due.val
   quiet : sockets.tcp.host.too_big = none ∧ sockets.udp.udp.too_big = none
@@ -130,7 +130,7 @@ structure PollLiveStateByRows
     ifaceState sockets control joined
   prior : PollReach tcp udp api initial joined
   lastNowLeMax : ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clockMicros : facade.micros_to_ms ifaceState.now.micros = ok ifaceState.stack.last_now
+  clockMicros : fictionet_core.clock.micros_to_ms ifaceState.now.micros = ok ifaceState.stack.last_now
   linkDue : ifaceState.stack.link_due.val =
     min ifaceState.stack.link.due.val ifaceState.stack.link.arp_due.val
   quiet : sockets.tcp.host.too_big = none ∧ sockets.udp.udp.too_big = none

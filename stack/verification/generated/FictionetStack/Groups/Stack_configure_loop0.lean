@@ -38,12 +38,11 @@ public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
-public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.rotl64
 public import FictionetStack.Groups.contains_addr6_loop
-public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -306,7 +305,7 @@ def Stack.configure
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
-  (routing : Routing) :
+  (routing : fictionet_layer_ip.given.Routing) :
   Result (Bool × (Stack R MB))
   := do
   let len4 ← address_count addrs4_len

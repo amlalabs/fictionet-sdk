@@ -53,7 +53,7 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
   (listening connecting : Net.TcpTable)
   start : PublicNetStart Net (rest iface0 ss)
   started : Started rows sources ports id tcpKey start
-  configure : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
@@ -76,7 +76,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (sized : cfg.connections = rows ∧ cfg.receive_bytes = 8192#usize ∧ cfg.send_bytes = 8192#usize)
     (ifaceNew : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
       ⟨[], none⟩ loopbackZeroInstant = ok (some iface0, ⟨[], none⟩))
-    (configure : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1))
+    (setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1))
     (tcpNew : fictionet_layer_tcp.Tcp.new vecTcpMemory cfg tcpArenas tcpKey = ok (some tcp0))
     (tcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1)
     (udpNew : fictionet_layer_udp.Udp.new (vecUdpMemory .Off) loopbackUdpConfig
@@ -109,7 +109,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities
       ifaceNew, limited := same_limit iface0.stack, iface := rfl, tcpNew, installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized.1, sized.2.1, sized.2.2⟩
-    configure
+    setIpAddrs
     addServer := add_tcp_at_mtu addServer _
     addClient := add_tcp_at_mtu addClient _
     listen := tcp_listen_at_mtu listenRun _
@@ -126,7 +126,7 @@ theorem began_two {sources : fictionet_layer_link.Sources} {ports : entropy.Port
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     Nonempty (Began 2#usize sources ports id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
-  exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceCfg tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
+  exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall
 
 /-- Three rows. -/
@@ -135,7 +135,7 @@ theorem began_three {sources : fictionet_layer_link.Sources} {ports : entropy.Po
     {serverPort clientPort : U16} (o : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) :
     Nonempty (Began 3#usize sources ports id tcpKey serverPort clientPort f.server f.client f.iface1 o.ssConnect) := by
   obtain ⟨row, tcpNew⟩ := f.tcpNew
-  exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceCfg tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
+  exact began_of_runs ⟨rfl, rfl, rfl⟩ f.ifaceNew f.ifaceSetIpAddrs tcpNew f.tcpMtu f.udpNew f.sockNew f.addServer f.addClient
     o.listenCall o.connectCall
 
 #print axioms began_two

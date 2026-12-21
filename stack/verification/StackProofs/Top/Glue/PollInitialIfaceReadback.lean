@@ -207,11 +207,11 @@ theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
     (hl4 : h.last4 = (0#u32, none)) (hl4u : h.last4_until = core.num.U64.MAX)
     (hl6 : h.last6 = (0#u128, 0#u128, none)) (hl6u : h.last6_until = core.num.U64.MAX) :
-    install_routes h Routing.NONE = ok h := by
+    install_routes h fictionet_layer_ip.given.Routing.NONE = ok h := by
   unfold install_routes
   simp only [fictionet_layer_ip.Host.clear_routes4, bind_ok]
   rw [install_routes_loop0]
-  simp [Routing.NONE, fictionet_layer_ip.Host.clear_routes6]
+  simp [fictionet_layer_ip.given.Routing.NONE, fictionet_layer_ip.Host.clear_routes6]
   rw [install_routes_loop1]
   simp; cases h; simp_all
 
@@ -380,8 +380,8 @@ theorem stack_new_initial_parts {R MB : Usize}
         have hstEq : stackOut = st := Option.some.inj (Library.ok_inj start)
         subst hstEq
         rw [StackEffect.configure_eq] at hconf
-        have himaxEq : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-          unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
+        have himaxEq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
+          unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
           obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
           rw [hv, ok.injEq]; exact UScalar.eq_of_val_eq (by simpa using hvv)
         have hcount0 : address_count 0#usize = ok 0#usize := by
@@ -473,9 +473,9 @@ theorem stack_new_initial_parts {R MB : Usize}
           rw [StackEffect.configure_loop3_eq]; simp
         obtain ⟨linkInstalled, hc3Call, hconf⟩ := bindOk hconf
         rw [hc3, ok.injEq] at hc3Call; subst linkInstalled
-        have hgw4Id : ({ ip.host with config := { ip.host.config with gateway4 := Routing.NONE.gateway4 } } :
+        have hgw4Id : ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
             ArrayIpHost R MB) = ip.host := by
-          have h0 : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
+          have h0 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
           cases h : ip.host; simp only [h] at hipCfg; rw [h0, hipCfg]; rfl
         obtain ⟨host1, hinst, hconf⟩ := bindOk hconf
         rw [hgw4Id, install_routes_none_id ip.host hipR4 hipR6 hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
@@ -496,7 +496,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configuredEq]; exact hipNow
         have hcfgC : ipCfg.host.config = initStackIpConfig mtu false := by rw [configuredEq]; exact hipCfg
         obtain ⟨ipC6, hipC6, hconf⟩ := bindOk hconf
-        have hnone6 : Routing.NONE.gateway6 = 0#u128 := by unfold Routing.NONE; rfl
+        have hnone6 : fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
         rw [hnone6] at hipC6
         have hipC6Eq : ipC6 =
             { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } :=

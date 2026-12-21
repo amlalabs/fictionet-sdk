@@ -28,7 +28,7 @@ inductive DirectIpV4ConfigCall where
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
-  | installRoutes (routing : Routing)
+  | installRoutes (routing : fictionet_layer_ip.given.Routing)
   | configured
 
 def DirectIpV4ConfigCall.toIpRoutesCall : DirectIpV4ConfigCall → IpRoutesCall
@@ -319,7 +319,7 @@ theorem configure_loop1_ip_preserves_ipConfigRel
 
 /-- The IP state of a native configuration just before its `Ip.configure6`. -/
 def beforeSix {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages self addrs4 len4 addrs6 len6 routing out) :
     StackDriven.IpState R MB :=
   { stages.configured with host := stages.recheckedV4 }
@@ -328,7 +328,7 @@ def beforeSix {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usi
 history it leaves. The Redirect learned before either stands or is gone. Of the messages
 owed, those stay that the IPv4 recheck keeps on this same state. -/
 structure ConfiguredBeforeSix (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
-    (before : StackDriven.IpState R MB) (now : U64) (routing : Routing)
+    (before : StackDriven.IpState R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing)
     (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv) (h₂ : List IpControlEv) : Prop where
   rel : ∃ es₂, IpConfigRel hosts ctor ip (g₂ ++ es₂) h₂
   stable : IpConfigStable before ip
@@ -350,7 +350,7 @@ installed and messages owed or not. -/
 theorem stack_configure_ip_before_six
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (stages : NativeStackConfigureStages self addrs4 addrs4_len addrs6 addrs6_len routing out)
     (rel : IpConfigRel hosts ctor self.ip g₂ h₂) :
@@ -521,7 +521,7 @@ and the routes, gateways and IPv6 addresses are those the call asked for. -/
 theorem stack_configure_ip_preserves_ipConfigRel
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (hcfg : Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpConfigRel hosts ctor self.ip g₂ h₂) :
@@ -605,7 +605,7 @@ theorem ipConfigRel_replaced_v4_and_route_replay_witness
     (hV4 : liveAddrs4 ip₀ = [oldCidr4]) (hGw : liveGateway4 ip₀ = oldGw4)
     (hRedir : ip₀.host.redirect4_set = false)
     (hAddrLim : 1 ≤ ip₀.host.address_limits.1.val) (hRouteLim : 1 ≤ ip₀.host.route_limits.1.val)
-    {routing : Routing} (hRoutingLen : routing.routes4_len = 1#usize)
+    {routing : fictionet_layer_ip.given.Routing} (hRoutingLen : routing.routes4_len = 1#usize)
     (hRouting0 : routing.routes4.val[0]? = some staticRoute4) :
     let h₂ := original.map ipHostEvent
     ∃ ip₁ ip₂ ip₃ ip₄ ip₅ es₂,
@@ -831,7 +831,7 @@ theorem chain_outer_stack_configure_ip_step
       fictionet_interface_datagrams.SendRefusal) U Rq₃ StackDriven.IpReq
       fictionet_interface_datagrams.SendRefusal}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev Bl Ab'' Rq₃ Ur₃ Rd Rf Q₃ A₃ fictionet_interface_datagrams.SendRefusal)}
     (hIpEq : state.lower.upper = self.ip)
     (hcfg : Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))

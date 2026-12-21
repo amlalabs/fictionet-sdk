@@ -50,10 +50,10 @@ private theorem uscalar_hcast_i64_val (x : U64) (hle : x.val ≤ 922337203685477
 /-- `micros_to_ms` never panics and returns `0` for negative timestamps or
     `micros / 1000` for non-negative timestamps. -/
 theorem micros_to_ms_spec (micros : I64) :
-    ∃ ms, facade.micros_to_ms micros = ok ms ∧
+    ∃ ms, fictionet_core.clock.micros_to_ms micros = ok ms ∧
       (micros.val < 0 → ms = 0#u64) ∧
       (0 ≤ micros.val → ms.val = micros.val.toNat / 1000) := by
-  unfold facade.micros_to_ms
+  unfold fictionet_core.clock.micros_to_ms
   split
   · rename_i hneg
     refine ⟨0#u64, rfl, fun _ => rfl, ?_⟩
@@ -72,7 +72,7 @@ theorem micros_to_ms_spec (micros : I64) :
 
 /-- `micros_to_ms` is monotonically non-decreasing across all `i64` inputs. -/
 theorem micros_to_ms_monotone (a b : I64) (hle : a.val ≤ b.val) :
-    ∃ ma mb, facade.micros_to_ms a = ok ma ∧ facade.micros_to_ms b = ok mb ∧
+    ∃ ma mb, fictionet_core.clock.micros_to_ms a = ok ma ∧ fictionet_core.clock.micros_to_ms b = ok mb ∧
       ma.val ≤ mb.val := by
   obtain ⟨ma, hma, ha_neg, ha_nn⟩ := micros_to_ms_spec a
   obtain ⟨mb, hmb, hb_neg, hb_nn⟩ := micros_to_ms_spec b
@@ -119,7 +119,7 @@ theorem ms_to_micros_spec (ms : U64) :
 /-- Converting any non-negative microsecond instant to milliseconds and back
     never overshoots the original instant. -/
 theorem ms_to_micros_roundtrip_le (raw : I64) (hnn : 0 ≤ raw.val) :
-    ∃ ms back, facade.micros_to_ms raw = ok ms ∧ facade.ms_to_micros ms = ok back ∧
+    ∃ ms back, fictionet_core.clock.micros_to_ms raw = ok ms ∧ facade.ms_to_micros ms = ok back ∧
       0 ≤ back.val ∧ back.val ≤ raw.val := by
   obtain ⟨ms, hms, _, hms_val⟩ := micros_to_ms_spec raw
   obtain ⟨back, hback, hback_nn, _, hback_eq, _⟩ := ms_to_micros_spec ms
@@ -137,7 +137,7 @@ theorem ms_to_micros_roundtrip_le (raw : I64) (hnn : 0 ≤ raw.val) :
     whenever the millisecond watermark does not strictly advance. -/
 theorem clamp_micros_spec (prev_micros : I64) (last_now_ms : U64) (raw_micros : I64) :
     ∃ raw_ms ct,
-      facade.micros_to_ms raw_micros = ok raw_ms ∧
+      fictionet_core.clock.micros_to_ms raw_micros = ok raw_ms ∧
       facade.clamp_micros prev_micros last_now_ms raw_micros = ok ct ∧
       last_now_ms.val ≤ ct.ms.val ∧
       raw_ms.val ≤ ct.ms.val ∧
@@ -288,7 +288,7 @@ theorem poll_delay_micros_spec (base_micros wake_micros : I64) :
     `max(micros_to_ms raw, s.last_now)` without panicking. -/
 theorem facade_clock_forwarding_sound {R MB : Usize} (s : Stack R MB) (prev_micros raw_micros : I64) :
     ∃ raw_ms ct next_ms s',
-      facade.micros_to_ms raw_micros = ok raw_ms ∧
+      fictionet_core.clock.micros_to_ms raw_micros = ok raw_ms ∧
       facade.clamp_micros prev_micros s.last_now raw_micros = ok ct ∧
       Stack.advance_clock s ct.ms = ok (next_ms, s') ∧
       next_ms = ct.ms ∧

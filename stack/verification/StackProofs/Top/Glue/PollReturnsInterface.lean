@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
-import StackProofs.Top.Glue.PollNetTraceStationCall
+import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
+import IpLayer.Top.Given.Total
 
 /-! # The interface's setters and reads return -/
 
@@ -10,12 +11,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
+variable {p : PublicProfile} {before : p.State}
 
-/-- Nine setters and reads are one step of the translation: they return at any state. -/
-theorem PublicAsk.setAddressing_returns (addressing : iface.Addressing) :
-    (PublicAsk.setAddressing addressing : PublicAsk p).Returns before := ⟨_, rfl⟩
-
+/-- The setters and reads of the interface return at any state. -/
 theorem PublicAsk.setReceiveLimit_returns (limit : Usize) :
     (PublicAsk.setReceiveLimit limit : PublicAsk p).Returns before := by
   unfold PublicAsk.Returns Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit
@@ -40,6 +38,40 @@ theorem PublicAsk.readNow_returns : (PublicAsk.readNow : PublicAsk p).Returns be
 
 theorem PublicAsk.readAddressing_returns : (PublicAsk.readAddressing : PublicAsk p).Returns before := ⟨_, rfl⟩
 
+/-- The lists kept read back on every list (IP's I7). -/
+theorem PublicAsk.readIpAddrs_returns : (PublicAsk.readIpAddrs : PublicAsk p).Returns before := by
+  change ∃ answer, iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
+  unfold iface.InterfaceOf.ip_addrs
+  exact IpGiven.given_addrs_as_slice_ok _
+
+theorem PublicAsk.readRoutes_returns : (PublicAsk.readRoutes : PublicAsk p).Returns before := by
+  change ∃ answer, iface.InterfaceOf.routes before.ifaceState = ok answer
+  unfold iface.InterfaceOf.routes
+  exact IpGiven.given_routes_as_slice_ok _
+
+theorem PublicAsk.readHardwareAddr_returns : (PublicAsk.readHardwareAddr : PublicAsk p).Returns before :=
+  stack_hardware_addr_returns before.ifaceState.stack
+
+/-- `set_routes` returns at any state, for any list: `of`, `split` and `routing` return on every
+list (IP's I2, I8, I9). -/
+theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.GivenRoute) :
+    (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
+  change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
+  obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenRoutes.of routes = ok given := by
+    by_cases past : 8 < routes.length
+    · exact ⟨_, (IpGiven.given_routes_of_spec routes).1 past⟩
+    · obtain ⟨_, kept, -⟩ := (IpGiven.given_routes_of_spec routes).2 (by omega)
+      exact ⟨_, kept⟩
+  unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing
+  rw [listed, Std.bind_ok]
+  cases given with
+  | none => exact ⟨_, _, rfl⟩
+  | some list =>
+    obtain ⟨⟨v4, n4, v6, n6⟩, split⟩ := IpGiven.given_addrs_split_ok before.ifaceState.cx.given_addrs
+    obtain ⟨routing, routed⟩ := IpGiven.given_routes_routing_ok list before.ifaceState.cx.given_addrs
+    simp only [split, routed, Std.bind_ok]
+    exact ⟨_, _, rfl⟩
+
 theorem PublicAsk.sourceFor_returns (remote : addresses.Address) :
     (PublicAsk.sourceFor remote : PublicAsk p).Returns before := by
   have reads := public_context_reads before.ifaceState
@@ -55,13 +87,11 @@ theorem PublicAsk.directedBroadcast_returns (remote : U32) :
     (PublicAsk.directedBroadcast remote : PublicAsk p).Returns before :=
   ⟨_, (public_context_reads before.ifaceState).broadcast remote⟩
 
-/-- The field `net` keeps beside the stack may be anything. -/
-theorem PublicAsk.setHardwareAddr_returns (hardware wanted : NetHardwareAddress) :
-    (PublicAsk.setHardwareAddr hardware wanted : PublicAsk p).Returns before := by
-  obtain ⟨answer, after, kept, ran⟩ := netStationCall_returns before hardware wanted
-  exact ⟨kept, answer, after, ran⟩
+/-- Any address, on either medium. -/
+theorem PublicAsk.setHardwareAddr_returns (address : Option (Std.Array U8 6#usize)) :
+    (PublicAsk.setHardwareAddr address : PublicAsk p).Returns before :=
+  stack_set_hardware_addr_returns before.ifaceState.stack address
 
-#print axioms PublicAsk.setAddressing_returns
 #print axioms PublicAsk.setReceiveLimit_returns
 #print axioms PublicAsk.setReassemblyTimeout_returns
 #print axioms PublicAsk.readMedium_returns
@@ -71,6 +101,10 @@ theorem PublicAsk.setHardwareAddr_returns (hardware wanted : NetHardwareAddress)
 #print axioms PublicAsk.deviceIpMtu_returns
 #print axioms PublicAsk.readNow_returns
 #print axioms PublicAsk.readAddressing_returns
+#print axioms PublicAsk.readIpAddrs_returns
+#print axioms PublicAsk.readRoutes_returns
+#print axioms PublicAsk.readHardwareAddr_returns
+#print axioms PublicAsk.setRoutes_returns
 #print axioms PublicAsk.sourceFor_returns
 #print axioms PublicAsk.directedBroadcast_returns
 #print axioms PublicAsk.setHardwareAddr_returns

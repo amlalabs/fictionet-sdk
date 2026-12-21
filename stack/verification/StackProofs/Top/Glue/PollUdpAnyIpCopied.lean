@@ -53,7 +53,7 @@ theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied bef
 /-- After a configuration that was taken the stack's copy has IP's setting. -/
 theorem stack_configure_taken_any_ip {before out : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize}
-    {routing : Routing} (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    {routing : fictionet_layer_ip.given.Routing} (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
   obtain ⟨stages⟩ := Stack_configure_native_stages returned
   have deadline := stages.deadline
@@ -68,7 +68,7 @@ theorem stack_configure_taken_any_ip {before out : Stack R MB}
 when it was there before. -/
 theorem stack_configure_any_ip {before out : Stack R MB} {accepted : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize}
-    {routing : Routing} (same : (addressListsOf before.addresses).any_ip = before.ip.host.config.any_ip)
+    {routing : fictionet_layer_ip.given.Routing} (same : (addressListsOf before.addresses).any_ip = before.ip.host.config.any_ip)
     (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (accepted, out)) :
     (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
   cases accepted with

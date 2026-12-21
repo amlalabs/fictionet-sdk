@@ -21,7 +21,7 @@ def HasNativeRedirect4 (host : StackDifftest.StackHost R MB)
 
 theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) (hop : Option U32) :
     stages.redirect = some ⟨source, destination, tos, gateway, hop⟩ ↔
       HasNativeRedirect4 before.ip.host source destination tos gateway ∧
@@ -50,7 +50,7 @@ theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R
 at the native configure clock, with fresh admission and gateway checks. -/
 def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) : Prop :=
   ∃ hop,
     (HasNativeRedirect4 before.ip.host source destination tos gateway ∧
@@ -64,7 +64,7 @@ def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
 
 theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) :
     HasNativeRedirect4 after.ip.host source destination tos gateway ↔
       stages.redirect_survives source destination tos gateway := by

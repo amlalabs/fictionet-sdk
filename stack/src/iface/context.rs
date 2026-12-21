@@ -5,6 +5,7 @@
 use fictionet_core::{Address, Stream};
 
 use super::Addressing;
+use crate::{GivenAddrs, GivenRoutes};
 use crate::{select_source4, select_source6};
 
 /// What the sockets read of the interface.
@@ -16,6 +17,10 @@ pub struct Context {
     pub(crate) device_ip_mtu: u32,
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056).
     pub(crate) ports: Stream,
+    /// The addresses the interface was given, as given.
+    pub(crate) given_addrs: GivenAddrs,
+    /// The routes the interface was given, as given.
+    pub(crate) given_routes: GivenRoutes,
 }
 
 impl core::fmt::Debug for Context {

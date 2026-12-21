@@ -43,7 +43,7 @@ starting from `LinkConfigRel c₀ self.link g₁ h₁` under only `CombinedLinkM
 structure LinkConfigureChronology {R MB : Usize}
     (c₀ : _root_.Link.Calls.Config) (self : Stack R MB)
     (addrs4 : Array Cidr4 8#usize) (addrs4Len : Usize)
-    (addrs6 : Array Cidr6 8#usize) (addrs6Len : Usize) (routing : Routing)
+    (addrs6 : Array Cidr6 8#usize) (addrs6Len : Usize) (routing : fictionet_layer_ip.given.Routing)
     (out : Stack R MB) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed)
     (es₁ : List LinkConfigEv) (targetClock : U64) : Prop where
   target_eq : targetClock = if addrs6Len = 0#usize then self.link.now else self.last_now
@@ -66,7 +66,7 @@ structure LinkConfigureChronology {R MB : Usize}
 theorem stack_configure_link_chronology {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : CombinedLinkMonotonicGuard self addrs6Len)

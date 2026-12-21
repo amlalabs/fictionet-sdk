@@ -159,10 +159,10 @@ theorem PublicCall.walked {before after : p.State} (call : PublicCall p before a
     obtain ⟨_, _, _, _, _, _, _, routes, pull, rfl⟩ := made
     exact still rfl rfl fun dev now =>
       (routes.no_device dev now).append (StillSteps.one (.inr (.inr (.inr rfl))) pull.quiet dev now)
-  | setHardwareAddr _ _ _ _ _ ran =>
-    have same : after.dev = before.dev := by cases ran <;> rfl
-    obtain rfl : steps = [] := made
-    exact still same rfl StillSteps.nil
+  | setIpAddrs =>
+    rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, rfl⟩
+    · exact still rfl rfl StillSteps.nil
+    · exact still rfl rfl (StillSteps.one (.inl rfl) rfl)
   | _ =>
     first
     | (obtain rfl : steps = [] := made; exact still rfl rfl StillSteps.nil)

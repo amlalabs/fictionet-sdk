@@ -21,7 +21,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 private theorem advance_time_bound {s timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
     (bound : s.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clock : facade.micros_to_ms s.now.micros = ok s.stack.last_now) (ss : Socks)
+    (clock : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now) (ss : Socks)
     (run : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed)) :
     timed.stack.last_now ≤ facade.MAX_INSTANT_MS ∧ timed.stack.link.medium = s.stack.link.medium := by
   obtain ⟨_, timed', ran, _, _, _, stack, _, _, kept, _⟩ :=
@@ -51,7 +51,7 @@ theorem poll_before_egress_tcp_polled
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {start : State} {timestamp : time.Instant} {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clock : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     TcpSocketsPolled tcp start.sockets.tcp input.state.sockets.tcp ∧
       input.state.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS := by
@@ -107,7 +107,7 @@ theorem public_poll_keeps_tcp_table
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (clock : facade.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host)
     (ready : TcpTableReady tcp start.sockets.tcp)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =

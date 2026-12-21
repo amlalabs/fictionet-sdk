@@ -72,7 +72,7 @@ theorem stack_configure_true_clears_last6
     {st st' : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing}
+    {routing : fictionet_layer_ip.given.Routing}
     (hCfg : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (true, st'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧

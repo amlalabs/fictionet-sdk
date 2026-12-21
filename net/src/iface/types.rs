@@ -14,10 +14,7 @@
 )]
 
 use fictionet_core::{CookieKey, IsnKey, PortSource};
-use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_layer_link::Sources;
-use fictionet_stack::Routing;
-use fictionet_stack::facade::micros_to_ms;
 
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
@@ -74,45 +71,6 @@ impl IpAddrs {
         self.view[self.len] = cidr;
         self.len = self.len.saturating_add(1);
         Ok(())
-    }
-
-    /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
-    /// [`fictionet_stack`].
-    pub(crate) fn split_cidrs(
-        &self,
-    ) -> (
-        [Cidr4; IFACE_MAX_ADDR_COUNT],
-        usize,
-        [Cidr6; IFACE_MAX_ADDR_COUNT],
-        usize,
-    ) {
-        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
-        let mut n4 = 0usize;
-        let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
-        let mut n6 = 0usize;
-        for &cidr in self.view.iter().take(self.len) {
-            match cidr.address() {
-                IpAddress::Ipv4(a) => {
-                    if let Some(slot) = v4.get_mut(n4) {
-                        *slot = Cidr4 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        n4 = n4.saturating_add(1);
-                    }
-                }
-                IpAddress::Ipv6(a) => {
-                    if let Some(slot) = v6.get_mut(n6) {
-                        *slot = Cidr6 {
-                            address: a.to_bits(),
-                            prefix: cidr.prefix_len(),
-                        };
-                        n6 = n6.saturating_add(1);
-                    }
-                }
-            }
-        }
-        (v4, n4, v6, n6)
     }
 }
 
@@ -227,57 +185,3 @@ impl core::ops::Deref for RouteList {
 /// The route table is full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteTableFull;
-
-impl RouteList {
-    /// The routes as [`Stack::configure`] takes them. A default route that
-    /// never expires and goes through a router other than one of `own`'s
-    /// addresses is IP's default gateway (the first of each family); every
-    /// other route goes in IP's table of static routes, which IP searches
-    /// by longest prefix, and which `any_ip` reads for routes that point at
-    /// the host's own addresses. Expiry is IP's, in whole milliseconds: a
-    /// route that smoltcp keeps through the microsecond `expires_at` is kept
-    /// through its millisecond.
-    ///
-    /// [`Stack::configure`]: fictionet_stack::Stack::configure
-    pub(crate) fn routing(&self, own: &[IpCidr]) -> Routing {
-        let mut routing = Routing::NONE;
-        for route in self.iter() {
-            let held = own.iter().any(|c| c.address() == route.via_router);
-            let expires_at = match route.expires_at {
-                Some(t) => micros_to_ms(t.total_micros()).saturating_add(1),
-                None => u64::MAX,
-            };
-            let gateway = !held & route.expires_at.is_none();
-            match (route.cidr.address(), route.via_router) {
-                (IpAddress::Ipv4(prefix), IpAddress::Ipv4(via)) => {
-                    if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway4 == 0) {
-                        routing.gateway4 = via.to_bits();
-                    } else if let Some(slot) = routing.routes4.get_mut(routing.routes4_len) {
-                        *slot = Route4 {
-                            prefix: prefix.to_bits(),
-                            prefix_len: route.cidr.prefix_len(),
-                            gateway: via.to_bits(),
-                            expires_at,
-                        };
-                        routing.routes4_len = routing.routes4_len.saturating_add(1);
-                    }
-                }
-                (IpAddress::Ipv6(prefix), IpAddress::Ipv6(via)) => {
-                    if gateway & (route.cidr.prefix_len() == 0) & (routing.gateway6 == 0) {
-                        routing.gateway6 = via.to_bits();
-                    } else if let Some(slot) = routing.routes6.get_mut(routing.routes6_len) {
-                        *slot = Route6 {
-                            prefix: prefix.to_bits(),
-                            prefix_len: route.cidr.prefix_len(),
-                            gateway: via.to_bits(),
-                            expires_at,
-                        };
-                        routing.routes6_len = routing.routes6_len.saturating_add(1);
-                    }
-                }
-                _ => {}
-            }
-        }
-        routing
-    }
-}

@@ -64,7 +64,7 @@ theorem IpConfigReady.add4 {ip : StackDriven.IpState R MB} (ready : IpConfigRead
 
 /-- All of IP's calls after the addresses: the routes, the new sizes, the redirect put back,
 the recheck of what is owed, and the IPv6 addresses. -/
-theorem IpConfigReady.rest {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) (routing : Routing)
+theorem IpConfigReady.rest {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) (routing : fictionet_layer_ip.given.Routing)
     (now : U64) (redirect : Option fictionet_layer_ip.Redirect4) (asked : Slice Cidr6) :
     ∃ host sized kept checked next,
       install_routes { ip.host with config := { ip.host.config with gateway4 := routing.gateway4 } } routing = ok host ∧

@@ -19,6 +19,7 @@
 //! rate limit. A transport's unit goes down with the header written in
 //! front of it, and the next hop for the link.
 
+pub mod given;
 mod icmp;
 mod id4;
 pub mod igmp;
@@ -30,6 +31,10 @@ mod routes;
 mod v4;
 mod v6;
 
+pub use given::{
+    GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
+    NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
+};
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
 pub use memory::{
     Arenas, Layout, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles,

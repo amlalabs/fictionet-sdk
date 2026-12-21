@@ -56,7 +56,7 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   mintedClient : client.tag ≠ 0#u64
   (syn synAck ack : Slice U8)
   accepted : sockets.tcp.TcpStatus
-  configure : iface.InterfaceOf.configure iface0 bareIpLoopbackAddressing = ok (true, iface1)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
@@ -75,7 +75,7 @@ variable {serverPort clientPort : U16} {iface0 : Net.Iface} {ss : Net.Sockets}
   (o : Opening serverPort clientPort iface0 ss)
 
 def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
-  .cons (.configure bareIpLoopbackAddressing true o.iface1 o.configure) <|
+  .cons (.setIpAddrs bareIpLoopbackCidrs true o.iface1 o.setIpAddrs) <|
   .cons (.addTcp (.Ok o.server) o.added₁ o.addServer) <|
   .cons (.addTcp (.Ok o.client) o.added₂ o.addClient) <|
   .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening o.listen) <|

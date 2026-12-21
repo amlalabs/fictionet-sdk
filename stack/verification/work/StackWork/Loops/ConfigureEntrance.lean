@@ -71,7 +71,7 @@ def Reads4 {RA MB : Usize} (ip : StackEffect.StackIp RA MB)
 
 theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
-    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
+    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (V T B R Q I K F C : Nat)
     (validCost : ∀ a b, (Slice.len a).val ≤ 8 → (Slice.len b).val ≤ 8 →
       Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid (ipMem RA MB) a b) V)
@@ -232,7 +232,7 @@ noncomputable def configureRevalidate4Work {RA MB : Usize} (self : Stack RA MB) 
 
 theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
-    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
+    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (B R Q N : Nat)
     (broadcastCost : ∀ link rows, Bounded
       (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)

@@ -41,7 +41,7 @@ the returned one: each IPv4 address held is withdrawn, each one asked for is
 installed, the broadcasts are set, the IPv6 addresses left out are withdrawn, and the
 new ones are installed. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
     (calls : stages.LinkCalls gone added) :
     ∃ steps, ∃ gone4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
@@ -67,7 +67,7 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
 /-- An accepted configuration on the actual stack and on the comparison one: one list
 of calls, with the comparison of the actual Link at each return. -/
 theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, after)) :
     ∃ steps, ConfigureLinkCourse before.last_now before.link steps after.link ∧
       ConfigureLinkCourse before.last_now (unboundedReceive before.link)
@@ -81,7 +81,7 @@ theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array
 
 /-- Accepted or refused. -/
 theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {accepted : Bool}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after)) :
     Stack.configure (unboundedStack before) v4 n4 v6 n6 routing = ok (accepted, unboundedStack after) ∧
       after.link.receive_limit = before.link.receive_limit := by

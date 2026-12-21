@@ -399,7 +399,7 @@ theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U
       exact ⟨wanted, fun held => absent ((front.map _).subset held)⟩
 
 variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
-  {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+  {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
   {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
 
 /-- The rows of the returned Link, read from the rows before the call. -/

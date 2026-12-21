@@ -6,10 +6,11 @@ import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNativeConfigureRefused
+import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # A network never given a static route has none
 
-The calls of `PublicTrace.EmptySixFit` are polls, configures whose accepted addressing has no
+The calls of `PublicTrace.EmptySixFit` are polls, address settings whose accepted addressing has no
 static route and at most four IPv6 addresses (none under a device MTU of 1280), and calls that
 leave the interface as it is, as those on sockets do. After any sequence of them both route
 tables of IP are empty, its IPv6 addresses fit its table, and the interface's addressing is
@@ -148,6 +149,20 @@ theorem configured {p : PublicProfile} {before : p.State} {m : PublicModel p} (r
       rw [empty.2] at len6
       exact ⟨by rw [live4, len4]; simp [effectiveRouteCount], by rw [live6, len6]; simp [effectiveRouteCount]⟩
 
+/-- A setting of the addresses, from a state a trace reached. -/
+theorem ipAddrsSet {p : PublicProfile} {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
+    (at_ : EmptySixFitInterface before.ifaceState) {cidrs : Slice fictionet_layer_ip.given.GivenCidr}
+    {answer : Bool} {next : p.Iface}
+    (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next))
+    (fits : answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing) :
+    EmptySixFitInterface next := by
+  rcases set_ip_addrs_run ran with
+    ⟨rfl, rfl⟩ | ⟨rfl, _, refused⟩ | ⟨rfl, addressing, mid, addrs, configured, installed, rfl⟩
+  · exact at_
+  · rw [iface_configure_false_eq refused]; exact at_
+  · have kept := at_.configured reached configured (fun _ => installed ▸ fits rfl)
+    exact ⟨kept.applied, kept.context, kept.routes, kept.six, kept.room⟩
+
 theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitInterface before.ifaceState)
     {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
@@ -163,13 +178,13 @@ end EmptySixFitInterface
 
 variable {p : PublicProfile}
 
-/-- A poll, a configure whose accepted addressing has no static route and fits, or a call that
-leaves the interface. -/
+/-- A poll, a setting of the addresses whose accepted addressing has no static route and fits, or a
+call that leaves the interface. -/
 def PublicCall.EmptySixFit {before after : p.State} (call : PublicCall p before after) : Prop :=
   match call with
   | .poll .. => True
-  | .configure addressing answer .. =>
-      answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu addressing
+  | .setIpAddrs _ answer next _ =>
+      answer = true → EmptySixFitAddressing before.ifaceState.cx.device_ip_mtu next.cx.addressing
   | _ => after.ifaceState = before.ifaceState
 
 def PublicTrace.EmptySixFit : {before after : p.State} → PublicTrace p before after → Prop
@@ -191,7 +206,7 @@ theorem PublicTrace.keeps_empty_six_fit
     have here := fits.1
     cases call with
     | poll _ _ _ ran => exact at_.polled ran
-    | configure _ _ _ ran => exact at_.configured reached ran here
+    | setIpAddrs _ _ _ ran => exact at_.ipAddrsSet reached ran here
     | _ => exact (show _ = _ from here) ▸ at_
 
 /-- From the constructors on. -/

@@ -6,8 +6,8 @@ import StackProofs.Top.Glue.PollNetTraceStepPollMaintenance
 import StackProofs.Top.Glue.PollNetTraceStepSyncSockets
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
-import StackProofs.Top.Glue.PollNetTraceStepConfigure
-import StackProofs.Top.Glue.PollNetTraceStepSetAddressing
+import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrs
+import StackProofs.Top.Glue.PollNetTraceStepSetRoutes
 import StackProofs.Top.Glue.PollNetTraceStepSetAnyIp
 import StackProofs.Top.Glue.PollNetTraceStepJoinGroup4
 import StackProofs.Top.Glue.PollNetTraceStepJoinGroup6
@@ -23,6 +23,9 @@ import StackProofs.Top.Glue.PollNetTraceStepDirectedBroadcast
 import StackProofs.Top.Glue.PollNetTraceStepDeviceIpMtu
 import StackProofs.Top.Glue.PollNetTraceStepReadNow
 import StackProofs.Top.Glue.PollNetTraceStepReadAddressing
+import StackProofs.Top.Glue.PollNetTraceStepReadIpAddrs
+import StackProofs.Top.Glue.PollNetTraceStepReadRoutes
+import StackProofs.Top.Glue.PollNetTraceStepReadHardwareAddr
 import StackProofs.Top.Glue.PollNetTraceStepReadMedium
 import StackProofs.Top.Glue.PollNetTraceStepReadReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceStepReadReassemblyTimeout
@@ -88,8 +91,8 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
-  | configure _ _ _ ran => exact PublicCall.configure_steps reached ran
-  | setAddressing _ _ ran => exact PublicCall.setAddressing_steps reached ran
+  | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
+  | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
   | setAnyIp _ _ ran => exact PublicCall.setAnyIp_steps reached ran
   | joinGroup4 _ _ _ ran => exact PublicCall.joinGroup4_steps reached ran
   | joinGroup6 _ _ _ ran => exact PublicCall.joinGroup6_steps reached ran
@@ -97,7 +100,7 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | leaveGroup6 _ _ _ ran => exact PublicCall.leaveGroup6_steps reached ran
   | setReceiveLimit _ _ ran => exact PublicCall.setReceiveLimit_steps reached ran
   | setReassemblyTimeout _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
-  | setHardwareAddr _ _ _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
+  | setHardwareAddr _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
   | learnNeighbour4 _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
   | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran
   | sourceFor _ _ ran => exact PublicCall.sourceFor_steps reached ran
@@ -105,6 +108,9 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | deviceIpMtu _ ran => exact PublicCall.deviceIpMtu_steps reached ran
   | readNow _ ran => exact PublicCall.readNow_steps reached ran
   | readAddressing _ ran => exact PublicCall.readAddressing_steps reached ran
+  | readIpAddrs _ ran => exact PublicCall.readIpAddrs_steps reached ran
+  | readRoutes _ ran => exact PublicCall.readRoutes_steps reached ran
+  | readHardwareAddr _ ran => exact PublicCall.readHardwareAddr_steps reached ran
   | readMedium _ ran => exact PublicCall.readMedium_steps reached ran
   | readReceiveLimit _ ran => exact PublicCall.readReceiveLimit_steps reached ran
   | readReassemblyTimeout _ ran => exact PublicCall.readReassemblyTimeout_steps reached ran

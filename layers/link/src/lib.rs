@@ -424,6 +424,49 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
     if at >= size { at - size } else { at }
 }
 
+/// Whether `address` may be the hardware address of a link of `medium`: on
+/// Ethernet one neither all-zero nor a group (its I/G bit set); on IP any,
+/// as it is not read.
+#[must_use]
+pub const fn station_allowed(medium: Medium, address: [u8; 6]) -> bool {
+    match medium {
+        Medium::Ethernet => {
+            ((address[0] & 1) == 0)
+                & ((address[0] | address[1] | address[2] | address[3] | address[4] | address[5])
+                    != 0)
+        }
+        Medium::Ip => true,
+    }
+}
+
+impl<M: Memory> Link<M> {
+    /// Sets the hardware address: on Ethernet `Some` of one neither
+    /// all-zero nor a group, on IP `None`. `false`, with nothing changed,
+    /// for any other.
+    pub const fn set_hardware_addr(&mut self, address: Option<[u8; 6]>) -> bool {
+        match (self.medium, address) {
+            (Medium::Ethernet, Some(a)) => {
+                if !station_allowed(Medium::Ethernet, a) {
+                    return false;
+                }
+                self.address = a;
+                true
+            }
+            (Medium::Ip, None) => true,
+            _ => false,
+        }
+    }
+
+    /// The hardware address: the link's on Ethernet, none on IP.
+    #[must_use]
+    pub const fn hardware_addr(&self) -> Option<[u8; 6]> {
+        match self.medium {
+            Medium::Ethernet => Some(self.address),
+            Medium::Ip => None,
+        }
+    }
+}
+
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
     /// `address`, its random draws (Neighbor Discovery's delays and
@@ -451,11 +494,7 @@ impl<M: Memory> Link<M> {
         {
             return None;
         }
-        if matches!(medium, Medium::Ethernet)
-            & (((address[0] & 1) != 0)
-                | ((address[0] | address[1] | address[2] | address[3] | address[4] | address[5])
-                    == 0))
-        {
+        if !station_allowed(medium, address) {
             return None;
         }
         let Arenas {

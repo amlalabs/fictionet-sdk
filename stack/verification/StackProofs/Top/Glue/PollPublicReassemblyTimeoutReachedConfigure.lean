@@ -31,7 +31,7 @@ theorem host_add4_kept {R MB : Usize}
       cases (Library.ok_pair_inj ha).2; exact HostKept.refl _
 
 theorem install_routes_kept {R MB : Usize}
-    {h h' : StackIpHost R MB} {routing : Routing}
+    {h h' : StackIpHost R MB} {routing : fictionet_layer_ip.given.Routing}
     (hi : install_routes h routing = ok h') : HostKept h h' := by
   have hadd4 : ∀ {a b : StackIpHost R MB} {r okB},
       fictionet_layer_ip.Host.add_route4 (ipMem R MB) a r = ok (okB, b) → HostKept a b := by
@@ -194,7 +194,7 @@ theorem ip_configure6_timed {t now : U64} {ip ip' : StackEffect.StackIp R MB} {a
 
 /-- Accepted or refused, the returned stack has the same times. -/
 theorem stack_configure_timed {before out : Stack R MB} {v4 : Std.Array Cidr4 8#usize} {n4 : Usize}
-    {v6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {accepted : Bool}
+    {v6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) : StackTimed before out := by
   cases accepted with
   | false => rw [stack_configure_native_refused ran]; exact .refl _

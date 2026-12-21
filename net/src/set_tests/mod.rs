@@ -3,6 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod accept;
+mod addresses;
 mod rows;
 mod udp_close;
 mod udp_refused;

@@ -670,7 +670,7 @@ fn refusals_are_errors_that_print() {
     let mut n = net_with(&mut d, 1, LIMITS);
     let refused = n.set_ip_addrs(&[IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap()]);
     assert_eq!(refused, Err(Error::Address));
-    assert_eq!(n.ip_addrs(), &[address(1)]);
+    assert_eq!(&n.ip_addrs()[..], &[address(1)]);
     // Every error prints a sentence; `?` takes each into `Box<dyn Error>`.
     assert_eq!(
         Error::InvalidHandle.to_string(),

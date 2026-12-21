@@ -45,10 +45,10 @@ theorem advance_time_related
       (microsToMsVal self.now.micros ≤ self.stack.last_now.val →
         self'.stack.last_now.val = max self.stack.last_now.val (microsToMsVal timestamp.micros)) ∧
       (self.stack.last_now ≤ facade.MAX_INSTANT_MS →
-        facade.micros_to_ms self.now.micros = ok self.stack.last_now →
+        fictionet_core.clock.micros_to_ms self.now.micros = ok self.stack.last_now →
         self.now.micros.val ≤ eff.micros.val ∧
         self'.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-        facade.micros_to_ms eff.micros = ok self'.stack.last_now) ∧
+        fictionet_core.clock.micros_to_ms eff.micros = ok self'.stack.last_now) ∧
       Related self' sockets control joined := by
   unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
     time.Instant.from_micros
@@ -172,7 +172,7 @@ theorem stack_configure_return_fields
     {before out : Stack R MB} {applied : Bool}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {addrs6Len : Usize}
-    {routing : Routing}
+    {routing : fictionet_layer_ip.given.Routing}
     (hcfg : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
     (applied = false → out = before) ∧
       (applied = true →

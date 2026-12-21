@@ -19,7 +19,7 @@ theorem bare_ip_loopback_configured_quiet
     f.iface1.now = stamp ∧
     f.iface1.changed = false :=
   bare_ip_loopback_configured_interface_quiet sources ports stamp f.iface0 f.iface1
-    f.ifaceNew f.ifaceCfg f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len hZeroMs
+    f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len hZeroMs
 
 #print axioms bare_ip_loopback_configured_quiet
 

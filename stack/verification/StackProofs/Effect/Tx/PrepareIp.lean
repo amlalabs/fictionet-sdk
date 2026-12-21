@@ -1,6 +1,6 @@
 import StackProofs.Effect.Tx.Memory
 import FictionetStack.Groups.IpArena
-import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
+import FictionetLayerIp.Groups.routes_ROUTES
 import LinkLayer.Inv.State.Memory
 import StackProofs.Effect.Stack.SyncLinkDue
 import Library

@@ -190,7 +190,7 @@ theorem ip_configured_keeps_now {R MB : Usize}
   rw [run.outEq]; rfl
 
 theorem install_routes_keeps_now {R MB : Usize}
-    {h h' : StackIpHost R MB} {routing : Routing}
+    {h h' : StackIpHost R MB} {routing : fictionet_layer_ip.given.Routing}
     (hi : install_routes h routing = ok h') : h'.now = h.now := by
   have hadd4 : ∀ {a b : StackIpHost R MB} {r okB},
       fictionet_layer_ip.Host.add_route4 (ipMem R MB) a r = ok (okB, b) → b.now = a.now := by

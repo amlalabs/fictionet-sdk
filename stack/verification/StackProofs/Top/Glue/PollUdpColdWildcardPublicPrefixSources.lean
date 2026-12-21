@@ -57,7 +57,7 @@ theorem IpNativeUnifiedRel.stack_configure_sources
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip log history)
     (valid : StackUdpSourcesValid before)

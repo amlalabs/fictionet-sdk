@@ -43,12 +43,12 @@ def CombinedLinkClockGuard (self : Stack R MB) (addrs6Len : Usize) : Prop :=
 
 /-- IP IPv6/held-report guard for `Stack.configure`: establishes stage 9
 `Ip.configure6`'s `routes6_len = 0 ∨ icmp.len = 0` premise via `install_routes`. -/
-def CombinedIpScope6Guard (self : Stack R MB) (routing : Routing) : Prop :=
+def CombinedIpScope6Guard (self : Stack R MB) (routing : fictionet_layer_ip.given.Routing) : Prop :=
   routing.routes6_len = 0#usize ∨ self.ip.host.route_limits.2 = 0#usize ∨ self.ip.host.icmp.len = 0#usize
 
 /-- Exact shared guard for composing Lane 10 (`LinkConfigRel`) and Lane 11
 (`IpConfigRel`) on the same successful `Stack.configure` run. -/
-def CombinedRoutesGuard (self : Stack R MB) (addrs6Len : Usize) (routing : Routing) : Prop :=
+def CombinedRoutesGuard (self : Stack R MB) (addrs6Len : Usize) (routing : fictionet_layer_ip.given.Routing) : Prop :=
   CombinedLinkClockGuard self addrs6Len ∧ CombinedIpScope6Guard self routing
 
 /-- Joint evolving Link + IP route/address relation on the same stack. -/
@@ -127,7 +127,7 @@ one of its original alternatives holds. -/
 theorem combined_configure_establishes_configure6_scope
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hScope6 : CombinedIpScope6Guard self routing)
@@ -252,7 +252,7 @@ private theorem ip_configure6_keeps_route_limits {ip ip' : StackDriven.IpState R
   exact kh2.trans (kh1.trans kh0)
 
 private theorem ip_install_routes_keeps_route_limits {ip ip' : StackDriven.IpState R MB}
-    {routing : Routing} (run : applyIpRoutesCall ip (.installRoutes routing) = ok ip') :
+    {routing : fictionet_layer_ip.given.Routing} (run : applyIpRoutesCall ip (.installRoutes routing) = ok ip') :
     ip'.host.route_limits = ip.host.route_limits := by
   obtain ⟨_, _, _, _, hinst, -, -, -, -⟩ := StackEffect.install_routes_readback ip.host routing
   simp only [applyIpRoutesCall, hinst, Std.bind_ok, ok.injEq] at run; subst run; rfl
@@ -281,7 +281,7 @@ inductive CombinedIpCall (allowNonemptyR6 : Bool) where
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
-  | installRoutes (routing : Routing) (hr6 : allowNonemptyR6 = false → routing.routes6_len = 0#usize)
+  | installRoutes (routing : fictionet_layer_ip.given.Routing) (hr6 : allowNonemptyR6 = false → routing.routes6_len = 0#usize)
   | configured
   | keepRedirect4 (now : U64) (learned : Option Redirect4)
   | recheckOwedV4 (now : U64)
@@ -589,7 +589,7 @@ IPv4/IPv6 routes and default routers. -/
 theorem stack_configure_preserves_combinedRoutesRel
     {c₀ : _root_.Link.Calls.Config} {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))

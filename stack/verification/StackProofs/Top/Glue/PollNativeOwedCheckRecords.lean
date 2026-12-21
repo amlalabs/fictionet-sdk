@@ -104,7 +104,7 @@ def afterFullCheck (current : NativeOwedCheckedQueue Kind) (view : IpAdmissionVi
 returned reading and the clock of its native checks. -/
 theorem configure (current : NativeOwedCheckedQueue Kind) {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} (laws : MemLaws (ipMem R MB)) (fits6 : before.ip.host.v6_len.val ≤ 4)
+    {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem R MB)) (fits6 : before.ip.host.v6_len.val ≤ 4)
     (reached : current.journal.At before.ip)
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :

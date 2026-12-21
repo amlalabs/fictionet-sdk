@@ -89,7 +89,7 @@ private theorem install4_limits (addrs : Std.Array Cidr4 8#usize) (count : Usize
       exact (ih _ _ _ _ _ _ ran).trans ((congrArg Host.address_limits same).trans first)
     · cases Library.ok_inj ran; rfl
 
-private theorem routes4_limits (routing : Routing) :
+private theorem routes4_limits (routing : fictionet_layer_ip.given.Routing) :
     ∀ (host : StackIpHost R MB) i t, install_routes_loop0 host routing i = ok t →
       t.1.address_limits = host.address_limits := by
   apply install_routes_loop0.fixpoint_induct (R := R) (MB := MB) routing
@@ -121,7 +121,7 @@ private theorem routes6_limits (incoming : Std.Array routes.Route6 8#usize) (cou
       exact (ih _ _ _ ran).trans (add_route6_limits add)
     · cases Library.ok_inj ran; rfl
 
-private theorem install_routes_limits {host host' : StackIpHost R MB} {routing : Routing}
+private theorem install_routes_limits {host host' : StackIpHost R MB} {routing : fictionet_layer_ip.given.Routing}
     (ran : install_routes host routing = ok host') : host'.address_limits = host.address_limits := by
   unfold install_routes at ran
   obtain ⟨_, cleared, ran⟩ := Library.bind_ok_inv ran

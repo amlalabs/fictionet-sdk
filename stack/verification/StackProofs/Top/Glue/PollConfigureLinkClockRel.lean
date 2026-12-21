@@ -151,7 +151,7 @@ installs at the stack's clock. With nothing installed the clock stays `t₀`. -/
 theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added)
@@ -181,7 +181,7 @@ nothing installed the Link is at its own clock, whatever was asked for. -/
 theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : stages.LinkCalls gone added)
@@ -202,7 +202,7 @@ from `LinkConfigRel` under ONLY `CombinedLinkMonotonicGuard` (zero dummy clock a
 theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : CombinedLinkMonotonicGuard self addrs6Len)
@@ -236,7 +236,7 @@ already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
 theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)

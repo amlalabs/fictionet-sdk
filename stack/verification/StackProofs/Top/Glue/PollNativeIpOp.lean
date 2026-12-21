@@ -44,7 +44,7 @@ inductive IpOp where
   | pathMtuClock
   | acquiring (enabled : Bool)
   | configure (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
-      (routing : Routing) (accepted : Bool)
+      (routing : fictionet_layer_ip.given.Routing) (accepted : Bool)
   | setAnyIp (on : Bool)
   | setLoopback (on : Bool)
   | setReassembly (time : U64)

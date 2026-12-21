@@ -74,7 +74,7 @@ theorem advance_time_last6Fresh_iff {s s' : iface.InterfaceOf R MB} {timestamp e
 
 private theorem stack_configure_true_entry_and_clocks {st st' : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (run : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (true, st')) :
     lastRoute6 st'.ip = noLastRoute6 ∧ st'.last_now = st.last_now ∧
       st'.ip.host.now = st.ip.host.now := by
@@ -90,7 +90,7 @@ new stack is fresh exactly when it has no static IPv6 route or IP's clock was
 already the poll clock. -/
 theorem stack_configure_last6Fresh_iff {st st' : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (run : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (true, st')) :
     lastRoute6 st'.ip = noLastRoute6 ∧ st'.last_now = st.last_now ∧
       st'.ip.host.now = st.ip.host.now ∧

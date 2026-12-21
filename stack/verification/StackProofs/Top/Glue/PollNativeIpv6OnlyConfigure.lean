@@ -196,7 +196,7 @@ theorem empty_link6_configure_withdraw (link : StackDriven.LinkState)
 Assigned input. The address validator and all configure stages have run. -/
 structure NativeIpv6OnlyConfigure {R MB : Usize} (before after : Stack R MB)
     (addrs : Array Cidr6 8#usize) (len : Usize) : Prop where
-  run : Stack.configure before (Array.repeat 8#usize NO_CIDR4) 0#usize addrs len Routing.NONE =
+  run : Stack.configure before (Array.repeat 8#usize NO_CIDR4) 0#usize addrs len fictionet_layer_ip.given.Routing.NONE =
     ok (true, after)
   bounds : IpLiveBounds after.ip
   tableLength : after.ip.host.six.len = len
@@ -252,13 +252,13 @@ private theorem keep_redirect4_without_address {R MB : Usize} (ip : StackDriven.
 
 /-- Installing no routes leaves both tables empty and forgets the last lookups. -/
 private theorem install_no_routes {R MB : Usize} (ip : StackDriven.IpState R MB) :
-    install_routes ip.host Routing.NONE = ok { ip.host with
+    install_routes ip.host fictionet_layer_ip.given.Routing.NONE = ok { ip.host with
       routes4_len := 0#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX
       routes6_len := 0#usize, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } := by
   unfold install_routes
   simp only [Host.clear_routes4, Std.bind_ok]
   rw [install_routes_loop0]
-  simp [Routing.NONE, Host.clear_routes6]
+  simp [fictionet_layer_ip.given.Routing.NONE, Host.clear_routes6]
   rw [install_routes_loop1]
   simp
 
@@ -281,9 +281,9 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     (valid : ∀ e ∈ addrs.val.take len.val, e.«prefix».val ≤ 128 ∧
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (empty4 : before.link.addresses_len = 0#usize) (noV4 : before.ip.host.v4_len = 0#usize)
-    (gateway4 : before.ip.host.config.gateway4 = Routing.NONE.gateway4)
+    (gateway4 : before.ip.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4)
     (broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link)
-    (routes : install_routes before.ip.host Routing.NONE = ok before.ip.host)
+    (routes : install_routes before.ip.host fictionet_layer_ip.given.Routing.NONE = ok before.ip.host)
     (bounds : IpLiveBounds before.ip) (owed : Owes (ipMem R MB) before.ip.host.icmp [])
     (noSix : before.ip.host.six.len = 0#usize)
     {linkOut : StackDriven.LinkState}
@@ -302,7 +302,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     { before.ip with host := { before.ip.host with redirect4_set := false } }
   have bounds0 : IpLiveBounds ip0 := ⟨bounds.memLaws, bounds.v4Len, bounds.v6Len, bounds.routes4Len,
     bounds.routes6Len, bounds.sixLen, bounds.mtuGe, bounds.mtuLe, bounds.mtu6Ge, bounds.mtu6Le, bounds.icmpCountHalf⟩
-  have routes0 : install_routes ip0.host Routing.NONE = ok ip0.host := by
+  have routes0 : install_routes ip0.host fictionet_layer_ip.given.Routing.NONE = ok ip0.host := by
     have same := Result.ok_injective ((install_no_routes before.ip).symm.trans routes)
     rw [install_no_routes ip0]
     exact congrArg (fun h : StackGlue.Poll.StackHost R MB => ok { h with redirect4_set := false }) same
@@ -315,8 +315,8 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
   have noSix1 : ip1.host.six.len = 0#usize := by rw [six1]; exact noSix
   obtain ⟨ip2, configured6, _, bounds2, length, _, _, table, assignedRead, deprecatedRead, installedRead,
     _, _, _, _, _, _, owed2⟩ :=
-    apply_configure6_exact bounds1 firstOwed before.last_now v6 Routing.NONE.gateway6
-  have configure6Run : Ip.configure6 (ipMem R MB) ip1 before.last_now v6 Routing.NONE.gateway6 = ok ip2 :=
+    apply_configure6_exact bounds1 firstOwed before.last_now v6 fictionet_layer_ip.given.Routing.NONE.gateway6
+  have configure6Run : Ip.configure6 (ipMem R MB) ip1 before.last_now v6 fictionet_layer_ip.given.Routing.NONE.gateway6 = ok ip2 :=
     configured6
   have count : (v6.val.take ip2.host.six.len.val).length = ip2.host.six.len.val := by
     rw [List.length_take, length]
@@ -364,10 +364,10 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     simp
   have reset : ({ ip0.host with v4_len := 0#usize } : StackHost R MB) = ip0.host := by
     rw [← show ip0.host.v4_len = 0#usize from noV4]
-  have sameGateway : ({ ip0.host with config := { ip0.host.config with gateway4 := Routing.NONE.gateway4 } } :
+  have sameGateway : ({ ip0.host with config := { ip0.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
       StackHost R MB) = ip0.host := by
-    rw [← show ip0.host.config.gateway4 = Routing.NONE.gateway4 from gateway4]
-  have run : Stack.configure before (Array.repeat 8#usize NO_CIDR4) 0#usize addrs len Routing.NONE =
+    rw [← show ip0.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4 from gateway4]
+  have run : Stack.configure before (Array.repeat 8#usize NO_CIDR4) 0#usize addrs len fictionet_layer_ip.given.Routing.NONE =
       ok (true, after) := by
     rw [StackEffect.configure_eq]
     refine then_ok (native_configure_count (by decide))

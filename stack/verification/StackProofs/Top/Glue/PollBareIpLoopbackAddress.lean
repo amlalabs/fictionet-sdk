@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollStandardStackCopy
+import IpLayer.Top.Given.Split
+import IpLayer.Top.Given.Routing
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem linkMem)
@@ -71,12 +73,119 @@ private theorem addr4_valid (R MB : Usize) :
   rw [Ip.addrs_valid_loop1]
   simp [initEmptySlice, Slice.len, Slice.from_val]
 
-private def cidrs : Array Cidr4 8#usize := Array.repeat 8#usize bareIpLoopbackCidr
+private def cidrs : Array Cidr4 8#usize :=
+  Array.make 8#usize [bareIpLoopbackCidr, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4]
+    (by decide)
 
 /-- One local IPv4 host address and empty route and IPv6 lists for the
-bare-IP loopback exchange. -/
+bare-IP loopback exchange: what the interface's `set_ip_addrs` makes of `bareIpLoopbackCidrs`. -/
 def bareIpLoopbackAddressing : iface.Addressing :=
   { iface.Addressing.NONE with v4 := cidrs, n4 := 1#usize }
+
+/-- The bare-IP loopback's one address, `192.0.2.1/32`, as `set_ip_addrs` takes it. -/
+def bareIpLoopbackCidrs : Slice fictionet_layer_ip.given.GivenCidr :=
+  Slice.from [⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)), 32#u8⟩] (by scalar_tac)
+
+private theorem cidrs_list_val : bareIpLoopbackCidrs.val =
+    [⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)), 32#u8⟩] := by
+  simp [bareIpLoopbackCidrs]
+
+private theorem cidrs_list_length : bareIpLoopbackCidrs.length = 1 := by
+  simp [Slice.length, cidrs_list_val]
+
+/-- `GivenAddrs.of` keeps the one address and `split` makes exactly the IPv4 and IPv6 places of
+`bareIpLoopbackAddressing`. -/
+theorem bare_ip_loopback_cidrs_split :
+    ∃ a, fictionet_layer_ip.given.GivenAddrs.of bareIpLoopbackCidrs = ok (some a) ∧ a.len.val ≤ 8 ∧
+      fictionet_layer_ip.given.GivenAddrs.split a =
+        ok (bareIpLoopbackAddressing.v4, 1#usize, bareIpLoopbackAddressing.v6, 0#usize) := by
+  obtain ⟨a, of, len, list⟩ := (IpGiven.given_addrs_of_spec bareIpLoopbackCidrs).2 (by rw [cidrs_list_length]; decide)
+  have small : a.len.val ≤ 8 := by rw [len, cidrs_list_length]; decide
+  obtain ⟨v4, n4, v6, n6, split, take4, drop4, count4, take6, drop6, count6⟩ :=
+    IpGiven.given_addrs_split_spec a small
+  have address : core.num.U32.from_be_bytes (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)) =
+      bareIpLoopbackCidr.address := by
+    apply UScalar.eq_of_val_eq
+    rw [CodecMeaning.u32_from_be_bytes]
+    decide
+  have fours : IpGiven.fours a.list = [bareIpLoopbackCidr] := by
+    rw [list, cidrs_list_val]
+    simp only [IpGiven.fours, List.filterMap_cons, List.filterMap_nil, address]
+    rfl
+  have sixes : IpGiven.sixes a.list = [] := by
+    rw [list, cidrs_list_val]
+    rfl
+  have one : n4 = 1#usize := UScalar.eq_of_val_eq (by rw [count4, fours]; rfl)
+  have none : n6 = 0#usize := UScalar.eq_of_val_eq (by rw [count6, sixes]; rfl)
+  subst one none
+  have rest4 : ∀ c ∈ v4.val.drop 1, c = NO_CIDR4 := drop4
+  have rest6 : ∀ c ∈ v6.val.drop 0, c = NO_CIDR6 := drop6
+  have eq4 : v4 = bareIpLoopbackAddressing.v4 := by
+    apply Std.Array.ext
+    have whole := List.take_append_drop 1 v4.val
+    have size : (v4.val.drop 1).length = 7 := by simp
+    have first : v4.val.take 1 = [bareIpLoopbackCidr] := fours ▸ take4
+    rw [first, List.eq_replicate_iff.mpr ⟨size, rest4⟩] at whole
+    rw [← whole]
+    rfl
+  have eq6 : v6 = bareIpLoopbackAddressing.v6 := by
+    apply Std.Array.ext
+    have size : (v6.val.drop 0).length = 8 := by simp
+    have all := List.eq_replicate_iff.mpr ⟨size, rest6⟩
+    rw [List.drop_zero] at all
+    rw [all]
+    simp [bareIpLoopbackAddressing, iface.Addressing.NONE]
+  rw [eq4, eq6] at split
+  exact ⟨a, of, small, split⟩
+
+/-- An interface that has no routes given and accepts `bareIpLoopbackAddressing` accepts
+`bareIpLoopbackCidrs` from `set_ip_addrs`, as that `configure` with the list kept beside it. -/
+theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf R MB}
+    (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE)
+    (configured : iface.InterfaceOf.configure s bareIpLoopbackAddressing = ok (true, mid)) :
+    ∃ a, iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs =
+      ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
+  obtain ⟨a, of, small, split⟩ := bare_ip_loopback_cidrs_split
+  have routing : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes a =
+      ok fictionet_layer_ip.given.Routing.NONE := by
+    rw [IpGiven.given_routes_routing_spec _ a (by rw [given]; simp [fictionet_layer_ip.given.GivenRoutes.NONE]) small, given]
+    simp [fictionet_layer_ip.given.GivenRoutes.list, fictionet_layer_ip.given.GivenRoutes.NONE]
+  refine ⟨a, ?_⟩
+  unfold iface.InterfaceOf.set_ip_addrs
+  rw [of, Std.bind_ok]
+  simp only [split, routing, Std.bind_ok]
+  have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
+      fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
+    unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
+  change (do
+    let (b, self1) ← iface.InterfaceOf.configure s (iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize
+      bareIpLoopbackAddressing.v6 0#usize fictionet_layer_ip.given.Routing.NONE)
+    if b = true then ok (true, { self1 with cx := { self1.cx with given_addrs := a } })
+    else ok (false, self1)) = _
+  rw [shape, configured]
+  simp
+
+/-- `InterfaceOf.new` gives no routes. -/
+theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
+    s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
+  unfold iface.InterfaceOf.new at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨stack, _, ran⟩ := Library.bind_ok_inv ran
+  cases stack with
+  | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
+  | some _ =>
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    cases Option.some.inj (Prod.mk.inj (Library.ok_inj ran)).1
+    rfl
 
 private theorem singleton_prefix {s : Slice Cidr4} (length : 1 ≤ s.length)
     (head : s.val[0]? = some bareIpLoopbackCidr) :
@@ -96,9 +205,7 @@ private theorem singleton_prefix {s : Slice Cidr4} (length : 1 ≤ s.length)
       rfl
   rwa [partEq] at run
 
-private theorem cidrs_head : cidrs.val[0]? = some bareIpLoopbackCidr := by
-  unfold cidrs
-  simp [Array.repeat_val]
+private theorem cidrs_head : cidrs.val[0]? = some bareIpLoopbackCidr := rfl
 
 /-- The public configure input's requested IPv4 prefix passes the actual
 native address validity check. -/
@@ -355,5 +462,8 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
 #print axioms bareIpLoopbackCidr
 #print axioms bareIpLoopbackAddressing
 #print axioms bare_ip_loopback_address_valid
+#print axioms bare_ip_loopback_cidrs_split
+#print axioms bare_ip_loopback_set_ip_addrs
+#print axioms iface_new_given_routes
 
 end StackGlue.Poll
