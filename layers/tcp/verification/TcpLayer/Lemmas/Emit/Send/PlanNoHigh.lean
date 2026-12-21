@@ -109,13 +109,13 @@ theorem nh_again {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (start text : U64) (p : output.Plan)
     (h : output.Conn.plan_again bR bM eR eM c start text = ok p) : NoHigh p := by
-  have hbase : (TcpEffect.planAgainBaseFlags text).val < 32 := by
+  have hbase : (TcpEffect.planAgainBaseFlags c start text).val < 32 := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · exact ackPsh_lt
     · exact ack_lt
   cases (TcpEffect.plan_again_effect bR bM eR eM c start text _).mp h with
-  | not_sent _ => exact hbase
+  | not_sent _ _ => exact hbase
   | sent _ _ =>
     unfold NoHigh TcpEffect.planAgainFlags
     dsimp only
@@ -156,7 +156,11 @@ theorem nh_limited_transmit {B E : Type}
     | .skipped .. | .blocked .. => cases heq
     | .planned .. =>
       have e := Option.some.inj heq; subst e
-      exact ackPsh_lt
+      unfold NoHigh
+      dsimp only
+      split
+      · exact ackPsh_lt
+      · exact ack_lt
   exact go _ ((TcpEffect.plan_limited_transmit_effect bR bM eR eM c u _).mp h) rfl
 
 /-- The tail every new-data planner falls back to: the FIN alone, the keep-alive or `plan_ack`. -/
@@ -202,7 +206,7 @@ theorem nh_new_text {B E : Type}
     match run with
     | .segment (fg := fg) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      have hbase : (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val < 32 := by
+      have hbase : (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val < 32 := by
         split
         · exact ackPsh_lt
         · exact ack_lt
@@ -310,7 +314,7 @@ theorem nh_new_tx {B E : Type}
       exact nh_ecn_hold bR bM eR eM c u pl hecn
     | .send (text := text) (fin := fin) .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      have hbase : (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val < 32 := by
+      have hbase : (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val < 32 := by
         split
         · exact ackPsh_lt
         · exact ack_lt

@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.EpRepairing
 import TcpLayer.Effect.Output.EpHoldsNew
@@ -67,6 +68,22 @@ lost segment of the SACK scoreboard, RFC 6675), or a keep-alive.
 copied and summed in one pass by `Internet::copy` (`CodecMeaning.copy_spec`),
 and the header is the proved `segment::begin` and `seal` (`begin_seal_rfc`). -/
 
+/-- Octets in the send buffer past SND.NXT: what `Conn::unsent` returns. -/
+def unsentLength {B E : Type} (c : conn.Conn B E) : Nat :=
+  c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val)
+
+/-- Fresh text sent on Limited Transmit credit, within the advertised window
+and the congestion window plus two SMSS, for a given unsent octet count `u`. -/
+def LimitedTransmitPlanFor {B E : Type} (c : conn.Conn B E) (u : U64) (pl : output.Plan) : Prop :=
+  (c).incarnation.send.next = (c).incarnation.send.max ∧
+  (c).incarnation.send_cold.limited_credit ≠ 0#u8 ∧ (c).incarnation.ecn.timer_hold = false ∧
+  (c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∧
+  0 < (pl).text.val ∧ (pl).text.val ≤ (c).incarnation.agreed.send_mss.val ∧
+  (c).incarnation.send.next.val + (pl).text.val ≤ (c).incarnation.send.una.val + (c).incarnation.send.window.val ∧
+  (c).incarnation.send.max.val - (c).incarnation.send.una.val + (pl).text.val ≤
+    (c).incarnation.congestion.cwnd.val + 2 * (c).incarnation.congestion.mss.val ∧
+  (pl).flags = if (pl).text.val ≥ u.val then arrive.ACK ||| arrive.PSH else arrive.ACK
+
 /-- Fresh text sent on Limited Transmit credit, within the advertised window
 and the congestion window plus two SMSS. -/
 def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -77,12 +94,32 @@ def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
   (c).incarnation.send.next.val + (pl).text.val ≤ (c).incarnation.send.una.val + (c).incarnation.send.window.val ∧
   (c).incarnation.send.max.val - (c).incarnation.send.una.val + (pl).text.val ≤
     (c).incarnation.congestion.cwnd.val + 2 * (c).incarnation.congestion.mss.val ∧
-  (pl).flags = arrive.ACK ||| arrive.PSH
+  (pl).flags = if (pl).text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK
+
+theorem limitedTransmitPlan_of_for {B E : Type} {c : conn.Conn B E} {u : U64} {pl : output.Plan}
+    (hu : u.val = unsentLength c) (h : LimitedTransmitPlanFor c u pl) :
+    LimitedTransmitPlan c pl := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, by rw [← hu]; exact h9⟩
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 export TcpEffect (episodeRepairing ep_repairing_spec ep_holds_new_spec episodeRepairing_eq_true)
+
+theorem unsent_val (c : conn.Conn B E) (u : U64)
+    (h : conn.Conn.unsent iR iM eR eM c = ok u) : u.val = unsentLength c := by
+  rw [conn.Conn.unsent_eq] at h
+  obtain ⟨sent, hsent, h⟩ := bind_ok_inv h
+  obtain ⟨i, hi, hu⟩ := bind_ok_inv h
+  obtain ⟨s', hs', hsv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
+  rw [hsent] at hs'; obtain rfl := ok_inj hs'
+  obtain rfl := ok_inj hi
+  obtain ⟨u', hu', huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
+  rw [hu] at hu'; obtain rfl := ok_inj hu'
+  have hic := cast_usize_u64 c.send_buffer.len
+  unfold unsentLength
+  omega
 
 theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by

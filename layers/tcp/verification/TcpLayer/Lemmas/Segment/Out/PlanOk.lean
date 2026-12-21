@@ -67,7 +67,7 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
-    LimitedTransmitPlan c pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val := by
+    LimitedTransmitPlanFor c u pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val := by
   match (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u (some pl)).mp h with
   | .planned (flight := flight) (mss := mss) (text := text) (limit := limit) (room := left)
       (flight_ok := hflight) (no_skip := hunavailable) (mss_ok := hmss)
@@ -102,19 +102,28 @@ theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.
     obtain ⟨credit, unheld, nextVal, cwnd⟩ := hgates
     have next : c.incarnation.send.next = c.incarnation.send.max := nextVal
     have hnv : c.incarnation.send.next.val = c.incarnation.send.max.val := congrArg UScalar.val next
-    refine ⟨⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, rfl⟩,
+    refine ⟨⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, ?_⟩,
       rfl, by dsimp only; omega⟩
     · dsimp only
       omega
     · dsimp only
       omega
+    · dsimp only
+      by_cases hge : text.val ≥ u.val
+      · have hge' : text ≥ u := hge
+        simp [hge, hge']
+      · have hge' : ¬ (text ≥ u) := hge
+        simp [hge, hge']
 
 theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (hu : u.val = unsentLength c)
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
     PlanOk c pl ∧ pl.seq = c.incarnation.send.next ∧
-      pl.flags = arrive.ACK ||| arrive.PSH ∧ pl.text.val ≤ u.val := by
-  obtain ⟨bounds, seqAtNext, length⟩ := plan_limited_transmit_bounds iR iM eR eM c u pl h
-  have flags : pl.flags = arrive.ACK ||| arrive.PSH := by
+      pl.flags = (if pl.text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK) ∧
+      pl.text.val ≤ u.val := by
+  obtain ⟨boundsFor, seqAtNext, length⟩ := plan_limited_transmit_bounds iR iM eR eM c u pl h
+  have bounds := limitedTransmitPlan_of_for hu boundsFor
+  have flags : pl.flags = if pl.text.val ≥ unsentLength c then arrive.ACK ||| arrive.PSH else arrive.ACK := by
     obtain ⟨_, _, _, _, _, _, _, _, flags⟩ := bounds
     exact flags
   exact ⟨Or.inl ⟨seqAtNext, Or.inr (Or.inr (Or.inr bounds))⟩, seqAtNext, flags, length⟩
@@ -365,12 +374,13 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         split at heq <;> cases heq
     exact hrun ((TcpEffect.plan_new_text_effect iR iM eR eM c u t (.Segment pl)).mp hs) rfl
   have handle_cold : ∀ (c' : conn.Conn B E) (u : U64),
-      c' = c → output.Conn.plan_new_cold iR iM eR eM c' u = ok (.Segment pl) → PlanOk c pl := by
-    intro c' u hceq hs
+      c' = c → u.val = unsentLength c' →
+      output.Conn.plan_new_cold iR iM eR eM c' u = ok (.Segment pl) → PlanOk c pl := by
+    intro c' u hceq huv hs
     rcases hceq with rfl
     match (TcpEffect.plan_new_cold_effect iR iM eR eM c' u (.Segment pl)).mp hs with
     | .limited_transmit (lt_ok := hlimited) =>
-      exact (plan_limited_transmit_ok iR iM eR eM c' u pl hlimited).1
+      exact (plan_limited_transmit_ok iR iM eR eM c' u pl huv hlimited).1
     | .initial (initial_ok := hinit) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM c' u (.Segment pl)).mp hinit with
       | .cold_tx (tx_ok := htx) .. => exact handle_tx c' u true rfl htx
@@ -385,8 +395,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
       have := son _ hseg; subst this
       exact plan_ack_ok iR iM eR eM _ _ ho
-    | .cold (unsent := u) (cold_ok := hcold) .. =>
-      exact handle_cold _ u rfl hcold
+    | .cold (unsent := u) (unsent_ok := hunsent) (cold_ok := hcold) .. =>
+      exact handle_cold _ u rfl (unsent_val iR iM eR eM _ u hunsent) hcold
     | .warm_zero (text_ok := htext) .. =>
       exact handle_text 0#u64 0#u64 (Or.inl rfl) htext
     | .warm_pos (unsent := u) (sendable_ok := ht1) (text_ok := htext) .. =>

@@ -74,8 +74,13 @@ def output.Conn.plan_limited_transmit
       self.incarnation.send.max_window)))))
     then ok none
     else
-      let i5 ← lift (arrive.ACK ||| arrive.PSH)
-      ok (some { seq := self.incarnation.send.next, text, flags := i5 })
+      if text >= unsent
+      then
+        let i5 ← lift (arrive.ACK ||| arrive.PSH)
+        ok (some { seq := self.incarnation.send.next, text, flags := i5 })
+      else
+        ok (some
+          { seq := self.incarnation.send.next, text, flags := arrive.ACK })
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
     Source: 'layers/tcp/src/output.rs' -/

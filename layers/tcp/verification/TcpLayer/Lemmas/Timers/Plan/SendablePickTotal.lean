@@ -437,17 +437,14 @@ theorem first_hole_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (
 theorem plan_again_total_with_text (row : conn.Conn B E) (start text : U64)
     (hsum : start.val + text.val ≤ U64.max) :
     ∃ p, output.Conn.plan_again iR iM eR eM row start text = ok p ∧ p.text = text := by
+  have hm_u64 := uscalar_u64_max
+  have hu64 := u64_max_val
+  obtain ⟨s, hs, _⟩ := ok_of_spec (UScalar.add_spec (x := start) (y := text) (by omega))
   cases hsf : row.incarnation.send.fin with
-  | None =>
+  | None | Queued =>
     exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
-      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl⟩
-  | Queued =>
-    exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
-      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl⟩
+      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf) hs), rfl⟩
   | Sent finAt =>
-    have hm_u64 := uscalar_u64_max
-    have hu64 := u64_max_val
-    obtain ⟨s, hs, _⟩ := ok_of_spec (UScalar.add_spec (x := start) (y := text) (by omega))
     exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
       (.sent hsf hs), rfl⟩
 

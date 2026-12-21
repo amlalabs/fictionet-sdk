@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import FictionetLayerTcpCounted.output_Conn_fin_fits
+public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,8 +36,13 @@ def output.Conn.plan_again
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self «at»
       _root_.Counted.C.pure ((i = «at») && b)
+  let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64))
+  let i1 ← seq.max64 self.incarnation.send.una i
+  let i2 ← _root_.Counted.lift (lift (UScalar.cast .U64 self.send_buffer.len))
+  let text_end ← _root_.Counted.lift (lift (core.num.U64.saturating_add i1 i2))
+  let i3 ← _root_.Counted.lift (start + text)
   let flags ←
-    if text > 0#u64
+    if (text > 0#u64) && (i3 >= text_end)
     then _root_.Counted.C.pure (arrive.ACK ||| arrive.PSH)
     else _root_.Counted.C.pure arrive.ACK
   if fin
@@ -53,6 +59,7 @@ theorem output.Conn.plan_again.up
   assemble.Run)) (self : conn.Conn B E) (start : Std.U64) (text : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.plan_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text) (output.Conn.plan_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.up
+  have := @fictionet_layer_tcp.Counted.seq.max64.up
   unfold fictionet_layer_tcp.output.Conn.plan_again output.Conn.plan_again
   count_walk
 
@@ -64,6 +71,7 @@ theorem output.Conn.plan_again.down
   assemble.Run)) (self : conn.Conn B E) (start : Std.U64) (text : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.plan_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text) (output.Conn.plan_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.down
+  have := @fictionet_layer_tcp.Counted.seq.max64.down
   unfold fictionet_layer_tcp.output.Conn.plan_again output.Conn.plan_again
   count_walk
 

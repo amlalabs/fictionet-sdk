@@ -889,7 +889,7 @@ fn path_retry_leaves_a_separate_fin_that_fits() {
     }
     assert_eq!(
         repairs,
-        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x18)]
+        [(seq, 980, 0x10), (seq.wrapping_add(960), 520, 0x18)]
     );
 }
 
@@ -933,7 +933,7 @@ fn close_during_a_path_retry_sends_the_repair_before_the_fin() {
     assert_eq!(
         segments,
         [
-            (seq, 980, 0x18),
+            (seq, 980, 0x10),
             (seq.wrapping_add(960), 520, 0x18),
             (seq.wrapping_add(1460), 20, 0x11)
         ]
@@ -960,7 +960,7 @@ fn path_retry_includes_the_fin_of_an_oversized_data_packet() {
     }
     assert_eq!(
         repairs,
-        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x19)]
+        [(seq, 980, 0x10), (seq.wrapping_add(960), 520, 0x19)]
     );
 }
 

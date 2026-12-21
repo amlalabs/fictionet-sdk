@@ -209,7 +209,7 @@ def output.Conn.plan_new_tx
       if (text > 0#u64) || fin
       then
         let flags ←
-          if text > 0#u64
+          if (text > 0#u64) && (text >= unsent)
           then ok (arrive.ACK ||| arrive.PSH)
           else ok arrive.ACK
         if fin
@@ -411,7 +411,7 @@ def output.Conn.plan_new_text
   if (text > 0#u64) || fin
   then
     let flags ←
-      if text > 0#u64
+      if (text > 0#u64) && (text >= unsent)
       then ok (arrive.ACK ||| arrive.PSH)
       else ok arrive.ACK
     if fin

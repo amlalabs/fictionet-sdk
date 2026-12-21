@@ -56,12 +56,12 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) →
       t.val ≤ u.val →
       output.Conn.fin_goes iR iM eR eM c t u = ok fg →
-      fl = (let base := if t > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+      fl = (let base := if (t > 0#u64) && (t >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK
         if fg then base ||| arrive.FIN else base) →
       FinOk c { seq := c.incarnation.send.next, text := t, flags := fl } ∧
         PlanTextSpan c { seq := c.incarnation.send.next, text := t, flags := fl } := by
     intro u t fg fl huv textBound hfg hfl
-    set baseFl := if t > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+    set baseFl := if (t > 0#u64) && (t >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK
     have hflv : baseFl = arrive.ACK ∨ baseFl = arrive.ACK ||| arrive.PSH := by
       dsimp only [baseFl]
       split
@@ -166,7 +166,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
             have rawVal := TcpEffect.min64_val rawRun
             have capVal := TcpEffect.min64_val cappedRun
             omega
-        exact handle_seg_flags u t fg (TcpEffect.planNewTxFlags t fg) huv textBound hfg rfl
+        exact handle_seg_flags u t fg (TcpEffect.planNewTxFlags u t fg) huv textBound hfg rfl
       | .zero_text (tail_run := htail) .. =>
         exact handle_tx_tail u _ _ _ _ huv htail heq
       | .held_by_ep (tail_run := htail) .. =>
@@ -183,7 +183,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       match run with
       | .segment (fg := fg) (fin_ok := hfg) .. =>
         have e := output.Planned.Segment.inj heq; subst e
-        exact handle_seg_flags u t fg (TcpEffect.planNewTextFlags t fg) huv textBound hfg rfl
+        exact handle_seg_flags u t fg (TcpEffect.planNewTextFlags u t fg) huv textBound hfg rfl
       | .persist (persist_guard := guard) (fits_ok := textRun) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         have available : 0 < u.val := by
@@ -218,11 +218,11 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       | .limited_transmit (lt_ok := hlimited) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         obtain ⟨_, seq, flags, available⟩ :=
-          TcpLayerSegmentOut.plan_limited_transmit_ok iR iM eR eM c' u _ hlimited
-        refine ⟨finOk_of_bit0 _ _ (by rw [flags]; exact bit0_ack_psh), ?_⟩
+          TcpLayerSegmentOut.plan_limited_transmit_ok iR iM eR eM c' u _ huv hlimited
+        refine ⟨finOk_of_bit0 _ _ (by rw [flags]; split <;> [exact bit0_ack_psh; exact bit0_ack]), ?_⟩
         intro positive
         rw [seq, flags]
-        exact ⟨hN, by omega, bit1_ack_psh⟩
+        exact ⟨hN, by omega, by split <;> [exact bit1_ack_psh; exact bit1_ack]⟩
       | .initial (initial_ok := hs) .. =>
         rw [heq] at hs
         have goInit : ∀ out0, TcpEffect.PlanNewInitialRun iR iM eR eM c' u out0 →

@@ -443,13 +443,13 @@ theorem plan_new_tx_facts {B E : Type}
         omega
       cases fin with
       | true =>
-        let flags : U8 := if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+        let flags : U8 := if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK
         have hflk : flags = arrive.ACK ||| arrive.PSH ∨ flags = arrive.ACK := by
           dsimp only [flags]
           split <;> [exact Or.inl rfl; exact Or.inr rfl]
         have hfb : ((((flags ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true :=
           (fin_flags_kind flags hflk).1
-        have hfl_eq : TcpEffect.planNewTxFlags text true = flags ||| arrive.FIN := rfl
+        have hfl_eq : TcpEffect.planNewTxFlags u text true = flags ||| arrive.FIN := rfl
         simp only [hfl_eq]
         refine ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl ?_,
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩, fun _ => ⟨rfl, ?kind⟩⟩,
@@ -463,9 +463,6 @@ theorem plan_new_tx_facts {B E : Type}
         dsimp only; rw [hfb]; simp; omega
       | false =>
         have ht_pos : 0 < text.val := hemit.resolve_right (fun e => by cases e)
-        have hfl_eq : TcpEffect.planNewTxFlags text false = arrive.ACK ||| arrive.PSH := by
-          simp [TcpEffect.planNewTxFlags, show text > 0#u64 from ht_pos]
-        simp only [hfl_eq]
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega),
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
           fun _ => ⟨rfl, Or.inr (Or.inl ⟨ht_pos, htext_b.resolve_left (by omega)⟩)⟩⟩,
@@ -506,13 +503,13 @@ theorem plan_new_text_facts {B E : Type}
       obtain rfl := output.Planned.Segment.inj heq
       cases fin with
       | true =>
-        let flags : U8 := if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+        let flags : U8 := if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK
         have hflk : flags = arrive.ACK ||| arrive.PSH ∨ flags = arrive.ACK := by
           dsimp only [flags]
           split <;> [exact Or.inl rfl; exact Or.inr rfl]
         have hfb : ((((flags ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true :=
           (fin_flags_kind flags hflk).1
-        have hfl_eq : TcpEffect.planNewTextFlags text true = flags ||| arrive.FIN := rfl
+        have hfl_eq : TcpEffect.planNewTextFlags u text true = flags ||| arrive.FIN := rfl
         simp only [hfl_eq]
         refine ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl ?_,
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩, fun _ => ⟨rfl, ?kind⟩⟩,
@@ -529,9 +526,6 @@ theorem plan_new_text_facts {B E : Type}
           rcases Bool.or_eq_true_iff.mp htf with h1 | h2
           · exact of_decide_eq_true h1
           · cases h2
-        have hfl_eq : TcpEffect.planNewTextFlags text false = arrive.ACK ||| arrive.PSH := by
-          simp [TcpEffect.planNewTextFlags, show text > 0#u64 from ht_pos]
-        simp only [hfl_eq]
         exact ⟨⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega),
           fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
           fun _ => ⟨rfl, Or.inr (Or.inl ⟨ht_pos, htext_b.resolve_left (by omega)⟩)⟩⟩,

@@ -683,7 +683,7 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         &mut s,
         1000,
         &Repr {
-            control: Control::Psh,
+            control: Control::None,
             ..text(0, b"aaa")
         },
     );
@@ -691,7 +691,7 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         &mut s,
         1005,
         &Repr {
-            control: Control::Psh,
+            control: Control::None,
             ..text(3, b"BBB")
         },
     );
@@ -699,7 +699,7 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         &mut s,
         1010,
         &Repr {
-            control: Control::Psh,
+            control: Control::None,
             ..text(6, b"ccc")
         },
     );
@@ -707,7 +707,7 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         &mut s,
         1015,
         &Repr {
-            control: Control::Psh,
+            control: Control::None,
             ..text(9, b"DDD")
         },
     );

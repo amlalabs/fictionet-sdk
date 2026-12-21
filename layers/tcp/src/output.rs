@@ -564,7 +564,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let fin = self.fin_goes(text, unsent);
         if (text > 0) | fin {
             let mut flags = ACK;
-            if text > 0 {
+            if (text > 0) & (text >= unsent) {
                 flags |= PSH;
             }
             if fin {
@@ -714,7 +714,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         Some(Plan {
-            flags: ACK | PSH,
+            flags: if text >= unsent { ACK | PSH } else { ACK },
             seq: send.next,
             text,
         })
@@ -801,7 +801,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let fin = self.fin_goes(text, unsent);
             if (text > 0) | fin {
                 let mut flags = ACK;
-                if text > 0 {
+                if (text > 0) & (text >= unsent) {
                     flags |= PSH;
                 }
                 if fin {
@@ -1008,7 +1008,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             _ => false,
         };
         let mut flags = ACK;
-        if text > 0 {
+        let text_end = max64(
+            self.incarnation.send.una,
+            self.incarnation.send.iss.saturating_add(1),
+        )
+        .saturating_add(self.send_buffer.len as u64);
+        if (text > 0) & (start + text >= text_end) {
             flags |= PSH;
         }
         if fin {

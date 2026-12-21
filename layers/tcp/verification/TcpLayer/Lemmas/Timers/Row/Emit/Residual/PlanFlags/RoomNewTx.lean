@@ -461,7 +461,7 @@ private theorem psh_quiet_tail {B E : Type}
               else do
                 let waits ← output.Conn.fin_unsent bR bM eR eM c1
                 if waits then ok output.Planned.Held else ok output.Planned.Nothing
-            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) : PshOk pl := by
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) : PshOk c pl := by
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -474,29 +474,33 @@ private theorem psh_quiet_tail {B E : Type}
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1
 
+private theorem last_unsent {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c : conn.Conn B E} {u : U64} (h : conn.Conn.unsent bR bM eR eM c = ok u)
+    {text : U64} (last : textStart c + c.send_buffer.len.val ≤
+      c.incarnation.send.next.val + text.val) : u.val ≤ text.val := by
+  rw [TcpLayerSegmentOut.unsent_val bR bM eR eM c u h]
+  simp only [textStart, conn.Conn.send, TcpLayerSegmentOut.unsentLength] at last ⊢
+  omega
+
 private theorem psh_new_text {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u text : U64) (pl : output.Plan)
-    (h : output.Conn.plan_new_text bR bM eR eM c u text = ok (.Segment pl)) : PshOk pl := by
+    (unsent : conn.Conn.unsent bR bM eR eM c = ok u)
+    (h : output.Conn.plan_new_text bR bM eR eM c u text = ok (.Segment pl)) : PshOk c pl := by
   have go : ∀ out, TcpEffect.PlanNewTextRun bR bM eR eM c u text out →
-      out = .Segment pl → PshOk pl := by
+      out = .Segment pl → PshOk c pl := by
     intro out run heq
     match run with
     | .segment (fg := fg) _ _ =>
       obtain rfl := output.Planned.Segment.inj heq
-      intro hp
-      unfold TcpEffect.planNewTextFlags
-      have hpos : text > 0#u64 := hp
-      simp only [hpos, ↓reduceIte]
-      cases fg
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ackPsh_bit3
-      · simp only [↓reduceIte]
-        exact or_bit_true_left ackPsh_bit3
+      intro hp last
+      exact (psh_new_text_flags u text fg).mpr ⟨hp, last_unsent bR bM eR eM unsent last⟩
     | .persist .. =>
       obtain rfl := output.Planned.Segment.inj heq
-      exact fun _ => ackPsh_bit3
+      exact fun _ _ => ackPsh_bit3
     | .keep_alive .. =>
       obtain rfl := output.Planned.Segment.inj heq
       exact pshOk_zero rfl
@@ -511,7 +515,7 @@ private theorem psh_ecn_hold {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u : U64) (pl : output.Plan)
-    (h : output.Conn.plan_ecn_hold bR bM eR eM c u = ok (.Segment pl)) : PshOk pl := by
+    (h : output.Conn.plan_ecn_hold bR bM eR eM c u = ok (.Segment pl)) : PshOk c pl := by
   have htail :
       (do
         let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
@@ -534,7 +538,7 @@ private theorem psh_ecn_hold {B E : Type}
                 let waits ← output.Conn.fin_unsent bR bM eR eM c
                 if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
-      PshOk pl := by
+      PshOk c pl := by
     intro ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     split at ht
@@ -555,9 +559,9 @@ private theorem psh_ecn_hold {B E : Type}
       simp only [lift, bind_ok] at h
       split at h
       · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact fun _ => or_bit_true_left ackPsh_bit3
+        exact fun _ _ => or_bit_true_left ackPsh_bit3
       · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact fun _ => ackPsh_bit3
+        exact fun _ _ => ackPsh_bit3
     · exact htail h
   · exact htail h
 
@@ -565,15 +569,16 @@ private theorem psh_new_tx {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.Plan)
-    (h : output.Conn.plan_new_tx bR bM eR eM c u counted = ok (.Segment pl)) : PshOk pl := by
+    (unsent : conn.Conn.unsent bR bM eR eM c = ok u)
+    (h : output.Conn.plan_new_tx bR bM eR eM c u counted = ok (.Segment pl)) : PshOk c pl := by
   have tail_psh : ∀ {mss tsRoom : U64} {epHolds : Bool} {out : output.Planned},
       TcpEffect.PlanNewTxTail bR bM eR eM c u mss tsRoom epHolds out →
-      out = .Segment pl → PshOk pl := by
+      out = .Segment pl → PshOk c pl := by
     intro mss tsRoom epHolds out htail heq
     match htail with
     | .persist_probe .. =>
       obtain rfl := output.Planned.Segment.inj heq
-      exact fun _ => ackPsh_bit3
+      exact fun _ _ => ackPsh_bit3
     | .keep_alive .. =>
       obtain rfl := output.Planned.Segment.inj heq
       exact pshOk_zero rfl
@@ -583,7 +588,7 @@ private theorem psh_new_tx {B E : Type}
     | .no_ack .. =>
       exact absurd heq TcpEffect.held_or_nothing_ne_segment
   have go : ∀ out, TcpEffect.PlanNewTxRun bR bM eR eM c u counted out →
-      out = .Segment pl → PshOk pl := by
+      out = .Segment pl → PshOk c pl := by
     intro out run heq
     match run with
     | .ecn_hold _ hecn =>
@@ -591,15 +596,8 @@ private theorem psh_new_tx {B E : Type}
       exact psh_ecn_hold bR bM eR eM c u pl hecn
     | .send (text := text) (fin := fin) .. =>
       obtain rfl := output.Planned.Segment.inj heq
-      intro hp
-      unfold TcpEffect.planNewTxFlags
-      have hpos : text > 0#u64 := hp
-      simp only [hpos, ↓reduceIte]
-      cases fin
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ackPsh_bit3
-      · simp only [↓reduceIte]
-        exact or_bit_true_left ackPsh_bit3
+      intro hp last
+      exact (psh_new_tx_flags u text fin).mpr ⟨hp, last_unsent bR bM eR eM unsent last⟩
     | .zero_text (tail_run := htail) .. => exact tail_psh htail heq
     | .held_by_ep (tail_run := htail) .. => exact tail_psh htail heq
   exact go _ ((TcpEffect.plan_new_tx_effect bR bM eR eM c u counted (.Segment pl)).mp h) rfl
@@ -608,21 +606,26 @@ private theorem psh_new_cold {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u : U64) (pl : output.Plan)
-    (h : output.Conn.plan_new_cold bR bM eR eM c u = ok (.Segment pl)) : PshOk pl := by
+    (unsent : conn.Conn.unsent bR bM eR eM c = ok u)
+    (h : output.Conn.plan_new_cold bR bM eR eM c u = ok (.Segment pl)) : PshOk c pl := by
   cases (TcpEffect.plan_new_cold_effect bR bM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit hlt => exact psh_limited_transmit bR bM eR eM c u pl hlt
+  | limited_transmit hlt =>
+    obtain ⟨seq, iff⟩ := psh_limited_transmit bR bM eR eM c u pl hlt
+    intro _ last
+    rw [seq] at last
+    exact iff.mpr (last_unsent bR bM eR eM unsent last)
   | initial _ _ hinit =>
     cases (TcpEffect.plan_new_initial_effect bR bM eR eM c u (.Segment pl)).mp hinit with
-    | cold_tx _ htx => exact psh_new_tx bR bM eR eM c u true pl htx
-    | hot_pos _ _ _ htxt => exact psh_new_text bR bM eR eM c u _ pl htxt
-    | hot_zero _ _ htxt => exact psh_new_text bR bM eR eM c u 0#u64 pl htxt
-  | tx _ _ htx => exact psh_new_tx bR bM eR eM c u false pl htx
+    | cold_tx _ htx => exact psh_new_tx bR bM eR eM c u true pl unsent htx
+    | hot_pos _ _ _ htxt => exact psh_new_text bR bM eR eM c u _ pl unsent htxt
+    | hot_zero _ _ htxt => exact psh_new_text bR bM eR eM c u 0#u64 pl unsent htxt
+  | tx _ _ htx => exact psh_new_tx bR bM eR eM c u false pl unsent htx
 
 theorem psh_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : PshOk pl := by
+    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : PshOk c pl := by
   match (TcpEffect.plan_new_effect bR bM eR eM c (.Segment pl)).mp h with
   | .ack_only (o := o) _ _ _ ho hseg =>
     rw [TcpEffect.segment_or_nothing_eq] at hseg
@@ -631,9 +634,9 @@ theorem psh_new {B E : Type}
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj hseg)
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1
-  | .cold _ _ _ hcold => exact psh_new_cold bR bM eR eM c _ pl hcold
-  | .warm_zero _ _ _ htxt => exact psh_new_text bR bM eR eM c 0#u64 0#u64 pl htxt
-  | .warm_pos _ _ _ _ htxt => exact psh_new_text bR bM eR eM c _ _ pl htxt
+  | .cold unsent _ _ hcold => exact psh_new_cold bR bM eR eM c _ pl unsent hcold
+  | .warm_zero unsent _ _ htxt => exact psh_new_text bR bM eR eM c 0#u64 0#u64 pl unsent htxt
+  | .warm_pos unsent _ _ _ htxt => exact psh_new_text bR bM eR eM c _ _ pl unsent htxt
 
 end PlanNoRst
 end TcpLayerTopTimersRowEmitResidual

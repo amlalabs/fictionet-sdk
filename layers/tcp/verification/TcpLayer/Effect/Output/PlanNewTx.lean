@@ -59,8 +59,8 @@ def planNewTxHasRoom (unsent tsRoom : U64) : Bool :=
   (unsent > 0#u64) && (tsRoom > 0#u64)
 
 /-- Segment flags for a `plan_new_tx` data or FIN segment. -/
-def planNewTxFlags (text : U64) (fin : Bool) : U8 :=
-  let base := if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+def planNewTxFlags (unsent text : U64) (fin : Bool) : U8 :=
+  let base := if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK
   if fin then base ||| arrive.FIN else base
 
 /-- Guard for emitting a persist probe in the zero-text tail of `plan_new_tx`. -/
@@ -172,7 +172,7 @@ inductive PlanNewTxRun (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
       (emit : text > 0#u64 ∨ fin = true) :
       PlanNewTxRun self unsent counted (.Segment
         { seq := self.incarnation.send.next, text := text,
-          flags := planNewTxFlags text fin })
+          flags := planNewTxFlags unsent text fin })
   | zero_text {mss tsRoom text : U64} {epHolds epRepairing : Bool} {out : output.Planned}
       (no_hold : self.incarnation.ecn.timer_hold = false)
       (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
@@ -453,7 +453,7 @@ private def body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
       if (text > 0#u64) || fin
       then
         let flags ←
-          if text > 0#u64
+          if (text > 0#u64) && (text >= unsent)
           then ok (arrive.ACK ||| arrive.PSH)
           else ok arrive.ACK
         if fin
@@ -698,8 +698,8 @@ theorem plan_new_tx_to_run {self : conn.Conn B E} {unsent : U64} {counted : Bool
       | true =>
         have hemit' : ((text > 0#u64) || fin) = true := hemit
         simp only [hemit', ↓reduceIte] at h6
-        have hfl_step : (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
-            ok (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
+        have hfl_step : (if (text > 0#u64) && (text >= unsent) then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
+            ok (if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
           split <;> rfl
         rw [hfl_step, bind_ok] at h6
         have hemitProp : text > 0#u64 ∨ fin = true := by
@@ -749,8 +749,8 @@ theorem plan_new_tx_of_run {self : conn.Conn B E} {unsent : U64} {counted : Bool
       rw [Bool.or_eq_true, decide_eq_true_eq]
       exact hemit
     simp only [hemit', ↓reduceIte]
-    have hfl_step : (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
-        ok (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
+    have hfl_step : (if (text > 0#u64) && (text >= unsent) then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
+        ok (if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
       split <;> rfl
     rw [hfl_step, bind_ok]
     cases fin with

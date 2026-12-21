@@ -82,7 +82,7 @@ theorem loopback_echo_six_bytes_plan_warm {row : LoopbackTcpRow} {sendSeq : U64}
     simp only [TcpEffect.finGoesValue, noFinQueued, Bool.false_and]
   have planEq : ({
       seq := queued.incarnation.send.next, text := 6#u64,
-      flags := TcpEffect.planNewTextFlags 6#u64 false } : output.Plan) = plan := by
+      flags := TcpEffect.planNewTextFlags 6#u64 6#u64 false } : output.Plan) = plan := by
     have next : queued.incarnation.send.next = sendSeq := sendNext
     rw [next]
     rfl

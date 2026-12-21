@@ -10,7 +10,7 @@ import Library
   `room` as `seq.sub0 (min send.window (cwnd.saturating_add (2 * mss))) flight`.
 - It applies the sender's short-segment rule within that room.
 - It answers `none` if a guard fails or no positive text fits.
-- Otherwise it emits `some { seq := send.next, text := text, flags := ACK | PSH }`.
+- Otherwise it emits `some { seq := send.next, text := text, flags := if text >= unsent then ACK | PSH else ACK }`.
 
 `plan_limited_transmit_effect` states all three outcomes as
 `PlanLimitedTransmitRun`. This is the only file that unfolds
@@ -74,7 +74,7 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
       (blocked : (planLimitedTransmitBlocked text room ||
         planLimitedTransmitShortBlocked self unsent mss room queued flight) = true) :
       PlanLimitedTransmitRun self unsent none
-  /-- Eligible with positive text fitting within remaining room: emit `ACK | PSH` at `send.next`. -/
+  /-- Eligible with positive text fitting within remaining room: push only when taking all unsent text. -/
   | planned {flight mss umin tsRoom text twoMss limit room queued : U64}
       (flight_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.una = ok flight)
       (no_skip : planLimitedTransmitSkipped self flight = false)
@@ -90,7 +90,8 @@ inductive PlanLimitedTransmitRun (self : conn.Conn B E) (unsent : U64) :
       (not_blocked : planLimitedTransmitBlocked text room = false)
       (short_ok : planLimitedTransmitShortBlocked self unsent mss room queued flight = false) :
       PlanLimitedTransmitRun self unsent (some
-        { seq := self.incarnation.send.next, text := text, flags := arrive.ACK ||| arrive.PSH })
+        { seq := self.incarnation.send.next, text := text,
+          flags := if text >= unsent then arrive.ACK ||| arrive.PSH else arrive.ACK })
 
 private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
     output.Conn.plan_limited_transmit iR iM eR eM self unsent = (do
@@ -109,7 +110,8 @@ private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
         if planLimitedTransmitBlocked text room ||
             planLimitedTransmitShortBlocked self unsent mss room queued flight then ok none
         else ok (some
-          { seq := self.incarnation.send.next, text := text, flags := arrive.ACK ||| arrive.PSH })) := by
+          { seq := self.incarnation.send.next, text := text,
+            flags := if text >= unsent then arrive.ACK ||| arrive.PSH else arrive.ACK })) := by
   have hself : { self with settings := { self.settings with nagle := self.settings.nagle } } = self := by
     cases self
     rfl
@@ -118,8 +120,12 @@ private theorem plan_limited_transmit_eq (self : conn.Conn B E) (unsent : U64) :
   cases hn : self.settings.nagle <;>
     have hframe := hself <;>
     rw [hn] at hframe <;>
-    simp only [lift, bind_ok, decide_not, Bool.decide_eq_true, uncurry_apply_pair] <;>
-    rw [hframe]
+    simp only [lift, bind_ok, decide_not, Bool.decide_eq_true, uncurry_apply_pair, hframe] <;>
+    (congr 1; funext _; split <;> try rfl
+     congr 1; funext _; congr 1; funext _; congr 1; funext _; congr 1; funext _
+     congr 1; funext _; congr 1; funext _; congr 1; funext _; congr 1; funext _
+     split <;> try rfl
+     split <;> rfl)
 
 theorem plan_limited_transmit_to_run {self : conn.Conn B E} {unsent : U64}
     {out : Option output.Plan}

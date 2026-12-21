@@ -60,8 +60,13 @@ def output.Conn.plan_limited_transmit
       self.incarnation.send.max_window)))))
     then _root_.Counted.C.pure none
     else
-      let i5 ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
-      _root_.Counted.C.pure (some { seq := self.incarnation.send.next, text, flags := i5 })
+      if text >= unsent
+      then
+        let i5 ← _root_.Counted.lift (lift (arrive.ACK ||| arrive.PSH))
+        _root_.Counted.C.pure (some { seq := self.incarnation.send.next, text, flags := i5 })
+      else
+        _root_.Counted.C.pure (some
+          { seq := self.incarnation.send.next, text, flags := arrive.ACK })
 
 def output.Conn.plan_new_cold
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

@@ -745,7 +745,13 @@ theorem rowEmitStepResidual_of_minimal
       (fun hinit => TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrecS
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent hinit)
       (TcpLayerTopTimersRowEmitStreamPush.emit_push_new _ _ _ _ row s'.built hd.len out out' hff ready
-        hspan hbuf hwr tcpEndpointConfig inc.agreed (entries inc.log) tx more hencs hdlen)
+        hspan hbuf hwr tcpEndpointConfig tx more hencs hdlen hrm0 hft hseq hsyn htext_acked
+        (by
+          have hev := hcur.end_val
+          have : s'.built.plan.seq.val + s'.built.plan.text.val ≤ end1.val := by
+            split_ifs at hev <;> omega
+          dsimp only [conn.Conn.send] at *
+          omega))
       (TcpLayerTopTimersRowEmitStreamSendData.emit_sendData_new s'.built hd.len out out' tx hrm0 hft
         hwf0.send_ring hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
         (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2

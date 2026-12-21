@@ -61,12 +61,15 @@ private theorem plan_new_cold_facts {B E : Type}
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
     (hcold : (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
+    (hunsent : conn.Conn.unsent iR iM eR eM c = ok u)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     (PlanFacts c pl ∧ PlanNew c pl) ∧ PlanRespectsInitialWindow c pl := by
   cases (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | limited_transmit limitedRun =>
-    obtain ⟨bounds, atNext, _⟩ :=
+    obtain ⟨boundsFor, atNext, _⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun
+    have bounds := TcpLayerSegmentOut.limitedTransmitPlan_of_for
+      (TcpLayerSegmentOut.unsent_val iR iM eR eM c u hunsent) boundsFor
     have positive : 0 < pl.text.val := by
       obtain ⟨_, _, _, _, positive, _, _, _, _⟩ := bounds
       exact positive
@@ -137,9 +140,9 @@ theorem plan_new_counted_facts {B E : Type}
       have facts := plan_ack_facts iR iM eR eM c p hiss_una huna_max hiss_next hnext_max ho
       exact ⟨facts, plan_initial_of_quiet facts.1.seq_le_max
         (plan_ack_quiet iR iM eR eM c p ho).1⟩
-  | .cold (unsent := u) _ _ hcold hcold_ok =>
+  | .cold (unsent := u) hunsent _ hcold hcold_ok =>
     exact plan_new_cold_facts iR iM eR eM c u pl hiss_una huna_max hiss_next hnext_max hntw
-      hcold hcold_ok
+      hcold hunsent hcold_ok
   | .warm_zero _ _ hnc htxt =>
     refine ⟨(plan_new_text_facts iR iM eR eM c 0#u64 0#u64 pl
       hiss_una huna_max hiss_next hnext_max hntw (Or.inl rfl) htxt).1,

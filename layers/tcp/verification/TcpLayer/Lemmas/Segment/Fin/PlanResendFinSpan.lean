@@ -211,12 +211,12 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
     (finAt : ∀ at' : U64, c.incarnation.send.fin = conn.Fin.Sent at' → c.incarnation.send.una.val ≤ at'.val →
       c.incarnation.send.una.val + c.send_buffer.len.val ≤ at'.val)
     (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl ∧ PlanTextSpan c pl := by
-  have hbase0 : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+  have hbase0 : (TcpEffect.planAgainBaseFlags c start text).val.testBit 0 = false := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · exact bit0_ack_psh
     · exact bit0_ack
-  have hbase1 : (TcpEffect.planAgainBaseFlags text).val.testBit 1 = false := by
+  have hbase1 : (TcpEffect.planAgainBaseFlags c start text).val.testBit 1 = false := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · exact bit1_ack_psh
@@ -228,7 +228,7 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
     cases hd : (decide (i = at') && TcpEffect.finFits c at') with
     | true =>
       have heq : i = at' := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hd).1
-      have hbits : (TcpEffect.planAgainFlags true text).val.testBit 1 = false := by
+      have hbits : (TcpEffect.planAgainFlags c start text true).val.testBit 1 = false := by
         unfold TcpEffect.planAgainFlags TcpEffect.planAgainBaseFlags
         dsimp only
         split
@@ -240,9 +240,9 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
       refine ⟨fun _ => ⟨by rw [hc]; simp, hbits, hstart, by simp only; omega, fun hpos => htext hpos⟩,
         fun positive => ⟨hstart, htext positive, hbits⟩⟩
     | false =>
-      have hb0 : (TcpEffect.planAgainFlags false text).val.testBit 0 = false := by
+      have hb0 : (TcpEffect.planAgainFlags c start text false).val.testBit 0 = false := by
         unfold TcpEffect.planAgainFlags; exact hbase0
-      have hb1 : (TcpEffect.planAgainFlags false text).val.testBit 1 = false := by
+      have hb1 : (TcpEffect.planAgainFlags c start text false).val.testBit 1 = false := by
         unfold TcpEffect.planAgainFlags; exact hbase1
       exact ⟨finOk_of_bit0 c _ hb0, fun positive => ⟨hstart, htext positive, hb1⟩⟩
 

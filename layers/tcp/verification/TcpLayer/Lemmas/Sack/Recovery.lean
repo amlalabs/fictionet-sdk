@@ -433,7 +433,7 @@ theorem witness_plan_lost :
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
   let c := exConn c0 conn.Resend.Lost 8#u64
   let pl : output.Plan :=
-    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags 2#u64 }
+    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags c 10#u64 2#u64 }
   have hfrm : seq.max64 c.incarnation.send.una c.incarnation.send_cold.rxt = ok 10#u64 := by
     simp [c, exConn, TcpEffect.max64_eq, TcpEffect.greater]
   have hedge : assemble.Runs.lost_edge runsRef runsMut c.sacked c.incarnation.congestion.mss =
@@ -471,7 +471,7 @@ theorem witness_plan_lost :
       sat_add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
   have hagain : output.Conn.plan_again bufRef bufMut runsRef runsMut c 10#u64 2#u64 = ok pl :=
     (TcpEffect.plan_again_effect bufRef bufMut runsRef runsMut c 10#u64 2#u64 pl).mpr
-      (.not_sent (fun _ h => by simp [c, exConn] at h))
+      (.not_sent (endSeq := 12#u64) (fun _ h => by simp [c, exConn] at h) (by obtain ⟨z, hz, hv⟩ := TcpLayerScoreboard.ok_of_spec (U64.add_spec (x := 10#u64) (y := 2#u64) (by scalar_tac)); have hz12 : z = 12#u64 := UScalar.eq_of_val_eq (by scalar_tac); subst hz12; exact hz))
   exact ⟨pl, (TcpEffect.plan_lost_effect bufRef bufMut runsRef runsMut c (some pl)).mpr
     (.planned hfrm hedge hhole hhas hoff hheld hroom hlen hmin1 hmss hmin2 htext hblk hagain)⟩
 
@@ -622,7 +622,7 @@ theorem witness_plan_first :
   let c := exConn c0 conn.Resend.First 8#u64
   let unsent : U64 := core.num.U64.saturating_sub 14#u64 (core.num.U64.saturating_sub c0.send.next 10#u64)
   let pl : output.Plan :=
-    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags 2#u64 }
+    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags c 10#u64 2#u64 }
   have hunsent : conn.Conn.unsent bufRef bufMut runsRef runsMut c = ok unsent := by
     simp [conn.Conn.unsent_eq, c, exConn, TcpEffect.sub0_eq, lift,
       cast_lit (x := 14#usize) (z := 14#u64) (by simp), unsent]
@@ -662,7 +662,7 @@ theorem witness_plan_first :
     simp [TcpEffect.min64_eq, TcpEffect.lesser]
   have hagain : output.Conn.plan_again bufRef bufMut runsRef runsMut c 10#u64 2#u64 = ok pl :=
     (TcpEffect.plan_again_effect bufRef bufMut runsRef runsMut c 10#u64 2#u64 pl).mpr
-      (.not_sent (fun _ h => by simp [c, exConn] at h))
+      (.not_sent (endSeq := 12#u64) (fun _ h => by simp [c, exConn] at h) (by obtain ⟨z, hz, hv⟩ := TcpLayerScoreboard.ok_of_spec (U64.add_spec (x := 10#u64) (y := 2#u64) (by scalar_tac)); have hz12 : z = 12#u64 := UScalar.eq_of_val_eq (by scalar_tac); subst hz12; exact hz))
   have hnz : decide (2#u64 = 0#u64) = false := decide_eq_false (by simp)
   have hng : decide (10#u64 > 10#u64) = false := decide_eq_false (by simp)
   have hkeep : TcpEffect.planFirstDropped c 10#u64 pl = false := by

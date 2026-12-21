@@ -362,8 +362,8 @@ theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : 
     cases fg with
     | true =>
       unfold TcpEffect.planNewTextFlags
-      by_cases ht : txt > 0#u64 <;> simp only [ht, ↓reduceIte] <;>
-        exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inr (occ_or_fin _)⟩
+      simp only [↓reduceIte]
+      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inr (occ_or_fin _)⟩
     | false =>
       have htxt : 0 < txt.val := by
         simp only [Bool.or_false, decide_eq_true_eq] at hseg

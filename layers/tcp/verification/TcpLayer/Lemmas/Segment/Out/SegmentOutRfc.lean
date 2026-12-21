@@ -607,7 +607,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
             c.incarnation.send.max.val - c.incarnation.send.una.val + pl.text.val ≤
               c.incarnation.congestion.cwnd.val + 2 * c.incarnation.congestion.mss.val ∧
-            pl.flags = arrive.ACK ||| arrive.PSH))) ∨
+            pl.flags = if pl.text.val ≥ c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) then arrive.ACK ||| arrive.PSH else arrive.ACK))) ∨
       (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
       (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧

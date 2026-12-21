@@ -88,7 +88,7 @@ private theorem plan_again_fin {B E : Type}
     (hfin : p.flags.val.testBit 0 = true) :
     ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ p.seq = start ∧ p.text = text ∧
       start.val + text.val = at0.val := by
-  have hbase0 : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+  have hbase0 : (TcpEffect.planAgainBaseFlags c start text).val.testBit 0 = false := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
@@ -98,7 +98,7 @@ private theorem plan_again_fin {B E : Type}
         start.val + text.val = at0.val := by
     intro p0 run
     match run with
-    | .not_sent _ =>
+    | .not_sent _ _ =>
       intro hfin0
       dsimp only at hfin0
       rw [hbase0] at hfin0

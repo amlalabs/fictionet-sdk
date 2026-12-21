@@ -19,8 +19,8 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-private theorem plan_again_no_syn (fin : Bool) (t : U64) :
-    ((TcpEffect.planAgainFlags fin t &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
+private theorem plan_again_no_syn {B E : Type} (c : conn.Conn B E) (start t : U64) (fin : Bool) :
+    ((TcpEffect.planAgainFlags c start t fin &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
   cases fin <;> simp only [TcpEffect.planAgainFlags, TcpEffect.planAgainBaseFlags] <;> split
   all_goals (try rewrite [arrive.PSH_eq])
   all_goals (rewrite [arrive.SYN_eq, arrive.FIN_eq, arrive.ACK_eq]; decide)
@@ -32,8 +32,8 @@ private theorem plan_again_flags_no_syn {B E : Type}
     (h : output.Conn.plan_again iR iM eR eM self start text = ok out) :
     ((out.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
   cases TcpEffect.plan_again_to_run iR iM eR eM h with
-  | not_sent _ => exact plan_again_no_syn false text
-  | sent _ _ => exact plan_again_no_syn _ text
+  | not_sent _ _ => exact plan_again_no_syn self start text false
+  | sent _ _ => exact plan_again_no_syn self start text _
 
 theorem lost_plan_facts {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}

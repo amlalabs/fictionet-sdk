@@ -69,7 +69,7 @@ theorem plan_ack_flag_facts {B E : Type}
       (fun _ h0 => by rw [ack_bit0_false] at h0; cases h0),
       (fun h0 _ _ => by rw [ack_bit0_false] at h0; cases h0),
       (fun hss => (state (by simp [TcpEffect.BeforeSync, hss])).elim),
-      (fun hpos => by change 0 < (0#u64 : U64).val at hpos; exact absurd hpos (by decide))⟩
+      (fun hpos _ => by change 0 < (0#u64 : U64).val at hpos; exact absurd hpos (by decide))⟩
 
 private theorem plan_again_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -81,10 +81,10 @@ private theorem plan_again_flag_facts {B E : Type}
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       p.seq.val + p.text.val = at0.val) ∧
     p.flags.val.testBit 4 = true := by
-  have hbase : (TcpEffect.planAgainBaseFlags text).val.testBit 2 = false ∧
-      (TcpEffect.planAgainBaseFlags text).val.testBit 1 = false ∧
-      (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false ∧
-      (TcpEffect.planAgainBaseFlags text).val.testBit 4 = true := by
+  have hbase : (TcpEffect.planAgainBaseFlags c start text).val.testBit 2 = false ∧
+      (TcpEffect.planAgainBaseFlags c start text).val.testBit 1 = false ∧
+      (TcpEffect.planAgainBaseFlags c start text).val.testBit 0 = false ∧
+      (TcpEffect.planAgainBaseFlags c start text).val.testBit 4 = true := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
@@ -122,10 +122,16 @@ theorem plan_limited_transmit_flag_facts {B E : Type}
     p.flags.val.testBit 4 = true := by
   match (TcpEffect.plan_limited_transmit_effect bR bM eR eM c u (some p)).mp h with
   | .planned .. =>
-    exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
-      (fun hb => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
-      (fun hb _ _ => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
-      or_bit_true_left ack_bit4_true⟩
+    dsimp only
+    split
+    · exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
+        (fun hb => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
+        (fun hb _ _ => absurd hb (by rw [or_bit_false ack_bit0_false psh_bit0_false]; decide)),
+        or_bit_true_left ack_bit4_true⟩
+    · exact ⟨ack_bit2_false, ack_bit1_false,
+        (fun hb => absurd hb (by rw [ack_bit0_false]; decide)),
+        (fun hb _ _ => absurd hb (by rw [ack_bit0_false]; decide)),
+        ack_bit4_true⟩
 
 theorem plan_new_text_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -143,10 +149,10 @@ theorem plan_new_text_flag_facts {B E : Type}
   match hrun with
   | .segment (fg := fg) (fin_ok := hfg) _ =>
     obtain rfl := output.Planned.Segment.inj hout
-    have hbase : (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 2 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 0 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 4 = true := by
+    have hbase : (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 2 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 0 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 4 = true := by
       split
       · exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
           or_bit_false ack_bit0_false psh_bit0_false, or_bit_true_left ack_bit4_true⟩
@@ -526,11 +532,9 @@ Every planner that plans text sets PSH (`ACK | PSH`, or `ACK` only when it plans
 `plan_again`, `plan_new_text`, the persist probe, Limited Transmit, the ECN-held text and the
 first resend; the SYN, the FIN alone, the keep-alive and `plan_ack` plan no text. -/
 
-/-- A plan with text has PSH. -/
-def PshOk (pl : output.Plan) : Prop := 0 < pl.text.val → pl.flags.val.testBit 3 = true
-
-theorem pshOk_zero {pl : output.Plan} (t : pl.text = 0#u64) : PshOk pl := by
-  intro hpos
+theorem pshOk_zero {B E : Type} {c : conn.Conn B E} {pl : output.Plan} (t : pl.text = 0#u64) :
+    PshOk c pl := by
+  intro hpos _
   rw [t] at hpos
   exact absurd hpos (by decide)
 
@@ -545,42 +549,78 @@ theorem psh_sel {text : U64} {fl : U8}
   · rw [← ok_inj hfl]; exact ackPsh_bit3
   · rename_i hn; exact absurd (show text > 0#u64 from hpos) hn
 
-private theorem psh_again {B E : Type}
+private theorem psh_bit3 : arrive.PSH.val.testBit 3 = true := by rw [arrive.PSH_eq]; decide
+private theorem ack_bit3 : arrive.ACK.val.testBit 3 = false := by rw [arrive.ACK_eq]; decide
+private theorem fin_bit3 : arrive.FIN.val.testBit 3 = false := by rw [arrive.FIN_eq]; decide
+
+/-- Ordinary new text pushes exactly when the segment takes the last unsent octet. -/
+theorem psh_new_text_flags (unsent text : U64) (fin : Bool) :
+    (TcpEffect.planNewTextFlags unsent text fin).val.testBit 3 = true ↔
+      0 < text.val ∧ unsent.val ≤ text.val := by
+  unfold TcpEffect.planNewTextFlags
+  cases fin <;> simp only [Bool.false_eq_true, ↓reduceIte, UScalar.val_or, Nat.testBit_or,
+    fin_bit3, Bool.or_false] <;> split <;>
+      simp_all [psh_bit3, ack_bit3, ge_iff_le, UScalar.le_equiv, UScalar.lt_equiv]
+
+/-- Ordinary new text in `plan_new_tx` pushes exactly when the segment takes the last unsent octet. -/
+theorem psh_new_tx_flags (unsent text : U64) (fin : Bool) :
+    (TcpEffect.planNewTxFlags unsent text fin).val.testBit 3 = true ↔
+      0 < text.val ∧ unsent.val ≤ text.val := by
+  unfold TcpEffect.planNewTxFlags
+  cases fin <;> simp only [Bool.false_eq_true, ↓reduceIte, UScalar.val_or, Nat.testBit_or,
+    fin_bit3, Bool.or_false] <;> split <;>
+      simp_all [psh_bit3, ack_bit3, ge_iff_le, UScalar.le_equiv, UScalar.lt_equiv]
+
+/-- A retransmission pushes exactly when its text reaches the end of the queue. -/
+theorem psh_again_iff {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (start text : U64) (p : output.Plan)
-    (h : output.Conn.plan_again bR bM eR eM c start text = ok p) : PshOk p := by
-  have hbase : PshOk { seq := start, text := text, flags := TcpEffect.planAgainBaseFlags text } := by
+    (h : output.Conn.plan_again bR bM eR eM c start text = ok p) :
+    p.flags.val.testBit 3 = true ↔
+      0 < p.text.val ∧ (TcpEffect.planAgainEnd c).val ≤ p.seq.val + p.text.val := by
+  have base : (TcpEffect.planAgainBaseFlags c start text).val.testBit 3 = true ↔
+      0 < text.val ∧ (TcpEffect.planAgainEnd c).val ≤ start.val + text.val := by
     unfold TcpEffect.planAgainBaseFlags
-    split
-    · exact fun _ => ackPsh_bit3
-    · rename_i hno
-      intro hp
-      exact absurd (show text > 0#u64 from hp) hno
+    split <;> simp_all [psh_bit3, ack_bit3, UScalar.lt_equiv]
   match (TcpEffect.plan_again_effect bR bM eR eM c start text p).mp h with
-  | .not_sent .. => exact hbase
+  | .not_sent .. => exact base
   | .sent (finAt := finAt) (endSeq := endSeq) .. =>
-    cases (decide (endSeq = finAt) && TcpEffect.finFits c finAt) with
-    | true =>
-      simp only [TcpEffect.planAgainFlags]
-      exact fun hp => or_bit_true_left (hbase hp)
-    | false =>
-      simp only [TcpEffect.planAgainFlags]
-      exact hbase
+    cases (decide (endSeq = finAt) && TcpEffect.finFits c finAt) <;>
+      simpa only [TcpEffect.planAgainFlags, UScalar.val_or, Nat.testBit_or, fin_bit3, Bool.or_false]
+        using base
 
+theorem psh_again {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (start text : U64) (p : output.Plan)
+    (h : output.Conn.plan_again bR bM eR eM c start text = ok p) : PshOk c p := by
+  intro pos edge
+  apply (psh_again_iff bR bM eR eM c start text p h).mpr
+  refine ⟨pos, le_trans ?_ edge⟩
+  simp only [TcpEffect.planAgainEnd, TcpEffect.greater_val, TcpLayerTopTimersBurstSent.sat_add_val,
+    Library.cast_usize_u64_val, textStart, conn.Conn.send]
+  have one : (1#u64 : U64).val = 1 := rfl
+  omega
+
+/-- Limited transmit also tests the actual unsent argument. -/
 theorem psh_limited_transmit {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (u : U64) (p : output.Plan)
-    (h : output.Conn.plan_limited_transmit bR bM eR eM c u = ok (some p)) : PshOk p := by
+    (h : output.Conn.plan_limited_transmit bR bM eR eM c u = ok (some p)) :
+    p.seq = c.incarnation.send.next ∧ (p.flags.val.testBit 3 = true ↔ u.val ≤ p.text.val) := by
   match (TcpEffect.plan_limited_transmit_effect bR bM eR eM c u (some p)).mp h with
-  | .planned .. => exact fun _ => ackPsh_bit3
+  | .planned .. =>
+    refine ⟨rfl, ?_⟩
+    dsimp only
+    split <;> simp_all [psh_bit3, ack_bit3, ge_iff_le, UScalar.le_equiv]
 
 theorem psh_resend {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
-    (h : output.Conn.plan_resend bR bM eR eM c = ok (some p)) : PshOk p := by
+    (h : output.Conn.plan_resend bR bM eR eM c = ok (some p)) : PshOk c p := by
   match (TcpEffect.plan_resend_effect bR bM eR eM c (some p)).mp h with
   | .lost (lost_ok := hlost) .. =>
     match (TcpEffect.plan_lost_effect bR bM eR eM c (some p)).mp hlost with
@@ -588,16 +628,16 @@ theorem psh_resend {B E : Type}
       exact psh_again bR bM eR eM _ _ _ p hp0
   | .first (first_ok := hfirst) .. =>
     match (TcpEffect.plan_first_effect bR bM eR eM c (some p)).mp hfirst with
-    | .probe .. => exact fun _ => ackPsh_bit3
+    | .probe .. => exact fun _ _ => ackPsh_bit3
     | .planned (again_ok := hp0) .. =>
       exact psh_again bR bM eR eM _ _ _ p hp0
 
-/-- A path-MTU repair with text carries PSH: `plan_again`'s flags, FIN cleared or kept. -/
+/-- Clearing FIN on a path repair preserves the push bit. -/
 theorem psh_path_retry {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
-    (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : PshOk p := by
+    (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : PshOk c p := by
   obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | @data fin raw _ again result =>
@@ -611,10 +651,10 @@ theorem psh_path_retry {B E : Type}
     | none =>
       simp only [TcpEffect.pathRetryDataPlan, Option.isNone_none, ↓reduceIte] at result
       subst result
-      intro hpos
+      intro hpos edge
       have nf3 : ((~~~ arrive.FIN : U8).val.testBit 3) = true := by rw [arrive.FIN_eq]; decide
       change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 3) = true
-      rw [UScalar.val_and, Nat.testBit_and, hraw hpos, nf3]
+      rw [UScalar.val_and, Nat.testBit_and, hraw hpos edge, nf3]
       rfl
   | fin _ _ _ empty _ _ _ _ => exact pshOk_zero empty
 

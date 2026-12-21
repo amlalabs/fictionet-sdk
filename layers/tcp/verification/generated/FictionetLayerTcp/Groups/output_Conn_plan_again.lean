@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_PSH
@@ -48,8 +49,13 @@ def output.Conn.plan_again
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self «at»
       ok ((i = «at») && b)
+  let i ← lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+  let i1 ← seq.max64 self.incarnation.send.una i
+  let i2 ← lift (UScalar.cast .U64 self.send_buffer.len)
+  let text_end ← lift (core.num.U64.saturating_add i1 i2)
+  let i3 ← start + text
   let flags ←
-    if text > 0#u64
+    if (text > 0#u64) && (i3 >= text_end)
     then ok (arrive.ACK ||| arrive.PSH)
     else ok arrive.ACK
   if fin

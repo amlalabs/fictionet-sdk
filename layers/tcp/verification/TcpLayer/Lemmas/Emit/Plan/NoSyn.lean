@@ -71,22 +71,34 @@ theorem bit1_with_fin (f : U8) (fg : Bool) (h : f.val.testBit 1 = false) :
   · exact h
   · exact bit1_or_fin f h
 
-theorem bit1_new_text (t : U64) (fg : Bool) :
-    (TcpEffect.planNewTextFlags t fg).val.testBit 1 = false := by
+theorem bit1_base_cond (b : Bool) :
+    (if b then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false := by
+  cases b
+  · exact bit1_ack
+  · exact bit1_ack_psh
+
+theorem bit1_new_text (u t : U64) (fg : Bool) :
+    (TcpEffect.planNewTextFlags u t fg).val.testBit 1 = false := by
   unfold TcpEffect.planNewTextFlags
-  exact bit1_with_fin _ fg (bit1_base t)
+  exact bit1_with_fin _ fg (bit1_base_cond _)
 
-theorem bit1_new_tx (t : U64) (fg : Bool) :
-    (TcpEffect.planNewTxFlags t fg).val.testBit 1 = false := by
+theorem bit1_new_tx (u t : U64) (fg : Bool) :
+    (TcpEffect.planNewTxFlags u t fg).val.testBit 1 = false := by
   unfold TcpEffect.planNewTxFlags
-  exact bit1_with_fin _ fg (bit1_base t)
+  exact bit1_with_fin _ fg (bit1_base_cond _)
 
-theorem bit1_again (fg : Bool) (t : U64) :
-    (TcpEffect.planAgainFlags fg t).val.testBit 1 = false := by
+theorem bit1_again {B E : Type} (c : conn.Conn B E) (start t : U64) (fg : Bool) :
+    (TcpEffect.planAgainFlags c start t fg).val.testBit 1 = false := by
   unfold TcpEffect.planAgainFlags TcpEffect.planAgainBaseFlags
   cases fg
-  · exact bit1_base t
-  · exact bit1_or_fin _ (bit1_base t)
+  · dsimp only
+    split
+    · exact bit1_ack_psh
+    · exact bit1_ack
+  · dsimp only
+    split
+    · exact bit1_or_fin _ bit1_ack_psh
+    · exact bit1_or_fin _ bit1_ack
 
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -97,8 +109,8 @@ theorem plan_again_no_syn (c : conn.Conn B E) (start text : U64) (pl : output.Pl
     (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) :
     pl.flags.val.testBit 1 = false := by
   match (TcpEffect.plan_again_effect iR iM eR eM c start text pl).mp h with
-  | .not_sent .. => exact bit1_again false text
-  | .sent .. => exact bit1_again _ text
+  | .not_sent .. => exact bit1_again c start text false
+  | .sent .. => exact bit1_again c start text _
 
 theorem plan_ack_no_syn (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : NoSynText pl := by
@@ -124,8 +136,9 @@ theorem plan_first_no_syn (c : conn.Conn B E) (pl : output.Plan)
 
 theorem plan_limited_transmit_no_syn (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) : NoSynText pl := by
-  obtain ⟨_, _, flags, _⟩ := TcpLayerSegmentOut.plan_limited_transmit_ok iR iM eR eM c u pl h
-  exact noSyn_of_bit _ (by rw [flags]; exact bit1_ack_psh)
+  match (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u (some pl)).mp h with
+  | .planned .. =>
+    exact noSyn_of_bit _ (by dsimp only; split <;> [exact bit1_ack_psh; exact bit1_ack])
 
 theorem plan_ecn_hold_no_syn (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : NoSynText pl := by
@@ -177,7 +190,7 @@ theorem plan_new_tx_no_syn (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : 
       exact plan_ecn_hold_no_syn iR iM eR eM c u pl hecn
     | .send .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact noSyn_of_bit _ (bit1_new_tx _ _)
+      exact noSyn_of_bit _ (bit1_new_tx _ _ _)
     | .zero_text (tail_run := htail) .. => exact handle_tail htail heq
     | .held_by_ep (tail_run := htail) .. => exact handle_tail htail heq
   exact handle_tx ((TcpEffect.plan_new_tx_effect iR iM eR eM c u counted (.Segment pl)).mp hs) rfl
@@ -191,7 +204,7 @@ theorem plan_new_text_no_syn (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
     match hrun with
     | .segment .. =>
       have e := output.Planned.Segment.inj heq; subst e
-      exact noSyn_of_bit _ (bit1_new_text _ _)
+      exact noSyn_of_bit _ (bit1_new_text _ _ _)
     | .persist .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact noSyn_of_bit _ bit1_ack_psh

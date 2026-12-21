@@ -92,7 +92,7 @@ theorem placed_syn {c : conn.Conn B E} {flags : U8} {pl : output.Plan}
 /-- A FIN sent again goes only where it fits. -/
 theorem placed_again {c : conn.Conn B E} {start text : U64} {pl : output.Plan}
     (run : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinPlaced c pl := by
-  have base : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+  have base : (TcpEffect.planAgainBaseFlags c start text).val.testBit 0 = false := by
     unfold TcpEffect.planAgainBaseFlags
     split
     · exact ackPsh_clear
@@ -186,9 +186,10 @@ theorem placed_new_tx {c : conn.Conn B E} {u : U64} {counted : Bool} {pl : outpu
     | false =>
       refine placed_of_bit0 ?_
       unfold TcpEffect.planNewTxFlags
-      by_cases pos : text > 0#u64
-      · simp only [pos, ↓reduceIte, Bool.false_eq_true]; exact ackPsh_clear
-      · simp only [pos, ↓reduceIte, Bool.false_eq_true]; exact ack_clear
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      split
+      · exact ackPsh_clear
+      · exact ack_clear
   | .zero_text (tail_run := run) .. => exact tail run rfl
   | .held_by_ep (tail_run := run) .. => exact tail run rfl
 
@@ -206,9 +207,10 @@ theorem placed_new_text {c : conn.Conn B E} {u text : U64} {pl : output.Plan}
       | false =>
         refine placed_of_bit0 ?_
         unfold TcpEffect.planNewTextFlags
-        by_cases pos : text > 0#u64
-        · simp only [pos, ↓reduceIte, Bool.false_eq_true]; exact ackPsh_clear
-        · simp only [pos, ↓reduceIte, Bool.false_eq_true]; exact ack_clear
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        split
+        · exact ackPsh_clear
+        · exact ack_clear
     | .persist .. =>
       obtain rfl := output.Planned.Segment.inj same
       exact placed_of_bit0 ackPsh_clear
@@ -234,7 +236,10 @@ theorem placed_new {c : conn.Conn B E} {pl : output.Plan}
       refine placed_of_bit0 ?_
       generalize same : some pl = out at limited
       cases (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u out).mp limited <;> cases same
-      exact ackPsh_clear
+      dsimp only
+      split
+      · exact ackPsh_clear
+      · exact ack_clear
     | .initial (initial_ok := initial) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp initial with
       | .cold_tx (tx_ok := tx) .. => exact placed_new_tx iR iM eR eM ends tx

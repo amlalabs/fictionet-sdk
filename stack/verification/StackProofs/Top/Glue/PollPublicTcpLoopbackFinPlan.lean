@@ -57,7 +57,7 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
   have text : output.Conn.plan_new_text bRef bMut eRef eMut row 0#u64 0#u64 =
       ok (.Segment plan) := by
     have planEq : output.Plan.mk row.incarnation.send.next 0#u64
-        (TcpEffect.planNewTextFlags 0#u64 true) = plan := rfl
+        (TcpEffect.planNewTextFlags 0#u64 0#u64 true) = plan := rfl
     rw [← planEq]
     exact (TcpEffect.plan_new_text_effect bRef bMut eRef eMut _ _ _ _).2 (.segment go (by decide))
   have noAckOnly : ¬ (row.incarnation.send.fin = .None ∧ row.incarnation.keep_alive_owed = .No) := by

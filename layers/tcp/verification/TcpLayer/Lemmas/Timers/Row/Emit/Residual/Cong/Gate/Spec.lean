@@ -100,8 +100,8 @@ private theorem plan_again_fin {B E : Type}
       exact ⟨finAt, hsent, rfl, rfl, hv.symm.trans (congrArg UScalar.val heq)⟩
     | false =>
       exfalso
-      have hfl : TcpEffect.planAgainFlags (decide (endSeq = finAt) && TcpEffect.finFits c finAt) text =
-          TcpEffect.planAgainBaseFlags text := by
+      have hfl : TcpEffect.planAgainFlags c start text (decide (endSeq = finAt) && TcpEffect.finFits c finAt) =
+          TcpEffect.planAgainBaseFlags c start text := by
         rw [hfg]; rfl
       dsimp only at hfin
       rw [hfl] at hfin

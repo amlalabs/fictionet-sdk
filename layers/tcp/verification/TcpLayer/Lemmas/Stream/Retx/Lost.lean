@@ -350,7 +350,7 @@ theorem plan_lost_below_edge {B E : Type}
     have planned : pl.seq = hs ∧ pl.text = text ∧
         (pl.flags.val.testBit 0 = true →
           ∃ at0, c.incarnation.send.fin = .Sent at0 ∧ hs.val + text.val = at0.val) := by
-      have hbase : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+      have hbase : (TcpEffect.planAgainBaseFlags c hs text).val.testBit 0 = false := by
         unfold TcpEffect.planAgainBaseFlags
         split
         · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide

@@ -311,15 +311,12 @@ private theorem plan_again_total_local {B E : Type}
     (hsum : start.val + text.val ≤ UScalar.max .U64) :
     ∃ p : output.Plan, output.Conn.plan_again bR bM eR eM row start text = ok p ∧
       p.seq = start ∧ p.text = text := by
+  obtain ⟨s, hs, _⟩ := Library.add_ok start text hsum
   cases hsf : row.incarnation.send.fin with
-  | None =>
+  | None | Queued =>
     exact ⟨_, (plan_again_effect bR bM eR eM row start text _).mpr
-      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl, rfl⟩
-  | Queued =>
-    exact ⟨_, (plan_again_effect bR bM eR eM row start text _).mpr
-      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl, rfl⟩
+      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf) hs), rfl, rfl⟩
   | Sent finAt =>
-    obtain ⟨s, hs, _⟩ := Library.add_ok start text hsum
     exact ⟨_, (plan_again_effect bR bM eR eM row start text _).mpr (.sent hsf hs), rfl, rfl⟩
 
 /-- Pure bounds on the packet returned by `Flight::oversized` (no `FlightWf` required). -/

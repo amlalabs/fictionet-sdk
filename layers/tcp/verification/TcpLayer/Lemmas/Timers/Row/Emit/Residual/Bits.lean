@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
@@ -129,6 +130,12 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section PlanNoRst
 
+/-- A plan that includes the last queued octet pushes its text. -/
+def PshOk {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  0 < pl.text.val →
+  TcpLayerTopInv.textStart c + c.send_buffer.len.val ≤ pl.seq.val + pl.text.val →
+    pl.flags.val.testBit 3 = true
+
 /-- **Planner flag and origin facts** proved unconditionally for every segment returned by
 `output.Conn.plan`, `plan_row` (`flags = 1#u8`), and `Layer.prepare` (`s'.prepared = .Row at_`):
 1. `no_rst`: bit 2 (`RST`) is never set;
@@ -167,9 +174,8 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
   /-- A SYN-SENT plan is the SYN at SND.NXT = ISS (`plan_syn`, output.rs): in SYN-SENT
   `plan_ack` plans nothing. -/
   synSent_next_iss : c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss
-  /-- A plan with text carries PSH (RFC 9293 section 3.9.1.2): every planner that plans text
-  sets `ACK | PSH`. -/
-  psh_of_text : 0 < pl.text.val → pl.flags.val.testBit 3 = true
+  /-- RFC 9293 section 3.9.1.2. Push the end of the queued text. -/
+  psh_of_text : PshOk c pl
 
 export TcpEffect (fin_goes_sent_le)
 

@@ -88,10 +88,10 @@ private theorem plan_new_tx_flag_facts {B E : Type}
   match (TcpEffect.plan_new_tx_effect bR bM eR eM c u counted (.Segment pl)).mp h with
   | .ecn_hold _ hecn => exact plan_ecn_hold_flag_facts bR bM eR eM c u pl hecn
   | .send (text := text) (fin := fin) _ _ _ _ _ _ _ hfg _ =>
-    have hbase : (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 2 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 0 = false ∧
-        (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 4 = true := by
+    have hbase : (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 2 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 0 = false ∧
+        (if (text > 0#u64) && (text >= u) then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 4 = true := by
       split
       · exact ⟨or_bit2_false ack_bit2_false psh_bit2_false, or_bit_false ack_bit1_false psh_bit1_false,
           or_bit_false ack_bit0_false psh_bit0_false, or_bit_true_left ack_bit4_true⟩
@@ -378,9 +378,9 @@ theorem plan_psh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) : PshOk pl := by
+    (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) : PshOk c pl := by
   have ackTail : ∀ (c1 : conn.Conn B E) (o : Option output.Plan),
-      output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk pl := by
+      output.Conn.plan_ack bR bM eR eM c1 = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk c pl := by
     intro c1 o ho ht
     rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with
@@ -390,7 +390,7 @@ theorem plan_psh {B E : Type}
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1
   have synTail : ∀ (fl : U8), fl.val.testBit 2 = false → fl.val.testBit 0 = false →
       fl.val.testBit 1 = true → ∀ (o : Option output.Plan),
-      output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk pl := by
+      output.Conn.plan_syn bR bM eR eM c fl = ok o → output.segment_or_nothing o = ok (.Segment pl) → PshOk c pl := by
     intro fl h2 h0 h1 o ho ht
     rw [TcpEffect.segment_or_nothing_eq] at ht
     cases o with

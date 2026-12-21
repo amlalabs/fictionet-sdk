@@ -157,7 +157,7 @@ theorem plan_row_flag_facts {B E : Type}
            fun hsr h0 => by rw [hrest_eqs.2.2.2]; exact hpl_f.synRecv_fin_empty (hrest_eqs.1.symm.trans hsr) h0,
            fun h0 at0 hs => by rw [hrest_eqs.2.1] at hs ⊢; exact hpl_f.fin_sent_fresh h0 at0 hs,
            fun hss => by rw [hrest_eqs.2.1]; exact hpl_f.synSent_next_iss (hrest_eqs.1.symm.trans hss),
-           hpl_f.psh_of_text⟩
+           fun hp he => hpl_f.psh_of_text hp (by unfold TcpLayerTopInv.textStart at he ⊢; dsimp only [conn.Conn.send] at he ⊢; rw [hrest_eqs.2.1, hrest_eqs.2.2.2] at he; exact he)⟩
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hrun
         case' pos =>
@@ -202,7 +202,7 @@ theorem plan_row_flag_facts {B E : Type}
                 fun hsr h0 => by rw [hsh] at hsr ⊢; exact hrest_f.synRecv_fin_empty hsr h0,
                 fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs,
                 fun hss => by rw [hsh] at hss ⊢; exact hrest_f.synSent_next_iss hss,
-                hrest_f.psh_of_text⟩
+                (by rw [hsh]; exact hrest_f.psh_of_text)⟩
                 (by rw [hsh]; exact hrest_h) hrun (by exact clk_ge hclkE)
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun

@@ -33,8 +33,8 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- Segment flags emitted by `plan_new_text` when sending `text` bytes or a FIN. -/
-def planNewTextFlags (text : U64) (fg : Bool) : U8 :=
-  let base := if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK
+def planNewTextFlags (unsent text : U64) (fg : Bool) : U8 :=
+  let base := if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK
   if fg then base ||| arrive.FIN else base
 
 /-- Guard for emitting a persist window probe in `plan_new_text`. -/
@@ -55,7 +55,7 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (send_seg : (decide (text > 0#u64) || fg) = true) :
       PlanNewTextRun self unsent text (.Segment
-        { seq := self.incarnation.send.next, text := text, flags := planNewTextFlags text fg })
+        { seq := self.incarnation.send.next, text := text, flags := planNewTextFlags unsent text fg })
   /-- No text or FIN to send, and the persist guard holds: emit a window probe. -/
   | persist {fg persistReached : Bool} {fits : U64}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
@@ -151,10 +151,10 @@ theorem PlanNewTextRun.det {self : conn.Conn B E} {unsent text : U64}
     rw [ha1, Result.ok.injEq] at ha2; cases ha2
   | .no_ack .., .no_ack .. => rfl
 
-private theorem segmentFlags_eq (text : U64) :
-    (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
-      ok (if text > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
-  by_cases h : text > 0#u64 <;> simp [h]
+private theorem segmentFlags_eq (unsent text : U64) :
+    (if (text > 0#u64) && (text >= unsent) then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) =
+      ok (if (text > 0#u64) && (text >= unsent) then arrive.ACK ||| arrive.PSH else arrive.ACK) := by
+  split <;> rfl
 
 private theorem persistGuard_eq (self : conn.Conn B E) (unsent : U64) (persistReached : Bool) :
     (((persistReached && (self.incarnation.send.max = self.incarnation.send.una)) &&
