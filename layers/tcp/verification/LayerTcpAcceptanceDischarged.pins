@@ -171,7 +171,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.SendLocal 4991950576636889311
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.SendMore 11469005779003843839
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.SendMss 11102669509534607327
 spec TcpProtoSpec.Core.SendRules TcpProtoSpec.SendOk 9317662832075878480
-spec TcpProtoSpec.Core.SendRules TcpProtoSpec.SendRules 11905650171021440867
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.SendRules 14950660860286278840
 spec TcpProtoSpec.Core.SendRules TcpProtoSpec.SendSequenceOk 12385354119375436039
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.SendUrgentOk 3825064087738100773
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.SentOctet 6389581922169352881
@@ -272,6 +272,7 @@ spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.effectiveRcvWnd 15840794545370819
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.effectiveShift 14290822190078626660
 spec TcpProtoSpec.Endpoint.RetryClocks TcpProtoSpec.effectiveTransmissions 6455256222518253306
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.effectiveWindow 225093011275640392
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.emptySeq 1087370742848913080
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.ended 6824014788065013450
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.endsWith 6635034216690003999
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.entersEstablished 264862209149553079

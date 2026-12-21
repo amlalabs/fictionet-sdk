@@ -1525,7 +1525,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.sourceQuench 2775564954628
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.type 13231997468147133928
 
 theorem TcpLayerSegmentOut.segment_out_rfc
-statement 3394526627
+statement 575841063
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
