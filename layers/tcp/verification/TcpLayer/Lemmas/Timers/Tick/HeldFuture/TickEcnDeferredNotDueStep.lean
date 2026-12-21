@@ -236,7 +236,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     dsimp only [Fld.holds] at h ⊢
     simp only [appendOwn_agreed, appendOwn_entries, entries] at h ⊢
     obtain ⟨k1, k2⟩ := h hft
-    refine ⟨fun ha => ?_, fun hst hna i s n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+    refine ⟨fun ha => ?_, fun hst hna i s n hi hget hck hss honce y hy1 hy2 hocc => ?_⟩
     · obtain ⟨h1, h2, i, s, n, hi, hget, hs_at, hss, honce, hocc⟩ := k1 ha
       refine ⟨h1, h2, i, s, n, by simp; omega, by rwa [List.getElem?_append_left hi], hs_at,
         by rwa [List.take_append_of_le_length (Nat.le_of_lt hi)],
@@ -246,7 +246,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rw [List.getElem?_append_left hilt] at hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
       have honce0 := (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by dsimp only [release] at h; cases h) hilt).mp honce
-      rcases k2 hst hna i s n hilt hget hss honce0 y hy1 hy2 hocc with
+      rcases k2 hst hna i s n hilt hget (karnCookie_prefix hck) hss honce0 y hy1 hy2 hocc with
         ⟨k, tk, rk, hik, hklt, hkt⟩ | ⟨k, e', hik, hklt, hke, hmat⟩
       · exact Or.inl ⟨k, tk, rk, hik, by simp; omega, by rwa [List.getElem?_append_left hklt]⟩
       · exact Or.inr ⟨k, e', hik, by simp; omega, by rwa [List.getElem?_append_left hklt],

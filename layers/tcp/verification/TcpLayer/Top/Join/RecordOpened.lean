@@ -187,7 +187,7 @@ theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
         cases e with
         | sent y m => exact ((step _ rfl).1 _ _ rfl).elim
         | received r m =>
-          obtain ⟨p, tag, net, s, sm, y, my, peerMss, localMss, l, _, _, _, _, _, _, _, _, _, holds, _⟩ :=
+          obtain ⟨p, tag, net, s, sm, y, my, peerMss, irs, localMss, l, _, _, _, _, _, _, _, _, _, holds, _⟩ :=
             reads.2.cookieOpensOk.1 i nm x r m atLog evEq
           exact (free _ holds).elim
         | _ => cases okEv
