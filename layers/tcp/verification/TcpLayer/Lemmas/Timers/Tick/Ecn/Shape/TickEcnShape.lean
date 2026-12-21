@@ -242,7 +242,7 @@ theorem tick_ecn_shape_native_exact
   subst hr1
   have hfar : ¬ idleUtAtFar
       ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now :=
-    fun hf => hnlt hf.2.2.2.2.2.1
+    fun hf => hnlt hf.2.2.2.2.2.2.1
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake
     ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM

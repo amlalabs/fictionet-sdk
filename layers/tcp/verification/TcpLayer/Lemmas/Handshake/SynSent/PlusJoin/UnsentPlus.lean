@@ -325,7 +325,7 @@ private theorem arrive_synSent_unsent_due_plus
     (synSent_unsent_idle_far steppedReads s0Rows s0NB hslot_s0 hss unaMax).1
   have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
     ⟨fun hh => by rw [hutFar] at hh; exact (Nat.lt_irrefl _) hh.2,
-      fun ⟨_, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt,
+      fun ⟨_, _, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt,
       TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible s0NB hslot_s0
         (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
   have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock :=
@@ -510,13 +510,13 @@ private theorem arrive_synSent_unsent_due_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
-        s0.clock p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) noIdle
+        s0.clock p1 p10 noIdle
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI'))
       obtain ⟨hk, _⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
-        rowI s0.clock p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hI'
+        rowI s0.clock p1 p10 hI'
       have idleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
       have f1 := idleFields.state
       have f3 := idleFields.ends

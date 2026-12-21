@@ -166,7 +166,11 @@ private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.settings.u
     userTimeoutDeadline c =
       if c.incarnation.send.window = 0#u64 ∧ b2 = true ∧ c.incarnation.send.iss.val < c.incarnation.send.una.val then seq.FAR.val
       else if c.incarnation.send.una.val < c.incarnation.send.max.val then
-        min (c.incarnation.outstanding_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
+        if TcpEffect.halfOpenPassive c = true then
+          if c.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
+          else max (min (c.incarnation.outstanding_since.val + c.settings.user_timeout_ms.val) seq.FAR.val)
+            c.incarnation.timers.retransmit.val
+        else min (c.incarnation.outstanding_since.val + c.settings.user_timeout_ms.val) seq.FAR.val
       else if c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.incarnation.probes_unanswered.val then
         max (min (c.incarnation.last_heard.val + c.settings.user_timeout_ms.val) seq.FAR.val)
             (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
@@ -216,7 +220,11 @@ theorem user_timeout_deadline_spec {B E : Type}
         by_cases hmax : c.incarnation.send.una.val < c.incarnation.send.max.val
         · have hgt : c.incarnation.send.max > c.incarnation.send.una :=
             (UScalar.lt_equiv _ _).mpr hmax
-          simp only [hgt, hmax, ↓reduceIte, sat_add_u64_val_far]
+          simp only [hgt, hmax, ↓reduceIte]
+          by_cases hho : TcpEffect.halfOpenPassive c = true
+          · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+            split_ifs <;> simp only [TcpEffect.greater_val, sat_add_u64_val_far]
+          · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_u64_val_far]
         · have hngt : ¬ (c.incarnation.send.max > c.incarnation.send.una) := by
             intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
           simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
@@ -253,7 +261,11 @@ theorem user_timeout_deadline_spec {B E : Type}
           by_cases hmax : c.incarnation.send.una.val < c.incarnation.send.max.val
           · have hgt : c.incarnation.send.max > c.incarnation.send.una :=
               (UScalar.lt_equiv _ _).mpr hmax
-            simp only [hgt, hmax, ↓reduceIte, sat_add_u64_val_far]
+            simp only [hgt, hmax, ↓reduceIte]
+            by_cases hho : TcpEffect.halfOpenPassive c = true
+            · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+              split_ifs <;> simp only [TcpEffect.greater_val, sat_add_u64_val_far]
+            · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_u64_val_far]
           · have hngt : ¬ (c.incarnation.send.max > c.incarnation.send.una) := by
               intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
             simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]

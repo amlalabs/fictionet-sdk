@@ -92,7 +92,9 @@ theorem sent_walk {B E : Type}
      (c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val) →
      IdleDeadlineOk c →
      PlanFacts c built.plan →
+     (c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8) →
      SentRowProgress now c c1 built.plan) := by
+  have hsent_run := h
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle _hs2_lka
@@ -273,7 +275,7 @@ theorem sent_walk {B E : Type}
     rw [sent_finish_state s5_st beforeArm.1 hs6_op tailShape.2.1 tailShape.1]
     exact hs3_fin finBit synRecv
   refine ⟨⟨end1, hcur, htimer, hcount, hestablished, hfinState⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
-    hut_ms hidle hpf => ?_⟩
+    hut_ms hidle hpf hno_fin => ?_⟩
   as_aux_lemma =>
     have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
     obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
@@ -322,6 +324,39 @@ theorem sent_walk {B E : Type}
           have kept : self5.settings = c.settings := by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
           exact congrArg (·.keep_alive_intvl_ms)
             ((sent_tup_settings iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun).trans kept))
+        (by
+          obtain ⟨hho_c1, _⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
+          obtain ⟨hc1_eq, hs7_e, _, _, _, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+          have hs6_eq : self6.incarnation.state = c_pre6.incarnation.state ∧
+              self6.incarnation.opened = c_pre6.incarnation.opened ∧
+              self6.incarnation.send.fin = c_pre6.incarnation.send.fin := by
+            cases idle
+            · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op; exact ⟨rfl, rfl, rfl⟩
+            · simp only [↓reduceIte] at hs6_op; rw [TcpEffect.arm_idle_eq] at hs6_op; obtain rfl := ok_inj hs6_op; exact ⟨rfl, rfl, rfl⟩
+          have hc1_ho : TcpEffect.halfOpenPassive c1 = TcpEffect.halfOpenPassive c_pre6 := by
+            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+              TcpLayerReturnsToListen.noFin
+            rw [hc1_eq, hs7_e, hs6_eq.1, hs6_eq.2.1, hs6_eq.2.2]
+          exact hc1_ho.symm.trans hho_c1)
+        (by
+          obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
+          obtain ⟨hc1_eq, hs7_e, _, _, _, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+          have hs6_rt : self6.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+            cases idle
+            · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
+            · simp only [↓reduceIte] at hs6_op; rw [TcpEffect.arm_idle_eq] at hs6_op; obtain rfl := ok_inj hs6_op; rfl
+          have hc1_rt : c1.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+            rw [hc1_eq, hs7_e, hs6_rt]
+          rwa [hc1_rt] at hrt_c1)
+        (by
+          have htm_tup := htup_all.2.1.1
+          have hpre_tm : c_pre6.incarnation.timers.retransmit = c_tup.incarnation.timers.retransmit := by
+            change self6_cold.incarnation.timers.retransmit = _
+            rw [hs6_cold_f.1]
+          rw [hpre_tm]
+          rw [s5_ret, s5_rtt] at htm_tup
+          exact htm_tup)
     have armedFar : self6.incarnation.tw_at_far = c_pre6.incarnation.tw_at_far := by
       cases idle
       · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op

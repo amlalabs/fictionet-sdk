@@ -28,6 +28,29 @@ Kinds:
 - **Goes away:** yes. To be reverted after the TCP top theorem lands. The
   R1/R2 counting beside it is a faithful reading and stays.
 
+## User timeout of a listener's half-open connection
+
+- **Does:** the user timeout does not end a connection in SYN-RECEIVED from a
+  passive OPEN (`relistens`) before its SYN,ACK has been resent
+  (`0 < retransmissionTimeouts`): the first expiry of the retransmission timer
+  resends the SYN,ACK, which then has until the next expiry to be answered
+  (`userTimeoutExpiredAt`, `TimeoutCloseOk`). After the first resend, the user
+  timeout ends the connection at the first expiry of the retransmission timer
+  at or after it, aborting to CLOSED with `Report.userTimeout`.
+- **RFC 9293 3.10.8:** "For any state if the user timeout expires, flush all
+  queues, signal the user \"error: connection aborted due to user timeout\" in
+  general and for any outstanding calls, delete the TCB, enter the CLOSED
+  state, and return."
+- **Kind:** Departs.
+- **Why:** with a user timeout shorter than the first retransmission timeout
+  (1 s), one lost ACK would leave the peer ESTABLISHED with no connection
+  behind it. Linux resends a request's SYN,ACK whatever `TCP_USER_TIMEOUT`
+  says. Shown by `passive_syn_received_user_timeout_waits_for_syn_ack_resend`,
+  `passive_syn_received_user_timeout_closes_after_syn_ack_resend`, and
+  `passive_syn_received_close_arms_user_timeout`
+  (`layers/tcp/tests/suite/connection_setup.rs`).
+- **Goes away:** no.
+
 ## Retransmit timer re-armed on every resend of SND.UNA
 
 - **Does:** every resend of the first unacknowledged octet, including a fast

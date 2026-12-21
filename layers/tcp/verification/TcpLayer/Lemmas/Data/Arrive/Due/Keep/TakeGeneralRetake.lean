@@ -133,11 +133,13 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
     (h7 : r'.send.max = r.send.max) (h8 : r'.outstanding_since = r.outstanding_since)
     (h9 : r'.keep_alive_ms = r.keep_alive_ms) (h10 : r'.probes_unanswered = r.probes_unanswered)
     (h11 : r'.last_heard = r.last_heard) (h12 : r'.keep_alive_from = r.keep_alive_from)
-    (h13 : r.rtt.rto.val ≤ r'.rtt.rto.val) :
+    (h13 : r.rtt.rto.val ≤ r'.rtt.rto.val)
+    (hno_out : r.send.max = r.send.una) :
     userTimeoutDeadline r ≤ userTimeoutDeadline r' := by
+  have hnlt : ¬ r.send.una.val < r.send.max.val := by rw [hno_out]; exact Nat.lt_irrefl _
   unfold userTimeoutDeadline
   rw [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12]
-  dsimp only
+  simp only [hnlt, ↓reduceIte]
   split_ifs <;> omega
 
 /-- An owed keep-alive has its deadline at `FAR`. -/
@@ -262,7 +264,8 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     (p9 : X.rtt.rto.val ≤ 60000)
     (p10 : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X)
     (_p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X)
-    (closingTimer : TcpEffect.isFinWait2Due marked now = TcpEffect.isFinWait2Due X now) :
+    (closingTimer : TcpEffect.isFinWait2Due marked now = TcpEffect.isFinWait2Due X now)
+    (hno_out : X.send.max = X.send.una) :
     row2.owes = X.owes ∧ row2.now = X.now ∧
     ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
     (¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) →
@@ -273,19 +276,13 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
   obtain ⟨rtt, deadline, -, hrto, hlo, -, -, hdl, hidle⟩ := hwait
   have hfar : idleUtAtFar (backed marked deadline rtt) now → idleUtAtFar X now := by
     intro h
-    unfold idleUtAtFar at h ⊢
-    change now = seq.FAR ∧ marked.settings.user_timeout_ms.val < seq.FAR.val ∧
-      HasFourTuple marked.incarnation.state ∧ marked.incarnation.state ≠ conn.State.TimeWait ∧
-      ¬ (marked.incarnation.send.window = 0#u64 ∧ marked.incarnation.probe_answered = conn.Answered.Yes ∧
-        marked.incarnation.send.iss.val < marked.incarnation.send.una.val) ∧
-      marked.incarnation.send.una.val < marked.incarnation.send.max.val ∧
-      marked.settings.user_timeout_ms.val ≤ now.val - marked.incarnation.outstanding_since.val at h
-    have e5' : marked.incarnation.state = X.incarnation.state := e5
+    unfold idleUtAtFar at h
+    have hlt : marked.incarnation.send.una.val < marked.incarnation.send.max.val := h.2.2.2.2.2.2.1
     have e6' : marked.incarnation.send = X.incarnation.send := e6
-    have e8' : marked.incarnation.probe_answered = X.incarnation.probe_answered := e8
-    have e9' : marked.incarnation.outstanding_since = X.incarnation.outstanding_since := e9
-    rw [e5', e6', e7, e8', e9'] at h
-    exact h
+    rw [e6'] at hlt
+    change X.send.una.val < X.send.max.val at hlt
+    rw [hno_out] at hlt
+    exact absurd hlt (Nat.lt_irrefl _)
   rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, _, _, ka, ut, idl, wk, hko, -, harm, hrow⟩
   · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩
     · intro h; rw [← e3] at h; exact h
@@ -326,6 +323,7 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
       · exact e11
       · exact e12
       · exact hrtoX
+      · exact hno_out
     have hXon : X.idle = conn.Idle.On := e4 ▸ hon
     subst hrow
     refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩

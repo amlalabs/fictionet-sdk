@@ -18,7 +18,7 @@ open TcpLayerTopHandshakeReclaim (withPrefix_snoc rxs_snoc_closed txs_snoc_close
   bytesSent_snoc_closed ourSyns_snoc_closed acksSpent_snoc_closed timesOk_snoc agreedOk_snoc_closed
   agreedOk_of_validTraceUntimed)
 open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt inResponse_append_next
-  userTimeoutExpiredAt_snoc_nonTxRx)
+  userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -212,7 +212,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
               Option.some.injEq, Entry.timerExpired.injEq] at hi
             subst hi
-            rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hcond.1] at hexp
+            rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hcond.1.1] at hexp
             cases hexp
           | r2ToListen =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -296,10 +296,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
               Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
             obtain ⟨rfl, _⟩ := hi
             rw [timerClose_proj_take_r2] at hexp
-            rw [userTimeoutExpiredAt_snoc_nonTxRx a tr (.timerExpired t) t
-              ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-               (fun _ h => by cases h), (fun _ h => by cases h)⟩
-              (fun _ _ h => by cases h), hcond.1] at hexp
+            rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2,
+              hcond.1.1] at hexp
             cases hexp
           | r2ToListen =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -316,13 +314,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
             rw [hsub1] at hi
             simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
               Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
-            obtain ⟨rfl, _⟩ := hi
-            rw [timerClose_proj_take_r2ToListen] at hexp
-            rw [userTimeoutExpiredAt_snoc_nonTxRx a tr (.timerExpired t) t
-              ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-               (fun _ h => by cases h), (fun _ h => by cases h)⟩
-              (fun _ _ h => by cases h), hcond.1.1] at hexp
-            cases hexp
+            cases hi.2
     -- ReportSoundOk
     · intro i ti r hi
       by_cases hilt : i < tr.length
@@ -634,7 +626,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
           simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
             Option.some.injEq, Entry.timerExpired.injEq] at hi
           subst hi
-          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hcond.1] at hexp
+          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hcond.1.1] at hexp
           cases hexp
         | r2ToListen =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -719,10 +711,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
           rw [timerClose_proj_take_r2] at hexp
-          rw [userTimeoutExpiredAt_snoc_nonTxRx a tr (.timerExpired t) t
-            ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-             (fun _ h => by cases h), (fun _ h => by cases h)⟩
-            (fun _ _ h => by cases h), hcond.1] at hexp
+          rw [userTimeoutExpiredAt_snoc_timerExpired_of_not_relistens a tr t t hcond.2,
+            hcond.1.1] at hexp
           cases hexp
         | r2ToListen =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -739,13 +729,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close_tail
           rw [hsub1] at hi
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
-          obtain ⟨rfl, _⟩ := hi
-          rw [timerClose_proj_take_r2ToListen] at hexp
-          rw [userTimeoutExpiredAt_snoc_nonTxRx a tr (.timerExpired t) t
-            ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-             (fun _ h => by cases h), (fun _ h => by cases h)⟩
-            (fun _ _ h => by cases h), hcond.1.1] at hexp
-          cases hexp
+          cases hi.2
 
 
 end TcpLayerTopTimersCloseRfc

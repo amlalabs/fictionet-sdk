@@ -582,8 +582,42 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           exact hnb.idle_positive_and_eligible j r0 hs0 hne
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [KaOwedDue, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hnb.idle_deadlines_exact j r0 hs0
+        · obtain ⟨h1, h2, h3, h4, h5⟩ := hnb.idle_deadlines_exact j r0 hs0
+          have hid : marked.timers.idle = r0.timers.idle := by
+            change armed.incarnation.timers.idle = r0.incarnation.timers.idle; exact idle
+          have hut_eq : userTimeoutDeadline marked = userTimeoutDeadline r0 := by
+            rcases armFields with same | ⟨empty, _, _, _, _, _, _⟩
+            · simp only [marked, same, deferRow, userTimeoutDeadline]; rfl
+            · have hnlt : ¬ r0.incarnation.send.una.val < r0.incarnation.send.max.val := by
+                have h := congrArg UScalar.val empty; omega
+              have hst : marked.state = r0.state := by rw [frame]; rfl
+              have hums : marked.user_timeout_ms = r0.user_timeout_ms := by rw [frame]; rfl
+              have hsnd : marked.send = r0.send := by rw [frame]; rfl
+              have hpa : marked.probe_answered = r0.probe_answered := by rw [frame]; rfl
+              have hkms : marked.keep_alive_ms = r0.keep_alive_ms := by rw [frame]; rfl
+              have hpr : marked.probes_unanswered = r0.probes_unanswered := by rw [frame]; rfl
+              have hlh : marked.last_heard = r0.last_heard := by rw [frame]; rfl
+              have hkaf : marked.keep_alive_from = r0.keep_alive_from := by rw [frame]; rfl
+              have hrtt : marked.rtt = r0.rtt := by rw [frame]; rfl
+              unfold userTimeoutDeadline
+              rw [hst, hums, hsnd, hpa, hkms, hpr, hlh, hkaf, hrtt]
+              simp only [conn.Conn.send, hnlt, ↓reduceIte]
+          have hka_eq : keepAliveDeadline marked = keepAliveDeadline r0 := by rw [frame]; rfl
+          have hkms : marked.keep_alive_ms = r0.keep_alive_ms := by rw [frame]; rfl
+          have hkao : marked.keep_alive_owed = r0.keep_alive_owed := by rw [frame]; rfl
+          have hidl : marked.idle = r0.idle := by rw [frame]; rfl
+          have hka_at : marked.keep_alive_at = r0.keep_alive_at := by rw [frame]; rfl
+          have hut_at : marked.user_timeout_at = r0.user_timeout_at := by rw [frame]; rfl
+          have hkow : KaOwedDue marked ↔ KaOwedDue r0 := by unfold KaOwedDue; rw [frame]; rfl
+          refine ⟨by rw [hid, hka_at, hut_at]; exact h1,
+            by rw [hkms, hkao]; exact h2,
+            by rw [hidl, hka_at, hut_at, hkao]; exact h3,
+            fun hon => ?_,
+            hkow.mpr h5⟩
+          obtain ⟨hka, hut⟩ := h4 (hidl ▸ hon)
+          exact ⟨by rw [hka_at, hka_eq]; exact hka, by rw [hut_at, hut_eq]; exact hut⟩
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>

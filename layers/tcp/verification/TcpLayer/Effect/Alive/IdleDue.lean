@@ -112,6 +112,8 @@ structure UserTimeoutAtFar (row : conn.Conn B E) (now gap : U64) : Prop where
   active : inactive row.incarnation.state = false
   /-- No zero-window probe was answered. -/
   not_answered : ¬ ProbeAnswered row
+  /-- Not a listener's half-open connection before its first resend. -/
+  not_half_open_first : ¬ (halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8)
   /-- Data is outstanding. -/
   outstanding : row.incarnation.send.una.val < row.incarnation.send.max.val
   /-- It has been outstanding for the whole user timeout. -/
@@ -197,8 +199,9 @@ private def probeAnsweredFlag (row : conn.Conn B E) : Bool :=
 
 /-- The end-of-time user-timeout test as the translation writes it. -/
 private def atFarFlag (row : conn.Conn B E) (now gap : U64) : Bool :=
-  (((((now = seq.FAR) && (row.settings.user_timeout_ms < seq.FAR)) &&
+  ((((((now = seq.FAR) && (row.settings.user_timeout_ms < seq.FAR)) &&
     (¬ inactive row.incarnation.state)) && (¬ probeAnsweredFlag row)) &&
+    (¬ (halfOpenPassive row && (row.incarnation.retrans.retransmissions = 0#u8)))) &&
     (row.incarnation.send.max > row.incarnation.send.una)) && (gap >= row.settings.user_timeout_ms)
 
 private theorem probeAnsweredFlag_iff (row : conn.Conn B E) :
@@ -214,15 +217,17 @@ private theorem atFarFlag_iff (row : conn.Conn B E) (now gap : U64) :
   constructor
   · intro h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨at_far, timeout_on⟩, active⟩, not_answered⟩, outstanding⟩, waited⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨at_far, timeout_on⟩, active⟩, not_answered⟩, not_first⟩, outstanding⟩, waited⟩ := h
     exact { at_far, timeout_on,
             active := by simpa using active,
             not_answered := fun a => not_answered (answered.mpr a),
+            not_half_open_first := fun ⟨ho, z⟩ => not_first ⟨ho, z⟩,
             outstanding, waited }
   · intro h
     simp only [Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨⟨⟨h.at_far, h.timeout_on⟩, by simp [h.active]⟩,
-      fun a => h.not_answered (answered.mp a)⟩, h.outstanding⟩, h.waited⟩
+    exact ⟨⟨⟨⟨⟨⟨h.at_far, h.timeout_on⟩, by simp [h.active]⟩,
+      fun a => h.not_answered (answered.mp a)⟩,
+      fun ⟨ho, z⟩ => h.not_half_open_first ⟨ho, z⟩⟩, h.outstanding⟩, h.waited⟩
 
 /-- The rearming tail as the translation writes it. -/
 private def rearmTail (row : conn.Conn B E) (now : U64) : Result (Bool × conn.Conn B E) := do
@@ -275,7 +280,10 @@ private def body (row : conn.Conn B E) (now : U64) : Result (Bool × conn.Conn B
 private theorem idle_due_body (row : conn.Conn B E) (now : U64) :
     alive.Conn.idle_due iR iM eR eM row now = body iR iM eR eM row now := by
   unfold alive.Conn.idle_due body rearmTail closeTail atFarFlag probeAnsweredFlag keptRow restartedRow
-  cases row.incarnation.probe_answered <;> cases row.incarnation.state <;> simp only [bind_ok] <;> rfl
+  cases row.incarnation.probe_answered <;> cases hs : row.incarnation.state <;>
+    simp only [bind_ok, half_open_passive_eq, halfOpenPassive, inSynReceived,
+      TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+      TcpLayerReturnsToListen.noFin, hs] <;> rfl
 
 private theorem rearmTail_to_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn B E}
     (h : rearmTail iR iM eR eM row now = ok r) :

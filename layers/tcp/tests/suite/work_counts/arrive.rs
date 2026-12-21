@@ -36,7 +36,7 @@ const TO_H: Network = Network::V4 {
 
 /// `arriveRowBound R E F S V L` of Bounds.lean (the arrive-row lane's).
 fn arrive_row_bound(r: usize, e: usize, f: usize, _s: usize, _v: usize, l: usize) -> usize {
-    54454 + 3112 * r + 1353 * e + 144 * f + 303 * l + 82 * e * l
+    54733 + 3112 * r + 1353 * e + 144 * f + 303 * l + 82 * e * l
 }
 
 /// `advanceUnaBound R F` of Bounds.lean.

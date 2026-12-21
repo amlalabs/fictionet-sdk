@@ -122,8 +122,10 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
       rcases hb with ⟨_, hb⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hb⟩ <;> rw [hb] at hY <;> dsimp only at hY <;>
         (rw [ite_state X] at hY; exact hY; all_goals rfl)
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb, _⟩ := hrest
-      rw [hb] at hY
-      dsimp only at hY
+      have hho_st : ∀ r : conn.Conn B E, (TcpLayerTopTimersTickRto.halfOpenArmed r).incarnation.state =
+          r.incarnation.state := fun r => by
+        unfold TcpLayerTopTimersTickRto.halfOpenArmed; split_ifs <;> rfl
+      rw [hb, hho_st] at hY
       rw [ite_state X] at hY; exact hY; all_goals rfl
 
 /-- `IdleKept` keeps every field but the idle deadlines, the wake and the keepalive

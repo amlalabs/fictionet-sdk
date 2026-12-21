@@ -77,7 +77,11 @@ private theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B 
         by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
         · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
             (UScalar.lt_equiv _ _).mpr hmax
-          simp only [hgt, hmax, ↓reduceIte, sat_add_val, hfu]
+          simp only [hgt, hmax, ↓reduceIte]
+          by_cases hho : TcpEffect.halfOpenPassive row = true
+          · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+            split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
+          · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
         · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
             intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
           simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
@@ -113,8 +117,12 @@ private theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B 
           rw [ite_eq_right hzw]
           by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
           · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
-            (UScalar.lt_equiv _ _).mpr hmax
-            simp only [hgt, hmax, ↓reduceIte, sat_add_val, hfu]
+              (UScalar.lt_equiv _ _).mpr hmax
+            simp only [hgt, hmax, ↓reduceIte]
+            by_cases hho : TcpEffect.halfOpenPassive row = true
+            · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+              split_ifs <;> simp only [TcpEffect.greater_val, sat_add_val, hfu]
+            · simp only [hho, Bool.false_eq_true, ↓reduceIte, sat_add_val, hfu]
           · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by
               intro h; exact hmax ((UScalar.lt_equiv _ _).mp h)
             simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
@@ -184,6 +192,8 @@ theorem waiting_idle_rearm_owed {B E : Type}
     (ko : conn.KeepAlive)
     (old : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val)
+    (hwait : row.incarnation.send.max = row.incarnation.send.una ∨
+      row.incarnation.timers.retransmit.val ≤ retransmit.val := by left; assumption)
     (hko : ko = conn.KeepAlive.Owed ↔
       (keepAliveDeadline ({ row with
           incarnation.rtt := rtt,
@@ -206,7 +216,7 @@ theorem waiting_idle_rearm_owed {B E : Type}
       incarnation.rtt := rtt,
       incarnation.timers.retransmit := retransmit,
       incarnation.keep_alive_owed := ko } : conn.Conn B E) :=
-    (idleDeadlines_mono_rto row rtt retransmit grows).2
+    (idleDeadlines_mono_rto row rtt retransmit grows hwait).2
   have kaCases : kaDeadline ({ row with
         incarnation.rtt := rtt,
         incarnation.timers.retransmit := retransmit,

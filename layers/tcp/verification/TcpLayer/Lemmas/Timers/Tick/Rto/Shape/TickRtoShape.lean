@@ -234,9 +234,15 @@ structure BackoffIdleFacts (row idleRow after : conn.Conn Bf Rn) (now : U64) : P
     idleRow now
   keep_alive_from : after.keep_alive_from = idleRow.keep_alive_from
   keep_alive_owed : after.keep_alive_owed = idleRow.keep_alive_owed
-  keep_alive_at : after.keep_alive_at = idleRow.keep_alive_at
-  user_timeout_at : after.user_timeout_at = idleRow.user_timeout_at
-  idle_deadline : after.timers.idle = idleRow.timers.idle
+  halfOpen_same : TcpEffect.halfOpenPassive after = TcpEffect.halfOpenPassive idleRow
+  rearmed : TcpEffect.halfOpenPassive idleRow = true ∧ idleRow.idle = .On →
+    after.keep_alive_at = seq.FAR ∧
+    after.user_timeout_at = TcpEffect.userTimeoutAt after ∧
+    after.timers.idle = after.user_timeout_at
+  unchanged : ¬ (TcpEffect.halfOpenPassive idleRow = true ∧ idleRow.idle = .On) →
+    after.keep_alive_at = idleRow.keep_alive_at ∧
+    after.user_timeout_at = idleRow.user_timeout_at ∧
+    after.timers.idle = idleRow.timers.idle
 
 /-- The properties established by the retransmission and timer tail. -/
 structure RtoBackoffEffects (row before after : conn.Conn Bf Rn) (now : U64) : Prop where
@@ -612,6 +618,22 @@ theorem tick_rto_shape_with_estimate
     exact ⟨priorBound, le_rfl⟩
   obtain ⟨idleAckOwed, idleAckTimer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
     keptIdleFields.delayed_ack.kept_of (fun h => (Nat.ne_of_lt hlt) (congrArg UScalar.val h.2.symm))
+  have hho_cases : ∀ r : conn.Conn Bf Rn,
+      ((TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) = true ∧
+        TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r) ∨
+      ((TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) = false ∧
+        TcpLayerTopTimersTickRto.halfOpenArmed r = r) := fun r => by
+    unfold TcpLayerTopTimersTickRto.halfOpenArmed
+    cases (TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) <;> simp
+  have ka_far_of_sr : ∀ r : conn.Conn Bf Rn, r.incarnation.state = .SynReceived →
+      TcpEffect.keepAliveAt r = seq.FAR := fun r hsr => by
+    simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hsr]
+    split <;> simp
+  have idle_ut_of_sr : ∀ r : conn.Conn Bf Rn, r.incarnation.state = .SynReceived →
+      TcpEffect.idleAt r = TcpEffect.userTimeoutAt r := fun r hsr => by
+    unfold TcpEffect.idleAt; rw [ka_far_of_sr r hsr]
+    apply UScalar.eq_of_val_eq; rw [TcpEffect.lesser_val]
+    have := TcpLayerTopTimersTickRow.u64_val_le_far (TcpEffect.userTimeoutAt r); omega
   have idleFields : BackoffIdleFacts row rowI row1 now := by
     dsimp only at afterRto
     by_cases advice : RtoR1Due rowI now <;>
@@ -619,13 +641,42 @@ theorem tick_rto_shape_with_estimate
       dsimp only at advice <;>
       simp only [advice, ↓reduceIte] at afterRto <;>
       rw [hrow1, rtoEq, afterRto] <;>
-      exact
-        { kept := hk
-          keep_alive_from := rfl
-          keep_alive_owed := rfl
-          keep_alive_at := rfl
-          user_timeout_at := rfl
-          idle_deadline := rfl }
+      (rcases hho_cases _ with ⟨hho_arm, hho_eq⟩ | ⟨hho_arm, hho_eq⟩
+       · rw [hho_eq]
+         simp only [Bool.and_eq_true] at hho_arm
+         have hho_i : TcpEffect.halfOpenPassive rowI = true := hho_arm.1
+         have hid_i : rowI.idle = .On := by
+           have h := hho_arm.2
+           unfold TcpLayerIdleOn.idleOn at h
+           cases hi : rowI.incarnation.idle with
+           | Off => simp [hi] at h
+           | On => exact hi
+         have hst_sr : rowI.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff rowI).mp hho_i).1
+         exact
+           { kept := hk
+             keep_alive_from := rfl
+             keep_alive_owed := rfl
+             halfOpen_same := rfl
+             rearmed := fun _ => ⟨ka_far_of_sr _ hst_sr, rfl, idle_ut_of_sr _ hst_sr⟩
+             unchanged := fun hn => absurd ⟨hho_i, hid_i⟩ hn }
+       · rw [hho_eq]
+         have hnot : ¬ (TcpEffect.halfOpenPassive rowI = true ∧ rowI.idle = .On) := by
+           rintro ⟨hho_i, hid_i⟩
+           have h1 : (TcpEffect.halfOpenPassive rowI && TcpLayerIdleOn.idleOn rowI) = true := by
+             simp only [Bool.and_eq_true]
+             refine ⟨hho_i, ?_⟩
+             unfold TcpLayerIdleOn.idleOn
+             have hid' : rowI.incarnation.idle = .On := hid_i
+             simp [hid']
+           change (TcpEffect.halfOpenPassive rowI && TcpLayerIdleOn.idleOn rowI) = false at hho_arm
+           rw [h1] at hho_arm; cases hho_arm
+         exact
+           { kept := hk
+             keep_alive_from := rfl
+             keep_alive_owed := rfl
+             halfOpen_same := rfl
+             rearmed := fun h => absurd h hnot
+             unchanged := fun _ => ⟨rfl, rfl, rfl⟩ })
   have limitedZero : (row.send_cold.limited_credit ≠ 0#u8 →
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
       (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).send_cold.limited_credit = 0#u8 :=
@@ -647,6 +698,9 @@ theorem tick_rto_shape_with_estimate
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice] at afterRto
+      rcases hho_cases _ with ⟨_, hho_eq⟩ | ⟨_, hho_eq⟩ <;> rw [hho_eq] at afterRto
+      all_goals (
+      try unfold TcpEffect.armed at afterRto
       rw [rtoEq, afterRto] at ackSettled ackHandled tailPersist
       rw [hrow1, rtoEq, afterRto]
       refine
@@ -731,11 +785,14 @@ theorem tick_rto_shape_with_estimate
       case repair => exact repairAfter
       all_goals first
         | exact False.elim (outside (by decide))
-        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer])
     · have oldAdvice : ¬ RtoR1Due row now := fun old => advice (sameAdvice.mpr old)
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice, ↓reduceIte] at afterRto
+      rcases hho_cases _ with ⟨_, hho_eq⟩ | ⟨_, hho_eq⟩ <;> rw [hho_eq] at afterRto
+      all_goals (
+      try unfold TcpEffect.armed at afterRto
       rw [rtoEq, afterRto] at ackSettled ackHandled tailPersist
       rw [hrow1, rtoEq, afterRto]
       refine
@@ -814,7 +871,7 @@ theorem tick_rto_shape_with_estimate
       case repair => exact repairAfter
       all_goals first
         | exact False.elim (outside (by decide))
-        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer])
   refine ⟨finalEstimate, ?_⟩
   refine ⟨{ idle_row := rowI
             retransmit_row := row2

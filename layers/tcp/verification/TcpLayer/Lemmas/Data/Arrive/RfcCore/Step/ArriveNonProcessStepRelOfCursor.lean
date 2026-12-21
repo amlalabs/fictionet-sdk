@@ -724,8 +724,20 @@ theorem arrive_nonProcess_step_rel_of_cursor
           rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka,
             hsettings, hlast_heard]
           exact hka_eq
-        · unfold userTimeoutDeadline at hut_eq ⊢
-          rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt]; exact hut_eq
+        · have hho_eq : TcpEffect.halfOpenPassive row' = TcpEffect.halfOpenPassive row := by
+            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+              TcpLayerReturnsToListen.noFin
+            have hs_st : row'.incarnation.state = row.incarnation.state := hstate
+            have hs_op : row'.incarnation.opened = row.incarnation.opened := hopened
+            have hs_fn : row'.incarnation.send.fin = row.incarnation.send.fin := hs_fin
+            rw [hs_st, hs_op, hs_fn]
+          have hrt_eq : row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions :=
+            congrArg conn.RetransLimits.retransmissions hretrans
+          have htm_eq : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
+            congrArg conn.Timers.retransmit htimers
+          unfold userTimeoutDeadline at hut_eq ⊢
+          rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt, hho_eq, hrt_eq, htm_eq]; exact hut_eq
       · exact hNB.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩

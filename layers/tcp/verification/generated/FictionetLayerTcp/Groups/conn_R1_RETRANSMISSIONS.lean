@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

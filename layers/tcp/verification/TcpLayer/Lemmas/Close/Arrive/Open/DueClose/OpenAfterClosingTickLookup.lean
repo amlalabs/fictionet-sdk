@@ -441,8 +441,15 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
+    have hho_cases : ∀ r : conn.Conn Bf Rn,
+        TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
+        TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r => by
+      unfold TcpLayerTopTimersTickRto.halfOpenArmed
+      cases (TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) <;> simp
     rw [afterEq]
-    exact ite_incarnation_state rfl rfl
+    rcases hho_cases _ with h | h <;> rw [h]
+    · unfold TcpEffect.armed; exact ite_incarnation_state rfl rfl
+    · exact ite_incarnation_state rfl rfl
 
 /-- A closing tick on an open data row found an orphan deadline or a close from
 the idle or retransmit clocks. -/
@@ -523,7 +530,7 @@ theorem open_tick_closes
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { ({ row with now := if row.now.val < eff.val then eff else row.now } : conn.Conn Bf Rn) with
-        owes := true } eff p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)
+        owes := true } eff p1 p10
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI))
     have hcf0 : closedIdle = false := by
       cases hc : closedIdle

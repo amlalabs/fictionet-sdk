@@ -142,13 +142,13 @@ private theorem tick_outstanding_retransmit_shape
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     ({ ({ r with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) noIdle
+    p1 p10 noIdle
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI'))
   obtain ⟨hk, _⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     ({ ({ r with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
-    p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hI'
+    p1 p10 hI'
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   obtain ⟨r2, hstep, _, _, _, _, _, _, _, hrow_eq⟩ := hcf rfl
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
@@ -274,7 +274,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     exact closeOut (Or.inr (Or.inl ⟨orphan, fun inc last => arming inc last released state⟩))
   · have wake := TcpLayerTopTimersTickRelCalm.finite_wake_before_close inv due tw orphan
     by_cases idle : TcpLayerTopTimersTickRow.IdleCloseDue r s.clock
-    · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle⟩))
+    · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle, inputs.2.2.2.2 four⟩))
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
         TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due idle
       by_cases retransmit : r.timers.retransmit.val ≤ s.clock.val ∧

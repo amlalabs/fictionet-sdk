@@ -553,7 +553,25 @@ theorem accept_ack_stage_core
           rw [k]; exact s_ka
         · show ut6 = _
           rw [u]; exact s_ut
-      · exact h6_on (hid5.trans hon)
+      · obtain ⟨hka6, hut6, hid6⟩ := h6_on (hid5.trans hon)
+        have hka_eq : keepAliveVal self6 = keepAliveVal self5 := rfl
+        have hnot_sr : c.incarnation.state ≠ .SynReceived := by
+          change c.state ≠ .SynReceived
+          rcases hstate with h | h | h | h | h | h <;> rw [h] <;> nofun
+        have hho6 : TcpEffect.halfOpenPassive self6 = false := by
+          unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+          have hs6 : self6.incarnation.state = c.incarnation.state := h3_st
+          rw [hs6]; cases hs : c.incarnation.state <;> simp [hs] at hnot_sr ⊢
+        have hho5 : TcpEffect.halfOpenPassive self5 = false := by
+          unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+          have hs5 : self5.incarnation.state = c.incarnation.state := h3_st
+          rw [hs5]; cases hs : c.incarnation.state <;> simp [hs] at hnot_sr ⊢
+        have hut_eq : userTimeoutVal self6 = userTimeoutVal self5 := by
+          unfold userTimeoutVal TcpEffect.userTimeoutAt
+          simp only [hho6, hho5, Bool.false_eq_true, ↓reduceIte]
+          rfl
+        rw [hka_eq, hut_eq]
+        exact ⟨hka6, hut6, hid6⟩
     have timerHoldKept : self6.ecn.timer_hold = acked.ecn.timer_hold := keptTimerHold
     have duplicateAfter (hnadv : ¬ c.send.una.val < ack.val) :
         AckDuplicateOutcome self2 self6 seg ack ece_on := by

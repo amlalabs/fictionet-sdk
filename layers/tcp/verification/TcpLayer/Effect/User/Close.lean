@@ -26,8 +26,10 @@ def closePrepared (row : conn.Conn B E) : Result (conn.Conn B E) :=
       { row.reports with close := .Closing, pending := true } else row.reports
     arrive.Conn.close_row bufferRef bufferMut runsRef runsMut
       { row with reports, send_buffer := held }
-  | .Established => do
-    let next := finQueued { row with incarnation.state := .FinWait1 }
+  | .SynReceived | .Established => do
+    let next := finQueued (match row.incarnation.state with
+      | .Established => { row with incarnation.state := .FinWait1 }
+      | _ => row)
     let idle ← alive.Conn.idle_on bufferRef bufferMut runsRef runsMut next
     if idle then alive.Conn.arm_idle bufferRef bufferMut runsRef runsMut next else ok next
   | _ => ok (finQueued row)

@@ -37,14 +37,14 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `54512`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `54733`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), and
   the pacing of the reply to an empty segment past a closed window.
 
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  54560 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  54733 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
@@ -124,10 +124,10 @@ def readableBound : Nat := 8
 def statusBound : Nat := 10
 
 /-- `close_at`: a CLOSE on one row. -/
-def closeAtBound : Nat := 30
+def closeAtBound : Nat := 31
 
 /-- `abort_at`: an ABORT on one row. -/
-def abortAtBound : Nat := 140
+def abortAtBound : Nat := 145
 
 /-- `row_ready`: one row read, by `row_unread`. -/
 def rowReadyBound : Nat := 3
@@ -177,10 +177,10 @@ build, whose header writes each of the `E` early runs (`8 * E`); the rest of
 its fixed steps, the build's included, at most `436`. -/
 def planRowBound (R E F S : Nat) : Nat := 436 + planBound R F S + 8 * E
 
-/-- One `Tcp.offer`: the row read, ticked unless deferred (`121` steps),
+/-- One `Tcp.offer`: the row read, ticked unless deferred (`127` steps),
 planned at most twice (a restart after idle plans again) or its owed reset
 moved (`10`). -/
-def offerBound (R E F S : Nat) : Nat := 137 + 2 * planRowBound R E F S
+def offerBound (R E F S : Nat) : Nat := 142 + 2 * planRowBound R E F S
 
 /-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
 the `n` rows), then a walk over the `n` rows offering each at most twice (a

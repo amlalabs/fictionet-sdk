@@ -97,19 +97,54 @@ def user.Conn.close
           coreconvertAsMutESliceRunInst
           { self with reports := r, send_buffer := r1 }
       | conn.State.SynReceived =>
-        _root_.Counted.C.pure
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    send :=
-                      { self.incarnation.send with fin := conn.Fin.Queued }
-                },
-              owes := true
-          }
+        counted_do
+        let b ←
+          alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
+            }
+        if b
+        then
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
+            }
+        else
+          _root_.Counted.C.pure
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
+            }
       | conn.State.Established =>
         counted_do
         let b ←

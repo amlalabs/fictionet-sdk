@@ -2076,6 +2076,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         self.incarnation.timers.persist = FAR;
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+        if self.half_open_passive() & self.idle_on() {
+            // The SYN,ACK is resent: the user timeout of a listener's
+            // half-open connection runs from here.
+            self.arm_idle();
+        }
     }
     /// Backs off the RTO for a first segment still waiting for the link.
     #[cold]

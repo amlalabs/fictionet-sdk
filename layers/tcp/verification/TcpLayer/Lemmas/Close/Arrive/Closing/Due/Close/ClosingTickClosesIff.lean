@@ -139,7 +139,7 @@ theorem idle_close_control_guard
     rcases hflight_or_ka with hmax | ⟨hka_ms, _⟩
     · exact .inl hmax
     · exact .inr ⟨.inl hut_ms, hka_ms⟩
-  · exact .inl hfar.2.2.2.2.2.1
+  · exact .inl hfar.2.2.2.2.2.2.1
   · obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
     obtain ⟨e1, _, e3, e4, -⟩ := notBefore.idle_deadlines_exact i row slot
     have hms := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info row eff hka
@@ -342,8 +342,15 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
+    have hho_cases : ∀ r : conn.Conn Bf Rn,
+        TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
+        TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r => by
+      unfold TcpLayerTopTimersTickRto.halfOpenArmed
+      cases (TcpEffect.halfOpenPassive r && TcpLayerIdleOn.idleOn r) <;> simp
     rw [afterEq]
-    exact ite_incarnation_state rfl rfl
+    rcases hho_cases _ with h | h <;> rw [h]
+    · unfold TcpEffect.armed; exact ite_incarnation_state rfl rfl
+    · exact ite_incarnation_state rfl rfl
 
 /-- Exact bidirectional characterization of when `Tcp.tick_row_for_take` closes
 a related `CLOSING` or `LAST-ACK` row (`closed = true ↔ ClosingTickCloses row eff`). -/
@@ -430,7 +437,7 @@ theorem closing_tick_closes_iff
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         { ({ row with now := if row.now.val < eff.val then eff else row.now } : conn.Conn Bf Rn) with
-          owes := true } eff p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)
+          owes := true } eff p1 p10
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI))
       have hcf0 : closedIdle = false := by
         cases hc : closedIdle
@@ -577,7 +584,7 @@ theorem closing_tick_closes_iff
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { ({ row with now := if row.now.val < eff.val then eff else row.now } : conn.Conn Bf Rn) with
-        owes := true } eff p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)
+        owes := true } eff p1 p10
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI))
     rcases reason with idle | r2Branch
     · have hc1 : closedIdle = true := by
@@ -591,7 +598,7 @@ theorem closing_tick_closes_iff
       rw [hrowI]
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
         r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.idle_kept)
-          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.1,
+          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.2.1,
           TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
             (fun hel => by
               rcases state with hs | hs <;> rcases hel with e | e | e <;>

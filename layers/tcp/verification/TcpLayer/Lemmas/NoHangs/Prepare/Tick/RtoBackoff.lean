@@ -34,6 +34,7 @@ theorem backoff_idle_weight {B E : Type}
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
+    (waiting : (rtoC row).incarnation.send.max = (rtoC row).incarnation.send.una)
     (expired : fictionet_core.rtt.Tcp.expire (rtoBase row).incarnation.rtt_config
       (rtoBase row).incarnation.rtt syn = ok t)
     (rtoRun : conn.Conn.rto_ms iR iM eR eM (TcpEffect.backoffPreRto (rtoBase row) syn t) = ok rto)
@@ -58,8 +59,20 @@ theorem backoff_idle_weight {B E : Type}
       incarnation.ack_owed := ackOwed,
       incarnation.timers := { marked.incarnation.timers with ack := ackAt } }
   have grows : marked.rtt.rto.val ≤ t.rto.val := rto_expiry_grows hcfg hbnd hcap expired
+  have hut_m : utDeadline marked' = utDeadline row := by
+    have hnlt : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
+      have h := congrArg UScalar.val waiting
+      change row.incarnation.send.max.val = row.incarnation.send.una.val at h
+      omega
+    unfold utDeadline
+    simp only [marked', marked, rtoBase, TcpLayerRetransmitTimeout.advised,
+      TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
+      hnlt, ↓reduceIte]
+    rfl
+  have cached' : marked'.timers.idle.val ≤ min (kaDeadline marked') (utDeadline marked') := by
+    rw [hut_m]; exact cached
   have idle := (waiting_idle_rearm_owed iR iM eR eM marked' out t
-    (core.num.U64.saturating_add now rto) now ko cached grows hko armed).2
+    (core.num.U64.saturating_add now rto) now ko cached' grows (Or.inl waiting) hko armed).2
   have ackCases := hda.timer_cases
   rw [TcpEffect.arm_idle_eq] at armed
   obtain rfl := ok_inj armed
@@ -85,6 +98,7 @@ theorem rto_waiting_weight {B E : Type}
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
+    (waiting : (rtoC row).incarnation.send.max = (rtoC row).incarnation.send.una)
     (backoff : output.Conn.backoff_waiting_first iR iM eR eM (rtoBase row) now
       (TcpLayerRetransmitTimeout.synUnacked (rtoC row)) = ok row') :
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
@@ -100,12 +114,12 @@ theorem rto_waiting_weight {B E : Type}
     refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl rfl hretx) ?_
     omega
   | idle_quiet expired rtoRun _ arm1 kaNot =>
-    refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach expired
+    refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach waiting expired
       rtoRun ?_
     rw [arm1, bind_ok, kaNot, bind_ok]
     rfl
   | idle_keep_alive expired rtoRun _ arm1 kaDue kaOk arm2 =>
-    refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach expired
+    refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach waiting expired
       rtoRun ?_
     rw [arm1, bind_ok, kaDue, bind_ok]
     simp only [↓reduceIte, kaOk, bind_ok, arm2]

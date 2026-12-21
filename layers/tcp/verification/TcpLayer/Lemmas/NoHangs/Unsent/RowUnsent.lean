@@ -63,6 +63,7 @@ theorem row_unsent_lt
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c a built run
   have sil := sent_silent iR iM eR eM now c a built run ready.una_max ready.rto_ge
     ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok ready.plan_facts
+    (fun hst hfin => ready.syn_received_no_fin hst hfin)
   have posOfCond : sentRepairCond c built.plan = true → 0 < built.plan.text.val := by
     intro hc
     simp only [sentRepairCond, Bool.and_eq_true, decide_eq_true_eq] at hc

@@ -32,7 +32,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
+public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32

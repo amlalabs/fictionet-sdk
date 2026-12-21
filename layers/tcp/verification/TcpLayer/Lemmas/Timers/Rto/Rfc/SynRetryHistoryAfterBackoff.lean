@@ -166,6 +166,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
 
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (hnot_rel : relistens inc.agreed inc.proto = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
       x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
@@ -195,9 +196,9 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     | TimeWait => exact absurd hs hnot_tw
     | Listen | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
       rw [hs] at hst; exact hst
-  refine ⟨htw_f, hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
+  refine ⟨htw_f, ⟨hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
     hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
-      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩
+      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩, hnot_rel⟩
   set syn : Bool := decide (row.send.una = row.send.iss)
   set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega

@@ -393,7 +393,7 @@ theorem tick_deferred_unheld_shape_exact
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { ({ row with now := if row.now.val < now.val then now else row.now } : conn.Conn Bf Rn) with
-      owes := true } now p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)
+      owes := true } now p1 p10
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI))
   have hcf0 : closed = false := by
     cases hc : closed
@@ -403,8 +403,7 @@ theorem tick_deferred_unheld_shape_exact
       rcases hreach with (⟨_, hle1, hlt1, _⟩ | hfar) | hka
       · exact hnoIdle.1 ⟨hle1, hlt1⟩
       · rw [hbump] at hfar
-        have hfar0 : TcpLayerTopTimersTickRow.idleUtAtFar row now := by
-          simpa [TcpLayerTopTimersTickRow.idleUtAtFar] using hfar
+        have hfar0 : TcpLayerTopTimersTickRow.idleUtAtFar row now := hfar
         exact hnoIdle.2.1 hfar0
       · exact hnoIdle.2.2 hka.1
   have hidl' : alive.Conn.idle_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -416,8 +415,7 @@ theorem tick_deferred_unheld_shape_exact
     (TcpLayerTopTimersTickCalmIdle.idle_due_kept
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now p1
-      (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hidl').1
+      ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now p1 p10 hidl').1
   obtain ⟨rowRto, hrtoRun, ack, ackAt, persist, wake, hack, hpers, hw, hafter⟩ := hcf hcf0
   have idleFields := idleKept_fields hk
   have fecn := idleFields.ecn

@@ -454,7 +454,9 @@ theorem go_tail_keep {B E : Type}
       show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
       rw [rowSettings.settings, ← (hin hrangeInside).settings_kept, hc3eq]
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
-      hcl.congr v hki63⟩
+      hcl.congr v hki63 (Or.inl (by
+        rw [h3state]
+        rcases stateAfterAck.takesText hest with h | h | h <;> rw [h] <;> nofun))⟩
 
 /-- A normal ACK and its receive tail keep the release recorded before the arrival. -/
 theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}

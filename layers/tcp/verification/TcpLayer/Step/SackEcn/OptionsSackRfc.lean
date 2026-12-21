@@ -248,42 +248,44 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨state, sacked, -, -, -, karn, ecn, resend, send, congestion, -⟩ :=
       TcpLayerRtoOutcomes.backoff_frame iR iM eR eM _ c' now _ backoff
     exact Or.inr (Or.inr ⟨waiting, state, sacked, karn, ecn, resend, send, congestion⟩)
-  | retransmit clear _ _ _ sackedClear _ _ cut refresh _ _ _ =>
+  | retransmit clear _ _ _ sackedClear _ _ cut refresh _ _ _ rearm =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
         (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
     rw [TcpEffect.runs_clear_eq] at sackedClear
     obtain rfl := Library.ok_inj sackedClear
-    refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, ?_, ?_, ?_⟩⟩)
-    · show TcpLayerRetransmitTimeout.resendOf _ _ = _ ∨ (TcpLayerRetransmitTimeout.resendOf _ _ = _ ∧ _)
-      unfold TcpLayerRetransmitTimeout.resendOf TcpLayerRetransmitTimeout.zeroWindow
-      split
-      · rename_i zero
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at zero
-        exact Or.inr ⟨rfl, zero.1.1, zero.1.2⟩
-      · exact Or.inl rfl
-    · show TcpLayerRetransmitTimeout.nextFrom _ _ = _
-      unfold TcpLayerRetransmitTimeout.nextFrom
-      rfl
-    · intro notProbe agreedOn
-      cases cut with
-      | probe probing _ =>
-        exfalso
-        apply notProbe
-        simp only [TcpLayerRetransmitTimeout.probeOnly, TcpLayerRetransmitTimeout.zeroWindow,
-          Bool.and_eq_true, decide_eq_true_eq] at probing
-        exact probing.1
-      | reno =>
-        refine ⟨?_, rfl⟩
-        show TcpLayerRetransmitTimeout.cwrOwed _ = true
-        simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
-          TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn]
-      | cubic =>
-        refine ⟨?_, rfl⟩
-        show TcpLayerRetransmitTimeout.cwrOwed _ = true
-        simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
-          TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn]
+    rcases rearm with ⟨_, arm⟩ | _ <;>
+      (try (rw [TcpEffect.arm_idle_eq] at arm; obtain rfl := Library.ok_inj arm)) <;>
+      (refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, ?_, ?_, ?_⟩⟩)
+       · show TcpLayerRetransmitTimeout.resendOf _ _ = _ ∨ (TcpLayerRetransmitTimeout.resendOf _ _ = _ ∧ _)
+         unfold TcpLayerRetransmitTimeout.resendOf TcpLayerRetransmitTimeout.zeroWindow
+         split
+         · rename_i zero
+           simp only [Bool.and_eq_true, decide_eq_true_eq] at zero
+           exact Or.inr ⟨rfl, zero.1.1, zero.1.2⟩
+         · exact Or.inl rfl
+       · show TcpLayerRetransmitTimeout.nextFrom _ _ = _
+         unfold TcpLayerRetransmitTimeout.nextFrom
+         rfl
+       · intro notProbe agreedOn
+         cases cut with
+         | probe probing _ =>
+           exfalso
+           apply notProbe
+           simp only [TcpLayerRetransmitTimeout.probeOnly, TcpLayerRetransmitTimeout.zeroWindow,
+             Bool.and_eq_true, decide_eq_true_eq] at probing
+           exact probing.1
+         | reno =>
+           refine ⟨?_, rfl⟩
+           show TcpLayerRetransmitTimeout.cwrOwed _ = true
+           simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
+             TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn]
+         | cubic =>
+           refine ⟨?_, rfl⟩
+           show TcpLayerRetransmitTimeout.cwrOwed _ = true
+           simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
+             TcpLayerTopTimersTickRto.clearLimitedTransmit, agreedOn])
 
 /-- RFC 3168 §§6.1.1–6.1.2: `output.Conn.outgoing` sets ECN header bits on
 outgoing segments:

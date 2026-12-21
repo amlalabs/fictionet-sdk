@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Alive.IdleOn
 import ReceiveBufferProofs
 import TcpLayer.Lemmas.Row.StateRead
 
@@ -288,6 +289,17 @@ inductive Cut (c : conn.Conn B E) (beyond : Bool) :
         c.incarnation.send.max (unaResent c) = ok (cg, cb)) :
       Cut c beyond (closedCut c cg) (cwrOwed c) { c.incarnation.cc with cubic := cb }
 
+/-- After resending, a listener's half-open connection with idle timers on
+rearms them (`arm_idle`) so its user timeout runs from this resend. -/
+inductive HalfOpenRearm (row : conn.Conn B E) : conn.Conn B E → Prop
+  | arm {armed : conn.Conn B E}
+      (resumes : (TcpEffect.halfOpenPassive row && TcpLayerIdleOn.idleOn row) = true)
+      (arm : alive.Conn.arm_idle iR iM eR eM row = ok armed) :
+      HalfOpenRearm row armed
+  | keep
+      (stays : (TcpEffect.halfOpenPassive row && TcpLayerIdleOn.idleOn row) = false) :
+      HalfOpenRearm row row
+
 /-- The row after the timeout cancels the active path-MTU retry. -/
 abbrev retransmitCancelled (row : conn.Conn B E) : conn.Conn B E :=
   { row with flight := TcpEffect.flightCancelled row.flight }
@@ -328,7 +340,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
         ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 not reached, data outstanding: the row retransmits from SND.UNA. -/
-  | retransmit {c x : conn.Conn B E} {el st en un rto : U64} {sa : assemble.Runs E}
+  | retransmit {c x r : conn.Conn B E} {el st en un rto : U64} {sa : assemble.Runs E}
       {beyond cwr : Bool} {cg : congestion.Congestion} {cc : conn.Cc}
       {t : fictionet_core.rtt.Tcp}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
@@ -343,8 +355,9 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (expire : fictionet_core.rtt.Tcp.expire x.incarnation.rtt_config x.incarnation.rtt
         (synUnacked c) = ok t)
       (unsent : conn.Conn.unsent iR iM eR eM (rewound c x t) = ok un)
-      (rtoMs : conn.Conn.rto_ms iR iM eR eM (armed c x t un) = ok rto) :
-      RetransmitTimeoutRun row now (rearmed c x t un now rto)
+      (rtoMs : conn.Conn.rto_ms iR iM eR eM (armed c x t un) = ok rto)
+      (rearm : HalfOpenRearm iR iM eR eM (rearmed c x t un now rto) r) :
+      RetransmitTimeoutRun row now r
 
 /-! ## The translation's reads of `c` -/
 
@@ -571,6 +584,26 @@ private theorem cut_iff (c : conn.Conn B E) (beyond : Bool)
         simp only [bind_ok, uncurry_apply_pair, cwr_read, flight, algorithm, timeout, closed_read]
         rfl
 
+private theorem rearm_read (y r : conn.Conn B E) :
+    (do
+      let b6 ← alive.Conn.half_open_passive iR iM eR eM y
+      let b7 ← alive.Conn.idle_on iR iM eR eM y
+      if b6 && b7 then alive.Conn.arm_idle iR iM eR eM y else ok y) = ok r ↔
+      HalfOpenRearm iR iM eR eM y r := by
+  rw [TcpEffect.half_open_passive_eq, bind_ok, TcpLayerIdleOn.idle_on_eq, bind_ok]
+  constructor
+  · intro h
+    cases hb : (TcpEffect.halfOpenPassive y && TcpLayerIdleOn.idleOn y)
+    · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
+      obtain rfl := (Result.ok_injective h).symm
+      exact .keep hb
+    · simp only [hb, ↓reduceIte] at h
+      exact .arm hb h
+  · intro run
+    cases run with
+    | arm resumes arm => simp only [resumes, ↓reduceIte, arm]
+    | keep stays => simp only [stays, Bool.false_eq_true, ↓reduceIte]
+
 private theorem next_read (c x : conn.Conn B E) :
     (if c.incarnation.send.una = c.incarnation.send.iss
       then ok x.incarnation.send.iss
@@ -647,9 +680,8 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
       obtain rfl := Result.ok_injective (hrs.symm.trans (resend_read c un))
       obtain ⟨rto, rtoMs, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       simp only [lift, bind_ok] at h
-      obtain rfl := (Result.ok_injective h).symm
       exact .retransmit clear elapsed notR2 outstanding sackedClear marks beyondProbe cut refresh
-        expire unsent rtoMs
+        expire unsent rtoMs ((rearm_read iR iM eR eM _ r).mp h)
 
 theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     (run : RetransmitTimeoutRun iR iM eR eM row now r) :
@@ -698,8 +730,8 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     · rename_i hR2
       nomatch hR2.symm.trans notR2
     · exact backoff
-  | @retransmit c x el st en un rto sa beyond cwr cg cc t clear elapsed notR2 _
-      sackedClear marks beyondProbe cut refresh expire unsent rtoMs =>
+  | @retransmit c x _ el st en un rto sa beyond cwr cg cc t clear elapsed notR2 _
+      sackedClear marks beyondProbe cut refresh expire unsent rtoMs rearm =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
     refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
     simp only [bind_ok, count_read]
@@ -726,7 +758,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       simp only [bind_ok, resend_read]
       refine (congrArg (Aeneas.Std.bind · _) rtoMs).trans ?_
       simp only [bind_ok, lift]
-      rfl
+      exact (rearm_read iR iM eR eM _ _).mpr rearm
 
 theorem retransmit_timeout_effect (row : conn.Conn B E) (now : U64) (r : conn.Conn B E) :
     output.Conn.retransmit_timeout iR iM eR eM row now = ok r ↔

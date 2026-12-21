@@ -67,6 +67,11 @@ private theorem sent_idle_deadline_step {B E : Type}
       (c_pre6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ c_pre6.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         c_pre6.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         c_pre6.incarnation.last_keep_alive = c.incarnation.last_keep_alive))
+    (hho_eq : TcpEffect.halfOpenPassive c_pre6 = TcpEffect.halfOpenPassive c)
+    (hret_cnt : c_pre6.incarnation.retrans.retransmissions = 0#u8 ∨
+      c_pre6.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions)
+    (hret_tm : c_pre6.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
+      c_pre6.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max)
     (hreach : min (kaDeadline c_pre6) (utDeadline c_pre6) < seq.FAR.val ∧
       min (kaDeadline c_pre6) (utDeadline c_pre6) ≤ now.val) :
     c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) := by
@@ -173,17 +178,42 @@ private theorem sent_idle_deadline_step {B E : Type}
             · rw [ite_eq_left hzp] at hup; exact Or.inr (Or.inl hup)
             · rw [ite_eq_right hzp] at hup huc
               by_cases hgt : c.incarnation.send.una.val < c_pre6.incarnation.send.max.val
-              · rw [ite_eq_left hgt] at hup
-                by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
-                · rw [ite_eq_left hcm] at huc
-                  right; right; rw [hup, huc, hos.1 hcm]
-                · rw [hos.2 (by omega) hgt] at hup
-                  rw [hup]
-                  rcases hut_ms hntw_c with hfar | hpos
-                  · exact absurd hfar hums_eq
-                  · rcases hnow_lt with hlt | heq
-                    · left; omega
-                    · right; left; omega
+              · rw [ite_eq_left hgt, hho_eq] at hup
+                by_cases hho : TcpEffect.halfOpenPassive c = true
+                · rw [ite_eq_left hho] at hup
+                  by_cases hz : c_pre6.incarnation.retrans.retransmissions = 0#u8
+                  · rw [ite_eq_left hz] at hup; exact Or.inr (Or.inl hup)
+                  · rw [ite_eq_right hz] at hup
+                    have hrt_eq : c_pre6.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions :=
+                      hret_cnt.resolve_left hz
+                    by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
+                    · rw [ite_eq_left hcm, ite_eq_left hho, ite_eq_right (hrt_eq ▸ hz)] at huc
+                      rcases hret_tm with htm_eq | htm_arm
+                      · right; right; rw [hup, huc, hos.1 hcm, htm_eq]
+                      · rw [hup, htm_arm, seq.FAR_val_max]
+                        rcases hnow_lt with hlt | heq
+                        · rw [seq.FAR_val_max] at hlt; left; omega
+                        · rw [seq.FAR_val_max] at heq; right; left; omega
+                    · rw [hos.2 (by omega) hgt] at hup
+                      rw [hup]
+                      rcases hut_ms hntw_c with hfar | hpos
+                      · exact absurd hfar hums_eq
+                      · have hrt_le : c_pre6.incarnation.timers.retransmit.val ≤ seq.FAR.val := by
+                          rw [seq.FAR_val]; scalar_tac
+                        rcases hnow_lt with hlt | heq
+                        · left; omega
+                        · right; left; omega
+                · rw [ite_eq_right hho] at hup
+                  by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
+                  · rw [ite_eq_left hcm, ite_eq_right hho] at huc
+                    right; right; rw [hup, huc, hos.1 hcm]
+                  · rw [hos.2 (by omega) hgt] at hup
+                    rw [hup]
+                    rcases hut_ms hntw_c with hfar | hpos
+                    · exact absurd hfar hums_eq
+                    · rcases hnow_lt with hlt | heq
+                      · left; omega
+                      · right; left; omega
               · rw [ite_eq_right hgt] at hup
                 have hcm_f : ¬ (c.incarnation.send.una.val < c.incarnation.send.max.val) := by omega
                 rw [ite_eq_right hcm_f] at huc
@@ -466,7 +496,12 @@ theorem sent_step6_idle {B E : Type}
     (s5_cm : (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (s5_lka : self5.incarnation.last_keep_alive = self2.incarnation.last_keep_alive)
     (hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6)
-    (hkintvl : c_pre6.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms) :
+    (hkintvl : c_pre6.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms)
+    (hho_eq : TcpEffect.halfOpenPassive c_pre6 = TcpEffect.halfOpenPassive c)
+    (hret_cnt : c_pre6.incarnation.retrans.retransmissions = 0#u8 ∨
+      c_pre6.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions)
+    (hret_tm : c_pre6.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
+      c_pre6.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) :
     self6.incarnation.state = self5.incarnation.state ∧ self6.incarnation.ack_owed = self5.incarnation.ack_owed ∧
     self6.incarnation.resend = self5.incarnation.resend ∧ self6.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
     self6.incarnation.send = self5.incarnation.send ∧ self6.incarnation.isn = self5.incarnation.isn ∧
@@ -523,7 +558,7 @@ theorem sent_step6_idle {B E : Type}
             (by rw [cp_snd, s5_max, hmax1_v]; exact Nat.le_max_right _ _)
             (by rw [cp_snd, s5_win]) (cp_rtt.trans s5_rtt) hpa_eq (cp_kms.trans s5_kms)
             hkintvl (cp_ums.trans s5_ums) (cp_lh.trans s5_lh) (by rw [cp_st, s5_st]; exact hs3_st)
-            hos_pair hka_pair (by rwa [a17] at hreach)
+            hos_pair hka_pair hho_eq hret_cnt hret_tm (by rwa [a17] at hreach)
         exact timerReached_mono_ge c.incarnation.timers.idle self6.incarnation.timers.idle now hle_c
       · rw [timerReached_of_not _ _ hreach]; exact Nat.zero_le _
     exact ⟨a1.trans cp_st, a11.trans cp_ao, a8.trans cp_res, a10.trans cp_kao, a7.trans cp_snd,

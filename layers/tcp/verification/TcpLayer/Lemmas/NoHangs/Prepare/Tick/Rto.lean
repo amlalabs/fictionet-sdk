@@ -77,12 +77,52 @@ theorem retransmit_timeout_weight {B E : Type}
     rw [rowWeight_closed now.val c5 c6]
     have := resetBit_le row'
     omega
-  | waitingFirst clear _ _ _ backoff =>
+  | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
-    exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hreach backoff
-  | @retransmit _ x _ _ _ _ _ _ _ _ _ _ _ clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs =>
+    exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hreach waiting backoff
+  | @retransmit _ x _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
-    exact rto_retransmit_weight iR iM eR eM now row x hcfg hbnd hmin hreach outstanding refresh expire
+    have hbase := rto_retransmit_weight iR iM eR eM now row x hcfg hbnd hmin hreach outstanding refresh expire
       rtoMs
+    cases rearm with
+    | keep _ => exact hbase
+    | arm resumes arm =>
+      rw [TcpEffect.arm_idle_eq] at arm
+      obtain rfl := ok_inj arm
+      set r_re := TcpLayerRetransmitTimeout.rearmed (rtoC row) x t un now rto
+      obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
+      have hst_sr : r_re.incarnation.state = .SynReceived := by
+        simp only [Bool.and_eq_true] at resumes
+        exact ((TcpEffect.halfOpenPassive_iff _).mp resumes.1).1
+      have hp_eq : probeAnsBit (TcpEffect.armed r_re) = probeAnsBit row := by
+        unfold probeAnsBit r_re TcpLayerRetransmitTimeout.rearmed
+        dsimp only [TcpEffect.armed]
+        rw [hm_eq]; rfl
+      have hidle_le : reachedAt (TcpEffect.armed r_re).incarnation.timers.idle now.val ≤
+          reachedAt r_re.incarnation.timers.idle now.val := by
+        have htr : timerReached (TcpEffect.armed r_re).incarnation.timers.idle now ≤
+            timerReached row.incarnation.timers.idle now := by
+          rcases retransmit_timeout_burst iR iM eR eM now row _ hcfg hbnd hmin hcap cached h with
+            hlt | ⟨_, ⟨_, _, hcl, _⟩ | ⟨_, hls, _, _⟩⟩ | ⟨_, _, _, _, _, hid, _, _⟩
+          · rw [hp_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
+          · change r_re.incarnation.state = .Closed at hcl
+            rw [hst_sr] at hcl; cases hcl
+          · change r_re.incarnation.state = .Listen at hls
+            rw [hst_sr] at hls; cases hls
+          · exact hid
+        have hid_same : r_re.incarnation.timers.idle = row.incarnation.timers.idle :=
+          congrArg (fun y => y.incarnation.timers.idle) hm_eq
+        rw [hid_same]; exact htr
+      refine ⟨le_trans ?_ hbase.1, hbase.2⟩
+      unfold rowWeight
+      rw [tickingAt_false, tickingAt_false]
+      have hfp : flightPart now.val false (TcpEffect.armed r_re) = flightPart now.val false r_re := rfl
+      rw [hfp]
+      change 8 * (reachedAt r_re.incarnation.timers.time_wait now.val + twFarBit now.val r_re +
+          reachedAt (TcpEffect.armed r_re).incarnation.timers.idle now.val +
+          reachedAt r_re.incarnation.timers.retransmit now.val +
+          reachedAt r_re.incarnation.timers.ack now.val + liveBit r_re) +
+          8 * probeAnsBit r_re + 4 * resetBit r_re + flightPart now.val false r_re ≤ _
+      omega
 
 end TcpLayerNoHangs

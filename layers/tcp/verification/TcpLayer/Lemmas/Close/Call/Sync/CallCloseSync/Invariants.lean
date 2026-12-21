@@ -85,6 +85,88 @@ set_option autoImplicit false
 variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
+namespace TcpLayerTopCloseSpec
+
+theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
+    (hs : c.state = .SynReceived) (hi : c.idle = .On)
+    (hr : r = { c with
+      owes := true,
+      changed := true,
+      incarnation := { c.incarnation with
+        cold_mask := closeIwMask c,
+        timers := (queuedIdle c).timers,
+        keep_alive_at := (queuedIdle c).keep_alive_at,
+        user_timeout_at := (queuedIdle c).user_timeout_at,
+        send := { c.send with fin := conn.Fin.Queued } } })
+    (hiss : c.send.iss.val ≤ c.send.una.val) :
+    r.timers.idle.val = min r.keep_alive_at.val r.user_timeout_at.val ∧
+    r.keep_alive_at.val = TcpLayerTopInv.keepAliveDeadline r ∧
+    r.user_timeout_at.val = TcpLayerTopInv.userTimeoutDeadline r ∧
+    (r.user_timeout_at ≠ seq.FAR →
+      r.user_timeout_ms ≠ seq.FAR ∧ TcpLayerTopInv.HasFourTuple r.state ∧
+      (r.send.una.val < r.send.max.val ∨
+        (r.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ r.probes_unanswered.val))) := by
+  rw [queuedIdle_of_on c hs hi] at hr
+  subst hr
+  have hst : (TcpEffect.finQueued c).incarnation.state = .SynReceived := hs
+  have hka : (TcpEffect.keepAliveAt (TcpEffect.finQueued c)).val =
+      TcpLayerTopInv.keepAliveDeadline { c with
+        owes := true, changed := true,
+        incarnation := { c.incarnation with
+          cold_mask := closeIwMask c,
+          timers := (TcpEffect.armed (TcpEffect.finQueued c)).timers,
+          keep_alive_at := (TcpEffect.armed (TcpEffect.finQueued c)).keep_alive_at,
+          user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
+          send := { c.send with fin := conn.Fin.Queued } } } := by
+    have hst' : c.incarnation.state = .SynReceived := hs
+    have hka_far : TcpEffect.keepAliveAt (TcpEffect.finQueued c) = seq.FAR := by
+      unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue TcpEffect.eligibleFlag
+      dsimp only [TcpEffect.finQueued]
+      cases c.incarnation.keep_alive_owed <;> simp [hst']
+    rw [hka_far]
+    unfold TcpLayerTopInv.keepAliveDeadline
+    dsimp only [conn.Conn.state]
+    simp [hst']
+  have hut : (TcpEffect.userTimeoutAt (TcpEffect.finQueued c)).val =
+      TcpLayerTopInv.userTimeoutDeadline { c with
+        owes := true, changed := true,
+        incarnation := { c.incarnation with
+          cold_mask := closeIwMask c,
+          timers := (TcpEffect.armed (TcpEffect.finQueued c)).timers,
+          keep_alive_at := (TcpEffect.armed (TcpEffect.finQueued c)).keep_alive_at,
+          user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
+          send := { c.send with fin := conn.Fin.Queued } } } := by
+    have h0 := TcpLayerTopTimersTickRow.userTimeoutAt_val_eq (TcpEffect.finQueued c) (fun _ => hiss)
+    exact h0
+  have hid : (TcpEffect.idleAt (TcpEffect.finQueued c)).val =
+      min (TcpEffect.keepAliveAt (TcpEffect.finQueued c)).val (TcpEffect.userTimeoutAt (TcpEffect.finQueued c)).val := by
+    unfold TcpEffect.idleAt; rw [TcpEffect.lesser_val]
+  refine ⟨hid, hka, hut, fun hne => ?_⟩
+  have hut_ne : TcpLayerTopInv.userTimeoutDeadline { c with
+        owes := true, changed := true,
+        incarnation := { c.incarnation with
+          cold_mask := closeIwMask c,
+          timers := (TcpEffect.armed (TcpEffect.finQueued c)).timers,
+          keep_alive_at := (TcpEffect.armed (TcpEffect.finQueued c)).keep_alive_at,
+          user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
+          send := { c.send with fin := conn.Fin.Queued } } } ≠ seq.FAR.val := by
+    rw [← hut]; intro h; exact hne (UScalar.eq_of_val_eq h)
+  have hms : c.settings.user_timeout_ms ≠ seq.FAR := by
+    intro hfar; unfold TcpLayerTopInv.userTimeoutDeadline at hut_ne; simp [conn.Conn.user_timeout_ms, hfar] at hut_ne
+  refine ⟨hms, by change TcpLayerTopInv.HasFourTuple c.state; rw [hs]; trivial, ?_⟩
+  by_contra hnone
+  push Not at hnone
+  obtain ⟨hle, hka_no⟩ := hnone
+  have hle' : c.incarnation.send.max.val ≤ c.incarnation.send.una.val := hle
+  have hnlt : ¬ c.incarnation.send.una.val < c.incarnation.send.max.val := by omega
+  unfold TcpLayerTopInv.userTimeoutDeadline at hut_ne
+  simp only [conn.Conn.state, conn.Conn.user_timeout_ms,
+    conn.Conn.send, conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, hst, hms, hnlt,
+    ↓reduceIte] at hut_ne
+  split_ifs at hut_ne <;> first | exact hut_ne rfl | (rename_i hka; have hlt := hka_no hka.1; change c.incarnation.probes_unanswered.val < 2 at hlt; omega)
+
+end TcpLayerTopCloseSpec
+
 namespace TcpLayerTopCloseCall
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
@@ -352,11 +434,17 @@ theorem close_sync_invariants
           · have hft1 : HasFourTuple r'.state := by
               rcases hst1_cases with h0 | h0 | h0 <;> simp [HasFourTuple, h0]
             rcases hsync_st with hst | hst | hst
-            · have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
-                have h0 := (hsr_cw_sp hfin_none (Or.inl hst)).2; rw [h0]
-              rw [hut_eq] at hut_ne
-              obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
-              exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
+            · cases hi : r.idle with
+              | Off =>
+                have h0 := (hsr_cw_sp hfin_none (Or.inl hst)).2
+                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at h0
+                have hut_eq : r'.user_timeout_at = r.user_timeout_at := by rw [h0]
+                rw [hut_eq] at hut_ne
+                obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
+                exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
+              | On =>
+                have h0 := (hsr_cw_sp hfin_none (Or.inl hst)).2
+                exact (TcpLayerTopCloseSpec.queued_synReceived_on (c := { r with now := X }) hst hi h0 b2_iss_le).2.2.2 hut_ne
             · cases hi : r.idle with
               | Off =>
                 have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
@@ -376,8 +464,10 @@ theorem close_sync_invariants
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
                 · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩
-            · have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
-                have h0 := (hsr_cw_sp hfin_none (Or.inr hst)).2; rw [h0]
+            · have h0 := (hsr_cw_sp hfin_none (Or.inr hst)).2
+              rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
+                (by change r.state ≠ _; rw [hst]; nofun)] at h0
+              have hut_eq : r'.user_timeout_at = r.user_timeout_at := by rw [h0]
               rw [hut_eq] at hut_ne
               obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
               exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
@@ -393,11 +483,20 @@ theorem close_sync_invariants
           · obtain ⟨hmin0, hka_far0, hoff0, hon0, hdue0⟩ := hnb.idle_deadlines_exact nm.row r hslI
             rcases hsync_st with hst | hst | hst
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inl hst)).2
-              rw [hr1_s]
-              exact ⟨hmin0, hka_far0, hoff0, fun hi => by
-                obtain ⟨hka0, hut0⟩ := hon0 hi
-                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩,
-                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+              cases hi : r.idle with
+              | Off =>
+                rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at hr1_s
+                rw [hr1_s]
+                exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+              | On =>
+                obtain ⟨hmin1, hka1, hut1, _⟩ := TcpLayerTopCloseSpec.queued_synReceived_on
+                  (c := { r with now := X }) hst hi hr1_s b2_iss_le
+                rw [TcpLayerTopCloseSpec.queuedIdle_of_on { r with now := X } hst hi] at hr1_s
+                refine ⟨hmin1, (by rw [hr1_s]; exact hka_far0),
+                  (fun h => by rw [hr1_s] at h; change r.idle = .Off at h; rw [hi] at h; cases h),
+                  fun _ => ⟨hka1, hut1⟩,
+                  (by rw [hr1_s]; exact KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1)⟩
             · cases hi : r.idle with
               | Off =>
                 have hr1_s := (hest_sp hfin_none hst).2.1 hi
@@ -421,10 +520,22 @@ theorem close_sync_invariants
                 · unfold keepAliveDeadline; simp
                 · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
+              rw [TcpLayerTopCloseSpec.queuedIdle_of_ne { r with now := X }
+                (by change r.state ≠ _; rw [hst]; nofun)] at hr1_s
               rw [hr1_s]
-              exact ⟨hmin0, hka_far0, hoff0, fun hi => by
+              have hho_cw : ∀ y : conn.Conn Bf Rn, y.incarnation.state = .CloseWait →
+                  TcpEffect.halfOpenPassive y = false := fun y hy => by
+                unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+                simp [hy]
+              have hho_r : TcpEffect.halfOpenPassive r = false := hho_cw r hst
+              exact ⟨hmin0, hka_far0, hoff0, (fun hi => by
                 obtain ⟨hka0, hut0⟩ := hon0 hi
-                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩,
+                refine ⟨by rw [hka0]; rfl, ?_⟩
+                rw [hut0]; unfold userTimeoutDeadline; dsimp only
+                simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
+                  conn.Conn.probe_answered, conn.Conn.outstanding_since, conn.Conn.keep_alive_ms,
+                  conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
+                  conn.Conn.rtt, conn.Conn.timers, hst, hho_r, hho_cw _ hst, Bool.false_eq_true, ↓reduceIte]; rfl),
                 KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
           · exact hnb.idle_deadlines_exact j r' hsl0
         rtt_min_floor := fun j r' hsl => by

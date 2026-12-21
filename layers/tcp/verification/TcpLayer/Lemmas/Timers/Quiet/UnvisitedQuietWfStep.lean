@@ -303,10 +303,26 @@ theorem idle_due_false_gt {B E : Type}
       · omega
       · have hle : row.incarnation.user_timeout_at.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         omega
+    have hop_rt1 : c1.incarnation.opened = row.incarnation.opened ∧
+        c1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
+      cases b4 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hc1
+        obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
+        exact ⟨rfl, rfl⟩
+      | true =>
+        simp only [↓reduceIte] at hc1
+        match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
+        | .owed .. | .owedAck .. | .restart .. => exact ⟨rfl, rfl⟩
+    have hho1 : TcpEffect.halfOpenPassive c1 = TcpEffect.halfOpenPassive row := by
+      unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+        TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+        TcpLayerReturnsToListen.noFin
+      rw [hs1, hop_rt1.1, hsn1]
     have hut_gt : now.val < utDeadline c1 := by
       have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
         unfold utDeadline
-        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1]
+        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, htr1]
         split
         · exact le_refl _
         · cases row.incarnation.state with

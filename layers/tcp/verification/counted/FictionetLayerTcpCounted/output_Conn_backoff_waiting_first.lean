@@ -541,25 +541,93 @@ def output.Conn.retransmit_timeout
                 }
           }
       let i7 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i6))
-      _root_.Counted.C.pure
-        {
-          self2
-            with
-            incarnation :=
-              {
-                self2.incarnation
-                  with
-                  resend := r4,
-                  timers :=
-                    {
-                      self2.incarnation.timers
-                        with
-                        retransmit := i7, persist := seq.FAR
-                    },
-                  send := { self2.incarnation.send with next := i4 },
-                  rtt := t
-              }
-        }
+      let b6 ←
+        alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      let b7 ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      if b6 && b7
+      then
+        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      else
+        _root_.Counted.C.pure
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
 
 theorem output.Conn.backoff_waiting_first.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -626,6 +694,9 @@ theorem output.Conn.retransmit_timeout.up
   have := @fictionet_core.Counted.rtt.Tcp.expire.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
   unfold fictionet_layer_tcp.output.Conn.retransmit_timeout output.Conn.retransmit_timeout
   count_walk
 
@@ -653,6 +724,9 @@ theorem output.Conn.retransmit_timeout.down
   have := @fictionet_core.Counted.rtt.Tcp.expire.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.half_open_passive.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
   unfold fictionet_layer_tcp.output.Conn.retransmit_timeout output.Conn.retransmit_timeout
   count_walk
 

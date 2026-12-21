@@ -118,7 +118,13 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
   · apply UScalar.eq_of_val_eq
     change deadlines.user_timeout_at.val = row.user_timeout_at.val
     rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
-    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> simp only [userTimeoutDeadline, TcpEffect.owedAckRow, hout, ↓reduceIte]
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
+      (unfold userTimeoutDeadline
+       simp only [TcpEffect.owedAckRow, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+         TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+         TcpLayerReturnsToListen.noFin, conn.Conn.user_timeout_ms, conn.Conn.state, conn.Conn.send,
+         conn.Conn.probe_answered, conn.Conn.outstanding_since, hout, ↓reduceIte]
+       try rfl)
 
 private theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -234,7 +240,7 @@ theorem synSent_arrival_due_tick
     obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, Or.inl hidle⟩)) htick
+          noOrphan, ⟨Or.inl hidle, fun _ _ hsr _ _ => by rw [hss] at hsr; cases hsr⟩⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
@@ -287,7 +293,12 @@ theorem synSent_arrival_due_tick
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             hinv rfl hbranch hrun0
         have hk := backoffRun.idle.kept
-        have hut_r1 := backoffRun.idle.user_timeout_at
+        have hut_r1 : row1.user_timeout_at = backoffValues.idle_row.user_timeout_at :=
+          (backoffRun.idle.unchanged (fun h => by
+            have hsr := ((TcpEffect.halfOpenPassive_iff _).mp h.1).1
+            have hstI := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
+            change backoffValues.idle_row.state = .SynReceived at hsr
+            rw [hstI, hss] at hsr; cases hsr)).2.1
         have hack_s := backoffRun.ack_settled
         have hpers_s := backoffRun.persist_settled
         have hrow1_tail := backoffRun.result_row

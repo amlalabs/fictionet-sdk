@@ -289,7 +289,7 @@ theorem synRecv_unsent_deferred_retry_guard
   have noOrphan : TcpEffect.isFinWait2Due row eff ≠ true :=
     TcpEffect.not_fin_wait_2_due_of_state (fun waiting => conn.State.noConfusion (state.symm.trans waiting))
   have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1,
+    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.2.1,
       TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible notBefore selected
         (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynReceived from state])⟩
   rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩

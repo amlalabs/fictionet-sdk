@@ -403,9 +403,14 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show offered.send.iss.val ≤ offered.send.una.val
           rw [hO_iss, hO_una]; omega)
+      have hho_off : TcpEffect.halfOpenPassive offered = false := by
+        unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+        have hst_e : offered.incarnation.state = .Established := hO_st
+        simp [hst_e]
       have hut_far : userTimeoutDeadline offered = seq.FAR.val := by
         unfold userTimeoutDeadline
         dsimp only
+        simp only [hho_off, Bool.false_eq_true, ↓reduceIte]
         split_ifs with h1 h2 h3 h4
         · rfl
         · rfl

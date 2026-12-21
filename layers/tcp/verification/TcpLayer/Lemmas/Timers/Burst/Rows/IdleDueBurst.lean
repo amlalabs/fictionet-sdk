@@ -335,7 +335,10 @@ theorem idle_due_burst {B E : Type}
                    · simp [h1]
                    · simp only [h1, ↓reduceIte]
                      by_cases h2 : row.incarnation.send.una.val < row.incarnation.send.max.val
-                     · simp [h2]
+                     · simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+                         TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+                         TcpLayerReturnsToListen.noFin, hst_r]
+                       exact le_refl _
                      · simp only [h2, ↓reduceIte]
                        split
                        · omega
@@ -406,7 +409,10 @@ theorem idle_due_burst {B E : Type}
                    · simp [h1]
                    · simp only [h1, ↓reduceIte]
                      by_cases h2 : row.incarnation.send.una.val < row.incarnation.send.max.val
-                     · simp [h2]
+                     · simp only [h2, ↓reduceIte, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+                         TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+                         TcpLayerReturnsToListen.noFin, hst_r]
+                       exact le_refl _
                      · simp only [h2, ↓reduceIte]
                        split
                        · omega

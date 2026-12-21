@@ -41,6 +41,8 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Shape
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Frame
@@ -433,8 +435,20 @@ theorem deferred_r2_abort_branch
       obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
       obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
         deferred_r2_meta_helpers hrmi hft hntw hiss huna hdef horig htr0 ho hr2 armed
+      have hnot_rel : relistens inc.agreed inc.proto = false := by
+        cases hst : row.state with
+        | SynReceived =>
+          have hrl := TcpLayerTopInv.relistens_of_row hrmi hst
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close hrmi.in_names hmem)
+          rw [hrl]
+          cases hretl : TcpLayerReturnsToListen.returnsToListen row with
+          | false => rfl
+          | true => exact absurd ⟨hst, hretl⟩ hnsr
+        | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+          have hph : phase inc.agreed inc.proto = rowPhase row := hrmi.phase_eq
+          unfold relistens; rw [hph]; unfold rowPhase; rw [hst]; split_ifs <;> rfl
       have hcond := deferred_r2_close_cond hrmi hft hntw hiss huna hdef hold.retrans_limits_wf
-        hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret hr2 armed
+        hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret hr2 armed hnot_rel
       have hsplit : entries inc.log ++ entriesC =
           entries inc.log ++ (Entry.negativeAdvice now.val ::
             (if fresh then [Entry.report now.val .excessiveRetransmission] else [])) ++

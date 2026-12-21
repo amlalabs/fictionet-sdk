@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Bridges.UnaEqNxtCongClean
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.R2.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import TcpLayer.Lemmas.Timers.Tick.Close.R2.Row
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -228,7 +230,7 @@ theorem tick_row_r2_rel_with_timing_cs
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { ({ row with now := if row.now.val < now.val then now else row.now } : conn.Conn Bf Rn) with
-      owes := true } now p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)
+      owes := true } now p1 p10
   have hpair : (closed, rowI) = (closed', rowI') := ok_inj (hidl.symm.trans hI)
   obtain ⟨hcc, hrr⟩ := Prod.mk.inj hpair
   subst hcc
@@ -241,8 +243,7 @@ theorem tick_row_r2_rel_with_timing_cs
       rcases hreach with (⟨_, hle, hlt, _⟩ | hfar) | hka
       · exact hnut.1 ⟨hle, hlt⟩
       · exact hnut.2 hfar
-      · have hmax_eq := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info _ now hka.1
-          (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)).2.2.2.2.2.2.1
+      · have hmax_eq := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info _ now hka.1 p10).2.2.2.2.2.2.1
         change row.send.max = row.send.una at hmax_eq
         rw [hmax_eq] at hmax
         exact absurd hmax (lt_irrefl _)
@@ -371,10 +372,15 @@ theorem tick_row_r2_rel_with_timing_cs
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
       have hFp : 0 < seq.FAR.val := by rw [seq.FAR_val]; decide
+      have hho_false : TcpEffect.halfOpenPassive row = false := by
+        cases hho : TcpEffect.halfOpenPassive row with
+        | false => rfl
+        | true => exact absurd ((TcpEffect.halfOpenPassive_iff row).mp hho) hnsr
       have hguard : now = seq.FAR → row.user_timeout_ms ≠ seq.FAR →
           row.send.una.val < row.send.max.val →
+          ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) →
           row.outstanding_since.val + row.user_timeout_ms.val ≠ seq.FAR.val := by
-        intro hfar hne hm heq
+        intro hfar hne hm hnot_ho heq
         apply hnut.2
         have hutb : row.user_timeout_ms.val ≤ seq.FAR.val / 4 := by
           rcases hutms with h0 | h0
@@ -383,13 +389,16 @@ theorem tick_row_r2_rel_with_timing_cs
         have timeoutBelow : row.user_timeout_ms.val < seq.FAR.val := by omega
         have reached : row.user_timeout_ms.val ≤ seq.FAR.val - row.outstanding_since.val := by omega
         refine ⟨hfar, timeoutBelow, hft, hnot_tw, fun ⟨hw0, hpa, hlt⟩ =>
-          hr2.2.2.2.2 ⟨fun he => by rw [he] at hlt; exact lt_irrefl _ hlt, hw0, hpa⟩, hm, ?_⟩
+          hr2.2.2.2.2 ⟨fun he => by rw [he] at hlt; exact lt_irrefl _ hlt, hw0, hpa⟩, hnot_ho, hm, ?_⟩
         rw [hfar]
         exact reached
       have hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false :=
         TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached now hrmi hft
           hnot_tw hiss p2 p3 hidle_iff (fun hon => (p10.2.2 hon).2)
           (fun hon hm => (hrmi.retrans_sync hft hm).2.1 hon) hnut.1 hguard
+          (fun h => by rw [hho_false] at h; cases h)
+          (fun h => by rw [hho_false] at h; cases h)
+          (fun h => by rw [hho_false] at h; cases h)
       have hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) →
           x.d.action = .process → x.seg.header.flags.ece = true →
           ecnMayMark (proj ((entries inc.log).take i)) = true →
@@ -413,8 +422,20 @@ theorem tick_row_r2_rel_with_timing_cs
       have countAfter : 4 ≤ retransmissionTimeouts inc.agreed
           (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val) := by
         omega
+      have hnot_rel : relistens inc.agreed inc.proto = false := by
+        cases hst : row.state with
+        | SynReceived =>
+          have hrl := TcpLayerTopInv.relistens_of_row hrmi hst
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close hrmi.in_names (List.mem_of_getLast? hlast))
+          rw [hrl]
+          cases hretl : TcpLayerReturnsToListen.returnsToListen row with
+          | false => rfl
+          | true => exact absurd ⟨hst, hretl⟩ hnsr
+        | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+          have hph : phase inc.agreed inc.proto = rowPhase row := hrmi.phase_eq
+          unfold relistens; rw [hph]; unfold rowPhase; rw [hst]; split_ifs <;> rfl
       have hcond := TcpLayerTopTimersRtoRfc.r2_timeout_close_of_logical_clock now hrmi hft
-        hnot_tw hiss hmax p3 hr2sv hsyn_acked hsyn_no_pa hut_false hece_ok
+        hnot_tw hiss hmax p3 hr2sv hsyn_acked hsyn_no_pa hut_false hnot_rel hece_ok
         htimes logicalClock countAfter
         ⟨hr2.1, hr2.2.2⟩
       have flight : earliestOutstanding inc.agreed (proj (entries inc.log)) =
@@ -434,7 +455,7 @@ theorem tick_row_r2_rel_with_timing_cs
           reached inc.agreed (entries inc.log) y now.val
             (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = true ∧
           probesAnswered inc.agreed (proj (entries inc.log)) = false := by
-        obtain ⟨_, ⟨episode⟩, _⟩ := hcond.2
+        obtain ⟨⟨_, ⟨episode⟩, _⟩, _⟩ := hcond.2
         refine ⟨_, TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding flight, ?_,
           episode.probes_unanswered⟩
         have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrmi hft hiss hmax hr2sv hsyn_acked

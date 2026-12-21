@@ -2,8 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 public import FictionetLayerTcpCounted.alive_Conn_forget_keep_alive
+public import FictionetLayerTcpCounted.arrive_Conn_listen_again
 public import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
-public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.congestion_LARGEST_WINDOW

@@ -589,7 +589,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus
     (slot : SlotSome mem s i r) :
     TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
-    ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
+    ecnRelease_reads_of_rowsInvPlus rowsPlus slot, ?_⟩
   · intro branch init inc hcs
     have last : (cs (slotRecordId i r)).getLast? = some inc := by simp [hcs]
     have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.wake_due.2
@@ -633,6 +633,13 @@ theorem tickRecordInputsCs_of_rowsInvPlus
   · intro four flight hit
     exact ⟨synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight,
       r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
+  · intro four inc last _ flight hnz
+    have hcnt := (synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight inc last).2.1
+    have hpos : 0 < r.retrans.retransmissions.val := by
+      rcases Nat.eq_zero_or_pos r.retrans.retransmissions.val with hz | hp
+      · exact absurd (UScalar.eq_of_val_eq hz) hnz
+      · exact hp
+    omega
 
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
 theorem timerTickRecordInputsCs_of_rowsInvPlus

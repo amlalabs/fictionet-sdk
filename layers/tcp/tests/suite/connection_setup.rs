@@ -3220,6 +3220,111 @@ fn passive_syn_received_r2_reports_queued_send() {
     assert_eq!(abandoned, Some(100));
 }
 
+/// The user timeout in SYN-RECEIVED from a passive OPEN does not end the
+/// half-open connection before its SYN,ACK has been resent, as Linux
+/// resends a request's SYN,ACK whatever `TCP_USER_TIMEOUT` says. When the
+/// peer's ACK of the first SYN,ACK is lost, the connection waits for the
+/// resend at 1 s, and an ACK answering the resent SYN,ACK completes the
+/// handshake.
+#[test]
+fn passive_syn_received_user_timeout_waits_for_syn_ack_resend() {
+    let mut b = passive_b();
+    b.rows[0].set_user_timeout(697);
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let first = drain(&mut b, 0);
+    let syn_ack = first
+        .iter()
+        .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
+        .expect("SYN,ACK sent");
+    let iss = syn_ack.0.fields.sequence;
+    // The peer's ACK of that SYN,ACK is lost.
+    let mut now = 0;
+    let mut resent_at = None;
+    while resent_at.is_none() && now < 10_000 {
+        now += 1;
+        let out = drain(&mut b, now);
+        assert_eq!(
+            b.rows[0].incarnation.state,
+            State::SynReceived,
+            "the handshake ended at {now} ms, before its SYN,ACK was resent"
+        );
+        if out.iter().any(|(d, _)| d.fields.flags & F_SYN != 0) {
+            resent_at = Some(now);
+        }
+    }
+    let resent_at = resent_at.expect("the SYN,ACK was resent");
+    // The peer answers the resent SYN,ACK one 5 ms round trip later.
+    while now < resent_at + 5 {
+        now += 1;
+        let _ = drain(&mut b, now);
+        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    }
+    let ack = from_a(
+        irs.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+}
+
+/// With a short user timeout in passive SYN-RECEIVED and a silent peer, the
+/// connection stays in SYN-RECEIVED through the first SYN,ACK resend at 1 s
+/// and closes on the user timeout at the next expiry (3 s) with
+/// `Report::UserTimeout`.
+#[test]
+fn passive_syn_received_user_timeout_closes_after_syn_ack_resend() {
+    let mut b = passive_b();
+    b.rows[0].set_user_timeout(697);
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let _ = drain(&mut b, 0);
+    let mut now = 0;
+    let mut resends = 0;
+    while b.rows[0].incarnation.state == State::SynReceived && now < 10_000 {
+        now += 100;
+        let out = drain(&mut b, now);
+        if out.iter().any(|(d, _)| d.fields.flags & F_SYN != 0) {
+            resends += 1;
+        }
+    }
+    assert_eq!(
+        resends, 1,
+        "exactly one SYN,ACK resend before user timeout closes"
+    );
+    assert_eq!(now, 3_000, "user timeout closes at the second expiry");
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    let mut saw_user_timeout = false;
+    while let Some(r) = b.rows[0].take_report() {
+        if matches!(r, fictionet_layer_tcp::Report::UserTimeout) {
+            saw_user_timeout = true;
+        }
+    }
+    assert!(saw_user_timeout, "Report::UserTimeout reported on close");
+}
+
+/// Calling CLOSE in passive SYN-RECEIVED queues the FIN so the row no longer
+/// returns to LISTEN; if a finite user timeout is configured, arm_idle must
+/// arm `user_timeout_at` immediately instead of leaving it at `FAR`.
+#[test]
+fn passive_syn_received_close_arms_user_timeout() {
+    let mut b = passive_b();
+    b.rows[0].set_user_timeout(697);
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let _ = drain(&mut b, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(b.rows[0].close(), Ok(()));
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.user_timeout_at, 697);
+}
+
 /// B listening on port 80 has taken A's SYN (SYN-RECEIVED from a passive
 /// OPEN), sent its SYN,ACK, queued 4096 octets of SEND and then the user's
 /// CLOSE (RFC 9293 section 3.10.4, SYN-RECEIVED: the FIN is queued behind

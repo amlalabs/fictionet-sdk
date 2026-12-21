@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.AgreedIndep
 import RfcFormTcpCalls
 import RfcFormTcpCalls.Bridge
 import TcpProtoSpec.ResetProgress
@@ -200,6 +201,7 @@ theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
     (h : NoProc (proj pre)) (t : Nat) : userTimeoutExpiredAt a pre t = userTimeoutExpiredAt a' pre t := by
   unfold userTimeoutExpiredAt
   simp only [probesAnswered_noProc a a' h, earliestOutstanding_noProc a a' h,
-    stalledSince_noProc a a' h]
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' (proj pre),
+    retransmissionTimeouts_noProc a a' h, stalledSince_noProc a a' h]
 
 end TcpLayerTopHandshakeSynSentAgreedUserTimers

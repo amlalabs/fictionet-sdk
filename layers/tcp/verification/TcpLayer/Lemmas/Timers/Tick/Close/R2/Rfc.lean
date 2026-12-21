@@ -74,6 +74,7 @@ of every outstanding position and the user-timeout verdict. -/
 theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat)
     (xs : List (Entry M)) (e : Entry M)
     (hnt : IsNonWireTxRx e)
+    (hrel : relistens a (proj (xs ++ [e])) = relistens a (proj xs))
     (hnDef : ∀ t' y syn, e ≠ .lowerDeferred t' y syn)
     (hnClose : ∀ t' c, e ≠ .wire (.closed t' c))
     (hnexp : ∀ te, e ≠ .timerExpired te)
@@ -94,7 +95,7 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   refine ⟨fun y hout => ?_,
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hnut⟩
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hrel hnexp hnut⟩
   have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_eq, origin]
   have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
@@ -266,9 +267,9 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a (tr ++ [e]) t kind) := by
   have origin := deferredRtoOrigin_snoc_metadata a tr e hnt hnDef hnClose
-  obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt hnDef hnClose hnExp hnR2 hnUt
-  have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
-      TimerCloseCond cfg a (tr ++ [e]) t .r2Timeout := by
+  obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt (by rw [hproj]) hnDef hnClose hnExp hnR2 hnUt
+  have hr2_trans : TimerR2CloseCond cfg a tr t →
+      TimerR2CloseCond cfg a (tr ++ [e]) t := by
     intro ⟨hutf, ⟨episode⟩, hece⟩
     let y := episode.sequence
     let r2 := episode.threshold
@@ -302,7 +303,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     }⟩, eceCond_snoc_metadata cfg a tr t e hnt.2.1 reaction hece⟩
   refine ⟨hut, fun kind hk hcond => ?_⟩
   rcases hk with rfl | rfl
-  · exact hr2_trans hcond
+  · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2⟩
   · exact ⟨hr2_trans hcond.1, by rw [hproj]; exact hcond.2⟩
 
 /-- The R2 close conditions at `t` survive `.negativeAdvice t`. -/

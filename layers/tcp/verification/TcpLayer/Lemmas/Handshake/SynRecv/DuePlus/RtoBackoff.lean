@@ -196,11 +196,16 @@ private theorem rto_backoff_extra_fields
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   dsimp only at afterRto
   rw [hrow1, rtoEq]
+  have hho_simp : ∀ r : conn.Conn Bf Rn,
+      TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
+      TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r => by
+    unfold TcpLayerTopTimersTickRto.halfOpenArmed; split_ifs <;> [exact Or.inl rfl; exact Or.inr rfl]
   by_cases advice : RtoR1Due rowI clk <;>
     unfold RtoR1Due at advice <;>
     dsimp only at advice <;>
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
+    rcases hho_simp _ with hho | hho <;> rw [hho] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.crossing) hI_eqs.1,
       congrArg (·.probe_seen) keptIdleFields.retrans, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) keptIdleFields.retrans,
       congrArg (·.probe_at) keptIdleFields.retrans, congrArg (·.first_syn_ack) hI_eqs.1⟩

@@ -184,7 +184,7 @@ spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.SynRequiresOpenOk 38263
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 14860492866622737669
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
-spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 9511199990741925822
+spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 13310375560277781541
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.TimeoutResendOk 15947022708059862736
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk 6157826442752183364
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.TimestampOfferOkWith 15633619013633532448
@@ -548,7 +548,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.txs 7425896576131112145
 spec TcpProtoSpec.Lookup TcpProtoSpec.unspecifiedSource 6015985795078381042
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.urgentEndOffset 8979885145002517419
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userRoute 11955262819894596588
-spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.userTimeoutExpiredAt 12369550838042307221
+spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.userTimeoutExpiredAt 3236836353855644277
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userTimeoutNow 13483591041745614474
 spec TcpProtoSpec.Core.Log TcpProtoSpec.windowScaleSeen 10414507098284211795
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.windowUpdate 1665980866592892487

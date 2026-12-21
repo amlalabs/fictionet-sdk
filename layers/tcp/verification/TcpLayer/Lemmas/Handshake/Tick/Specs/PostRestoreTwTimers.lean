@@ -214,6 +214,7 @@ theorem limitedCleared_facts {B E : Type} (c : conn.Conn B E) :
 def UtDueSyn {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
   (c.user_timeout_at ≠ seq.FAR ∧ c.user_timeout_at.val ≤ now.val) ∨
   (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
+   ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
    c.send.una.val < c.send.max.val ∧ c.user_timeout_ms.val ≤ now.val - c.outstanding_since.val)
 
 theorem idle_due_syn_spec {B E : Type}
@@ -270,14 +271,16 @@ theorem idle_due_syn_spec {B E : Type}
   have active : TcpEffect.inactive c.incarnation.state = false := by
     rcases hsyn' with h | h <;> simp [TcpEffect.inactive, h]
   have atFarIff : TcpEffect.UserTimeoutAtFar c now el ↔
-      (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧ c.send.una.val < c.send.max.val ∧
+      (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧
+        ¬ (TcpEffect.halfOpenPassive c = true ∧ c.incarnation.retrans.retransmissions = 0#u8) ∧
+        c.send.una.val < c.send.max.val ∧
         c.user_timeout_ms.val ≤ now.val - c.outstanding_since.val) := by
     constructor
     · intro far
-      exact ⟨far.at_far, far.timeout_on, far.outstanding, helv ▸ far.waited⟩
-    · intro ⟨atFar, on, outstanding, waited⟩
+      exact ⟨far.at_far, far.timeout_on, far.not_half_open_first, far.outstanding, helv ▸ far.waited⟩
+    · intro ⟨atFar, on, notFirst, outstanding, waited⟩
       exact { at_far := atFar, timeout_on := on, active := active, not_answered := notAnswered,
-              outstanding := outstanding, waited := helv ▸ waited }
+              not_half_open_first := notFirst, outstanding := outstanding, waited := helv ▸ waited }
   have dueIff : (((c.incarnation.user_timeout_at != seq.FAR) && (c.incarnation.user_timeout_at <= now)) = true ∨
       TcpEffect.UserTimeoutAtFar c now el) ↔ UtDueSyn c now := by
     rw [atFarIff]

@@ -408,9 +408,14 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         e_ut (fun _ => by
           show after.send.iss.val ≤ after.send.una.val
           rw [hA_iss, hA_una]; omega)
+      have hho_after : TcpEffect.halfOpenPassive after = false := by
+        unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+        have hst_e : after.incarnation.state = .Established := hA_st
+        simp [hst_e]
       have hut_far : userTimeoutDeadline after = seq.FAR.val := by
         unfold userTimeoutDeadline
         dsimp only
+        simp only [hho_after, Bool.false_eq_true, ↓reduceIte]
         split_ifs with h1 h2 h3 h4
         · rfl
         · rfl

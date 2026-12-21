@@ -856,7 +856,7 @@ theorem crossingRowOk_of
     stateAfter hsame ⟨rfl, rfl⟩ hkept hrest
   exact TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_procRowOk rows notBefore due slot list
     matched state sent oldClock baseClock noAck noRst synSet room positive harr
-    fx.hold_clear (hecnState.2.2.2.trans fx.hold_clear) hmatch
+    fx.hold_clear (hecnState.2.2.2.trans fx.hold_clear) hmatch openedActive
 
 #print axioms crossingRowOk_of
 

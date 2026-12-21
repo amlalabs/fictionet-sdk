@@ -330,7 +330,10 @@ theorem timeoutCloseOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Me
     take_thresholds a a' h, take_reached a a' h, take_awaitingSynAck a a' h,
     take_earliestRtoPosition a a' h, take_ordinaryRtoStallSince a a' h,
     take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
-    take_lastKeepAliveTime a a' h, take_rtoAfter a a' h] using H
+    take_lastKeepAliveTime a a' h, take_rtoAfter a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a',
+    fun n y => TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc a a'
+      (noProc_take h n) y] using H
 
 /-- RFC 9293 §3.8.4: keep-alives only when on, idle, and spaced by the RTO,
 for any `Agreed` before a segment is processed. -/

@@ -80,9 +80,11 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
     (hut_close : kind = .userTimeoutClose →
       probesAnswered a (proj tr) = false ∧
       ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestOutstanding a (proj tr) = some y ∧
+        (relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y) ∧
         stalledSince a tr y = some f ∧ f + ms ≤ t)
     (hr2_close : kind = .r2Close →
       userTimeoutExpiredAt a tr t = false ∧
+      relistens a (proj tr) = false ∧
       probesAnswered a (proj tr) = false ∧
       ∃ y r2, earliestOutstanding a (proj tr) = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧ r2ReachedAtTimeout a tr y t r2 = true ∧
@@ -313,8 +315,10 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
               unfold userTimeoutNow
               rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
             have hutf := (hr2_close rfl).1
+            have hrel_f := (hr2_close rfl).2.1
             unfold userTimeoutExpiredAt at hexp hutf
-            rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
+            rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq, hrel_f] at hexp
+            rw [hrel_f] at hutf
             cases hms : userTimeoutNow tr with
             | none => simp [hms] at hexp
             | some ms =>
@@ -324,6 +328,7 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
                 have hout := outstanding_of_earliestOutstanding heo
                 rw [hms, heo] at hexp hutf
                 dsimp only at hexp hutf
+                simp only [Bool.not_false, Bool.true_or, Bool.true_and] at hexp hutf
                 rw [stalledSince_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
                   (fun _ _ h => by cases h) y hout] at hexp
                 rw [hutf] at hexp; cases hexp
@@ -420,12 +425,14 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
           simp only [suf, TickKind.suffix, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.report.injEq] at hi
           obtain ⟨rfl, rfl⟩ := hi
-          obtain ⟨hpa, ms, y, f, hms, heo, hst, hle⟩ := hut_close rfl
+          obtain ⟨hpa, ms, y, f, hms, heo, hho, hst, hle⟩ := hut_close rfl
           refine Or.inr ⟨tr.length, t, inResponse_next tr' tr.length,
             by simp [tr', suf, TickKind.suffix, List.getElem?_append_right], ?_⟩
           rw [take_append_le tr suf (Nat.le_refl _), List.take_length]
           unfold userTimeoutExpiredAt
-          simp [hpa, hms, heo, hst, hle]
+          rcases hho with hrel | hcnt
+          · simp [hpa, hms, heo, hst, hle, hrel]
+          · simp [hpa, hms, heo, hst, hle, hcnt]
         | r2Close =>
           have hidx : i = tr.length + 2 := by
             have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -701,8 +708,10 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
             unfold userTimeoutNow
             rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
           have hutf := (hr2_close rfl).1
+          have hrel_f := (hr2_close rfl).2.1
           unfold userTimeoutExpiredAt at hexp hutf
-          rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
+          rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq, hrel_f] at hexp
+          rw [hrel_f] at hutf
           cases hms : userTimeoutNow tr with
           | none => simp [hms] at hexp
           | some ms =>
@@ -712,6 +721,7 @@ theorem endpointTraceUntimed_and_noPending_tick_tail {cookie : Bool}    {Secret 
               have hout := outstanding_of_earliestOutstanding heo
               rw [hms, heo] at hexp hutf
               dsimp only at hexp hutf
+              simp only [Bool.not_false, Bool.true_or, Bool.true_and] at hexp hutf
               rw [stalledSince_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
                 (fun _ _ h => by cases h) y hout] at hexp
               rw [hutf] at hexp; cases hexp

@@ -89,10 +89,12 @@ theorem utd_congr (c d : conn.Conn B E)
     (h3 : d.send.max = c.send.max) (h4 : d.outstanding_since = c.outstanding_since)
     (h5 : d.keep_alive_ms = c.keep_alive_ms) (h6 : d.probes_unanswered = c.probes_unanswered)
     (h7 : d.last_heard = c.last_heard) (h8 : d.keep_alive_from = c.keep_alive_from)
-    (h9 : d.rtt = c.rtt) :
+    (h9 : d.rtt = c.rtt) (hnp : TcpEffect.halfOpenPassive d = false) :
     userTimeoutDeadline c = userTimeoutDeadline d := by
+  have hnc : TcpEffect.halfOpenPassive c = false := by
+    simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show c.incarnation.state = .SynSent from hc]
   unfold userTimeoutDeadline
-  simp [hc, hd, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
+  simp [hc, hd, hnc, hnp, hcu, hdu, h1, h2, h3, h4, h5, h6, h7, h8, h9]
 
 theorem utd_far_of_utm (d : conn.Conn B E) (h : d.user_timeout_ms = seq.FAR) :
     userTimeoutDeadline d = seq.FAR.val := by
@@ -103,10 +105,10 @@ theorem utd_far_of_utm (d : conn.Conn B E) (h : d.user_timeout_ms = seq.FAR) :
 the outstanding octet (RFC 9293 section 3.8.3, R2). -/
 theorem utd_outstanding (d : conn.Conn B E) (hd : d.state = .SynReceived)
     (hdu : d.send.una = d.send.iss) (hlt : d.send.iss.val < d.send.max.val)
-    (hutm : d.user_timeout_ms ≠ seq.FAR) :
+    (hutm : d.user_timeout_ms ≠ seq.FAR) (hnp : TcpEffect.halfOpenPassive d = false) :
     userTimeoutDeadline d = min (d.outstanding_since.val + d.user_timeout_ms.val) seq.FAR.val := by
   unfold userTimeoutDeadline
-  simp [hd, hdu, hutm, hlt]
+  simp [hd, hnp, hdu, hutm, hlt]
 
 /-- RFC 9293 section 3.8.4: no keep-alive before the connection is
 established. -/
@@ -325,7 +327,7 @@ theorem crossing_native {B E : Type}
       after.timers.idle = row.timers.idle ∧ after.timers.wake = row.timers.wake ∧
       after.keep_alive_owed = row.keep_alive_owed ∧
       after.keep_alive_from = row.keep_alive_from ∧ after.last_heard = row.last_heard) ∧
-    (row.idle = .On →
+    (row.idle = .On → row.incarnation.opened = .Active →
       after.keep_alive_at = seq.FAR ∧
       after.user_timeout_at.val = userTimeoutDeadline after ∧
       after.timers.idle.val = after.user_timeout_at.val ∧
@@ -408,13 +410,19 @@ theorem crossing_native {B E : Type}
         (TcpLayerTopCloseArriveSpec.userTimeoutVal C1).val := hidv
     have hut : after.user_timeout_at = TcpLayerTopCloseArriveSpec.userTimeoutVal C1 := by
       subst hafter; rfl
-    have hutD : after.user_timeout_at.val = userTimeoutDeadline after := by
+    have hutD : row.incarnation.opened = .Active → after.user_timeout_at.val = userTimeoutDeadline after := by
+      intro hact
+      have hnp : TcpEffect.halfOpenPassive after = false := by
+        have hopen_a : after.incarnation.opened = .Active := by
+          subst hafter; exact hact
+        simp [TcpEffect.halfOpenPassive, TcpLayerReturnsToListen.returnsToListen,
+          TcpLayerReturnsToListen.openedPassive, hopen_a]
       rw [hut, TcpLayerTopCloseArriveSpec.userTimeoutVal_val_eq_userTimeoutDeadline C1
         (Nat.le_of_eq (congrArg UScalar.val huna).symm)]
       exact utd_congr C1 after hst (by subst hafter; rfl) huna (by subst hafter; exact huna)
         (by subst hafter; rfl) (by subst hafter; rfl) (by subst hafter; rfl) (by subst hafter; rfl)
         (by subst hafter; rfl) (by subst hafter; rfl) (by subst hafter; rfl) (by subst hafter; rfl)
-        (by subst hafter; rfl)
+        (by subst hafter; rfl) hnp
     have hidle : after.timers.idle.val = after.user_timeout_at.val := by
       rw [hut]
       subst hafter
@@ -435,7 +443,7 @@ theorem crossing_native {B E : Type}
       by subst hafter; rfl, by subst hafter; rfl, ⟨by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
-      fun h => ?_, fun _ => ⟨by subst hafter; exact hka, hutD, hidle, hwake,
+      fun h => ?_, fun _ hact => ⟨by subst hafter; exact hka, hutD hact, hidle, hwake,
         by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl, by subst hafter; rfl⟩
     have h' : row.incarnation.idle = .Off := h
     rw [hid] at h'

@@ -202,12 +202,20 @@ theorem r1_r2_thresholds_rfc
     refine ⟨by rw [retrans]; exact a1, by rw [retrans]; exact a2, fun f o => ?_⟩
     rw [reportsSame]
     exact a3 f o
-  | retransmit clear elapsedRun notR2 _ _ _ _ _ refresh _ _ _ =>
+  | retransmit clear elapsedRun notR2 _ _ _ _ _ refresh _ _ _ rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
     obtain ⟨mask, maskRun⟩ := refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans maskRun)
-    refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),
-      fun _ => rfl, fun cond => ?_, defaults⟩
-    exact advised_r1 c (r1Of cond)
+    cases rearm with
+    | keep _ =>
+      refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),
+        fun _ => rfl, fun cond => ?_, defaults⟩
+      exact advised_r1 c (r1Of cond)
+    | arm _ arm =>
+      rw [TcpEffect.arm_idle_eq] at arm
+      obtain rfl := Library.ok_inj arm
+      refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),
+        fun _ => rfl, fun cond => ?_, defaults⟩
+      exact advised_r1 c (r1Of cond)
 
 end TcpLayerTier1

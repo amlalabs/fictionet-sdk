@@ -89,7 +89,7 @@ theorem tick_retrans_weight {B E : Type}
       (le_of_eq (by rw [hm_eq]; rfl)) (le_of_eq (by rw [hm_eq]; rfl)) (le_of_eq (by rw [hm_eq]))
       (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
     exact le_trans (fpBody_le_of_retx (by rw [hm_eq]) hrt) (Nat.le_add_right _ _)
-  | @ecn_hold_deferred_due rto dataEnd self3 _ due _ _ _ retryDue _ refresh run =>
+  | @ecn_hold_deferred_due rto dataEnd self3 _ due held _ _ retryDue _ refresh run =>
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hr3 : reachedAt self3.incarnation.timers.retransmit now.val = 1 := by
       rw [hm_eq]; exact reachedAt_of_reached retryDue
@@ -122,7 +122,15 @@ theorem tick_retrans_weight {B E : Type}
     have hcap3 : ∀ cap, (RttProofs.config self3.rtt_config).maximum = some cap →
         self3.rtt.rto.val ≤ cap := by rw [hm_eq]; exact hcap
     have cached3 : self3.timers.idle.val ≤ min (kaDeadline self3) (utDeadline self3) := by
-      rw [hm_eq]; exact cached
+      have hmx : row.incarnation.send.max = row.incarnation.send.una := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at held; exact held.1
+      have hnlt : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
+        rw [hmx]; exact Nat.lt_irrefl _
+      rw [hm_eq]
+      unfold utDeadline at cached ⊢
+      unfold TcpEffect.tickEcnReleased
+      simp only [hnlt, ↓reduceIte] at cached ⊢
+      exact cached
     obtain ⟨w, sr⟩ := retransmit_timeout_weight iR iM eR eM now self3 row' hcfg3 hbnd3 hmin3 hcap3
       cached3 hr3 run
     exact ⟨le_trans w mid, sr ∘ seat3⟩

@@ -200,7 +200,11 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
       · by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
         · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
             by simpa [uscalar_gt_iff] using hmax
-          simp only [hgt, hmax, ↓reduceIte, u64_sat_add_val]
+          simp only [hgt, hmax, ↓reduceIte]
+          by_cases hho : TcpEffect.halfOpenPassive row = true
+          · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+            split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
+          · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
         · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) :=
             by simpa [uscalar_gt_iff] using hmax
           simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
@@ -233,7 +237,11 @@ theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
           by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
           · have hgt : row.incarnation.send.max > row.incarnation.send.una :=
               by simpa [uscalar_gt_iff] using hmax
-            simp only [hgt, hmax, ↓reduceIte, u64_sat_add_val]
+            simp only [hgt, hmax, ↓reduceIte]
+            by_cases hho : TcpEffect.halfOpenPassive row = true
+            · simp only [hho, ↓reduceIte, TcpEffect.halfOpenUserTimeoutAt]
+              split_ifs <;> simp only [TcpEffect.greater_val, u64_sat_add_val]
+            · simp only [hho, Bool.false_eq_true, ↓reduceIte, u64_sat_add_val]
           · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) :=
               by simpa [uscalar_gt_iff] using hmax
             simp only [hngt, hmax, Bool.false_eq_true, ↓reduceIte]
@@ -345,6 +353,7 @@ def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ conn.State.TimeWait ∧
   ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
      row.incarnation.send.iss.val < row.incarnation.send.una.val) ∧
+  ¬ (TcpEffect.halfOpenPassive row = true ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
   row.incarnation.send.una.val < row.incarnation.send.max.val ∧
   row.settings.user_timeout_ms.val ≤ now.val - row.incarnation.outstanding_since.val
 

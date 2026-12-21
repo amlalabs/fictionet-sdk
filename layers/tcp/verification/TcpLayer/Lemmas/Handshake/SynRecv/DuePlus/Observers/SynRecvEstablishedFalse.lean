@@ -120,7 +120,9 @@ theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : 
     change deadlines.user_timeout_at.val = row.user_timeout_at.val
     rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
     rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
-      simp only [userTimeoutDeadline, TcpEffect.owedAckRow, hout, ↓reduceIte]
+      (simp only [userTimeoutDeadline, TcpEffect.owedAckRow, TcpEffect.halfOpenPassive,
+        TcpEffect.inSynReceived, TcpLayerReturnsToListen.returnsToListen,
+        TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, hout, ↓reduceIte]; rfl)
 
 theorem r1Marked_now {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}
     (hm : TcpLayerTopTimersTickReturnRun.R1Marked rowI rowR1 now) :

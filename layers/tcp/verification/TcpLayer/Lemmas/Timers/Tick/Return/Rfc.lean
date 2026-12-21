@@ -123,22 +123,30 @@ theorem hut_false_of_idleNoClose (now : U64)
     (hidle_off : row.idle = conn.Idle.Off ↔
       (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
     (hut_exact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
-    (hno : TcpLayerTopTimersTickCalmIdle.IdleNoClose row now) :
+    (hno : TcpLayerTopTimersTickCalmIdle.IdleNoClose row now)
+    (hho_rel : TcpEffect.halfOpenPassive row = true → relistens inc.agreed inc.proto = true)
+    (hcnt_zero : TcpEffect.halfOpenPassive row = true →
+      row.send.una.val < row.send.max.val →
+      row.retrans.retransmissions = 0#u8 →
+      retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = 0)
+    (hrto_due : TcpEffect.halfOpenPassive row = true →
+      row.retrans.retransmissions ≠ 0#u8 →
+      row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h => by cases h
   have hiss : row.send.iss.val ≤ row.send.una.val := by rw [huna_iss]
   refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached now hrm hft hntw
     hiss huna hdiff hidle_off hut_exact
-    (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_
-  intro hfar hms hlt heq
+    (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_ hho_rel hcnt_zero hrto_due
+  intro hfar hms hlt hnot_ho heq
   apply hno.2.1
   have hF := seq.FAR_val
   have hms_lt : row.user_timeout_ms.val < seq.FAR.val := by
     rcases hut_ms with h | ⟨_, h⟩
     · exact absurd h hms
     · omega
-  refine ⟨hfar, hms_lt, hft, hntw, fun ⟨_, _, h⟩ => ?_, hlt, ?_⟩
+  refine ⟨hfar, hms_lt, hft, hntw, fun ⟨_, _, h⟩ => ?_, hnot_ho, hlt, ?_⟩
   · rw [huna_iss] at h; exact Nat.lt_irrefl _ h
   · rw [hfar]; omega
 

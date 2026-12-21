@@ -86,9 +86,19 @@ theorem userTimeoutDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     min row'.outstanding_since.val row'.last_heard.val < userTimeoutDeadline row' := by
   unfold userTimeoutDeadline at hlt ⊢
   dsimp only at hlt ⊢
-  split_ifs at hlt ⊢ with hc1 hc2 hc3 hc4
+  split_ifs at hlt ⊢ with hc1 hc2 hc3 hho hz hc4
   · exact absurd hlt (Nat.lt_irrefl _)
   · exact absurd hlt (Nat.lt_irrefl _)
+  · exact absurd hlt (Nat.lt_irrefl _)
+  · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
+    have h1 := hut_pos hut_ne
+    have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+        row'.send.una ≠ row'.send.iss) := by
+      rintro ⟨hw0, hpa, hne_ui⟩
+      exact hc2 ⟨hw0, by rw [hpa], beq_false_of_ne hne_ui⟩
+    have hle := Nat.le_max_left (min (row'.outstanding_since.val + row'.user_timeout_ms.val) seq.FAR.val)
+      row'.incarnation.timers.retransmit.val
+    exact ⟨hut_ne, hft', hnot_zwp, Or.inl hc3, by omega⟩
   · have hut_ne : row'.user_timeout_ms ≠ seq.FAR := fun h => hc1 (Or.inl h)
     have h1 := hut_pos hut_ne
     have hnot_zwp : ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧

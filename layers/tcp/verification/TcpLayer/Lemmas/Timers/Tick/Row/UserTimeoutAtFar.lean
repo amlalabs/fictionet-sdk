@@ -30,12 +30,12 @@ theorem userTimeoutAtFar_iff {B E : Type} (row : conn.Conn B E) (now gap : U64)
   constructor
   · intro far
     have active := (inactive_eq_false_iff _).mp far.active
-    exact ⟨far.at_far, far.timeout_on, active.1, active.2, far.not_answered, far.outstanding,
-      gapVal ▸ far.waited⟩
-  · intro ⟨atFar, on, fourTuple, notTw, notAnswered, outstanding, waited⟩
+    exact ⟨far.at_far, far.timeout_on, active.1, active.2, far.not_answered,
+      far.not_half_open_first, far.outstanding, gapVal ▸ far.waited⟩
+  · intro ⟨atFar, on, fourTuple, notTw, notAnswered, notFirst, outstanding, waited⟩
     exact { at_far := atFar, timeout_on := on,
             active := (inactive_eq_false_iff _).mpr ⟨fourTuple, notTw⟩,
-            not_answered := notAnswered, outstanding := outstanding,
-            waited := gapVal ▸ waited }
+            not_answered := notAnswered, not_half_open_first := notFirst,
+            outstanding := outstanding, waited := gapVal ▸ waited }
 
 end TcpLayerTopTimersTickRow

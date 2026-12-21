@@ -343,7 +343,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
-          obtain ⟨_, ⟨episode⟩, _⟩ := hcond
+          obtain ⟨⟨_, ⟨episode⟩, _⟩, _⟩ := hcond
           left
           refine ⟨tr.length, t, episode.sequence, episode.threshold, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries, orphanCloseEntries], ?_⟩
@@ -485,7 +485,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
               Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
-            exact hcond.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
+            exact hcond.1.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
           | r2ToListen =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk

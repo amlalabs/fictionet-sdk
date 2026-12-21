@@ -193,6 +193,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return FAR;
         }
         if self.incarnation.send.max > self.incarnation.send.una {
+            if self.half_open_passive() {
+                return self.half_open_user_timeout_deadline();
+            }
             return self
                 .incarnation
                 .outstanding_since
@@ -210,6 +213,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return max64(by_idle, by_rto);
         }
         FAR
+    }
+
+    /// A connection in SYN-RECEIVED from a passive OPEN that goes back to
+    /// LISTEN when it fails (section 3.10.7.4): a listener's half-open
+    /// connection.
+    pub(crate) const fn half_open_passive(&self) -> bool {
+        matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen()
+    }
+
+    /// The user timeout of a listener's half-open connection. It does not
+    /// end the connection before its SYN,ACK has been resent, and gives the
+    /// resent SYN,ACK until the retransmission timer expires again to be
+    /// answered: Linux resends a request's SYN,ACK whatever
+    /// `TCP_USER_TIMEOUT` says.
+    const fn half_open_user_timeout_deadline(&self) -> u64 {
+        if self.incarnation.retrans.retransmissions == 0 {
+            return FAR;
+        }
+        max64(
+            self.incarnation
+                .outstanding_since
+                .saturating_add(self.settings.user_timeout_ms),
+            self.incarnation.timers.retransmit,
+        )
     }
 
     /// Starts keeping the idle state, when neither timer was on before.
@@ -340,6 +367,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 State::Closed | State::Listen | State::TimeWait
             )
             & !zwp_answered
+            & !(self.half_open_passive() & (self.incarnation.retrans.retransmissions == 0))
             & (self.incarnation.send.max > self.incarnation.send.una)
             & (crate::seq::sub0(now, self.incarnation.outstanding_since)
                 >= self.settings.user_timeout_ms);

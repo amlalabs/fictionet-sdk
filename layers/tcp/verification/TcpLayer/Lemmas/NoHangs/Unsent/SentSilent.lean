@@ -124,8 +124,10 @@ theorem sent_silent {B E : Type}
     (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
     (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
     (hidle : IdleDeadlineOk c)
-    (hpf : PlanFacts c built.plan) :
+    (hpf : PlanFacts c built.plan)
+    (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None → (built.plan.flags &&& arrive.FIN) = 0#u8) :
     SentSilent now c c1 built.plan := by
+  have hsent_run := h
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq _hs1_no hs1_resend _hs1_cur hidle_iff hs2_ka hs2_idle _hs2_lka
@@ -329,6 +331,28 @@ theorem sent_silent {B E : Type}
         have kept : self5.settings = c.settings := by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
         exact congrArg (·.keep_alive_intvl_ms)
           ((sent_tup_settings iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun).trans kept))
+      (by
+        obtain ⟨hho_c1, _⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
+        have hc1_ho : TcpEffect.halfOpenPassive c1 = TcpEffect.halfOpenPassive c_pre6 := by
+          unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+            TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+            TcpLayerReturnsToListen.noFin
+          have e_op : c1.incarnation.opened = c_pre6.incarnation.opened := by rw [hc1_shape, hs7_shape, h6]
+          rw [e_st, e_op, e_snd]
+        exact hc1_ho.symm.trans hho_c1)
+      (by
+        obtain ⟨_, hrt_c1⟩ := sent_halfOpen_retrans iR iM eR eM c c1 built now hsent_run hno_fin
+        have e_rt : c1.incarnation.retrans.retransmissions = c_pre6.incarnation.retrans.retransmissions := by
+          rw [hc1_shape, hs7_shape, h6]
+        rwa [e_rt] at hrt_c1)
+      (by
+        have htm_tup := htup_all.2.1.1
+        have hpre_tm : c_pre6.incarnation.timers.retransmit = c_tup.incarnation.timers.retransmit := by
+          change self6_cold.incarnation.timers.retransmit = _
+          rw [hs6_cold_f.1]
+        rw [hpre_tm]
+        rw [s5_ret, s5_rtt] at htm_tup
+        exact htm_tup)
   have e_id : c1.incarnation.timers.idle = self6.incarnation.timers.idle := by
     rw [hc1_shape]
     change self7.incarnation.timers.idle = _

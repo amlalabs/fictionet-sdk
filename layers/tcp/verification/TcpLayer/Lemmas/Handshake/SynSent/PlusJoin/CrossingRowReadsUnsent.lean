@@ -119,7 +119,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       (slotRecordId at_ row) after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hfreshSeat : row.reopen.from_tw = false →
-      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val) :
+      FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val)
+    (hopen_a : row.incarnation.opened = .Active) :
     TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -286,7 +287,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [e_wake, hA_tr, hA_ta, hA_ttw, hA_tp, e_idle]
         exact hNB.timers_wake_eq at_ row hslot
     | On =>
-      obtain ⟨e_ka, e_ut, e_idle, e_wake, e_kao, e_kaf, e_lh⟩ := n_on hidr
+      obtain ⟨e_ka, e_ut, e_idle, e_wake, e_kao, e_kaf, e_lh⟩ := n_on hidr hopen_a
       have _ := congrArg UScalar.val e_kaf
       have _ := congrArg UScalar.val e_lh
       have utd_far : userTimeoutDeadline after = seq.FAR.val := by

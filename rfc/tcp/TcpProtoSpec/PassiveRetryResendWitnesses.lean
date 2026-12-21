@@ -128,4 +128,108 @@ theorem duplicate_resend_rejected : ¬ RetransmitTimingOk rtoStd agreed dupTr :=
   · revert owed; decide +kernel
   · exact no_timer_entry k t hk
 
+/-!
+## Half-open passive user timeout
+
+Witnesses for the half-open passive arm of `userTimeoutExpiredAt` and
+`TimeoutCloseOk`: a listener's connection in SYN-RECEIVED (`relistens`) waits
+for its <SYN,ACK> to be resent (`0 < retransmissionTimeouts`) before the user
+timeout ends it.
+-/
+
+def utSyn : Rx := mkRx 0 1000 0 fSyn 1001
+def utSynAck (t : Nat) : Tx := mkTx t 5000 1001 fSynAck
+def utAnswer : Rx := mkRx 1005 1001 5001 fAck 1001
+
+/-- A listener's connection with user timeout `ms`, its <SYN,ACK> sent at 0. -/
+def utOpened (ms : Nat) : List (Entry Unit) :=
+  [.user 0 (.setUserTimeout (some ms)), .received utSyn rMore, .sent (utSynAck 0) sMore]
+
+def utAnsweredTr : List (Entry Unit) :=
+  utOpened 697 ++ [.timerExpired 1000, .sent (utSynAck 1000) sMore, .received utAnswer rMore]
+
+def utEndedEarlyTr : List (Entry Unit) :=
+  utOpened 697 ++ [.wire (.closed 697 .timeout), .report 697 .userTimeout]
+
+def utEndedAfterResendTr : List (Entry Unit) :=
+  utOpened 2000 ++ [.timerExpired 1000, .sent (utSynAck 1000) sMore,
+    .wire (.closed 3000 .timeout), .report 3000 .userTimeout]
+
+def utResentAgainTr : List (Entry Unit) :=
+  utOpened 2000 ++ [.timerExpired 1000, .sent (utSynAck 1000) sMore,
+    .timerExpired 3000, .sent (utSynAck 3000) sMore]
+
+/-- **Positive.** At the first expiry (1 s, 697 ms user timeout) no retransmission
+timeout has occurred yet, so `userTimeoutExpiredAt` is false and resending the
+<SYN,ACK> satisfies `UserTimeoutOk`. -/
+theorem ut_wait_for_resend_pos :
+    userTimeoutExpiredAt agreed (utAnsweredTr.take 3) 1000 = false ∧
+    UserTimeoutOk agreed utAnsweredTr := by
+  refine ⟨by decide +kernel, ?_, ?_⟩
+  · intro i t hi expired
+    have bound : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+    exact absurd expired (by decide +kernel)
+  · intro i t hi
+    have bound : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> cases hi
+
+/-- **Negative.** Closing a listener's half-open connection for the user timeout
+before any retransmission timeout is rejected by `TimeoutCloseOk`. -/
+theorem ut_early_close_neg : ¬ TimeoutCloseOk ecfg agreed utEndedEarlyTr := by
+  intro ok
+  rcases ok 3 697 .timeout (Or.inl rfl) rfl with
+    ⟨j, te, y, r2, _, timer, _, _, _, _, _⟩ | ⟨_, _, ms, y, f, _, hy, hcond, _, _⟩ | ⟨_, hnone, _⟩
+  · have bound : j < 5 := (List.getElem?_eq_some_iff.1 timer).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> cases timer
+  · obtain rfl : y = 5000 := Option.some.inj (hy.symm.trans (by decide +kernel))
+    rcases hcond with hrel | hcnt
+    · exact absurd hrel (by decide +kernel)
+    · exact absurd hcnt (by decide +kernel)
+  · exact absurd hnone (by decide +kernel)
+
+/-- **Positive.** After the first retransmission timeout resends the <SYN,ACK>,
+closing for the user timeout at 3 s with `Report.userTimeout` satisfies
+`UserTimeoutOk`, `TimeoutCloseOk`, and `ReportSoundOk`. -/
+theorem ut_after_resend_pos :
+    UserTimeoutOk agreed utEndedAfterResendTr ∧
+    TimeoutCloseOk ecfg agreed utEndedAfterResendTr ∧
+    ReportSoundOk ecfg agreed utEndedAfterResendTr := by
+  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
+  · intro i t hi expired
+    have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+    exact absurd expired (by decide +kernel)
+  · intro i t hi
+    have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+    exact fun _ _ => ⟨6, 3000, rfl, Or.inl (by decide +kernel)⟩
+  · intro i t c _ hi
+    have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+    exact Or.inr (Or.inl ⟨rfl, by decide +kernel, 2000, 5000, 0,
+      by decide +kernel, by decide +kernel, Or.inr (by decide +kernel),
+      by decide +kernel, by omega⟩)
+  · intro i t r hi
+    have bound : i < 7 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+    exact Or.inr ⟨5, 3000, by decide +kernel, rfl, by decide +kernel⟩
+
+/-- **Negative.** Once the <SYN,ACK> has been resent and the user timeout has
+elapsed, resending <SYN,ACK> again at the next expiry is rejected by
+`UserTimeoutOk`. -/
+theorem ut_resend_again_neg : ¬ UserTimeoutOk agreed utResentAgainTr := by
+  intro ok
+  obtain ⟨k, _, _, closed, _⟩ := (ok.1 5 3000 rfl (by decide +kernel)).1 (by decide)
+  have bound : k < 7 := (List.getElem?_eq_some_iff.1 closed).1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases closed
+
 end TcpProtoSpec.PassiveRetryResendWitnesses

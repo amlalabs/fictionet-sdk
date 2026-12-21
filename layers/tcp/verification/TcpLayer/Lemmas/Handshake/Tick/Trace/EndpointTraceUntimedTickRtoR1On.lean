@@ -30,9 +30,11 @@ private theorem endpointTraceUntimed_and_noPending_tick {cookie : Bool}    {Secr
     (hut_close : kind = .userTimeoutClose →
       probesAnswered a (proj tr) = false ∧
       ∃ ms y f, userTimeoutNow tr = some ms ∧ earliestOutstanding a (proj tr) = some y ∧
+        (relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y) ∧
         stalledSince a tr y = some f ∧ f + ms ≤ t)
     (hr2_close : kind = .r2Close →
       userTimeoutExpiredAt a tr t = false ∧
+      relistens a (proj tr) = false ∧
       probesAnswered a (proj tr) = false ∧
       ∃ y r2, earliestOutstanding a (proj tr) = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧ r2ReachedAtTimeout a tr y t r2 = true ∧
@@ -300,7 +302,7 @@ private theorem endpointTraceUntimed_and_noPending_tick {cookie : Bool}    {Secr
               Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
             exact hi.1.symm
           subst ti
-          obtain ⟨-, hpa, y, r2, heo, hr2, hreach, hsyn⟩ := hr2_close rfl
+          obtain ⟨-, -, hpa, y, r2, heo, hr2, hreach, hsyn⟩ := hr2_close rfl
           have hout := outstanding_of_earliestOutstanding heo
           have htk : tr'.take (tr.length + 1) = tr ++ [.timerExpired t] := by
             dsimp only [tr', suf, TickKind.suffix]
@@ -735,6 +737,7 @@ theorem endpointTraceUntimed_tick_userTimeoutClose {cookie : Bool}    {Secret M 
     (ms : Nat) (y : UInt32) (f : Nat)
     (hms : userTimeoutNow tr = some ms)
     (heo : earliestOutstanding a (proj tr) = some y)
+    (hho : relistens a (proj tr) = false ∨ 0 < retransmissionTimeouts a tr y)
     (hst : stalledSince a tr y = some f)
     (hle : f + ms ≤ t) :
     let tr' : List (Entry M) := tr ++ [.wire (.closed t .timeout), .report t .userTimeout]
@@ -752,7 +755,7 @@ theorem endpointTraceUntimed_tick_userTimeoutClose {cookie : Bool}    {Secret M 
       htr.2.2.2.2.1 (entry_time_le_of_proj ht) hne hnrst hnpab hnla hntw
   have hpair := endpointTraceUntimed_and_noPending_tick cfgOf secret net tolPpm cfg a tr reopened t
     .userTimeoutClose htr hno ht hnest (fun _ => hnab) hvalid'
-    (fun _ => ⟨hpa, ms, y, f, hms, heo, hst, hle⟩)
+    (fun _ => ⟨hpa, ms, y, f, hms, heo, hho, hst, hle⟩)
     (fun h => by cases h) (fun h => by rcases h with h | h | h <;> cases h) (fun h => by cases h)
   have hproj : proj (tr ++ [.wire (.closed t .timeout), .report t .userTimeout]) =
       proj tr ++ [.closed t .timeout] := tickKind_proj tr t .userTimeoutClose
@@ -780,6 +783,7 @@ theorem endpointTraceUntimed_tick_r2Close {cookie : Bool}    {Secret M : Type} (
     (hnla : lastAck a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
+    (hrel : relistens a (proj tr) = false)
     (hpa : probesAnswered a (proj tr) = false)
     (y : UInt32) (r2 : Threshold)
     (heo : earliestOutstanding a (proj tr) = some y)
@@ -801,7 +805,7 @@ theorem endpointTraceUntimed_tick_r2Close {cookie : Bool}    {Secret M : Type} (
       htr.2.2.2.2.1 (entry_time_le_of_proj ht) hne hnrst hnpab hnla hntw
   have hpair := endpointTraceUntimed_and_noPending_tick cfgOf secret net tolPpm cfg a tr reopened t
     .r2Close htr hno ht hnest (fun _ => hnab) hvalid'
-    (fun h => by cases h) (fun _ => ⟨hutf, hpa, y, r2, heo, hr2, hreach, hsyn⟩)
+    (fun h => by cases h) (fun _ => ⟨hutf, hrel, hpa, y, r2, heo, hr2, hreach, hsyn⟩)
     (fun h => by rcases h with h | h | h <;> cases h) (fun h => by cases h)
   have hproj : proj (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) =
       proj tr ++ [.closed t .timeout] := tickKind_proj tr t .r2Close

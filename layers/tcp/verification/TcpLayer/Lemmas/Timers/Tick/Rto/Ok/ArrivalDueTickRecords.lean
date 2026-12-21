@@ -143,7 +143,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
     exact closeOut (Or.inr (Or.inl ⟨orphan, fun inc last => arming inc last released state⟩))
   · have wake := TcpLayerTopTimersTickRelCalm.finite_wake_before_close inv due tw orphan
     by_cases idle : TcpLayerTopTimersTickRow.IdleCloseDue r s.clock
-    · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle⟩))
+    · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle, inputs.2.2.2.2 four⟩))
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
         TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due idle
       by_cases retransmit : r.timers.retransmit.val ≤ s.clock.val ∧
@@ -201,8 +201,8 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 postRows, postNotBefore, postDue, otherRecords⟩ :=
                   TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
                     rel reads rows notBefore dueBefore rfl present mutable release marker
-                    (inputs.2.2.1 release marker) (inputs.2.2.2 release marker).1
-                    (inputs.2.2.2 release marker).2 bumped tick
+                    (inputs.2.2.1 release marker) (inputs.2.2.2.1 release marker).1
+                    (inputs.2.2.2.1 release marker).2 bumped tick
               exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
                 postNotBefore, postDue, otherRecords, timed⟩
             | Deferred =>

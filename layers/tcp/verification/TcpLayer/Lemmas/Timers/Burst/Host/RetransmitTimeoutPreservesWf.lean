@@ -130,14 +130,43 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       intro active
       rw [txSame] at active
       exact fun no => hcm active (txMask ▸ no)
+    have hnlt_m : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := by
+      have h := congrArg UScalar.val emptyFlight
+      change row.incarnation.send.max.val = row.incarnation.send.una.val at h
+      omega
+    have hut_m_eq : userTimeoutDeadline marked = userTimeoutDeadline row := by
+      unfold userTimeoutDeadline
+      simp only [marked, before, TcpLayerRetransmitTimeout.advised,
+        TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
+        conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
+        conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
+        conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_m, ↓reduceIte]
+    have hutd_m_eq : utDeadline marked = utDeadline row := by
+      unfold utDeadline
+      simp only [marked, before, TcpLayerRetransmitTimeout.advised,
+        TcpLayerTopTimersTickRto.clearLimitedTransmit, TcpLayerRetransmitTimeout.retransmitCancelled,
+        hnlt_m, ↓reduceIte]
+      rfl
     have markedWf : BurstRowWf lwE now marked := by
-      rw [markShape]
-      refine { hwf with ft := ?_ }
+      refine {
+        ka_ms_ok := hwf.ka_ms_ok
+        ut_ms_ok := hwf.ut_ms_ok
+        idle_off_iff := hwf.idle_off_iff
+        idle_off_ka := hwf.idle_off_ka
+        closed_wake := hwf.closed_wake
+        listen_wake := hwf.listen_wake
+        idle_exact := ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hon =>
+          ⟨(hwf.idle_exact.2.2 hon).1, (hwf.idle_exact.2.2 hon).2.trans hut_m_eq.symm⟩⟩
+        ft := ?_
+        now_le := hwf.now_le
+        rto_cap := hwf.rto_cap }
       intro tuple
       obtain ⟨_, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ :=
         hwf.ft tuple
-      exact ⟨markShape ▸ markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
-        a13, a14, a15⟩
+      have a13' : IdleDeadlineOk marked :=
+        ⟨a13.1, a13.2.1, by rw [hutd_m_eq]; exact a13.2.2.1, a13.2.2.2⟩
+      exact ⟨markedCold, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+        a13', a14, a15⟩
     obtain ⟨wellFormed, stopped, agrees, flight, retains⟩ :=
       waiting_backoff_preserves_wf iR iM eR eM marked row' now _ markedWf hft
         (waitUnheld emptyFlight) backoff
@@ -148,7 +177,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       apply retains
       exact ⟨wf.bounds.of_cancel_retry,
         EmptyFlightBeforeSyn.of_frame wf.beforeSyn rfl rfl rfl (Nat.zero_le _)⟩
-  | @retransmit _ self1 _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ =>
+  | @retransmit _ self1 _ _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have hgt : row.send.una.val < row.send.max.val := by
       refine Nat.lt_of_le_of_ne huna_mx ?_
@@ -198,74 +227,199 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
         incarnation.timers := { self1.timers with retransmit := i6_ret, persist := seq.FAR }
         incarnation.send.next := i3
         incarnation.rtt := t }
-    change BurstRowWf lwE now updated ∧
-      ((updated.state = .Closed ∨ updated.state = .Listen) → updated.timers = conn.Timers.NONE) ∧
-      rowMssBudget updated ≤ rowMssBudget row ∧ TcpLayerFlight.flightRetryWork updated.flight = 0 ∧
-      (PlanningFlightWf lwE row → PlanningFlightWf lwE updated)
-    have hst_out : updated.state = row.state := by change self1.state = _; rw [hm_eq]
-    have hcm_out : ColdTxSound updated := by
-      intro hct
-      exact hcm1 (by simpa [coldTx, updated] using hct)
-    have maxSame : updated.send.max = row.send.max := by change self1.send.max = _; rw [hm_eq]
-    have unaSame : updated.send.una = row.send.una := by change self1.send.una = _; rw [hm_eq]
-    have hka_d_eq : keepAliveDeadline updated = keepAliveDeadline row := by
-      have hne : row.send.max ≠ row.send.una := fun eq => by
-        have same := congrArg UScalar.val eq
-        omega
-      have updatedNe : updated.send.max ≠ updated.send.una := by rwa [maxSame, unaSame]
-      simp [keepAliveDeadline, hne, updatedNe]
-    have hut_d_eq : userTimeoutDeadline updated = userTimeoutDeadline row := by
-      have ims : updated.user_timeout_ms = row.user_timeout_ms := by change self1.user_timeout_ms = _; rw [hm_eq]
-      have window : updated.send.window = row.send.window := by change self1.send.window = _; rw [hm_eq]
-      have iss : updated.send.iss = row.send.iss := by change self1.send.iss = _; rw [hm_eq]
-      have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
-      have since : updated.outstanding_since = row.outstanding_since := by change self1.outstanding_since = _; rw [hm_eq]
-      unfold userTimeoutDeadline
-      simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true]
-    have settingsRead : updated.settings = row.settings := by change self1.settings = _; rw [hm_eq]
-    have idleRead : updated.idle = row.idle := by change self1.idle = _; rw [hm_eq]
-    have nowRead : updated.now = row.now := by change self1.now = _; rw [hm_eq]
-    have kaRead : updated.keep_alive_at = row.keep_alive_at := by change self1.keep_alive_at = _; rw [hm_eq]
-    have utRead : updated.user_timeout_at = row.user_timeout_at := by change self1.user_timeout_at = _; rw [hm_eq]
-    have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self1.keep_alive_from = _; rw [hm_eq]
-    have kaOwed : updated.keep_alive_owed = row.keep_alive_owed := by change self1.keep_alive_owed = _; rw [hm_eq]
-    have cfgRead : updated.rtt_config = row.rtt_config := by change self1.rtt_config = _; rw [hm_eq]
-    have idleTimerRead : updated.timers.idle = row.timers.idle := by
-      change self1.timers.idle = _; rw [hm_eq]
-    have snd : updated.send = { row.send with next := i3 } := by
-      change { self1.send with next := i3 } = _
-      rw [hm_eq]
-    have sndNext : updated.send.next = if row.send.una = row.send.iss then row.send.iss else row.send.una := by
+    have hrearm_same : ∀ (y : conn.Conn B E),
+        (y = updated ∨ y = TcpEffect.armed updated) →
+        y.state = row.state ∧ ColdTxSound y ∧ y.send.max = row.send.max ∧ y.send.una = row.send.una ∧
+        y.settings = row.settings ∧ y.idle = row.idle ∧ y.now = row.now ∧
+        y.keep_alive_from = row.keep_alive_from ∧ y.keep_alive_owed = row.keep_alive_owed ∧
+        y.rtt_config = row.rtt_config ∧ y.send = { row.send with next := i3 } ∧
+        y.rtt = t ∧ y.resend = r4 ∧ y.agreed.send_mss = row.agreed.send_mss ∧
+        y.flight = TcpEffect.flightCancelled row.flight ∧ y.send_buffer = row.send_buffer ∧
+        TxChecksumAndMtuOk y := by
+      intro y hy
+      rcases hy with rfl | rfl
+      · refine ⟨by change self1.state = _; rw [hm_eq],
+          fun hct => hcm1 (by simpa [coldTx, updated] using hct),
+          by change self1.send.max = _; rw [hm_eq],
+          by change self1.send.una = _; rw [hm_eq],
+          by change self1.settings = _; rw [hm_eq],
+          by change self1.idle = _; rw [hm_eq],
+          by change self1.now = _; rw [hm_eq],
+          by change self1.keep_alive_from = _; rw [hm_eq],
+          by change self1.keep_alive_owed = _; rw [hm_eq],
+          by change self1.rtt_config = _; rw [hm_eq],
+          by change { self1.send with next := i3 } = _; rw [hm_eq],
+          rfl, rfl, mssFrame,
+          by change self1.flight = _; rw [hm_eq],
+          by change self1.send_buffer = _; rw [hm_eq],
+          by change TxChecksumAndMtuOk self1; unfold TxChecksumAndMtuOk at htx ⊢; rwa [hm_eq]⟩
+      · refine ⟨by change self1.state = _; rw [hm_eq],
+          fun hct => hcm1 (by simpa [coldTx, TcpEffect.armed, updated] using hct),
+          by change self1.send.max = _; rw [hm_eq],
+          by change self1.send.una = _; rw [hm_eq],
+          by change self1.settings = _; rw [hm_eq],
+          by change self1.idle = _; rw [hm_eq],
+          by change self1.now = _; rw [hm_eq],
+          by change self1.keep_alive_from = _; rw [hm_eq],
+          by change self1.keep_alive_owed = _; rw [hm_eq],
+          by change self1.rtt_config = _; rw [hm_eq],
+          by change { self1.send with next := i3 } = _; rw [hm_eq],
+          rfl, rfl, mssFrame,
+          by change self1.flight = _; rw [hm_eq],
+          by change self1.send_buffer = _; rw [hm_eq],
+          by change TxChecksumAndMtuOk self1; unfold TxChecksumAndMtuOk at htx ⊢; rwa [hm_eq]⟩
+    have halfOpenRearm_cases : ∀ {a b : conn.Conn B E},
+        TcpLayerRetransmitTimeout.HalfOpenRearm iR iM eR eM a b →
+        ((TcpEffect.halfOpenPassive a && TcpLayerIdleOn.idleOn a) = false ∧ b = a) ∨
+        ((TcpEffect.halfOpenPassive a && TcpLayerIdleOn.idleOn a) = true ∧ b = TcpEffect.armed a) := by
+      intro a b hr
+      cases hr with
+      | keep s => exact Or.inl ⟨s, rfl⟩
+      | arm r arm => rw [TcpEffect.arm_idle_eq] at arm; exact Or.inr ⟨r, (ok_inj arm).symm⟩
+    change TcpLayerRetransmitTimeout.HalfOpenRearm iR iM eR eM updated row' at rearm
+    have hrearm_disj := halfOpenRearm_cases rearm
+    have hrow'_cases : row' = updated ∨ row' = TcpEffect.armed updated :=
+      hrearm_disj.imp (fun h => h.2) (fun h => h.2)
+    obtain ⟨hst_out, hcm_out, maxSame, unaSame, settingsRead, idleRead, nowRead, kaFrom, kaOwed,
+      cfgRead, snd, rttRead, resendRead, mssRead, flightRead, sbufRead, checksum⟩ :=
+      hrearm_same row' hrow'_cases
+    have sndNext : row'.send.next = if row.send.una = row.send.iss then row.send.iss else row.send.una := by
       rw [snd]
       exact hi3_eq.trans (by rw [hm_eq])
-    have au : updated.send.iss.val ≤ updated.send.una.val := by rw [snd]; exact hiss
-    have idleDeadline : IdleDeadlineOk updated :=
-      retransmit_timeout_idle_ok row updated hidle hiss hgt idleTimerRead kaRead utRead
-        kaOwed idleRead hst_out
-        (by change updated.send.iss = _; rw [snd]) unaSame maxSame
-        (by change updated.send.window = _; rw [snd])
-        (congrArg conn.Settings.user_timeout_ms settingsRead)
-        (by change self1.probe_answered = _; rw [hm_eq])
-        (by change self1.outstanding_since = _; rw [hm_eq])
-    have sameKA : updated.keep_alive_ms = row.keep_alive_ms :=
+    have au : row'.send.iss.val ≤ row'.send.una.val := by rw [snd]; exact hiss
+    have sameKA : row'.keep_alive_ms = row.keep_alive_ms :=
       congrArg conn.Settings.keep_alive_ms settingsRead
-    have sameUT : updated.user_timeout_ms = row.user_timeout_ms :=
+    have sameUT : row'.user_timeout_ms = row.user_timeout_ms :=
       congrArg conn.Settings.user_timeout_ms settingsRead
-    have checksum : TxChecksumAndMtuOk updated := by
-      change TxChecksumAndMtuOk self1
-      unfold TxChecksumAndMtuOk at htx ⊢
-      rwa [hm_eq]
-    have noStop : ¬ (updated.state = .Closed ∨ updated.state = .Listen) := by
+    have hho_same : TcpEffect.halfOpenPassive updated = TcpEffect.halfOpenPassive row := by
+      unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+        TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+        TcpLayerReturnsToListen.noFin
+      have hst_u : updated.incarnation.state = row.incarnation.state := by change self1.state = _; rw [hm_eq]
+      have hop_u : updated.incarnation.opened = row.incarnation.opened := by change self1.opened = _; rw [hm_eq]
+      have hfin_u : updated.incarnation.send.fin = row.incarnation.send.fin := by change self1.send.fin = _; rw [hm_eq]
+      rw [hst_u, hop_u, hfin_u]
+    have hidle_bundle :
+        (row'.idle = .Off → row'.keep_alive_at = seq.FAR) ∧
+        (row'.timers.idle.val = min row'.keep_alive_at.val row'.user_timeout_at.val ∧
+          (row'.idle = .Off → row'.keep_alive_at = seq.FAR ∧ row'.user_timeout_at = seq.FAR) ∧
+          (row'.idle = .On →
+            row'.keep_alive_at.val = keepAliveDeadline row' ∧
+            row'.user_timeout_at.val = userTimeoutDeadline row')) ∧
+        IdleDeadlineOk row' := by
+      rcases hrearm_disj with ⟨stays, rfl⟩ | ⟨resumes, rfl⟩
+      ·
+        have kaRead : updated.keep_alive_at = row.keep_alive_at := by change self1.keep_alive_at = _; rw [hm_eq]
+        have utRead : updated.user_timeout_at = row.user_timeout_at := by change self1.user_timeout_at = _; rw [hm_eq]
+        have idleTimerRead : updated.timers.idle = row.timers.idle := by change self1.timers.idle = _; rw [hm_eq]
+        have hno_ho : TcpEffect.halfOpenPassive row = false ∨ row.settings.user_timeout_ms = seq.FAR := by
+          cases hho : TcpEffect.halfOpenPassive row with
+          | false => exact Or.inl rfl
+          | true =>
+            right
+            have hid_off : row.idle = .Off := by
+              cases hi : row.idle with
+              | Off => rfl
+              | On =>
+                exfalso
+                have hb : (TcpEffect.halfOpenPassive updated && TcpLayerIdleOn.idleOn updated) = true := by
+                  simp only [Bool.and_eq_true]
+                  refine ⟨by rw [hho_same]; exact hho, ?_⟩
+                  unfold TcpLayerIdleOn.idleOn
+                  have hiu : updated.incarnation.idle = .On := by change self1.idle = _; rw [hm_eq]; exact hi
+                  simp [hiu]
+                rw [hb] at stays; cases stays
+            exact (hwf.idle_off_iff.mp hid_off).2
+        have hka_d_eq : keepAliveDeadline updated = keepAliveDeadline row := by
+          have hne : row.send.max ≠ row.send.una := fun eq => by
+            have same := congrArg UScalar.val eq
+            omega
+          have updatedNe : updated.send.max ≠ updated.send.una := by rwa [maxSame, unaSame]
+          simp [keepAliveDeadline, hne, updatedNe]
+        have hut_d_eq : userTimeoutDeadline updated = userTimeoutDeadline row := by
+          have ims : updated.user_timeout_ms = row.user_timeout_ms := sameUT
+          have window : updated.send.window = row.send.window := by rw [snd]
+          have iss : updated.send.iss = row.send.iss := by rw [snd]
+          have probe : updated.probe_answered = row.probe_answered := by change self1.probe_answered = _; rw [hm_eq]
+          have since : updated.outstanding_since = row.outstanding_since := by change self1.outstanding_since = _; rw [hm_eq]
+          unfold userTimeoutDeadline
+          simp only [ims, hst_out, window, iss, probe, since, unaSame, maxSame, hgt, ite_true, hho_same]
+          by_cases hms : row.user_timeout_ms = seq.FAR
+          · simp [hms]
+          · have hho_f : TcpEffect.halfOpenPassive row = false := hno_ho.resolve_right hms
+            simp [hms, hho_f]
+        refine ⟨by rw [idleRead, kaRead]; exact hwf.idle_off_ka,
+          by rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]; exact hwf.idle_exact,
+          retransmit_timeout_idle_ok row updated hidle hiss hgt idleTimerRead kaRead utRead
+            kaOwed idleRead hst_out
+            (by change updated.send.iss = _; rw [snd]) unaSame maxSame
+            (by change updated.send.window = _; rw [snd]) sameUT
+            (by change self1.probe_answered = _; rw [hm_eq])
+            (by change self1.outstanding_since = _; rw [hm_eq])
+            hho_same hno_ho⟩
+      ·
+        simp only [Bool.and_eq_true] at resumes
+        have hho_u : TcpEffect.halfOpenPassive updated = true := resumes.1
+        have hst_sr : updated.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff updated).mp hho_u).1
+        have hres_on : updated.idle = .On := by
+          have h := resumes.2
+          unfold TcpLayerIdleOn.idleOn at h
+          cases hi : updated.incarnation.idle with
+          | Off => simp [hi] at h
+          | On => exact hi
+        have hid_m : (TcpEffect.armed updated).timers.idle.val =
+            min (TcpEffect.armed updated).keep_alive_at.val (TcpEffect.armed updated).user_timeout_at.val := by
+          change (TcpEffect.idleAt updated).val = _
+          unfold TcpEffect.idleAt; rw [TcpEffect.lesser_val]
+        have hka_e : (TcpEffect.armed updated).keep_alive_at.val = keepAliveDeadline (TcpEffect.armed updated) := by
+          change (TcpEffect.keepAliveAt updated).val = _
+          simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag,
+            keepAliveDeadline, TcpEffect.armed, hst_sr]
+          split <;> simp
+        have hut_e : (TcpEffect.armed updated).user_timeout_at.val = userTimeoutDeadline (TcpEffect.armed updated) :=
+          TcpLayerTopTimersTickRow.userTimeoutAt_val_eq updated (fun _ => au)
+        have hka_e' : (TcpEffect.armed updated).keep_alive_at.val = kaDeadline (TcpEffect.armed updated) :=
+          hka_e
+        have hut_e' : (TcpEffect.armed updated).user_timeout_at.val = utDeadline (TcpEffect.armed updated) := by
+          rw [hut_e]
+          have hho_arm : TcpEffect.halfOpenPassive (TcpEffect.armed updated) = TcpEffect.halfOpenPassive updated := rfl
+          unfold userTimeoutDeadline utDeadline
+          rw [hho_arm]
+          dsimp only [TcpEffect.armed, conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send,
+            conn.Conn.probe_answered, conn.Conn.outstanding_since, conn.Conn.keep_alive_ms,
+            conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
+            conn.Conn.rtt, conn.Conn.timers]
+          simp only [hst_sr]
+          have hneq_iff : ((updated.incarnation.send.una == updated.incarnation.send.iss) = false) ↔
+              updated.incarnation.send.iss.val < updated.incarnation.send.una.val := by
+            constructor
+            · intro hne
+              have hne' : updated.incarnation.send.una ≠ updated.incarnation.send.iss := by
+                intro he; rw [he] at hne; simp at hne
+              have : updated.incarnation.send.una.val ≠ updated.incarnation.send.iss.val := fun he =>
+                hne' (UScalar.eq_of_val_eq he)
+              have hau : updated.incarnation.send.iss.val ≤ updated.incarnation.send.una.val := au
+              omega
+            · intro hlt
+              exact beq_false_of_ne (fun he => by rw [he] at hlt; exact Nat.lt_irrefl _ hlt)
+          cases hpa : updated.incarnation.probe_answered <;>
+            simp only [hpa, hneq_iff, reduceCtorEq, Bool.false_eq_true, or_false, false_and, and_false, true_and, ↓reduceIte]
+        refine ⟨(fun hoff => by change updated.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
+          ⟨hid_m, (fun hoff => by change updated.idle = .Off at hoff; rw [hres_on] at hoff; cases hoff),
+           fun _ => ⟨hka_e, hut_e⟩⟩,
+          ⟨hid_m, le_of_eq hka_e', le_of_eq hut_e',
+           fun _ _ => hres_on⟩⟩
+    have noStop : ¬ (row'.state = .Closed ∨ row'.state = .Listen) := by
       rw [hst_out]
       rintro (st | st) <;> simp [HasFourTuple, st] at hft
     refine ⟨{
       ka_ms_ok := ?_
       ut_ms_ok := ?_
       idle_off_iff := ?_
-      idle_off_ka := ?_
+      idle_off_ka := hidle_bundle.1
       closed_wake := fun hc => (noStop (Or.inl hc)).elim
       listen_wake := fun hl => (noStop (Or.inr hl)).elim
-      idle_exact := ?_
+      idle_exact := hidle_bundle.2.1
       ft := ?_
       now_le := ?_
       rto_cap := ?_ }, (fun st => (noStop st).elim), ?_, ?_, ?_⟩
@@ -275,14 +429,10 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       exact hwf.ut_ms_ok
     · rw [idleRead, sameKA, sameUT]
       exact hwf.idle_off_iff
-    · rw [idleRead, kaRead]
-      exact hwf.idle_off_ka
-    · rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]
-      exact hwf.idle_exact
     · intro _
-      refine ⟨hcm_out, au, ?_, ?_, ?_, ?_, ?_, ?_, ht_bnd, ht_ge, ?_, ?_,
-        idleDeadline, checksum, ?_⟩
-      · have issSame : updated.send.iss = row.send.iss := by rw [snd]
+      refine ⟨hcm_out, au, ?_, ?_, ?_, ?_, ?_, ?_, by rw [rttRead]; exact ht_bnd, by rw [rttRead]; exact ht_ge, ?_, ?_,
+        hidle_bundle.2.2, checksum, ?_⟩
+      · have issSame : row'.send.iss = row.send.iss := by rw [snd]
         rw [sndNext, issSame]
         split
         · exact le_refl _
@@ -306,33 +456,26 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       · rw [kaFrom]
         exact hka_le
       · intro _ loss
-        change r4 = .Lost at loss
+        rw [resendRead] at loss
         rcases r4Cases with same | same <;> rw [same] at loss <;> cases loss
     · rw [nowRead]
       exact hwf.now_le
     · intro _ cap maximum
       rw [cfgRead] at maximum
       have cfgCap : (RttProofs.config self1.rtt_config).maximum = some cap := by rwa [hm_eq]
-      change t.rto.val ≤ cap
+      rw [rttRead]
       change (RttProofs.tcp t).rto ≤ cap
       rw [hsp', RttFacts.expire_eq]
       rw [cfgCap]
       exact min_le_of_right_le (min_le_left _ _)
     · apply le_of_eq
-      exact rowMssBudget_eq hst_out mssFrame
-    · change TcpLayerFlight.flightRetryWork self1.flight = 0
-      rw [hm_eq]
+      exact rowMssBudget_eq hst_out mssRead
+    · rw [flightRead]
       exact beforeWork
     · intro wf
-      have flight : updated.flight = TcpEffect.flightCancelled row.flight := by
-        change self1.flight = _
-        rw [hm_eq]
-      have iss : updated.send.iss = row.send.iss := by
-        change self1.send.iss = _
-        rw [hm_eq]
-      have len : updated.send_buffer.len = row.send_buffer.len := by
-        change self1.send_buffer.len = _
-        rw [hm_eq]
+      have flight : row'.flight = TcpEffect.flightCancelled row.flight := flightRead
+      have iss : row'.send.iss = row.send.iss := by rw [snd]
+      have len : row'.send_buffer.len = row.send_buffer.len := congrArg ring.Ring.len sbufRead
       refine ⟨RowFlightWf.of_frame wf.bounds.of_cancel_retry flight iss unaSame maxSame len, ?_⟩
       apply EmptyFlightBeforeSyn.of_frame wf.beforeSyn maxSame iss
       · rw [flight]
@@ -401,6 +544,7 @@ theorem tick_preserves_ft_wf {B E : Type}
       idle_due_preserves_wf iR iM eR eM lwE now _ self1 false hwf_row0 hft hidle_due
     have hft1' := hft1 rfl
     have refreshed {deadline : U64} {ecn : conn.EcnState} {ready : conn.Conn B E}
+        (empty : self1.incarnation.send.max = self1.incarnation.send.una)
         (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
           { self1 with
             incarnation.timers.retransmit := deadline
@@ -410,6 +554,16 @@ theorem tick_preserves_ft_wf {B E : Type}
           (PlanningFlightWf lwE self1 → PlanningFlightWf lwE ready) := by
       obtain ⟨hm_eq, hcm2⟩ := refresh_cold_mask_coldTx iR iM eR eM _ ready refresh
       obtain ⟨_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf1.ft hft1'
+      have hnlt_e : ¬ self1.incarnation.send.una.val < self1.incarnation.send.max.val := by
+        have h := congrArg UScalar.val empty; omega
+      have hut_eq_r : userTimeoutDeadline ready = userTimeoutDeadline self1 := by
+        rw [hm_eq]; unfold userTimeoutDeadline
+        simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
+          conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered, conn.Conn.last_heard,
+          conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt_e, ↓reduceIte]
+      have hutd_eq_r : utDeadline ready = utDeadline self1 := by
+        rw [hm_eq]; unfold utDeadline
+        simp only [hnlt_e, ↓reduceIte]
       refine ⟨⟨by rw [hm_eq]; exact hwf1.ka_ms_ok,
         by rw [hm_eq]; exact hwf1.ut_ms_ok,
         by rw [hm_eq]; exact hwf1.idle_off_iff,
@@ -420,12 +574,14 @@ theorem tick_preserves_ft_wf {B E : Type}
          fun hi => by rw [hm_eq] at hi ⊢; exact hwf1.idle_exact.2.1 hi,
          fun hi => by
            have h1 := hwf1.idle_exact.2.2 (by rw [hm_eq] at hi; exact hi)
-           rw [hm_eq]; exact h1⟩,
+           exact ⟨by rw [hm_eq]; exact h1.1, by rw [hut_eq_r, hm_eq]; exact h1.2⟩⟩,
         fun _ => ⟨hcm2, by rw [hm_eq]; exact a2, by rw [hm_eq]; exact a2',
           by rw [hm_eq]; exact a3, by rw [hm_eq]; exact a4, by rw [hm_eq]; exact a4',
           by rw [hm_eq]; exact a5, by rw [hm_eq]; exact a6, by rw [hm_eq]; exact a7,
           by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
-          by rw [hm_eq]; exact a10, by rw [hm_eq]; exact a11,
+          by rw [hm_eq]; exact a10,
+          ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
+           by rw [hutd_eq_r, hm_eq]; exact a11.2.2.1, by rw [hm_eq]; exact a11.2.2.2⟩,
           by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩,
           by rw [hm_eq]; exact hwf1.now_le,
           by rw [hm_eq]; exact hwf1.rto_cap⟩,
@@ -457,14 +613,14 @@ theorem tick_preserves_ft_wf {B E : Type}
         obtain ⟨wf, stopped, budget, work, retains⟩ :=
           retransmit_timeout_preserves_wf iR iM eR eM lwE now self1 self2 hwf1 hft1' unheld hto
         exact ⟨wf, stopped, budget, by rw [work]; exact Nat.zero_le _, retains⟩
-      | .ecn_hold_none (refresh_ok := hrefresh) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed hrefresh
+      | .ecn_hold_none (ecn_hold := hecn) (refresh_ok := hrefresh) .. =>
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
         exact keptResult wf four budget flight retain
-      | .ecn_hold_deferred_wait (refresh_ok := hrefresh) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed hrefresh
+      | .ecn_hold_deferred_wait (ecn_hold := hecn) (refresh_ok := hrefresh) .. =>
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
         exact keptResult wf four budget flight retain
-      | .ecn_hold_deferred_due (self3 := self3) (refresh_ok := hrefresh) (timeout_ok := hto) .. =>
-        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed hrefresh
+      | .ecn_hold_deferred_due (self3 := self3) (ecn_hold := hecn) (refresh_ok := hrefresh) (timeout_ok := hto) .. =>
+        obtain ⟨wf, four, budget, flight, retain⟩ := refreshed (of_decide_eq_true ((Bool.and_eq_true _ _).mp hecn).1) hrefresh
         have hhold : self3.incarnation.ecn.timer_hold = false := by
           rw [(refresh_cold_mask_coldTx iR iM eR eM _ self3 hrefresh).1]
         obtain ⟨resultWf, stopped, decreases, work, retains⟩ :=
@@ -476,6 +632,10 @@ theorem tick_preserves_ft_wf {B E : Type}
     | .mk (ackDue := ackDue) (persistDue := persistDue) (unsent := unsent) (settled := settled)
         _ _ _ hsettle =>
       have ht_id : settled.idle = self2.timers.idle := by
+        rw [TcpEffect.settle_eq] at hsettle
+        obtain rfl := ok_inj hsettle
+        rfl
+      have ht_rt : settled.retransmit = self2.timers.retransmit := by
         rw [TcpEffect.settle_eq] at hsettle
         obtain rfl := ok_inj hsettle
         rfl
@@ -502,9 +662,10 @@ theorem tick_preserves_ft_wf {B E : Type}
           have h1 := hwf2.idle_exact.2.2 hi
           have h1a := h1.1
           have h1b := h1.2
-          unfold keepAliveDeadline at h1a ⊢; dsimp only at h1a ⊢
-          unfold userTimeoutDeadline at h1b ⊢; dsimp only at h1b ⊢
-          exact ⟨h1a, h1b⟩⟩,
+          refine ⟨?_, ?_⟩
+          · unfold keepAliveDeadline at h1a ⊢; dsimp only at h1a ⊢; exact h1a
+          · unfold userTimeoutDeadline at h1b ⊢; dsimp only at h1b ⊢
+            simp only [TcpEffect.tickTailRow, conn.Conn.timers, ht_rt]; exact h1b⟩,
         fun hft2 => by
           obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf2.ft hft2
           obtain ⟨idleDeadline, keepAliveAt, userTimeoutAt, idleAt⟩ := a11
@@ -512,7 +673,7 @@ theorem tick_preserves_ft_wf {B E : Type}
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact idleDeadline,
              by unfold kaDeadline keepAliveDeadline at keepAliveAt ⊢; exact keepAliveAt,
-             by unfold utDeadline at userTimeoutAt ⊢; exact userTimeoutAt,
+             by unfold utDeadline at userTimeoutAt ⊢; simp only [TcpEffect.tickTailRow, ht_rt]; exact userTimeoutAt,
              idleAt⟩,
             a12, a13⟩,
         hwf2.now_le, hwf2.rto_cap⟩, ?_, work2.trans work1,

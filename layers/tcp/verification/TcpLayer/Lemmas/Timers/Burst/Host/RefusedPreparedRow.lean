@@ -70,7 +70,7 @@ theorem prepared_sent_row_progress {B E : Type}
   have progress := sent_row_progress bR bM eR eM clock (rowAtClock clock row) after built
     (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
     ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
-    (ready.plan_facts.at_clock clock) sent
+    (ready.plan_facts.at_clock clock) (fun hst hfin => ready.syn_received_no_fin hst hfin) sent
   cases progress with
   | ordinary less => exact .ordinary less
   | pathRepair otherWork repair =>

@@ -182,7 +182,7 @@ theorem tick_row_ka_abort_rel_with_timing
   obtain ⟨closed', rowI', hI, hct', hcf'⟩ := idle_due_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    bumpedRow now p1 (by simpa [bumpedRow, keepAliveDeadline, userTimeoutDeadline] using p10)
+    bumpedRow now p1 p10
   have hpair_res : (closed, rowI) = (closed', rowI') := ok_inj (hidl.symm.trans hI)
   obtain ⟨hcc, hrr⟩ := Prod.mk.inj hpair_res
   subst hcc
@@ -212,7 +212,7 @@ theorem tick_row_ka_abort_rel_with_timing
           0#u32 := by
     rcases hbranch with ⟨hut_or_far, _, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hrc, hw_ex⟩
     · exfalso
-      rcases hut_or_far with ⟨_, _, hlt, _, _, _, _, _⟩ | ⟨_, _, _, _, _, huna_lt, _⟩
+      rcases hut_or_far with ⟨_, _, hlt, _, _, _, _, _⟩ | ⟨_, _, _, _, _, _, huna_lt, _⟩
       · rw [show bumpedRow.incarnation.user_timeout_at = seq.FAR from hut_far] at hlt
         exact absurd hlt (lt_irrefl _)
       · rw [show bumpedRow.incarnation.send.max = bumpedRow.incarnation.send.una from hmax] at huna_lt

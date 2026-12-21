@@ -319,7 +319,15 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
         c'.agreed = c.agreed ∧
         c'.timers.persist = seq.FAR ∧ c'.timers.time_wait = c.timers.time_wait ∧
-        c'.timers.ack = c.timers.ack ∧ c'.timers.idle = c.timers.idle ∧
+        c'.timers.ack = c.timers.ack ∧
+        (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On →
+          c'.keep_alive_at = seq.FAR ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c' ∧
+          c'.timers.idle = c'.user_timeout_at) ∧
+        (¬ (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On) →
+          c'.timers.idle = c.timers.idle ∧
+          c'.keep_alive_at = c.keep_alive_at ∧
+          c'.user_timeout_at = c.user_timeout_at) ∧
         c'.timers.retransmit.val = min (now.val + min (RttProofs.tcp c'.rtt).rto seq.FAR.val) U64.max ∧
         c'.send = { c.send with next := c.send.iss } ∧
         c'.recv = c.recv ∧
@@ -339,7 +347,6 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
         c'.last_heard = c.last_heard ∧ c'.keep_alive_from = c.keep_alive_from ∧
         c'.outstanding_since = c.outstanding_since ∧
-        c'.keep_alive_at = c.keep_alive_at ∧ c'.user_timeout_at = c.user_timeout_at ∧
         c'.generation = c.generation ∧
         c'.retrans.retransmissions = synCount c ∧
         c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.retrans.una_since = c.retrans.una_since ∧
@@ -504,8 +511,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     cases idleOn
     · exact ⟨_, _, _, _, id, rfl⟩
     · exact ⟨_, _, _, _, fun _ => hIdleAt, rfl⟩
-  | @retransmit _ x _ st en un rto sa _ cwr cg cc t clear elapsed notR2 outstanding
-      sackedClear _ _ cut refresh expire _ rtoMs =>
+  | @retransmit _ x _ _ st en un rto sa _ cwr cg cc t clear elapsed notR2 outstanding
+      sackedClear _ _ cut refresh expire _ rtoMs rearm =>
     -- No R2, the SYN in flight: the full timeout.
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)
     have hnR2 : ¬ SynR2Due c now := fun h =>
@@ -568,8 +575,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     obtain ⟨m1, hm1, hm1_def⟩ := refresh_cold_mask_spec bR bM eR eM
       (TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) sa st en cg cwr cc)
     have hcms1 := refresh_cold_mask_sound bR bM eR eM _ m1 hm1
-    unfold TcpLayerRetransmitTimeout.rearmed
-    rw [hnext, hres]
+
     obtain rfl := Library.ok_inj (refresh.symm.trans hm1)
     rw [TcpEffect.runs_clear_eq] at sackedClear
     obtain rfl := Library.ok_inj sackedClear
@@ -579,8 +585,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       rw [hrtt1_eq]; exact RttSpec.FiniteTcp.expire_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩ _ true hbnd
     rw [hsu] at expire
     obtain rfl := Library.ok_inj (expire.symm.trans hrtt1)
-    unfold TcpLayerRetransmitTimeout.cutRow TcpLayerRetransmitTimeout.probed at hcms1 hm1_def ⊢
-    rw [hadv] at hcms1 hm1_def ⊢
+    unfold TcpLayerRetransmitTimeout.cutRow TcpLayerRetransmitTimeout.probed at hcms1 hm1_def
+    rw [hadv] at hcms1 hm1_def
     have hon : c.agreed.ecn = .On → cwr = true := fun on => by
       have on' : c.incarnation.agreed.ecn = .On := on
       rw [hcwr]
@@ -591,15 +597,263 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       rw [hcwr]
       simp [TcpLayerRetransmitTimeout.cwrOwed, TcpLayerRetransmitTimeout.ecnOn,
         TcpLayerTopTimersTickRto.clearLimitedTransmit, off']
+    have hrearm_cases :
+        (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On →
+          c'.keep_alive_at = seq.FAR ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c' ∧
+          c'.timers.idle = c'.user_timeout_at) ∧
+        (¬ (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On) →
+          c'.timers.idle = c.timers.idle ∧
+          c'.keep_alive_at = c.keep_alive_at ∧
+          c'.user_timeout_at = c.user_timeout_at) := by
+      cases rearm with
+      | keep stays =>
+        let r_re := TcpLayerRetransmitTimeout.rearmed
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+          { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+              { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc with incarnation.cold_mask := m1 }
+          t un now rto
+        have hnot : ¬ (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On) := by
+          intro ⟨hho, hid⟩
+          have hb : (TcpEffect.halfOpenPassive r_re && TcpLayerIdleOn.idleOn r_re) = true := by
+            simp only [Bool.and_eq_true]
+            refine ⟨?_, ?_⟩
+            · simpa [r_re, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+                TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+                TcpLayerReturnsToListen.noFin, TcpLayerRetransmitTimeout.rearmed,
+                TcpLayerRetransmitTimeout.cutRow, TcpLayerRetransmitTimeout.probed, hadv, R1x] using hho
+            · have hid' : c.incarnation.idle = .On := hid
+              simp [r_re, TcpLayerIdleOn.idleOn, TcpLayerRetransmitTimeout.rearmed,
+                TcpLayerRetransmitTimeout.cutRow, TcpLayerRetransmitTimeout.probed, hadv, R1x, hid']
+          change (TcpEffect.halfOpenPassive r_re && TcpLayerIdleOn.idleOn r_re) = false at stays
+          rw [hb] at stays; cases stays
+        exact ⟨fun h => absurd h hnot, fun _ => ⟨rfl, rfl, rfl⟩⟩
+      | arm resumes arm =>
+        rw [TcpEffect.arm_idle_eq] at arm
+        obtain rfl := Library.ok_inj arm
+        simp only [Bool.and_eq_true] at resumes
+        have hho_c : TcpEffect.halfOpenPassive c = true := by
+          simpa [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+            TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+            TcpLayerReturnsToListen.noFin, TcpLayerRetransmitTimeout.rearmed,
+            TcpLayerRetransmitTimeout.cutRow, TcpLayerRetransmitTimeout.probed, hadv, R1x] using resumes.1
+        have hid_c : c.idle = .On := by
+          have h := resumes.2
+          simp only [TcpLayerIdleOn.idleOn, TcpLayerRetransmitTimeout.rearmed,
+            TcpLayerRetransmitTimeout.cutRow, TcpLayerRetransmitTimeout.probed,
+            hadv, R1x, TcpLayerTopTimersTickRto.clearLimitedTransmit,
+            TcpLayerRetransmitTimeout.retransmitCancelled] at h
+          cases hi : c.incarnation.idle with
+          | Off => simp [hi] at h
+          | On => exact hi
+        refine ⟨fun _ => ?_, fun hn => absurd ⟨hho_c, hid_c⟩ hn⟩
+        have hst_sr : c.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff c).mp hho_c).1
+        let r_re := TcpLayerRetransmitTimeout.rearmed
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+          { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+              { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc with incarnation.cold_mask := m1 }
+          t un now rto
+        have hst_re : r_re.incarnation.state = .SynReceived := by
+          simp only [r_re, TcpLayerRetransmitTimeout.rearmed, TcpLayerRetransmitTimeout.cutRow,
+            TcpLayerRetransmitTimeout.probed, hadv, R1x, hst_sr]
+        have hka : TcpEffect.keepAliveAt r_re = seq.FAR := by
+          simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst_re]
+          split <;> simp
+        have hidle_eq : TcpEffect.idleAt r_re = TcpEffect.userTimeoutAt r_re := by
+          unfold TcpEffect.idleAt
+          rw [hka]
+          apply UScalar.eq_of_val_eq
+          rw [TcpEffect.lesser_val]
+          have := TcpLayerTopTimersTickRow.u64_val_le_far (TcpEffect.userTimeoutAt r_re)
+          omega
+        have hut_val : (TcpEffect.userTimeoutAt r_re).val = userTimeoutDeadline (TcpEffect.armed r_re) :=
+          TcpLayerTopTimersTickRow.userTimeoutAt_val_eq r_re
+            (fun _ => by change c.incarnation.send.iss.val ≤ c.incarnation.send.una.val; rw [huna'])
+        exact ⟨hka, hut_val, hidle_eq⟩
     refine ⟨fun h => absurd h hnR2, fun _ h => absurd h outstanding, fun _ _ => ?_⟩
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms1,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, by dsimp only; rw [sat_add_val, hrto1_v]; rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      (fun on => ⟨hon on, rfl⟩), (fun off => ⟨hoff off, rfl⟩),
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have hrc1 := hrearm_cases.1
+    have hrc2 := hrearm_cases.2
+    have hbody_re :
+        let r0 := TcpLayerRetransmitTimeout.rearmed
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+          { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+              { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc with incarnation.cold_mask := m1 }
+          t un now rto
+        r0.state = c.state ∧ r0.owes = c.owes ∧ r0.ack_owed = c.ack_owed ∧ r0.changed = c.changed ∧
+        r0.nagle = c.nagle ∧ r0.idle = c.idle ∧ r0.resend = conn.Resend.No ∧
+        r0.keep_alive_owed = c.keep_alive_owed ∧ r0.ts_recent = c.ts_recent ∧
+        (r0.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+        ColdMaskSound r0 ∧
+        r0.has_rx_ack_window = c.has_rx_ack_window ∧ r0.last_rx_ack_window = c.last_rx_ack_window ∧
+        r0.now = c.now ∧ r0.last_ack_sent = c.last_ack_sent ∧ r0.last_send = c.last_send ∧
+        r0.ack_delay_ms = c.ack_delay_ms ∧ r0.ends = c.ends ∧
+        r0.tx_base_sum = c.tx_base_sum ∧ r0.tx_max_len = c.tx_max_len ∧ r0.agreed = c.agreed ∧
+        r0.timers.persist = seq.FAR ∧ r0.timers.time_wait = c.timers.time_wait ∧
+        r0.timers.ack = c.timers.ack ∧
+        r0.timers.retransmit.val = min (now.val + min (RttProofs.tcp r0.rtt).rto seq.FAR.val) U64.max ∧
+        r0.send = { c.send with next := c.send.iss } ∧ r0.recv = c.recv ∧
+        r0.send_buffer = c.send_buffer ∧ r0.recv_buffer = c.recv_buffer ∧ r0.early = c.early ∧
+        r0.tw_at_far = c.tw_at_far ∧
+        (seq.CYCLE.val < c.send.max.val → c.send.max.val < seq.LIMIT.val →
+          CongestionWf r0.congestion r0.cc.cubic) ∧
+        r0.congestion.mss = c.congestion.mss ∧ r0.congestion.cwnd = c.congestion.mss ∧
+        r0.congestion.recovery = congestion.Recovery.Timeout ∧
+        (RttProofs.tcp r0.rtt).Bounded ∧
+        RttProofs.tcp r0.rtt = RttSpec.FiniteTcp.expire ⟨RttProofs.config c.rtt_config, hvalid⟩ (RttProofs.tcp c.rtt) true ∧
+        r0.rtt_config = c.rtt_config ∧ r0.opened = c.opened ∧ r0.isn = c.isn ∧
+        r0.probes_unanswered = c.probes_unanswered ∧ r0.probe_answered = c.probe_answered ∧
+        r0.bound = c.bound ∧ r0.reset = c.reset ∧ r0.keep_alive_ms = c.keep_alive_ms ∧
+        r0.user_timeout_ms = c.user_timeout_ms ∧ r0.last_heard = c.last_heard ∧
+        r0.keep_alive_from = c.keep_alive_from ∧ r0.outstanding_since = c.outstanding_since ∧
+        r0.generation = c.generation ∧ r0.retrans.retransmissions = synCount c ∧
+        r0.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ r0.retrans.una_since = c.retrans.una_since ∧
+        r0.retrans.probe_since = c.retrans.probe_since ∧ r0.karn.active = false ∧
+        r0.tos = c.tos ∧ r0.hop_limit = c.hop_limit ∧ r0.challenge = c.challenge ∧
+        r0.reopen = c.reopen ∧ r0.ecn.enabled = c.ecn.enabled ∧ r0.ecn.ece_owed = c.ecn.ece_owed ∧
+        r0.ecn.timer_hold = false ∧
+        (c.agreed.ecn = .On → r0.ecn.cwr_owed = true ∧ r0.ecn.reduced_until = c.send.max) ∧
+        (c.agreed.ecn = .Off → r0.ecn.cwr_owed = c.ecn.cwr_owed ∧ r0.ecn.reduced_until = c.send.max) ∧
+        r0.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
+        r0.recv_cold = c.recv_cold ∧ r0.settings = c.settings ∧
+        r0.offer_timestamps = c.offer_timestamps ∧ r0.reports.close = c.reports.close ∧
+        r0.reports.urgent = c.reports.urgent ∧ r0.reports.urgent_remaining = c.reports.urgent_remaining ∧
+        r0.reports.icmp = c.reports.icmp ∧
+        r0.retrans.r1_advised = (if synR1Fire c then true else c.retrans.r1_advised) ∧
+        r0.retrans.negative_advice_owed = (if synR1Fire c then true else c.retrans.negative_advice_owed) ∧
+        r0.reports.r1 = (if synR1On c then true else c.reports.r1) ∧
+        r0.reports.pending = (if synR1On c then true else c.reports.pending) := by
+      dsimp only
+      unfold TcpLayerRetransmitTimeout.rearmed
+      rw [hnext, hres]
+      unfold TcpLayerRetransmitTimeout.cutRow TcpLayerRetransmitTimeout.probed
+      rw [hadv]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms1,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, by dsimp only; rw [sat_add_val, hrto1_v]; rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        (fun on => ⟨hon on, rfl⟩), (fun off => ⟨hoff off, rfl⟩),
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have hlift : ∀ (y : conn.Conn B E),
+        (y.state = c.state ∧ y.owes = c.owes ∧ y.ack_owed = c.ack_owed ∧ y.changed = c.changed ∧
+        y.nagle = c.nagle ∧ y.idle = c.idle ∧ y.resend = conn.Resend.No ∧
+        y.keep_alive_owed = c.keep_alive_owed ∧ y.ts_recent = c.ts_recent ∧
+        (y.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+        ColdMaskSound y ∧
+        y.has_rx_ack_window = c.has_rx_ack_window ∧ y.last_rx_ack_window = c.last_rx_ack_window ∧
+        y.now = c.now ∧ y.last_ack_sent = c.last_ack_sent ∧ y.last_send = c.last_send ∧
+        y.ack_delay_ms = c.ack_delay_ms ∧ y.ends = c.ends ∧
+        y.tx_base_sum = c.tx_base_sum ∧ y.tx_max_len = c.tx_max_len ∧ y.agreed = c.agreed ∧
+        y.timers.persist = seq.FAR ∧ y.timers.time_wait = c.timers.time_wait ∧
+        y.timers.ack = c.timers.ack ∧
+        y.timers.retransmit.val = min (now.val + min (RttProofs.tcp y.rtt).rto seq.FAR.val) U64.max ∧
+        y.send = { c.send with next := c.send.iss } ∧ y.recv = c.recv ∧
+        y.send_buffer = c.send_buffer ∧ y.recv_buffer = c.recv_buffer ∧ y.early = c.early ∧
+        y.tw_at_far = c.tw_at_far ∧
+        (seq.CYCLE.val < c.send.max.val → c.send.max.val < seq.LIMIT.val →
+          CongestionWf y.congestion y.cc.cubic) ∧
+        y.congestion.mss = c.congestion.mss ∧ y.congestion.cwnd = c.congestion.mss ∧
+        y.congestion.recovery = congestion.Recovery.Timeout ∧
+        (RttProofs.tcp y.rtt).Bounded ∧
+        RttProofs.tcp y.rtt = RttSpec.FiniteTcp.expire ⟨RttProofs.config c.rtt_config, hvalid⟩ (RttProofs.tcp c.rtt) true ∧
+        y.rtt_config = c.rtt_config ∧ y.opened = c.opened ∧ y.isn = c.isn ∧
+        y.probes_unanswered = c.probes_unanswered ∧ y.probe_answered = c.probe_answered ∧
+        y.bound = c.bound ∧ y.reset = c.reset ∧ y.keep_alive_ms = c.keep_alive_ms ∧
+        y.user_timeout_ms = c.user_timeout_ms ∧ y.last_heard = c.last_heard ∧
+        y.keep_alive_from = c.keep_alive_from ∧ y.outstanding_since = c.outstanding_since ∧
+        y.generation = c.generation ∧ y.retrans.retransmissions = synCount c ∧
+        y.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ y.retrans.una_since = c.retrans.una_since ∧
+        y.retrans.probe_since = c.retrans.probe_since ∧ y.karn.active = false ∧
+        y.tos = c.tos ∧ y.hop_limit = c.hop_limit ∧ y.challenge = c.challenge ∧
+        y.reopen = c.reopen ∧ y.ecn.enabled = c.ecn.enabled ∧ y.ecn.ece_owed = c.ecn.ece_owed ∧
+        y.ecn.timer_hold = false ∧
+        (c.agreed.ecn = .On → y.ecn.cwr_owed = true ∧ y.ecn.reduced_until = c.send.max) ∧
+        (c.agreed.ecn = .Off → y.ecn.cwr_owed = c.ecn.cwr_owed ∧ y.ecn.reduced_until = c.send.max) ∧
+        y.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
+        y.recv_cold = c.recv_cold ∧ y.settings = c.settings ∧
+        y.offer_timestamps = c.offer_timestamps ∧ y.reports.close = c.reports.close ∧
+        y.reports.urgent = c.reports.urgent ∧ y.reports.urgent_remaining = c.reports.urgent_remaining ∧
+        y.reports.icmp = c.reports.icmp ∧
+        y.retrans.r1_advised = (if synR1Fire c then true else c.retrans.r1_advised) ∧
+        y.retrans.negative_advice_owed = (if synR1Fire c then true else c.retrans.negative_advice_owed) ∧
+        y.reports.r1 = (if synR1On c then true else c.reports.r1) ∧
+        y.reports.pending = (if synR1On c then true else c.reports.pending)) →
+        ∀ z, (z = y ∨ z = TcpEffect.armed y) →
+        (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On →
+          z.keep_alive_at = seq.FAR ∧
+          z.user_timeout_at.val = userTimeoutDeadline z ∧
+          z.timers.idle = z.user_timeout_at) →
+        (¬ (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On) →
+          z.timers.idle = c.timers.idle ∧
+          z.keep_alive_at = c.keep_alive_at ∧
+          z.user_timeout_at = c.user_timeout_at) →
+        z.state = c.state ∧ z.owes = c.owes ∧ z.ack_owed = c.ack_owed ∧ z.changed = c.changed ∧
+        z.nagle = c.nagle ∧ z.idle = c.idle ∧ z.resend = conn.Resend.No ∧
+        z.keep_alive_owed = c.keep_alive_owed ∧ z.ts_recent = c.ts_recent ∧
+        (z.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+        ColdMaskSound z ∧
+        z.has_rx_ack_window = c.has_rx_ack_window ∧ z.last_rx_ack_window = c.last_rx_ack_window ∧
+        z.now = c.now ∧ z.last_ack_sent = c.last_ack_sent ∧ z.last_send = c.last_send ∧
+        z.ack_delay_ms = c.ack_delay_ms ∧ z.ends = c.ends ∧
+        z.tx_base_sum = c.tx_base_sum ∧ z.tx_max_len = c.tx_max_len ∧ z.agreed = c.agreed ∧
+        z.timers.persist = seq.FAR ∧ z.timers.time_wait = c.timers.time_wait ∧
+        z.timers.ack = c.timers.ack ∧
+        (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On →
+          z.keep_alive_at = seq.FAR ∧
+          z.user_timeout_at.val = userTimeoutDeadline z ∧
+          z.timers.idle = z.user_timeout_at) ∧
+        (¬ (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On) →
+          z.timers.idle = c.timers.idle ∧
+          z.keep_alive_at = c.keep_alive_at ∧
+          z.user_timeout_at = c.user_timeout_at) ∧
+        z.timers.retransmit.val = min (now.val + min (RttProofs.tcp z.rtt).rto seq.FAR.val) U64.max ∧
+        z.send = { c.send with next := c.send.iss } ∧ z.recv = c.recv ∧
+        z.send_buffer = c.send_buffer ∧ z.recv_buffer = c.recv_buffer ∧ z.early = c.early ∧
+        z.tw_at_far = c.tw_at_far ∧
+        (seq.CYCLE.val < c.send.max.val → c.send.max.val < seq.LIMIT.val →
+          CongestionWf z.congestion z.cc.cubic) ∧
+        z.congestion.mss = c.congestion.mss ∧ z.congestion.cwnd = c.congestion.mss ∧
+        z.congestion.recovery = congestion.Recovery.Timeout ∧
+        (RttProofs.tcp z.rtt).Bounded ∧
+        RttProofs.tcp z.rtt = RttSpec.FiniteTcp.expire ⟨RttProofs.config c.rtt_config, hvalid⟩ (RttProofs.tcp c.rtt) true ∧
+        z.rtt_config = c.rtt_config ∧ z.opened = c.opened ∧ z.isn = c.isn ∧
+        z.probes_unanswered = c.probes_unanswered ∧ z.probe_answered = c.probe_answered ∧
+        z.bound = c.bound ∧ z.reset = c.reset ∧ z.keep_alive_ms = c.keep_alive_ms ∧
+        z.user_timeout_ms = c.user_timeout_ms ∧ z.last_heard = c.last_heard ∧
+        z.keep_alive_from = c.keep_alive_from ∧ z.outstanding_since = c.outstanding_since ∧
+        z.generation = c.generation ∧ z.retrans.retransmissions = synCount c ∧
+        z.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ z.retrans.una_since = c.retrans.una_since ∧
+        z.retrans.probe_since = c.retrans.probe_since ∧ z.karn.active = false ∧
+        z.tos = c.tos ∧ z.hop_limit = c.hop_limit ∧ z.challenge = c.challenge ∧
+        z.reopen = c.reopen ∧ z.ecn.enabled = c.ecn.enabled ∧ z.ecn.ece_owed = c.ecn.ece_owed ∧
+        z.ecn.timer_hold = false ∧
+        (c.agreed.ecn = .On → z.ecn.cwr_owed = true ∧ z.ecn.reduced_until = c.send.max) ∧
+        (c.agreed.ecn = .Off → z.ecn.cwr_owed = c.ecn.cwr_owed ∧ z.ecn.reduced_until = c.send.max) ∧
+        z.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
+        z.recv_cold = c.recv_cold ∧ z.settings = c.settings ∧
+        z.offer_timestamps = c.offer_timestamps ∧ z.reports.close = c.reports.close ∧
+        z.reports.urgent = c.reports.urgent ∧ z.reports.urgent_remaining = c.reports.urgent_remaining ∧
+        z.reports.icmp = c.reports.icmp ∧
+        z.retrans.r1_advised = (if synR1Fire c then true else c.retrans.r1_advised) ∧
+        z.retrans.negative_advice_owed = (if synR1Fire c then true else c.retrans.negative_advice_owed) ∧
+        z.reports.r1 = (if synR1On c then true else c.reports.r1) ∧
+        z.reports.pending = (if synR1On c then true else c.reports.pending) := by
+      intro y hb z hz h1 h2
+      rcases hb with ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, frest⟩
+      rcases hz with rfl | rfl
+      · exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
+      · exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
+    let r_re := TcpLayerRetransmitTimeout.rearmed
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+      { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
+          { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc with incarnation.cold_mask := m1 }
+      t un now rto
+    have hz_disj : c' = r_re ∨ c' = TcpEffect.armed r_re := by
+      cases rearm with
+      | keep _ => exact Or.inl rfl
+      | arm _ arm => rw [TcpEffect.arm_idle_eq] at arm; exact Or.inr (Library.ok_inj arm).symm
+    exact hlift r_re hbody_re c' hz_disj hrc1 hrc2
 
 /-! ## `output.Conn.tick` on `SynSent` / `SynReceived` -/
 

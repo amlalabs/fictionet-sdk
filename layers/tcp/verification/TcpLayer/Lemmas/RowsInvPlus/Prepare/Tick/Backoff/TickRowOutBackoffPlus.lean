@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -224,16 +225,22 @@ private theorem tick_rto_extra_preserved
       rtoOut.send_cold.largest_flight_segment = rowI.send_cold.largest_flight_segment ∧
       rtoOut.retrans.probe_at = rowI.retrans.probe_at ∧
       rtoOut.send_cold.first_syn_ack = rowI.send_cold.first_syn_ack := by
+    have hho_simp : ∀ r : conn.Conn Bf Rn,
+        TcpLayerTopTimersTickRto.halfOpenArmed r = TcpEffect.armed r ∨
+        TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r => by
+      unfold TcpLayerTopTimersTickRto.halfOpenArmed; split_ifs <;> [exact Or.inl rfl; exact Or.inr rfl]
     rw [hrto_shape]
     by_cases hr1 : r1Cond
     · have ht : r1Cond = True := eq_true hr1
       dsimp only [r1Cond] at ht
       simp only [ht, ↓reduceIte]
-      exact ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
+      rcases hho_simp _ with hho | hho <;> rw [hho] <;>
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hf : r1Cond = False := eq_false hr1
       dsimp only [r1Cond] at hf
       simp only [hf, ↓reduceIte]
-      exact ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
+      rcases hho_simp _ with hho | hho <;> rw [hho] <;>
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨by rw [hrow_eq, hr2_rto]; exact hrto_fields.1.trans hI_extra.2.2.2.2.1,
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.1.trans (congrArg (·.path_mss) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.1.trans (congrArg (·.crossing) hI_extra.2.2.2.2.2.1),
@@ -372,7 +379,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     TcpLayerTopTimersTickRtoOk.row_matches_backoff slot matched branch run samples valid timed
-      resent retry episodeSpan historyAfter
+      resent retry episodeSpan historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names member)
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
     TcpLayerTopTimersTickRtoOk.host_reads_backoff reads named last oldTimes matched.not_ended

@@ -174,7 +174,7 @@ theorem synRecv_unsent_due_tick_plus
   have hle_now : row.now.val ≤ s0.clock.val := hinv.row_now_le
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := TcpLayerTopTimersTickReturnRun.runPre_of_slotInv hinv hft
   have hnoUtFar : ¬ TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock :=
-    fun hf => hnotOut hf.2.2.2.2.2.1
+    fun hf => hnotOut hf.2.2.2.2.2.2.1
   obtain ⟨_, _, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   have idleFar := (synRecv_unsent_idle_far hNB hslot matched hsr hunaMax).1
   have hut : ¬ (row.user_timeout_at.val ≤ s0.clock.val ∧

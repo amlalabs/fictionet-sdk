@@ -627,8 +627,8 @@ theorem tick_syn_spec {B E : Type}
               have h' : s1.incarnation.send.max = s1.incarnation.send.una := h
               rw [hs1_send] at h'; exact hfl h'
             obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19,
-              f20, f21, f22, f23, f24, f25, f26, f27, f28, f28a, f28b, f28c, f28d, f29, f30, f31, f32,
-              f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50,
+              f20, f21, f22, f23, f24, f25a, f25b, f26, f27, f28, f28a, f28b, f28c, f28d, f29, f30, f31, f32,
+              f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f49, f50,
               f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68,
               f69, f70, f71, f72, f73, f74, f75⟩ := hs2_fl hr2s hfl1
             have hst2 : s2.incarnation.state = c.incarnation.state := f1.trans hs1_st
@@ -662,7 +662,13 @@ theorem tick_syn_spec {B E : Type}
               (f28d.trans hs1_twf).trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)),
               (by
                 show s2.timers.idle.val = min s2.keep_alive_at.val s2.user_timeout_at.val
-                rw [f25, f47, f48]; exact hs1_id),
+                by_cases hho : TcpEffect.halfOpenPassive s1 = true ∧ s1.idle = .On
+                · obtain ⟨hka, _, hid⟩ := f25a hho
+                  rw [hid, hka]
+                  have hle := TcpLayerTopTimersTickRow.u64_val_le_far s2.user_timeout_at
+                  omega
+                · obtain ⟨hid, hka, hut⟩ := f25b hho
+                  rw [hid, hka, hut]; exact hs1_id),
               (by show s2.send.iss = c.send.iss; rw [f27]; show s1.incarnation.send.iss = c.incarnation.send.iss; rw [hs1_send]),
               (by show s2.send.una = c.send.una; rw [f27]; show s1.incarnation.send.una = c.incarnation.send.una; rw [hs1_send]),
               (by show s2.send.max = c.send.max; rw [f27]; show s1.incarnation.send.max = c.incarnation.send.max; rw [hs1_send]),

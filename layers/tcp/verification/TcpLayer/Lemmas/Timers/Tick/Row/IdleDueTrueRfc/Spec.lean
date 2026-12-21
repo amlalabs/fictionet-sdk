@@ -123,7 +123,12 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
           (row.incarnation.send.una == row.incarnation.send.iss) = false
       then seq.FAR.val
       else if row.incarnation.send.una.val < row.incarnation.send.max.val
-      then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+      then
+        if TcpEffect.halfOpenPassive row = true then
+          if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
+          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+            row.incarnation.timers.retransmit.val
+        else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
                (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
@@ -281,7 +286,17 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
       refine ⟨row.incarnation.outstanding_since.val, hout_le, ?_⟩
       rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw]
       simp only [hms, hcond, hmax, ↓reduceIte]
-      omega
+      by_cases hho : TcpEffect.halfOpenPassive row = true
+      · simp only [hho, Bool.false_eq_true, ↓reduceIte] at hlt' ⊢
+        by_cases hz : row.incarnation.retrans.retransmissions = 0#u8
+        · simp only [hz, ↓reduceIte] at hlt'; omega
+        · simp only [hz, ↓reduceIte] at hlt' ⊢
+          have hle := Nat.le_max_left
+            (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+            row.incarnation.timers.retransmit.val
+          omega
+      · simp only [hho, Bool.false_eq_true, ↓reduceIte] at hlt' ⊢
+        omega
     · simp only [hmax, ↓reduceIte] at hlt'
       have hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val := by
         rcases hdisj with h | h

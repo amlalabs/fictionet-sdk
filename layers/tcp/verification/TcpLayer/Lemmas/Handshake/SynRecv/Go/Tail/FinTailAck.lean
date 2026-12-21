@@ -566,25 +566,30 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       · exact h0.1
     have hntw' : c'.state ≠ .TimeWait := by
       intro htw; unfold userTimeoutDeadline at hv_ne; simp [htw] at hv_ne
-    have hut_eq' : c'.user_timeout_at.val = min (c'.outstanding_since.val + c'.user_timeout_ms.val) seq.FAR.val := by
+    have hut_ge : min (c'.outstanding_since.val + c'.user_timeout_ms.val) seq.FAR.val ≤ c'.user_timeout_at.val := by
       rw [hut_val]
       unfold userTimeoutDeadline
       have hgt : c'.send.una.val < c'.send.max.val := hlt_um
       cases hst : c'.state <;> cases hpa : c'.probe_answered <;>
-        simp [hst, hms, hgt, HasFourTuple] at hfour hntw' hv_ne ⊢
+        simp [hst, hms, hgt, HasFourTuple, TcpEffect.halfOpenPassive, TcpEffect.inSynReceived] at hfour hntw' hv_ne ⊢
       all_goals (
         try (by_cases hw0 : c'.send.window = 0#u64
              · by_cases hsi : c'.send.una = c'.send.iss
                · simp [hw0, hsi] at hv_ne ⊢
+                 split_ifs <;> omega
                · exfalso; exact hnot_zwp ⟨hw0, hpa, hsi⟩
-             · simp [hw0] at hv_ne ⊢))
+             · simp [hw0] at hv_ne ⊢
+               split_ifs <;> omega)
+        try (split_ifs <;> omega))
     have hos_le : c'.outstanding_since.val ≤ seq.FAR.val := by
       have := c'.outstanding_since.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; omega
+    have hut_le : c'.user_timeout_at.val ≤ seq.FAR.val := by
+      have := c'.user_timeout_at.hBounds; simp only [UScalarTy.U64_numBits_eq] at this; rw [seq.FAR_val]; omega
     have hos_lt : c'.outstanding_since.val < seq.FAR.val := by
       by_contra hge
       have heq : c'.outstanding_since.val = seq.FAR.val := by omega
-      exact hut_ne (UScalar.eq_of_val_eq (by rw [hut_eq', heq]; omega))
-    exact ⟨hms, hnot_zwp, hlt_um, by rw [hut_eq']; omega⟩
+      exact hut_ne (UScalar.eq_of_val_eq (by omega))
+    exact ⟨hms, hnot_zwp, hlt_um, by omega⟩
   refine ⟨⟨hid, ?_⟩, ?_⟩
   · rcases hka_or_ut with hka_ne | hut_ne
     · obtain ⟨hms, hst_ok, hmx, _⟩ := hlt_ka hka_ne

@@ -370,7 +370,7 @@ theorem output_tick_spec {B E : Type}
             keepAliveDeadline { row0 with owes := true } ∧
           ({ row0 with owes := true } : conn.Conn B E).user_timeout_at.val =
             userTimeoutDeadline { row0 with owes := true }) := by
-      simpa [row0, keepAliveDeadline, userTimeoutDeadline] using hidle_exact
+      exact hidle_exact
     obtain ⟨closed, row1, hidle_eq, _, hidle_f⟩ :=
       idle_due_spec bR bM eR eM { row0 with owes := true } now hiss hidle_ex0
     refine ⟨closed, row1, hidle_eq, fun hcl_f => ?_⟩

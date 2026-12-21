@@ -182,13 +182,13 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
       fun h => (p10.2.2 h).2
     have p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X :=
       fun h => (p10.2.2 h).1
-    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
+    rcases miss with ⟨hwait_eq, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
         retrans', -, -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles_open bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl rfl rfl p1 p9 p10' p10ka rfl
-    · rcases ite_cases (fun R : conn.Conn B E => row2 = ({ R with
+          rfl rfl rfl rfl rfl p1 p9 p10' p10ka rfl hwait_eq
+    · rcases ite_cases (fun R : conn.Conn B E => row2 = TcpLayerTopTimersTickRto.halfOpenArmed ({ R with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
             incarnation.timers := { R.timers with persist := seq.FAR, retransmit := retrans' },
@@ -203,8 +203,18 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
               ep_seg_sent := 0#u64 },
             sacked := { R.sacked with len := 0#usize, dropped := 0#u64 },
             incarnation.cc := { R.cc with cubic := cb' } } : conn.Conn B E)) hrow with hr | hr <;>
-        (clear hrow; subst row2
-         exact ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => h, fun h => h, rfl⟩)
+        (clear hrow
+         have hho_id : ∀ r : conn.Conn B E, r.incarnation.state ≠ .SynReceived →
+             TcpLayerTopTimersTickRto.halfOpenArmed r = r := fun r hr_st => by
+           unfold TcpLayerTopTimersTickRto.halfOpenArmed
+           cases h : TcpEffect.halfOpenPassive r
+           · simp
+           · exfalso; exact hr_st ((TcpEffect.halfOpenPassive_iff r).mp h).1
+         replace hr := hr.trans (hho_id _ hns)
+         subst row2
+         refine ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => ?_, fun h => h, rfl⟩
+         obtain ⟨a1, a2, a3, a4, a5, _, a6, a7⟩ := h
+         exact ⟨a1, a2, a3, a4, a5, fun ⟨hho', _⟩ => hns ((TcpEffect.halfOpenPassive_iff X).mp hho').1, a6, a7⟩)
 
 #print axioms rto_settles_open
 
@@ -272,11 +282,29 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
             TcpLayerTopTimersTickRto.tickEcnRelease_deferred bR bM eR eM X now hfh
           have h3 := hrun.symm.trans hrow2
           split at h3
-          · obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM
+          · let X' : conn.Conn B E := { X with
+                incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn X deadline now,
+                incarnation.timers.retransmit := deadline,
+                incarnation.cold_mask := mask }
+            have premX' : TickPremises X' := by
+              obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10a, p10b, p10c⟩ := premX
+              have hho0 : ∀ y : conn.Conn B E, y.incarnation.state ≠ .SynReceived →
+                  TcpEffect.halfOpenPassive y = false := fun y hy => by
+                cases h : TcpEffect.halfOpenPassive y
+                · rfl
+                · exfalso; exact hy ((TcpEffect.halfOpenPassive_iff y).mp h).1
+              have hhoX : TcpEffect.halfOpenPassive X = false := hho0 X hns
+              have hhoX' : TcpEffect.halfOpenPassive X' = false := hho0 X' hns
+              refine ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10a, p10b, fun hon => ⟨(p10c hon).1, ?_⟩⟩
+              rw [(p10c hon).2]
+              unfold userTimeoutDeadline
+              simp only [hhoX, hhoX', Bool.false_eq_true, ↓reduceIte]
+              rfl
+            obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM
               ({ X with
                 incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn X deadline now,
                 incarnation.timers.retransmit := deadline,
-                incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX hns hcl h3 kept2
+                incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX' hns hcl h3 kept2
             exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due)⟩
           · obtain rfl := TcpLayerArrive.ok_inj h3
             rename_i hnr

@@ -699,8 +699,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 // actually sent on the wire (`after_fin_sent` transitions to
                 // FIN-WAIT-1) or the peer's ACK completes the handshake
                 // (`arrive_ack_with` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
+                // A passive open with a FIN queued no longer returns to LISTEN,
+                // so its user timeout now runs in SYN-RECEIVED.
                 self.incarnation.send.fin = Fin::Queued;
                 self.owes = true;
+                if self.idle_on() {
+                    self.arm_idle();
+                }
             }
             State::Established => {
                 self.incarnation.send.fin = Fin::Queued;

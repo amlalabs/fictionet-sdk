@@ -269,7 +269,7 @@ theorem retransmit_timeout_spec {B E : Type}
           (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
               0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
             then conn.Resend.First else conn.Resend.No) ∧
-          row' = { rowR1 with
+          row' = halfOpenArmed { rowR1 with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
             incarnation.timers := { rowR1.timers with persist := seq.FAR, retransmit := retrans' },
@@ -395,7 +395,8 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
         rw [shape] <;> exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
       rw [shape]
-      exact ⟨rfl, rfl, rfl⟩
+      unfold halfOpenArmed
+      split_ifs <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The active open's counted expiry closes the row and keeps the R1 report
 and advice fields written before the close. -/

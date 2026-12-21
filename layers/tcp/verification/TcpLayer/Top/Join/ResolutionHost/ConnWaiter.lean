@@ -118,9 +118,16 @@ private theorem close_prepared_waiter {row out : conn.Conn B E}
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      rfl
+      cases row.incarnation.state <;> rfl
     · obtain rfl := Library.ok_inj run
-      rfl
+      cases row.incarnation.state <;> rfl
+  · obtain ⟨_, idle, run⟩ := Library.bind_ok_inv run
+    split at run
+    · rw [arm_idle_eq] at run
+      obtain rfl := Library.ok_inj run
+      cases row.incarnation.state <;> rfl
+    · obtain rfl := Library.ok_inj run
+      cases row.incarnation.state <;> rfl
   · obtain rfl := Library.ok_inj run
     rfl
 
@@ -138,7 +145,7 @@ private theorem close_prepared_shut {row out : conn.Conn B E}
     rw [close_row_eq] at run
     obtain rfl := Library.ok_inj run
     exact .inl rfl
-  | Established =>
+  | SynReceived | Established =>
     simp only [closePrepared, state, finQueued, TcpLayerIdleOn.idle_on_eq, bind_ok] at run
     split at run
     · rw [arm_idle_eq] at run

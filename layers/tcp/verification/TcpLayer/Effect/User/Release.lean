@@ -45,7 +45,7 @@ theorem close_orphaned {row next : conn.Conn B E}
       rw [close_row_eq] at done
       obtain rfl := Result.ok_injective done
       rfl
-    case Established =>
+    case Established | SynReceived =>
       cases idle : row.incarnation.idle <;>
         simp only [closePrepared, state, finQueued, TcpLayerIdleOn.idle_on_eq,
           TcpLayerIdleOn.idleOn, idle, bind_ok, Bool.false_eq_true, ↓reduceIte, arm_idle_eq] at call ⊢ <;>

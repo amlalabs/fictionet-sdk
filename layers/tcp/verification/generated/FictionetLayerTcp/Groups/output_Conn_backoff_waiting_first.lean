@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
@@ -26,7 +27,6 @@ public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_flight
@@ -562,24 +562,92 @@ def output.Conn.retransmit_timeout
                 }
           }
       let i7 ← lift (core.num.U64.saturating_add now i6)
-      ok
-        {
-          self2
-            with
-            incarnation :=
-              {
-                self2.incarnation
-                  with
-                  resend := r4,
-                  timers :=
-                    {
-                      self2.incarnation.timers
-                        with
-                        retransmit := i7, persist := seq.FAR
-                    },
-                  send := { self2.incarnation.send with next := i4 },
-                  rtt := t
-              }
-        }
+      let b6 ←
+        alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      let b7 ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      if b6 && b7
+      then
+        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
+      else
+        ok
+          {
+            self2
+              with
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    resend := r4,
+                    timers :=
+                      {
+                        self2.incarnation.timers
+                          with
+                          retransmit := i7, persist := seq.FAR
+                      },
+                    send := { self2.incarnation.send with next := i4 },
+                    rtt := t
+                }
+          }
 
 end fictionet_layer_tcp

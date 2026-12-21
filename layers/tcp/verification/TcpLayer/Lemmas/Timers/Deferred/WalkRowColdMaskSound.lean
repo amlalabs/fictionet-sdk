@@ -534,7 +534,11 @@ noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
     if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
         row.incarnation.send.iss.val < row.incarnation.send.una.val then seq.FAR.val
     else if row.incarnation.send.una.val < row.incarnation.send.max.val then
-      min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+      if TcpEffect.halfOpenPassive row = true then
+        if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
+        else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          row.incarnation.timers.retransmit.val
+      else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
     else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
       max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
         (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
@@ -550,7 +554,9 @@ def IdleDeadlineOk {B E : Type} (row : conn.Conn B E) : Prop :=
 /-- Replacing the RTO with a larger estimate only postpones these deadlines. -/
 theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     (rtt : fictionet_core.rtt.Tcp) (retransmit : U64)
-    (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val) :
+    (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val)
+    (hwait : row.incarnation.send.max = row.incarnation.send.una ∨
+      row.incarnation.timers.retransmit.val ≤ retransmit.val := by left; assumption) :
     let backoff := { row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit }
     kaDeadline row ≤ kaDeadline backoff ∧ utDeadline row ≤ utDeadline backoff := by
   dsimp only
@@ -573,8 +579,13 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     split_ifs <;> omega
   · unfold utDeadline
     dsimp only
+    have hho_eq : TcpEffect.halfOpenPassive
+        ({ row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit } : conn.Conn B E) =
+        TcpEffect.halfOpenPassive row := rfl
+    rw [hho_eq]
     cases row.incarnation.state <;> dsimp only <;>
-      split_ifs <;> omega
+      split_ifs <;> rcases hwait with hwait | hwait <;>
+      (try (have hmv := congrArg UScalar.val hwait; omega)) <;> omega
 
 end TcpLayerTopTimersBurstRows
 
@@ -637,6 +648,8 @@ theorem waiting_idle_rearm_owed {B E : Type}
     (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (grows : row.rtt.rto.val ≤ rtt.rto.val)
+    (hwait : row.incarnation.send.max = row.incarnation.send.una ∨
+      row.incarnation.timers.retransmit.val ≤ retransmit.val := by left; assumption)
     (hko : ko = conn.KeepAlive.Owed ↔
       (keepAliveDeadline ({ row with
           incarnation.rtt := rtt,
@@ -658,7 +671,7 @@ theorem waiting_idle_rearm_owed {B E : Type}
   obtain ⟨ka, ut, idle, _, actual, kaRead, utRead, idleRead, _⟩ :=
     TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM backed sender
   have same := ok_inj (run.symm.trans actual)
-  have utLater := (idleDeadlines_mono_rto row rtt retransmit grows).2
+  have utLater := (idleDeadlines_mono_rto row rtt retransmit grows hwait).2
   change utDeadline row ≤ utDeadline backed at utLater
   rw [← utDeadline_eq_userTimeoutDeadline backed sender] at utRead
   have kaCases : keepAliveDeadline backed = seq.FAR.val ∨

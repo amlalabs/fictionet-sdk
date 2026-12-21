@@ -28,7 +28,7 @@ fn plan_row_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
 
 /// `offerBound`.
 fn offer_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    137 + 2 * plan_row_bound(r, e, f, s)
+    142 + 2 * plan_row_bound(r, e, f, s)
 }
 
 /// `chooseLenBound`.

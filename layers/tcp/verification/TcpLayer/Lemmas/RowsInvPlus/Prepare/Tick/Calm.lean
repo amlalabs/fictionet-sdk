@@ -130,7 +130,7 @@ theorem rowRecords_tick_calm
     { row with now := now } now (fun _ => a2)
     (by change row.send.una.val ≤ row.send.max.val; exact a3.trans a4)
     (span_of_room a6) a26.1 hsi.rtt_min_floor.2
-    a17 a18 a19 a20 (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle)
+    a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [ite_eq_right (Nat.lt_irrefl _)] at hspec
   obtain ⟨row', htick, hearly, _, _, hwake⟩ := hspec
@@ -144,13 +144,13 @@ theorem rowRecords_tick_calm
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
-      (fun _ => a2) (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle) ⟨hut, hfar, hka⟩
+      (fun _ => a2) hidle ⟨hut, hfar, hka⟩
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI'))
     obtain ⟨hk, _⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now
-      (fun _ => a2) (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle) hI'
+      (fun _ => a2) hidle hI'
     obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1⟩ := hcf rfl
     subst hrow1
     have hI_fields :

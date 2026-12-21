@@ -724,10 +724,14 @@ theorem sent_tail_preserves {B E : Type}
         conn.Conn.send conn.Conn.keep_alive_from conn.Conn.probes_unanswered conn.Conn.rtt
       rw [hc1_outer, hc1_inc6]
     have hut_dl : userTimeoutDeadline base7 = userTimeoutDeadline c1 := by
+      have htr_c1 : c1.incarnation.timers.retransmit = self6.incarnation.timers.retransmit := by
+        rw [hc1_inc, hs8_tr, hs7_tr]
       unfold userTimeoutDeadline conn.Conn.state conn.Conn.user_timeout_ms conn.Conn.probe_answered
         conn.Conn.send conn.Conn.outstanding_since conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
         conn.Conn.last_heard conn.Conn.keep_alive_from conn.Conn.rtt
-      rw [hc1_outer, hc1_inc6]
+        TcpEffect.halfOpenPassive TcpEffect.inSynReceived TcpLayerReturnsToListen.returnsToListen
+        TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin
+      rw [hc1_outer, hc1_inc6, htr_c1]
     exact ⟨hka_eq1 ▸ hka_dl ▸ n1, hut_eq1 ▸ hut_dl ▸ n2, by rw [hti_eq1, hka_eq1, hut_eq1]; exact n3⟩
   · intro hcond
     have hs8_ow : self8.owes = self6.owes := by rw [hs8_eq, hs7_out]

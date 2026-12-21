@@ -130,6 +130,8 @@ theorem apply_setting_wf {B E : Type}
       c0.probe_answered = c.probe_answered → c0.timers = c.timers → c0.now = c.now →
       c0.last_keep_alive = c.last_keep_alive →
       (hka_intvl_eq : c0.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) →
+      (hopen_eq : c0.incarnation.opened = c.incarnation.opened := by rfl) →
+      (hcnt_eq : c0.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions := by rfl) →
       (c0.timers.idle.val = min c0.keep_alive_at.val c0.user_timeout_at.val ∧
        (c0.keep_alive_ms = seq.FAR → c0.keep_alive_owed = conn.KeepAlive.No) ∧
        (c0.idle = conn.Idle.Off →
@@ -142,11 +144,18 @@ theorem apply_setting_wf {B E : Type}
         (c0.send.una.val < c0.send.max.val ∨ (c0.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c0.probes_unanswered.val))) ∧
       (c0.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c0 ∧ ∃ t_arm, t_arm ≤ c0.now.val ∧ t_arm < c0.timers.idle.val) := by
-    intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq
+    intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq hopen_eq hcnt_eq
     have hka_d : keepAliveDeadline c0 = keepAliveDeadline c := by
       unfold keepAliveDeadline; rw [h1, h2, h3, h5, h7, h8, h11, h13, h17, hka_intvl_eq]
+    have hho_d : TcpEffect.halfOpenPassive c0 = TcpEffect.halfOpenPassive c := by
+      simp only [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived,
+        TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+        TcpLayerReturnsToListen.noFin, show c0.incarnation.state = c.incarnation.state from h1,
+        hopen_eq, show c0.incarnation.send = c.incarnation.send from h2]
+    have hrt_eq : c0.incarnation.timers.retransmit = c.incarnation.timers.retransmit :=
+      congrArg conn.Timers.retransmit h15
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14]
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
       unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14]
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,

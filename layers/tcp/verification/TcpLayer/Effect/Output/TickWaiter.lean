@@ -138,9 +138,12 @@ private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
   | waitingFirst clear _ _ _ backoff =>
     have prior := clear_limited_transmit_waiter clear
     exact (backoff_waiting_first_waiter backoff).trans prior
-  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ =>
+  | retransmit clear _ _ _ _ _ _ _ refresh _ _ _ rearm =>
     have prior := clear_limited_transmit_waiter clear
-    exact (refresh_cold_mask_waiter refresh).trans prior
+    have mid := (refresh_cold_mask_waiter refresh).trans prior
+    cases rearm with
+    | keep _ => exact mid
+    | arm _ arm => exact (arm_idle_waiter arm).trans mid
 
 private theorem TickRetransRun.waiter_eq {row out : conn.Conn B E} {now : U64}
     (run : TickRetransRun iR iM eR eM row now out) : Keeps out row := by

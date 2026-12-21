@@ -413,9 +413,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have four := backoffRun.four_tuple
   have idle := backoffRun.idle.kept
   have owed := backoffRun.idle.keep_alive_owed
-  have keepAt := backoffRun.idle.keep_alive_at
-  have userAt := backoffRun.idle.user_timeout_at
-  have timer := backoffRun.idle.idle_deadline
+  have halfOpenSame := backoffRun.idle.halfOpen_same
   have fields := backoffRun.effects.host
   have kept := backoffRun.effects.preserved
   have bumped := TcpLayerTopTimersTickNow.slotInv_now_bump slot slot.row_now_le (le_refl clk.val)
@@ -471,22 +469,90 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       rw [h] at outstanding
       exact (Nat.lt_irrefl _ outstanding)
     simp [keepAliveDeadline, keepMs, state, maxSent, una, owed, notEmpty]
-  have userDeadline : userTimeoutDeadline row = userTimeoutDeadline backoffValues.idle_row := by
-    simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, maxSent, outstanding,
-      since, ↓reduceIte]
-  refine ⟨?_, ?_, ?_⟩
-  · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
-  · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
-      owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
-  · obtain ⟨e1, e2, e3, e4, -⟩ := before.idle_deadlines_exact
-    refine ⟨?_, ?_, ?_, ?_, fun _ hm => ?_⟩
-    · simpa only [timer, keepAt, userAt] using e1
-    · simpa only [keepMs, owed] using e2
-    · simpa only [idleEq, keepAt, userAt, owed] using e3
-    · simpa only [idleEq, keepAt, userAt, keepDeadline, userDeadline] using e4
-    · rw [maxSent, una] at hm
-      rw [hm] at outstanding
-      exact absurd outstanding (Nat.lt_irrefl _)
+  by_cases hrearm : TcpEffect.halfOpenPassive backoffValues.idle_row = true ∧ backoffValues.idle_row.idle = .On
+  · obtain ⟨hka_far, hut_eq, hidle_eq⟩ := backoffRun.idle.rearmed hrearm
+    have hst_sr : row.incarnation.state = .SynReceived :=
+      state.trans ((TcpEffect.halfOpenPassive_iff backoffValues.idle_row).mp hrearm.1).1
+    have hho_row : TcpEffect.halfOpenPassive row = true := halfOpenSame.trans hrearm.1
+    have hrow_on : row.idle = .On := idleEq.trans hrearm.2
+    have hfour_row : HasFourTuple row.state := by rw [state, priorState]; exact four
+    have hiss_row : row.send.iss.val ≤ row.send.una.val := by
+      rw [iss, una]
+      exact (before.slot_wf.connected (by rw [priorState]; exact four)).iss_le_una
+    have hut_val : row.user_timeout_at.val = userTimeoutDeadline row := by
+      rw [hut_eq]
+      exact TcpLayerTopTimersTickRow.userTimeoutAt_val_eq row (fun _ => hiss_row)
+    have hka_val : row.keep_alive_at.val = keepAliveDeadline row := by
+      rw [hka_far]; unfold keepAliveDeadline; simp [hst_sr]
+    have hidle_min : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val := by
+      rw [hidle_eq, hka_far]
+      have hle := TcpLayerTopTimersTickRow.u64_val_le_far row.user_timeout_at
+      omega
+    have hut_valid : row.user_timeout_at ≠ seq.FAR → row.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row.state ∧
+        (row.send.una.val < row.send.max.val ∨ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val)) := by
+      intro hne
+      have hms : row.user_timeout_ms ≠ seq.FAR := by
+        intro hfar
+        apply hne; apply UScalar.eq_of_val_eq
+        rw [hut_val]; unfold userTimeoutDeadline; simp [hfar]
+      exact ⟨hms, hfour_row, Or.inl (by rw [una, maxSent]; exact outstanding)⟩
+    have hnot_zwp : row.user_timeout_at ≠ seq.FAR →
+        ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.una ≠ row.send.iss) := by
+      intro hne ⟨hw, hpa, hni⟩
+      apply hne; apply UScalar.eq_of_val_eq
+      rw [hut_val]; unfold userTimeoutDeadline
+      have hsynF : (row.send.una == row.send.iss) = false := beq_false_of_ne hni
+      simp [hst_sr, (hut_valid hne).1, hw, hpa, hsynF]
+    have hret_dl := backoffRun.effects.retry_deadline
+    have hrto_lo := backoffRun.effects.host.rto_lower
+    have hclk_eq := backoffRun.effects.host.clock_eq
+    have hge_ret : row.timers.retransmit.val ≤ row.user_timeout_at.val := by
+      by_cases hfar : row.user_timeout_at = seq.FAR
+      · rw [hfar]; exact TcpLayerTopTimersTickRow.u64_val_le_far _
+      · rw [hut_val]; unfold userTimeoutDeadline
+        have hms := (hut_valid hfar).1
+        have hgt_r : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact outstanding
+        dsimp only
+        simp only [hst_sr, hms, hgt_r, hho_row, Bool.false_eq_true, or_false, ↓reduceIte]
+        split_ifs
+        · exact TcpLayerTopTimersTickRow.u64_val_le_far _
+        · exact TcpLayerTopTimersTickRow.u64_val_le_far _
+        · exact le_max_right _ _
+    obtain ⟨_, e2, _, _, -⟩ := before.idle_deadlines_exact
+    refine ⟨hut_valid, (fun hid_ne => ?_), hidle_min, (by simpa only [keepMs, owed] using e2),
+      (fun hoff => by rw [hrow_on] at hoff; cases hoff), (fun _ => ⟨hka_val, hut_val⟩), (fun _ hm => ?_)⟩
+    · have hut_ne : row.user_timeout_at ≠ seq.FAR := by rwa [← hidle_eq]
+      have hlt_far : row.user_timeout_at.val < seq.FAR.val := by
+        have hle := TcpLayerTopTimersTickRow.u64_val_le_far row.user_timeout_at
+        have hne_v : row.user_timeout_at.val ≠ seq.FAR.val := fun he => hut_ne (UScalar.eq_of_val_eq he)
+        omega
+      have hnow_lt : clk.val < row.timers.idle.val := by
+        rw [hidle_eq]; omega
+      exact ⟨⟨hrow_on, Or.inr ⟨hut_ne, (hut_valid hut_ne).1, hfour_row, hnot_zwp hut_ne,
+        Or.inl (by rw [una, maxSent]; exact outstanding)⟩⟩, clk.val, by rw [hclk_eq], hnow_lt⟩
+    · rw [maxSent, una] at hm; rw [hm] at outstanding; exact absurd outstanding (Nat.lt_irrefl _)
+  · obtain ⟨keepAt, userAt, timer⟩ := backoffRun.idle.unchanged hrearm
+    obtain ⟨e1, e2, e3, e4, -⟩ := before.idle_deadlines_exact
+    refine ⟨?_, ?_, ?_⟩
+    · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
+    · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
+        owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
+    · refine ⟨?_, ?_, ?_, fun hon => ?_, fun _ hm => ?_⟩
+      · simpa only [timer, keepAt, userAt] using e1
+      · simpa only [keepMs, owed] using e2
+      · simpa only [idleEq, keepAt, userAt, owed] using e3
+      · have hho_f : TcpEffect.halfOpenPassive backoffValues.idle_row = false := by
+          cases hho : TcpEffect.halfOpenPassive backoffValues.idle_row with
+          | false => rfl
+          | true => exact absurd ⟨hho, idleEq.symm.trans hon⟩ hrearm
+        have hho_r : TcpEffect.halfOpenPassive row = false := halfOpenSame.trans hho_f
+        have userDeadline : userTimeoutDeadline row = userTimeoutDeadline backoffValues.idle_row := by
+          simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, maxSent, outstanding,
+            since, hho_r, hho_f, Bool.false_eq_true, ↓reduceIte]
+        simpa only [keepAt, userAt, keepDeadline, userDeadline] using e4 (idleEq.symm.trans hon)
+      · rw [maxSent, una] at hm
+        rw [hm] at outstanding
+        exact absurd outstanding (Nat.lt_irrefl _)
 
 /-- An ordinary backoff keeps the row's settings and its TIME-WAIT-at-FAR mark:
 neither the idle step nor the expiry's backoff writes them. -/
@@ -530,9 +596,18 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       _, _, _, _, _, _, rowEq, _⟩
   · rw [waiting] at flight
     exact (Nat.lt_irrefl _ flight).elim
-  · rw [shape, same, rowEq, ← keptI.1, ← keptI.2]
-    exact ⟨ite_apply_eq (fun x : conn.Conn Bf Rn => x.settings) rfl rfl,
-      ite_apply_eq (fun x : conn.Conn Bf Rn => x.incarnation.tw_at_far) rfl rfl⟩
+  · have hho_f : ∀ {α : Type} (f : conn.Conn Bf Rn → α),
+        (∀ y, f (TcpEffect.armed y) = f y) →
+        ∀ y, f (TcpLayerTopTimersTickRto.halfOpenArmed y) = f y := fun f hf y => by
+      unfold TcpLayerTopTimersTickRto.halfOpenArmed
+      split_ifs
+      · exact hf y
+      · rfl
+    rw [shape, same, rowEq, ← keptI.1, ← keptI.2]
+    exact ⟨(hho_f (fun x => x.settings) (fun _ => rfl) _).trans
+      (ite_apply_eq (fun x : conn.Conn Bf Rn => x.settings) rfl rfl),
+      (hho_f (fun x => x.incarnation.tw_at_far) (fun _ => rfl) _).trans
+      (ite_apply_eq (fun x : conn.Conn Bf Rn => x.incarnation.tw_at_far) rfl rfl)⟩
 
 /-- Both timers on the live backoff have a valid arming time. A persist
 deadline installed at the current clock is positive because a previously
@@ -757,7 +832,11 @@ def TickRecordInputs (deviceMtu : Aeneas.Std.U32) (laws : TcpStorageLaws mem) (c
     (cs (slotRecordId i r)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none) ∧
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
-    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r)
+    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r) ∧
+  (HasFourTuple r.state → ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
+    r.state = .SynReceived → r.send.una.val < r.send.max.val →
+    r.retrans.retransmissions ≠ 0#u8 →
+    0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val))
 
 /-- Selected-record inputs scoped to `cs` and guarded on R2 by `HasFourTuple ∧ una < max`. -/
 def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem) (config : memory.Config)
@@ -772,7 +851,11 @@ def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem)
     (cs (slotRecordId i r)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none) ∧
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
-    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r)
+    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r) ∧
+  (HasFourTuple r.state → ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
+    r.state = .SynReceived → r.send.una.val < r.send.max.val →
+    r.retrans.retransmissions ≠ 0#u8 →
+    0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val))
 
 /-- Every legacy `TickRecordInputs` yields `TickRecordInputsCs` on a `RowsInv` slot. -/
 theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -781,7 +864,7 @@ theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (present : SlotSome mem s i r)
     (inputs : TickRecordInputs deviceMtu laws config key cs i r clk) :
     TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
-  refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2⟩
+  refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2.1, inputs.2.2.2.2⟩
   intro four _ hit
   refine ⟨(inputs.2.1 hit).1, fun inc last => ?_⟩
   have hft4 := (rows.slot_wf i r present).connected

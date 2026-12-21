@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -52,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransSyncBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.SlotInvBackoff
@@ -181,7 +183,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
     (avoidanceHistory : established inc.agreed inc.proto = true →
       let es := rtoEntries inc r row.congestion clk
-      rowAvoidanceHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
+      rowAvoidanceHistory row (Inc.appendOwn inc (es.map Ev.entry)))
+    (noWire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧ ResentByTimerSync row after ∧
@@ -245,11 +248,56 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   have timeoutNotExpired : userTimeoutExpiredAt inc.agreed (entries inc.log) clk.val = false := by
     by_cases answered : probesAnswered inc.agreed inc.proto = true
     · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
+    have hho_rel : TcpEffect.halfOpenPassive r = true → relistens inc.agreed inc.proto = true := by
+      intro hho
+      obtain ⟨hsr, hretl⟩ := (TcpEffect.halfOpenPassive_iff r).mp hho
+      exact TcpLayerTopInv.relistens_of_passive_row hrm hsr noWire hretl
+    have hcnt_zero : TcpEffect.halfOpenPassive r = true → r.send.una.val < r.send.max.val →
+        r.retrans.retransmissions = 0#u8 →
+        retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) = 0 := by
+      intro _ _ hz
+      have hcnt1 := retry.1
+      have hst1 := retry.2.1
+      have hpos : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat r.send.una.val) := by
+        have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
+          (unaNext.trans nextMax) (span_of_room flight)
+        rw [ite_eq_left outstanding] at heo
+        change earliestOutstanding inc.agreed (proj (entries inc.log)) = _ at heo
+        simp [earliestRtoPosition, heo]
+      have hpa_f : probesAnswered inc.agreed (proj (entries inc.log)) = false := by
+        cases hp : probesAnswered inc.agreed inc.proto
+        · exact hp
+        · exact absurd hp answered
+      rw [retransmissionTimeouts_snoc_timeout, hpos] at hcnt1
+      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, rtoCounts, hpa_f, Bool.and_false,
+        Bool.not_false, Bool.and_true, hst1] at hcnt1
+      have hu8 : U8.max = 255 := by norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
+      by_cases hfar : TcpLayerTopTimersTickRtoCond.rtoSince r = seq.FAR
+      · simp only [hfar, ↓reduceIte, Option.isSome_none, Bool.false_eq_true] at hcnt1
+        have hexp0 : (TcpLayerTopTimersTickRto.rtoExpiryCount r).val = 0 := by
+          have hfar' : (if (decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) = true
+              then r.retrans.probe_since else r.retrans.retry_since) = seq.FAR := by
+            unfold TcpLayerTopTimersTickRtoCond.rtoSince TcpLayerTopTimersTickRtoCond.rtoZwp TcpLayerTopTimersTickRtoCond.rtoSyn at hfar
+            simpa using hfar
+          have hnotlt : ¬ (if (decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) = true
+              then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR := by
+            rw [hfar']; exact Nat.lt_irrefl _
+          unfold TcpLayerTopTimersTickRto.rtoExpiryCount
+          dsimp only
+          simp only [hnotlt, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hz]; rfl
+        rw [hexp0, hu8] at hcnt1; omega
+      · simp only [hfar, ↓reduceIte, Option.isSome_some] at hcnt1
+        have hexp_le : (TcpLayerTopTimersTickRto.rtoExpiryCount r).val ≤ 1 := by
+          unfold TcpLayerTopTimersTickRto.rtoExpiryCount
+          dsimp only
+          split_ifs <;> simp [hz, core.num.U8.saturating_add_val_eq]
+        rw [hu8] at hcnt1; omega
     refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached clk hrm four
       noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
       (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
-    intro atFar configured pending sumAtFar
+      hho_rel hcnt_zero (fun _ _ => branch.retransmit_due)
+    intro atFar configured pending hnot_ho sumAtFar
     apply noIdleClose.2.1
     have farPositive : 0 < seq.FAR.val := by
       rw [seq.FAR_val]
@@ -258,7 +306,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       rcases timeoutRange with disabled | ⟨_, bounded⟩
       · exact absurd disabled configured
       · omega
-    refine ⟨atFar, limit, four, noTimeWait, ?_, pending, ?_⟩
+    refine ⟨atFar, limit, four, noTimeWait, ?_, hnot_ho, pending, ?_⟩
     · intro ⟨zero, yes, _⟩
       exact answered (((hrm.alive_sync four).2.2.1 noTimeWait).mp ⟨zero, yes⟩)
     · rw [atFar]
@@ -705,7 +753,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
-      historyAfter
+      historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names member)
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨

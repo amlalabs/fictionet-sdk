@@ -607,7 +607,9 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
   rw [hst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12]
   by_cases hms : c.user_timeout_ms = seq.FAR
   · simp [hms]
-  · simp only [hms, ↓reduceIte, Bool.false_eq_true, or_false]
+  · have hho_f : TcpEffect.halfOpenPassive r' = false := by
+      simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show r'.incarnation.state = .FinWait1 from hst]
+    simp only [hms, hho_f, ↓reduceIte, Bool.false_eq_true, or_false]
     have hbranch :
         (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
          else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then

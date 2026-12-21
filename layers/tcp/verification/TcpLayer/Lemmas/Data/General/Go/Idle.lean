@@ -92,15 +92,28 @@ structure IdleClauses (d : conn.Conn B E) : Prop where
     IdleEligibleOrUserTimeoutActive d ∧ ∃ t_arm, t_arm ≤ d.now.val ∧ t_arm < d.timers.idle.val
 
 theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClauses c)
-    (hki : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) :
+    (hki : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl)
+    (hop : c.state ≠ .SynReceived ∨ d.incarnation.opened = c.incarnation.opened := by right; rfl) :
     IdleClauses d := by
   have hka : keepAliveDeadline d = keepAliveDeadline c := by
     simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
       v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive, v.last_heard, hki]
+  have hho_eq : TcpEffect.halfOpenPassive d = TcpEffect.halfOpenPassive c := by
+    unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+      TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+      TcpLayerReturnsToListen.noFin
+    have hds : d.incarnation.state = c.incarnation.state := v.state
+    have hdf : d.incarnation.send.fin = c.incarnation.send.fin := congrArg conn.Sending.fin v.send
+    rcases hop with hnsr | hop_eq
+    · rw [hds]; cases hs : c.incarnation.state <;> simp [hs] at hnsr ⊢
+    · rw [hds, hdf, hop_eq]
+  have hrt : d.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions :=
+    congrArg conn.RetransLimits.retransmissions v.retrans
+  have hret : d.incarnation.timers.retransmit = c.incarnation.timers.retransmit := v.retransmit
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
       v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
-      v.rtt]
+      v.rtt, hho_eq, hrt, hret]
   have hel : IdleEligibleOrUserTimeoutActive d ↔ IdleEligibleOrUserTimeoutActive c := by
     simp only [IdleEligibleOrUserTimeoutActive, v.idle, v.keep_alive_at, v.keep_alive_ms,
       v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, v.probe_answered,

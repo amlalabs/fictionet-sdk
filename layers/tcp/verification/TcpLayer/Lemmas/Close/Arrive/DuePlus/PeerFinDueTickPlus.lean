@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -225,7 +226,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       · exact Or.inr (Or.inl ⟨orphan, fun inc last =>
           (hRec.records slot row hslot).orphan_deadline inc last (TcpEffect.isFinWait2Due_iff.mp orphan).1
             (TcpEffect.isFinWait2Due_state orphan)⟩)
-      · exact Or.inr (Or.inr ⟨hwake, hnotTw, orphan, closes.resolve_left orphan⟩)
+      · exact Or.inr (Or.inr ⟨hwake, hnotTw, orphan, closes.resolve_left orphan, fun _ _ hsr => absurd hsr hco.ne_synReceived⟩)
     obtain ⟨hcl_true, out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot trigger htick
@@ -323,7 +324,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               congestion.2.2.2.2.1
           obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
             row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
-              episodeSpan historyAfter
+              episodeSpan historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close matched.in_names hmember)
           have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
               (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
             host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended
@@ -473,8 +474,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               off, hgen1, currentSlot, pre, inc, hcs_last, hlastLog⟩ :=
               TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last
                 hRel hR hRows hNB hDue rfl hslot hmut release marker
-                (hinputs.2.2.1 release marker) (hinputs.2.2.2 release marker).1
-                (hinputs.2.2.2 release marker).2 hrun_bumped htick
+                (hinputs.2.2.1 release marker) (hinputs.2.2.2.1 release marker).1
+                (hinputs.2.2.2.1 release marker).2 hrun_bumped htick
             obtain ⟨_, _, _, _, _, _, cur, curSlot', closedIff, stateOf⟩ := id out
             have hcurEq : cur = row1 := slot_row_eq curSlot' currentSlot
             subst cur

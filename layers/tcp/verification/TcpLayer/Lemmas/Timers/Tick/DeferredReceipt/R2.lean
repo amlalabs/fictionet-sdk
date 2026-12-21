@@ -51,7 +51,7 @@ open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
   ne_listen_of_ft)
-open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
+open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond TimerR2CloseCond timerCloseEntries
   proj_timerCloseEntries endpointTraceUntimed_and_noPending_append_timer_close
   validTraceUntimed_snoc_closed)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
@@ -296,7 +296,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
   have hutEq : userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t :=
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt hnut
+    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a tr e t hnt (by rw [hproj]) hnexp hnut
   have hth : thresholds cfg a (tr ++ [e]) o.seq = thresholds cfg a tr o.seq := by
     unfold thresholds; rw [hsnd, hr2Eq, horig, ho]
   have hordVal : ∀ xs : List (Entry M), deferredRtoOrigin a xs = some o →
@@ -365,7 +365,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       hno j hj1 (by simp; omega) e' (by rwa [List.getElem?_append_left hj2]))
   refine ⟨heo', horig, hpos, hutEq, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
   have hcore :
-      TimerCloseCond cfg a tr t .r2Timeout → TimerCloseCond cfg a (tr ++ [e]) t .r2Timeout := by
+      TimerR2CloseCond cfg a tr t → TimerR2CloseCond cfg a (tr ++ [e]) t := by
     rintro ⟨hut0, ⟨episode⟩, hece0⟩
     have posEq : episode.sequence = o.seq :=
       Option.some.inj (episode.selected_position.symm.trans hpos0)
@@ -388,7 +388,7 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
       rw [posEq, hordVal _ (by rw [deferredRtoOrigin_snoc_timer, ho])]
       exact hfirst)
   rcases hkind with rfl | rfl
-  · exact hcore hcond
+  · exact ⟨hcore hcond.1, by rw [hproj]; exact hcond.2⟩
   · exact ⟨hcore hcond.1, by rw [hproj]; exact hcond.2⟩
 
 /-- Full RFC trace preservation for the deferred R2 abort close or return-to-LISTEN
@@ -514,8 +514,8 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     rw [heq]
     exact ⟨a1, a2, a6, a7⟩
 
-/-- `TimerCloseCond .r2Timeout` on any waiting deferred handoff reaching `RtoR2Hit`. -/
-theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
+/-- Core R2 condition (without the `relistens` polarity) on a waiting deferred handoff reaching `RtoR2Hit`. -/
+private theorem deferred_r2_core_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
@@ -532,7 +532,7 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hret : row.timers.retransmit.val ≤ now.val)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
-    TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
+    TimerR2CloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val := by
   obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
     ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, _⟩ :=
@@ -576,6 +576,30 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact hece i x m hi ha heceF hmay hred c hc hcw
       (fun j hj1 hj2 e' he' => by cases e' <;> exact hno j hj1 hj2 _ he')
 
+/-- `TimerCloseCond .r2Timeout` on any waiting deferred handoff reaching `RtoR2Hit`
+when the connection does not return to LISTEN. -/
+theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hdef : row.retrans.first_handoff = .Deferred)
+    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
+    (hretry_le : row.retrans.retry_since.val ≤ now.val)
+    (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
+    (hret : row.timers.retransmit.val ≤ now.val)
+    (hr2 : RtoR2Hit row now)
+    (armed : row.timers.retransmit ≠ seq.FAR)
+    (hnot_rel : relistens inc.agreed inc.proto = false) :
+    TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout :=
+  ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
+    hret hr2 armed, hnot_rel⟩
+
 /-- `TimerCloseCond .r2ToListen` on a `SYN-RECEIVED` waiting deferred handoff reaching
 `RtoR2Hit` whose log returns to LISTEN (`relistens`). -/
 theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -598,7 +622,7 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2ToListen := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
-  exact ⟨deferred_r2_close_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
+  exact ⟨deferred_r2_core_cond hrm hft hntw hiss huna hdef hr2s hrec horig htr hretry_le hprobe_le
       hret hr2 armed, hrel⟩
 
 /-- When `RtoR2Hit` holds on a waiting deferred handoff, the R1 report threshold is

@@ -91,7 +91,9 @@ one of the reasons the RFC gives.
   two probes went unanswered.
 
 The user-timeout disjunct uses `stalledSince`, so partial-ACK progress resets
-the user-timeout stall clock. -/
+the user-timeout stall clock. A listener's half-open connection (`relistens`)
+closes for the user timeout only after at least one retransmission timeout
+(`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
 def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t c, (c = .timeout ∨ c = .toListenTimeout) → tr[i]? = some (.wire (.closed t c)) →
     let p := proj (tr.take i)
@@ -103,6 +105,7 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
           ordinaryRtoStallSince a q y = some f → f + 180000 ≤ t)) ∨
     (c = .timeout ∧ probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestOutstanding a p = some y ∧
+        (relistens a p = false ∨ 0 < retransmissionTimeouts a (tr.take i) y) ∧
         stalledSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
     (c = .timeout ∧ earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
       2 ≤ keepAlivesUnanswered a p ∧

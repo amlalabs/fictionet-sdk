@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -191,10 +192,22 @@ theorem synRecv_due_tick_plus_branch
   by_cases hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
   · -- Branch 1: idle / user-timeout close (`closed = true`).
+    have hcnt_pos : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
+        row.state = .SynReceived → row.send.una.val < row.send.max.val →
+        row.retrans.retransmissions ≠ 0#u8 →
+        0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+      intro inc hlast _ hlt hnz
+      have hcnt := (TcpLayerTopTimersTickRecordInputs.synRetryMatches_of_rowsInvPlus_flight
+        hRowsPlus hslot hft hlt inc hlast).2.1
+      have hpos : 0 < row.retrans.retransmissions.val := by
+        rcases Nat.eq_zero_or_pos row.retrans.retransmissions.val with hz | hp
+        · exact absurd (UScalar.eq_of_val_eq hz) hnz
+        · exact hp
+      omega
     obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, Or.inl hidle⟩)) htick
+          noOrphan, ⟨Or.inl hidle, hcnt_pos⟩⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
@@ -334,7 +347,6 @@ theorem synRecv_due_tick_plus_branch
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             hinv rfl hbranch hrun0
         have hk := backoffRun.idle.kept
-        have hut_r1 := backoffRun.idle.user_timeout_at
         have hack_s := backoffRun.ack_settled
         have hpers_s := backoffRun.persist_settled
         have hrow1_tail := backoffRun.result_row
@@ -374,6 +386,7 @@ theorem synRecv_due_tick_plus_branch
           row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
             (fun he => by rw [hest_false] at he; cases he)
             (fun he => by rw [hest_false] at he; cases he)
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close matched.in_names hmember)
         have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
           host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended hRows.handOffs_complete validAfter
@@ -545,12 +558,39 @@ theorem synRecv_due_tick_plus_branch
             apply far_or_gt_of_not_due
             intro hdueP
             exact hnp ⟨hdueP, Or.inr (Or.inr (Or.inr hr2st))⟩
-        have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
-          rw [hut_r1]
-          exact idleKept_user_timeout_at houtstanding
-            (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
-        have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
-          synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
+        have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val := by
+          by_cases hrearm : TcpEffect.halfOpenPassive backoffValues.idle_row = true ∧
+              backoffValues.idle_row.idle = .On
+          · obtain ⟨_, hut_r1_val, hidle_r1⟩ := backoffRun.idle.rearmed hrearm
+            have hho_r1 : TcpEffect.halfOpenPassive row1 = true := backoffRun.idle.halfOpen_same.trans hrearm.1
+            have huna_r1 : row1.send.una.val < row1.send.max.val := by
+              have hu := keptParts .sendUna (by decide)
+              have hm := keptParts .sendMax (by decide)
+              rw [hu, hm]; exact houtstanding
+            have hge_ret : row1.timers.retransmit.val ≤ row1.timers.idle.val := by
+              rw [hidle_r1, hut_r1_val]
+              unfold TcpEffect.userTimeoutAt
+              have hgt_r1 : row1.incarnation.send.max > row1.incarnation.send.una := huna_r1
+              simp only [TcpEffect.inactive, hstSr, Bool.false_eq_true, ↓reduceIte, hgt_r1, hho_r1]
+              split_ifs
+              · exact TcpLayerTopTimersTickRow.u64_val_le_far _
+              · exact TcpLayerTopTimersTickRow.u64_val_le_far _
+              · unfold TcpEffect.halfOpenUserTimeoutAt
+                split_ifs
+                · exact TcpLayerTopTimersTickRow.u64_val_le_far _
+                · rw [TcpEffect.greater_val]; exact le_max_right _ _
+            rcases hrtoGt with hfar | hlt
+            · left
+              apply UScalar.eq_of_val_eq
+              have hle := TcpLayerTopTimersTickRow.u64_val_le_far row1.timers.idle
+              rw [hfar] at hge_ret; omega
+            · right; omega
+          · have hut_r1 := (backoffRun.idle.unchanged hrearm).2.1
+            have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
+              rw [hut_r1]
+              exact idleKept_user_timeout_at houtstanding
+                (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
+            exact synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
           synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
             hrtoGt hackGt htwFar hpersGt hidleGt

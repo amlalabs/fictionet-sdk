@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace fictionet_layer_tcp.Counted
 
 /-- `Tcp.offer` on a table whose rows have `RowWork R E F S`. -/
-def offerWorkOf (R E F S : Nat) : Nat := 137 + 2 * planRowWorkOf R E F S
+def offerWorkOf (R E F S : Nat) : Nat := 142 + 2 * planRowWorkOf R E F S
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

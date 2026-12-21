@@ -172,9 +172,13 @@ theorem userTimeoutDeadline_open {c d : conn.Conn B E}
     (probes : d.probes_unanswered = c.probes_unanswered) (heard : d.last_heard = c.last_heard)
     (since : d.keep_alive_from = c.keep_alive_from) (rtt : d.rtt = c.rtt) :
     userTimeoutDeadline d = userTimeoutDeadline c := by
-  rcases hd with hd | hd <;>
-    simp only [userTimeoutDeadline, hc, hd, utms, send, answered, outstanding, ms, probes, heard,
-      since, rtt]
+  have hho_c : TcpEffect.halfOpenPassive c = false := by
+    simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show c.incarnation.state = .Established from hc]
+  rcases hd with hd | hd <;> (
+    have hho_d : TcpEffect.halfOpenPassive d = false := by
+      simp [TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, show d.incarnation.state = _ from hd]
+    simp only [userTimeoutDeadline, hc, hd, hho_c, hho_d, Bool.false_eq_true, ↓reduceIte,
+      utms, send, answered, outstanding, ms, probes, heard, since, rtt])
 
 /-- `arm_idle` on a CLOSE-WAIT row with the idle fields of an ESTABLISHED row
 `c` whose idle deadlines are exact sets the same deadlines and idle timer. -/

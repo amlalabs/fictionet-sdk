@@ -53,7 +53,7 @@ theorem user_timeout_deadline_eq (c : conn.Conn B E) (hst : c.state = conn.State
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (finWait1UserTimeout c) := by
   rw [TcpEffect.user_timeout_deadline_eq]
   congr 1
-  unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag
+  unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag TcpEffect.halfOpenPassive TcpEffect.inSynReceived
   cases hp : c.probe_answered <;> simp [hst, hp]
 
 /-- `alive.Conn.arm_idle` on a `FinWait1` row disarms `keep_alive_at` to `FAR`,
@@ -73,7 +73,7 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
     cases hko : c.keep_alive_owed <;>
       simp [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst, hko]
   have hut : TcpEffect.userTimeoutAt c = finWait1UserTimeout c := by
-    unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag
+    unfold TcpEffect.userTimeoutAt finWait1UserTimeout TcpEffect.inactive TcpEffect.answeredFlag TcpEffect.halfOpenPassive TcpEffect.inSynReceived
     cases hp : c.probe_answered <;> simp [hst, hp]
   have hidle : TcpEffect.idleAt c = finWait1UserTimeout c := by
     unfold TcpEffect.idleAt
@@ -91,6 +91,24 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
   · rw [TcpEffect.arm_idle_eq]
     simp [TcpEffect.armed, hka, hut, hidle]
   · exact TcpEffect.wakeOf_val { c.timers with idle := finWait1UserTimeout c }
+
+/-- Queuing the FIN can start the user timeout in SYN-RECEIVED. -/
+def queuedIdle (c : conn.Conn B E) : conn.Conn B E :=
+  match c.state, c.idle with
+  | .SynReceived, .On => TcpEffect.armed (TcpEffect.finQueued c)
+  | _, _ => c
+
+theorem queuedIdle_of_ne (c : conn.Conn B E) (h : c.state ≠ .SynReceived) : queuedIdle c = c := by
+  unfold queuedIdle
+  cases hs : c.state <;> simp [hs] at h ⊢
+
+theorem queuedIdle_of_off (c : conn.Conn B E) (h : c.idle = .Off) : queuedIdle c = c := by
+  unfold queuedIdle
+  cases hs : c.state <;> cases hi : c.idle <;> simp [hi] at h ⊢
+
+theorem queuedIdle_of_on (c : conn.Conn B E) (hs : c.state = .SynReceived) (hi : c.idle = .On) :
+    queuedIdle c = TcpEffect.armed (TcpEffect.finQueued c) := by
+  unfold queuedIdle; rw [hs, hi]
 
 /-- `Conn::close` (RFC 9293 section 3.10.4), in every state. Refusals change
 nothing: "connection closing" once a FIN is
@@ -127,6 +145,9 @@ theorem close_spec (c : conn.Conn B E) :
           changed := true,
           incarnation := { c.incarnation with
             cold_mask := closeIwMask c,
+            timers := (queuedIdle c).timers,
+            keep_alive_at := (queuedIdle c).keep_alive_at,
+            user_timeout_at := (queuedIdle c).user_timeout_at,
             send := { c.send with fin := conn.Fin.Queued } } }) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.Established →
         res = .Ok () ∧
@@ -222,8 +243,10 @@ theorem close_spec (c : conn.Conn B E) :
       simp [hs, ClosingState, close_row_spec, TcpEffect.ring_clear_eq, closeIwMask, unsentNat,
         closedRow, conn.Conn.cold_mask, mask_clear_again]
     | SynReceived | CloseWait =>
-      simp [hs, ClosingState, closeIwMask, unsentNat]
-      rfl
+      cases hi : c.idle <;>
+        simp [hs, hi, ClosingState, closeIwMask, unsentNat, queuedIdle,
+          TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn, TcpEffect.arm_idle_eq,
+          TcpEffect.armed, TcpEffect.finQueued] <;> rfl
     | _ =>
       simp [hs, ClosingState, close_row_spec, TcpEffect.ring_clear_eq, closeIwMask, unsentNat,
         closedRow, conn.Conn.cold_mask, mask_clear_again]

@@ -73,11 +73,14 @@ def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 /-- Whether the configured user timeout has elapsed at time `t` on an
 outstanding segment whose zero-window probes are not being answered
 (RFC 9293 §3.10.8, §3.8.6.1 MUST-37), measured from `stalledSince` (so
-partial-ACK progress resets the user-timeout stall clock). -/
+partial-ACK progress resets the user-timeout stall clock). A listener's
+half-open connection (`relistens`) waits until its <SYN,ACK> has timed out
+once (`0 < retransmissionTimeouts`; see `DEVIATIONS.md`). -/
 def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
   !probesAnswered a (proj pre) &&
   match userTimeoutNow pre, earliestOutstanding a (proj pre) with
   | some ms, some y =>
+    (!relistens a (proj pre) || decide (0 < retransmissionTimeouts a pre y)) &&
     match stalledSince a pre y with
     | some f => decide (f + ms ≤ t)
     | none => false

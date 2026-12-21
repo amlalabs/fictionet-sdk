@@ -314,7 +314,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
       Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, fun h => absurd hmu h, rfl, idleFrame,
       fun h => absurd hmu h, fun _ => rfl, rfl⟩⟩
-  | @retransmit _ _ _ st en un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ =>
+  | @retransmit _ _ _ _ st en un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ rearm =>
     -- Data outstanding: back off congestion, rewind the send cursor, rearm.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨hcg_mss, hcg_rec, hcg_cw, hcg_pos⟩ :
@@ -371,6 +371,12 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       (TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
         { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc)
     obtain rfl := Library.ok_inj (refresh.symm.trans hmask)
+    cases rearm with
+    | arm resumes _ =>
+      exfalso
+      simp only [Bool.and_eq_true] at resumes
+      exact hne_synr ((TcpEffect.halfOpenPassive_iff _).mp resumes.1).1
+    | keep _ =>
     obtain ⟨t', ht', ht'_eq⟩ := ok_of_spec
       (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
         (TcpLayerRetransmitTimeout.synUnacked (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) hrtt_cfg hrtt_b)

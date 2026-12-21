@@ -24,6 +24,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Output.ResendWaits
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Output.Resent
+import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +73,11 @@ theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
          row.incarnation.send.iss.val < row.incarnation.send.una.val
       then seq.FAR.val
       else if row.incarnation.send.una.val < row.incarnation.send.max.val then
-        min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+        if TcpEffect.halfOpenPassive row = true then
+          if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
+          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+            row.incarnation.timers.retransmit.val
+        else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
           (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
@@ -621,5 +626,208 @@ theorem sent_resent_facts {B E : Type}
     exact ⟨writes pending sent, fun _ waits _ => by
       have impossible : false = true := Library.ok_inj (noWait.symm.trans waits)
       cases impossible⟩
+
+/-- `Conn::sent` keeps `opened`, leaves `retransmissions` either zeroed or unchanged,
+and keeps `halfOpenPassive` unchanged when no FIN is sent on a half-open SYN-RECEIVED row. -/
+theorem sent_halfOpen_retrans {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c1 : conn.Conn B E) (built : output.Built) (now : U64)
+    (h : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (hno_fin : c.incarnation.state = .SynReceived → c.incarnation.send.fin = .None →
+      (built.plan.flags &&& arrive.FIN) = 0#u8) :
+    TcpEffect.halfOpenPassive c1 = TcpEffect.halfOpenPassive c ∧
+    (c1.incarnation.retrans.retransmissions = 0#u8 ∨
+      c1.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions) := by
+  cases (TcpEffect.sent_effect iR iM eR eM c built now c1).mp h with
+  | mk repair_run resend_run idle_run end_run karn_run _ ack_run retrans_run cold_run tail_run =>
+    have h1 : ∀ {a b : conn.Conn B E}, TcpEffect.SentResendRun iR iM eR eM a built.plan b →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b hr
+      cases hr with
+      | no_resend _ | waits _ _ _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | resent_text _ _ hres | resent_empty _ _ _ hres =>
+        cases (TcpEffect.resent_effect iR iM eR eM a _ _ _ b).mp hres <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨s1_st, s1_op, s1_fin, s1_rt⟩ := h1 resend_run
+    have h2 : ∀ {a b : conn.Conn B E} {id : Bool}, TcpEffect.SentIdleRun iR iM eR eM a built.plan now id b →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b id hr
+      cases hr with
+      | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | on _ his =>
+        unfold alive.Conn.idle_sent at his
+        simp only [lift, bind_ok] at his
+        obtain ⟨⟨_, _, _, _⟩, _, his⟩ := bind_ok_inv his
+        simp only [uncurry_apply_pair, lift, bind_ok] at his
+        split at his <;> (obtain rfl := ok_inj his; exact ⟨rfl, rfl, rfl, rfl⟩)
+    obtain ⟨s2_st, s2_op, s2_fin, s2_rt⟩ := h2 idle_run
+    have h3_op_rt : ∀ {a b : conn.Conn B E} {d e : U64} {rf : Bool},
+        TcpEffect.SentEndRun iR iM eR eM a built.plan built.header rf b d e →
+        a.incarnation.state = c.incarnation.state → a.incarnation.send.fin = c.incarnation.send.fin →
+        b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions ∧
+        (a.incarnation.state = .SynReceived → a.incarnation.send.fin = .None →
+          b.incarnation.state = .SynReceived ∧ b.incarnation.send.fin = .None) ∧
+        (b.incarnation.state = .SynReceived → b.incarnation.send.fin = .None →
+          a.incarnation.state = .SynReceived ∧ a.incarnation.send.fin = .None) := by
+      intro a b d e rf hr hast hafin
+      cases hr with
+      | plain _ _ => exact ⟨rfl, rfl, fun hs hf => ⟨hs, hf⟩, fun hs hf => ⟨hs, hf⟩⟩
+      | syn_only _ _ _ _ _ => exact ⟨rfl, rfl, fun hs hf => ⟨hs, hf⟩, fun hs hf => ⟨hs, hf⟩⟩
+      | with_fin _ has_fin _ _ _ after_fin _ _ =>
+        have hfin_ne : (built.plan.flags &&& arrive.FIN) ≠ 0#u8 := by
+          intro hz
+          apply has_fin
+          unfold TcpEffect.sentHasFin TcpEffect.sentSynFin
+          have hband : ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) = 0#u8 := by
+            have hv : (built.plan.flags.val &&& arrive.FIN.val) = 0 := congrArg UScalar.val hz
+            apply UScalar.eq_of_val_eq
+            change ((built.plan.flags.val &&& (arrive.SYN.val ||| arrive.FIN.val)) &&& arrive.FIN.val) = 0
+            rw [arrive.FIN_val] at hv
+            rw [arrive.SYN_val, arrive.FIN_val]
+            rw [show (2 ||| 1) = 3 by decide, Nat.and_assoc, show (3 &&& 1) = 1 by decide]
+            exact hv
+          simp [hband]; decide
+        have hfa := (after_fin_sent_fields iR iM eR eM _ b after_fin).1
+        refine ⟨by rw [hfa], by rw [hfa], ?_, ?_⟩
+        · intro hs hf
+          exact absurd (hno_fin (hast.symm.trans hs) (hafin.symm.trans hf)) hfin_ne
+        · intro _ hbf
+          rw [hfa] at hbf; cases hbf
+    obtain ⟨s3_op, s3_rt, s3_fwd, s3_bwd⟩ := h3_op_rt end_run (s2_st.trans s1_st) (s2_fin.trans s1_fin)
+    have h4 : ∀ {a b : conn.Conn B E} {es pm : U64}, TcpEffect.SentKarnRun iR iM eR eM a built.plan es pm now b →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b es pm hr
+      cases hr with
+      | skip _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | karn _ hk => rw [sent_karn_fields iR iM eR eM a b _ _ _ _ hk]; exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨s4_st, s4_op, s4_fin, s4_rt⟩ := h4 karn_run
+    have h5 : ∀ {a b : conn.Conn B E} {es pm : U64} {f1 : flight.Flight E} {id tc : Bool},
+        TcpEffect.SentAckRun iR iM eR eM a built.plan built.window es pm f1 id b tc →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b es pm f1 id tc hr
+      cases hr with
+      | no_ack _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | ack_syn _ _ hoff =>
+        cases TcpEffect.offered_syn_to_run iR iM eR eM hoff; exact ⟨rfl, rfl, rfl, rfl⟩
+      | ack _ _ hoff =>
+        cases TcpEffect.offered_to_run iR iM eR eM hoff; exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨s5_st, s5_op, s5_fin, s5_rt⟩ := h5 ack_run
+    have harm_fields : ∀ (x y z : conn.Conn B E) (es rto : U64) (tm : Bool),
+        (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.state = z.incarnation.state ∧
+        (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.opened = z.incarnation.opened ∧
+        (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.send.fin = z.incarnation.send.fin ∧
+        ((TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.retrans.retransmissions = 0#u8 ∨
+         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.retrans.retransmissions = z.incarnation.retrans.retransmissions) := by
+      intro x y z es rto tm
+      refine ⟨rfl, rfl, rfl, ?_⟩
+      unfold TcpEffect.sentArmRow TcpEffect.sentArmFields
+      dsimp only
+      split_ifs <;> first | exact Or.inl rfl | exact Or.inr rfl
+    have h6 : ∀ {a b : conn.Conn B E} {es : U64} {tc1 tc2 : Bool},
+        TcpEffect.SentRetransRun iR iM eR eM c a built.plan es now tc1 b tc2 →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        (b.incarnation.retrans.retransmissions = 0#u8 ∨
+          b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions) := by
+      intro a b es tc1 tc2 hr
+      cases hr with
+      | skip _ => exact ⟨rfl, rfl, rfl, Or.inr rfl⟩
+      | empty _ _ _ => exact harm_fields c a a es _ tc1
+      | text_hot _ _ _ _ => exact harm_fields c a _ es _ _
+      | text_cold _ _ _ _ hcold =>
+        have hcf := (sent_cold_fields iR iM eR eM _ _ _ _ _ _ hcold).1
+        have hcr := (TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM _ _ _ _ _ _ hcold).2.1
+        obtain ⟨a1, a2, a3, a4⟩ := harm_fields c a _ es _ _
+        refine ⟨by rw [a1, hcf],
+          by rw [a2, hcf],
+          by rw [a3, hcf], ?_⟩
+        rcases a4 with h0 | hs
+        · exact Or.inl h0
+        · exact Or.inr (hs.trans hcr)
+    obtain ⟨s6_st, s6_op, s6_fin, s6_rt⟩ := h6 retrans_run
+    have h7 : ∀ {a b : conn.Conn B E} {pm es : U64},
+        TcpEffect.SentSynFinColdRun iR iM eR eM a built.plan pm es now b →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b pm es hr
+      cases hr with
+      | skip _ => exact ⟨rfl, rfl, rfl, rfl⟩
+      | cold _ _ _ hcold =>
+        have hcf := (sent_cold_fields iR iM eR eM a b _ _ _ _ hcold).1
+        have hcr := (TcpLayerTopTimersEmitSent.sent_cold_history_fields iR iM eR eM a b _ _ _ _ hcold).2.1
+        exact ⟨by rw [hcf], by rw [hcf], by rw [hcf], hcr⟩
+    obtain ⟨s7_st, s7_op, s7_fin, s7_rt⟩ := h7 cold_run
+    have h8 : ∀ {a b : conn.Conn B E} {id tc2 : Bool},
+        TcpEffect.SentTailRun iR iM eR eM a now id tc2 b →
+        b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
+        b.incarnation.send.fin = a.incarnation.send.fin ∧
+        b.incarnation.retrans.retransmissions = a.incarnation.retrans.retransmissions := by
+      intro a b id tc2 hr
+      cases hr with
+      | mk _ _ arm_run settle_run mt_run =>
+        have ha : ∀ {x y : conn.Conn B E}, TcpEffect.SentIdleArmRun iR iM eR eM x id y →
+            y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
+            y.incarnation.send.fin = x.incarnation.send.fin ∧
+            y.incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+          intro x y h'
+          cases h' with
+          | off _ => exact ⟨rfl, rfl, rfl, rfl⟩
+          | on _ harm => rw [TcpEffect.arm_idle_eq] at harm; obtain rfl := ok_inj harm; exact ⟨rfl, rfl, rfl, rfl⟩
+        obtain ⟨a1, a2, a3, a4⟩ := ha arm_run
+        have hs : ∀ {x y : conn.Conn B E} {tc3 : Bool}, TcpEffect.SentSettleRun x tc3 y →
+            y.incarnation.state = x.incarnation.state ∧ y.incarnation.opened = x.incarnation.opened ∧
+            y.incarnation.send.fin = x.incarnation.send.fin ∧
+            y.incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+          intro x y tc3 h'
+          cases h' <;> exact ⟨rfl, rfl, rfl, rfl⟩
+        obtain ⟨b1, b2, b3, b4⟩ := hs settle_run
+        have hf_all : ∀ (x : conn.Conn B E) (m : Bool),
+            (TcpEffect.sentFinalRow x m).incarnation.state = x.incarnation.state ∧
+            (TcpEffect.sentFinalRow x m).incarnation.opened = x.incarnation.opened ∧
+            (TcpEffect.sentFinalRow x m).incarnation.send.fin = x.incarnation.send.fin ∧
+            (TcpEffect.sentFinalRow x m).incarnation.retrans.retransmissions = x.incarnation.retrans.retransmissions := by
+          intro x m; unfold TcpEffect.sentFinalRow; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+        obtain ⟨hf_st, hf_op, hf_fin, hf_rt⟩ := hf_all _ _
+        exact ⟨hf_st.trans (b1.trans a1), hf_op.trans (b2.trans a2),
+          hf_fin.trans (b3.trans a3), hf_rt.trans (b4.trans a4)⟩
+    obtain ⟨s8_st, s8_op, s8_fin, s8_rt⟩ := h8 tail_run
+    have hop : c1.incarnation.opened = c.incarnation.opened :=
+      s8_op.trans (s7_op.trans (s6_op.trans (s5_op.trans (s4_op.trans (s3_op.trans (s2_op.trans s1_op))))))
+    refine ⟨?_, ?_⟩
+    · apply Bool.eq_iff_iff.mpr
+      rw [TcpEffect.halfOpenPassive_iff, TcpEffect.halfOpenPassive_iff]
+      simp only [TcpLayerReturnsToListen.returnsToListen, TcpLayerReturnsToListen.openedPassive,
+        TcpLayerReturnsToListen.noFin, Bool.and_eq_true]
+      constructor
+      · intro hho
+        obtain ⟨hs, ho_b, hf_b⟩ := hho
+        have hf : c1.incarnation.send.fin = .None := by
+          cases hcf : c1.incarnation.send.fin <;> simp [hcf] at hf_b ⊢
+        have hs3 : _ = conn.State.SynReceived := (s8_st.trans (s7_st.trans (s6_st.trans (s5_st.trans s4_st)))).symm.trans hs
+        have hf3 : _ = conn.Fin.None := (s8_fin.trans (s7_fin.trans (s6_fin.trans (s5_fin.trans s4_fin)))).symm.trans hf
+        obtain ⟨hs2, hf2⟩ := s3_bwd hs3 hf3
+        have hcf0 : c.incarnation.send.fin = .None := (s2_fin.trans s1_fin).symm.trans hf2
+        exact ⟨(s2_st.trans s1_st).symm.trans hs2, by rw [← hop]; exact ho_b, by rw [hcf0]⟩
+      · intro hho
+        obtain ⟨hs, ho_b, hf_b⟩ := hho
+        have hf : c.incarnation.send.fin = .None := by
+          cases hcf : c.incarnation.send.fin <;> simp [hcf] at hf_b ⊢
+        obtain ⟨hs3, hf3⟩ := s3_fwd ((s2_st.trans s1_st).trans hs) ((s2_fin.trans s1_fin).trans hf)
+        have hcf1 : c1.incarnation.send.fin = .None := (s8_fin.trans (s7_fin.trans (s6_fin.trans (s5_fin.trans s4_fin)))).trans hf3
+        exact ⟨(s8_st.trans (s7_st.trans (s6_st.trans (s5_st.trans s4_st)))).trans hs3,
+          by rw [hop]; exact ho_b, by rw [hcf1]⟩
+    · rcases s6_rt with h0 | hs
+      · exact Or.inl (s8_rt.trans (s7_rt.trans h0))
+      · exact Or.inr (s8_rt.trans (s7_rt.trans (hs.trans (s5_rt.trans (s4_rt.trans (s3_rt.trans (s2_rt.trans s1_rt)))))))
 
 end TcpLayerTopTimersBurstSent

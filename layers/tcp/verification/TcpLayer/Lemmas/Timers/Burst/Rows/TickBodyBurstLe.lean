@@ -273,7 +273,7 @@ theorem tick_body_burst_le {B E : Type}
             simp only [uncurry_apply_pair] at hself2
             obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
             obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
-            obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨reduced, _, hself2⟩ := bind_ok_inv hself2
             obtain ⟨ready, hready, hself2⟩ := bind_ok_inv hself2
             obtain ⟨hm_eq, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ ready hready
             have readyDeadline : ready.incarnation.timers.retransmit = deadline := by rw [hm_eq]
@@ -311,7 +311,14 @@ theorem tick_body_burst_le {B E : Type}
                 rw [s1_rtt]
                 exact hcap cap configured
               have hr_cached : ready.timers.idle.val ≤ min (kaDeadline ready) (utDeadline ready) := by
-                rw [hm_eq]; exact s1_cached
+                have hmx : self1.incarnation.send.max = self1.incarnation.send.una := by
+                  simp only [Bool.and_eq_true, decide_eq_true_eq] at held; exact held.1
+                have hnlt : ¬ self1.incarnation.send.una.val < self1.incarnation.send.max.val := by
+                  rw [hmx]; exact Nat.lt_irrefl _
+                rw [hm_eq]
+                unfold utDeadline at s1_cached ⊢
+                simp only [hnlt, ↓reduceIte] at s1_cached ⊢
+                exact s1_cached
               rcases retransmit_timeout_burst iR iM eR eM now ready self2
                   hr_cfg.1 hr_cfg.2.1 hr_cfg.2.2 hr_cap hr_cached hself2 with
                 hlt | ⟨hle, ⟨_, hcm0, hcl0, htim0⟩ | ⟨hsr, hlsn, hcm0, htim0⟩⟩ |

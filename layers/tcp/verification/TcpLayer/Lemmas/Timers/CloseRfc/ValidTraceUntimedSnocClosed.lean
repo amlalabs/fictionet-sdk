@@ -284,7 +284,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
       2 ≤ keepAlivesUnanswered a (proj tr) ∧
       ∀ tk, lastKeepAliveTime a (proj tr) = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
-  | .r2Timeout => TimerR2CloseCond cfg a tr t
+  | .r2Timeout => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = false
   | .r2ToListen => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = true
   | .orphanExpired => OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t
 

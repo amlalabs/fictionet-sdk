@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -140,24 +141,30 @@ def alive.Conn.idle_due
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+  let b2 ←
+    alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with state := s } }
   let i ← seq.sub0 now self.incarnation.outstanding_since
-  let b2 ← seq.reached self.incarnation.user_timeout_at now
-  let b3 ← seq.reached self.incarnation.timers.idle now
-  if b3
+  let b3 ← seq.reached self.incarnation.user_timeout_at now
+  let b4 ← seq.reached self.incarnation.timers.idle now
+  if b4
   then
-    if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms < 
+    if b3 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
       seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
-      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) && (¬
+      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) &&
       (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
       self.settings.user_timeout_ms))
     then
       if ((self.incarnation.send.window = 0#u64) && b) &&
         (self.incarnation.send.una > self.incarnation.send.iss)
       then
-        let b4 ← seq.reached self.incarnation.keep_alive_at now
-        if b4
+        let b5 ← seq.reached self.incarnation.keep_alive_at now
+        if b5
         then
-          let (b5, self1) ←
+          let (b6, self1) ←
             alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
@@ -171,7 +178,7 @@ def alive.Conn.idle_due
                         state := s, outstanding_since := now
                     }
               } now
-          if b5
+          if b6
           then ok (true, self1)
           else
             let self2 ←
@@ -208,16 +215,16 @@ def alive.Conn.idle_due
             report
         ok (true, self1)
     else
-      let b4 ← seq.reached self.incarnation.keep_alive_at now
-      if b4
+      let b5 ← seq.reached self.incarnation.keep_alive_at now
+      if b5
       then
-        let (b5, self1) ←
+        let (b6, self1) ←
           alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with state := s } }
             now
-        if b5
+        if b6
         then ok (true, self1)
         else
           let self2 ←
@@ -233,25 +240,27 @@ def alive.Conn.idle_due
             { self with incarnation := { self.incarnation with state := s } }
         ok (false, self1)
   else
-    if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms < 
+    if b3 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
       seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
-      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+      b) && (self.incarnation.send.una > self.incarnation.send.iss)))) && (¬
+      (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) &&
       (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
       self.settings.user_timeout_ms))
     then
-      if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms <
+      if b3 || (((((((now = seq.FAR) && (self.settings.user_timeout_ms <
         seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64)
         && b) && (self.incarnation.send.una > self.incarnation.send.iss)))) &&
+        (¬ (b2 && (self.incarnation.retrans.retransmissions = 0#u8)))) &&
         (self.incarnation.send.max > self.incarnation.send.una)) && (i >=
         self.settings.user_timeout_ms))
       then
         if ((self.incarnation.send.window = 0#u64) && b) &&
           (self.incarnation.send.una > self.incarnation.send.iss)
         then
-          let b4 ← seq.reached self.incarnation.keep_alive_at now
-          if b4
+          let b5 ← seq.reached self.incarnation.keep_alive_at now
+          if b5
           then
-            let (b5, self1) ←
+            let (b6, self1) ←
               alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -265,7 +274,7 @@ def alive.Conn.idle_due
                           state := s, outstanding_since := now
                       }
                 } now
-            if b5
+            if b6
             then ok (true, self1)
             else
               let self2 ←
@@ -302,16 +311,16 @@ def alive.Conn.idle_due
               report
           ok (true, self1)
       else
-        let b4 ← seq.reached self.incarnation.keep_alive_at now
-        if b4
+        let b5 ← seq.reached self.incarnation.keep_alive_at now
+        if b5
         then
-          let (b5, self1) ←
+          let (b6, self1) ←
             alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               { self with incarnation := { self.incarnation with state := s } }
               now
-          if b5
+          if b6
           then ok (true, self1)
           else
             let self2 ←

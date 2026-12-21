@@ -200,7 +200,17 @@ theorem slotInv_ecn_release
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨h1, h2, h3, h4, h5⟩ := h.idle_deadlines_exact
+        refine ⟨h1, h2, h3, fun hon => ?_, h5⟩
+        obtain ⟨hka, hut⟩ := h4 hon
+        refine ⟨hka, ?_⟩
+        rw [hut]
+        have hnlt' : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val := hnlt
+        unfold userTimeoutDeadline
+        simp only [row', conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.probe_answered,
+          conn.Conn.keep_alive_ms, conn.Conn.probes_unanswered,
+          conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt, hnlt', ↓reduceIte]
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hw'
       owed_conn_replies := fun inc0 ha hne0 => by

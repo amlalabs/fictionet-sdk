@@ -138,8 +138,12 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
           valid bounded)
       obtain ⟨un, unsent, -⟩ := TcpLayerTopTimersTickRto.conn_unsent_spec iR iM eR eM (rewound c x t)
       obtain ⟨rto, rtoMs, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM (armed c x t un)
-      exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
-        expire unsent rtoMs)
+      let y := rearmed c x t un now rto
+      by_cases hr : (TcpEffect.halfOpenPassive y && TcpLayerIdleOn.idleOn y) = true
+      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
+          expire unsent rtoMs (.arm hr (TcpEffect.arm_idle_eq iR iM eR eM y)))
+      · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
+          expire unsent rtoMs (.keep (Bool.eq_false_iff.mpr hr)))
   | true =>
     by_cases goes : (TcpLayerStateRead.synReceived c.incarnation.state &&
         TcpLayerReturnsToListen.returnsToListen (advised c)) = true

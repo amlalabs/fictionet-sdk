@@ -39,6 +39,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickRto
 
+/-- A listener's half-open connection with idle timers on rearms them after
+resending its SYN,ACK (`output.rs::retransmit_timeout`). -/
+def halfOpenArmed {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
+  if TcpEffect.halfOpenPassive row && TcpLayerIdleOn.idleOn row then TcpEffect.armed row else row
+
 open Classical in
 theorem retransmit_timeout_backoff {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -139,7 +144,7 @@ theorem retransmit_timeout_backoff {B E : Type}
         (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
             0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
           then conn.Resend.First else conn.Resend.No) ∧
-        row' = { rowR1 with
+        row' = halfOpenArmed { rowR1 with
           incarnation.cold_mask := mask,
           incarnation.resend := resend',
           incarnation.timers := { rowR1.timers with persist := seq.FAR, retransmit := retrans' },
@@ -181,8 +186,8 @@ theorem retransmit_timeout_backoff {B E : Type}
       (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row))) now hcfg hvalid hbounded hrto_lo hrto_hi
     obtain rfl := Library.ok_inj (run.symm.trans backoff)
     exact ⟨Or.inl ⟨waiting, waitingBackoff⟩, estimate⟩
-  | @retransmit _ x _ st en un rto sa bey cwr cg cc t clear _ _ outstanding sackedClear marks beyondProbe
-      cut refresh expire unsent rtoMs =>
+  | @retransmit _ x _ _ st en un rto sa bey cwr cg cc t clear _ _ outstanding sackedClear marks beyondProbe
+      cut refresh expire unsent rtoMs rearm =>
     -- Data outstanding: the row retransmits from SND.UNA.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     rw [TcpEffect.runs_clear_eq] at sackedClear
@@ -303,6 +308,22 @@ theorem retransmit_timeout_backoff {B E : Type}
       fun g hz => by simp only [TcpLayerRetransmitTimeout.closedCut, hzw, hz, ↓reduceIte]
     have hcut0 : ∀ g, zwp = false → TcpLayerRetransmitTimeout.closedCut (clearLimitedTransmit (retransmitCancelled row)) g = g :=
       fun g hz => by simp only [TcpLayerRetransmitTimeout.closedCut, hzw, hz, Bool.false_eq_true, ↓reduceIte]
+    have hrearm_eq : row' = halfOpenArmed (TcpLayerRetransmitTimeout.rearmed
+        (clearLimitedTransmit (retransmitCancelled row)) x t un now rto) := by
+      unfold halfOpenArmed
+      cases rearm with
+      | keep stays => simp [stays]
+      | arm resumes arm =>
+        rw [TcpEffect.arm_idle_eq] at arm
+        obtain rfl := Library.ok_inj arm
+        simp [resumes]
+    have hrearm_rtt : row'.rtt = t := by
+      rw [hrearm_eq]; unfold halfOpenArmed; split_ifs <;> rfl
+    have hrearm_sound : ColdMaskSound (TcpLayerRetransmitTimeout.rearmed
+        (clearLimitedTransmit (retransmitCancelled row)) x t un now rto) → ColdMaskSound row' := by
+      intro hs
+      rw [hrearm_eq]; unfold halfOpenArmed
+      split_ifs <;> exact hs
     -- The congestion cut.
     cases cut with
     | @probe recover probing below =>
@@ -320,12 +341,15 @@ theorem retransmit_timeout_backoff {B E : Type}
         hdef.trans hdefR1, hiw.trans hiwR1, hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
         fun _ => ⟨fun _ => ⟨rfl, by simp [hrv], rfl, rfl, rfl⟩,
           fun hb' => absurd (hb.symm.trans hb') Bool.false_ne_true⟩,
-        fun hz' => absurd (hz.symm.trans hz') (by decide), rfl, ?_, ?_⟩, estimate⟩
-      · unfold TcpLayerRetransmitTimeout.rearmed
+        fun hz' => absurd (hz.symm.trans hz') (by decide), rfl, ?_, ?_⟩, (by rw [hrearm_rtt]; exact estimate)⟩
+      · rw [hrearm_eq]
+        congr 1
+        unfold TcpLayerRetransmitTimeout.rearmed
         rw [hnext, hres]
         subst hx
         rfl
-      · subst hx
+      · apply hrearm_sound
+        subst hx
         exact hsound
     | @reno fl cg0 probing algorithm flight timeout =>
       obtain ⟨f, hf, hfv⟩ := congestion_flight_spec row.send.una row.send.max
@@ -346,12 +370,15 @@ theorem retransmit_timeout_backoff {B E : Type}
         fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
           fun _ => ⟨fl, flight, hfv, by rw [hcut0 cg0 hz]; exact timeout, rfl⟩,
           fun ha => (nomatch algorithm.symm.trans ha)⟩,
-        rfl, ?_, ?_⟩, estimate⟩
-      · unfold TcpLayerRetransmitTimeout.rearmed
+        rfl, ?_, ?_⟩, (by rw [hrearm_rtt]; exact estimate)⟩
+      · rw [hrearm_eq]
+        congr 1
+        unfold TcpLayerRetransmitTimeout.rearmed
         rw [hnext, hres]
         subst hx
         rfl
-      · subst hx
+      · apply hrearm_sound
+        subst hx
         exact hsound
     | @cubic fl cg0 cb probing algorithm flight timeout =>
       obtain ⟨f, hf, hfv⟩ := congestion_flight_spec row.send.una row.send.max
@@ -372,12 +399,15 @@ theorem retransmit_timeout_backoff {B E : Type}
         fun hz => ⟨fun he => ⟨hcwrOn he, rfl⟩, fun he => ⟨hcwrOff he, rfl⟩,
           fun ha => (nomatch algorithm.symm.trans ha),
           fun _ => ⟨fl, flight, hfv, by rw [hcut0 cg0 hz]; exact timeout⟩⟩,
-        rfl, ?_, ?_⟩, estimate⟩
-      · unfold TcpLayerRetransmitTimeout.rearmed
+        rfl, ?_, ?_⟩, (by rw [hrearm_rtt]; exact estimate)⟩
+      · rw [hrearm_eq]
+        congr 1
+        unfold TcpLayerRetransmitTimeout.rearmed
         rw [hnext, hres]
         subst hx
         rfl
-      · subst hx
+      · apply hrearm_sound
+        subst hx
         exact hsound
 
 end TcpLayerTopTimersTickRto

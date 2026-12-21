@@ -98,7 +98,8 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
-      (slotRecordId at_ row) after (crossingInc inc a' x m)) :
+      (slotRecordId at_ row) after (crossingInc inc a' x m))
+    (hopen_a : row.incarnation.opened = .Active) :
     ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by
@@ -276,7 +277,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [e_wake, hA_tr, hA_ta, hA_ttw, hA_tp, e_idle]
         exact hNB.timers_wake_eq at_ row hslot
     | On =>
-      obtain ⟨e_ka, e_ut, e_idle, e_wake, e_kao, e_kaf, e_lh⟩ := n_on hidr
+      obtain ⟨e_ka, e_ut, e_idle, e_wake, e_kao, e_kaf, e_lh⟩ := n_on hidr hopen_a
       have hkaf := congrArg UScalar.val e_kaf
       have hlh := congrArg UScalar.val e_lh
       have hutm_ne : after.user_timeout_at ≠ seq.FAR → after.user_timeout_ms ≠ seq.FAR := by
@@ -293,7 +294,20 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hut_ne : after.user_timeout_at ≠ seq.FAR := fun h =>
         hne (UScalar.eq_of_val_eq (by rw [e_idle, h]))
       have hutm := hutm_ne hut_ne
-      have hdl := utd_outstanding after hA_st huna_A hlt' hutm
+      have hA_op : after.incarnation.opened = .Active := by
+        have h := hmatch'.settings_sync.2.2.2.2.2.2.2.2.2
+        have h0 := hm.settings_sync.2.2.2.2.2.2.2.2.2
+        have hop_same : openedPassively (entries (crossingInc inc a' x m).log) = openedPassively (entries inc.log) := by
+          unfold openedPassively
+          rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
+            TcpLayerTopHandshakePreEstRxTrace.lastCall_snoc_rx]
+        have hop_a' : row.opened = .Active := hopen_a
+        rw [hop_same, h0, hop_a'] at h
+        cases ha : after.incarnation.opened <;> simp [ha] at h ⊢
+      have hA_np : TcpEffect.halfOpenPassive after = false := by
+        unfold TcpEffect.halfOpenPassive TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+        simp [hA_op]
+      have hdl := utd_outstanding after hA_st huna_A hlt' hutm hA_np
       have hne' : after.user_timeout_at.val ≠ seq.FAR.val := fun h =>
         hut_ne (UScalar.eq_of_val_eq h)
       have hutv : after.user_timeout_at.val =

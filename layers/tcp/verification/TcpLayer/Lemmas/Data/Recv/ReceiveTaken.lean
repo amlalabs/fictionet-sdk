@@ -576,7 +576,17 @@ theorem receive_taken
               show row1.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq],
               show row1.last_heard = row.last_heard from by rw [hrow'_eq],
               show row1.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms from by rw [hrow'_eq]]; exact ek
-        · unfold userTimeoutDeadline at eu ⊢
+        · have hho_eq : TcpEffect.halfOpenPassive row1 = TcpEffect.halfOpenPassive row := by
+            unfold TcpEffect.halfOpenPassive TcpEffect.inSynReceived
+              TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
+              TcpLayerReturnsToListen.noFin
+            have hs_st : row1.incarnation.state = row.incarnation.state := hr_state
+            have hs_op : row1.incarnation.opened = row.incarnation.opened := by rw [hrow'_eq]
+            have hs_fn : row1.incarnation.send.fin = row.incarnation.send.fin := congrArg conn.Sending.fin hr_send
+            rw [hs_st, hs_op, hs_fn]
+          have hrt_eq : row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
+          have htm_eq : row1.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by rw [hrow'_eq]
+          unfold userTimeoutDeadline at eu ⊢
           rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
               show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
               show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send,
@@ -584,7 +594,8 @@ theorem receive_taken
               show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row1.last_heard = row.last_heard from by rw [hrow'_eq],
-              show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto]; exact eu)
+              show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
+              hho_eq, hrt_eq, htm_eq]; exact eu)
       (by rw [show row1.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hr_sbuf])
       (fun x => Or.inl (by rw [hr_sbuf] at x; exact x))

@@ -154,7 +154,7 @@ theorem reportR1_after_negativeAdvice {M : Type}
   have hnt : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (.negativeAdvice t : Entry M) :=
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
      (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  obtain ⟨hinv, _⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt
+  obtain ⟨hinv, _⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt (by rw [hproj])
     (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   obtain ⟨y, hout, hreach, hpa⟩ := hr1
@@ -176,10 +176,15 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hout_le : row.outstanding_since.val ≤ now.val)
-    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false) :
+    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
+    (hrel_ho : relistens inc.agreed inc.proto = true → TcpEffect.halfOpenPassive row = true)
+    (hcnt_pos : TcpEffect.halfOpenPassive row = true →
+      row.send.una.val < row.send.max.val →
+      row.incarnation.retrans.retransmissions ≠ 0#u8 →
+      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
-  obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hmax, hle_sub⟩ := hfar
+  obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hnot_first, hmax, hle_sub⟩ := hfar
   have hms_ne : row.settings.user_timeout_ms ≠ seq.FAR := fun h => by rw [h] at hms_lt; omega
   have hidle_on : row.idle = conn.Idle.On := by
     cases hi : row.idle with
@@ -207,9 +212,17 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
   have hos := (hrm.retrans_sync hft hmax).2.1 hidle_on
   rw [← hos] at hst
   change row.settings.user_timeout_ms.val ≤ now.val - row.outstanding_since.val at hle_sub
+  have hho : relistens inc.agreed inc.proto = false ∨
+      0 < retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+    cases hrel : relistens inc.agreed inc.proto with
+    | false => exact Or.inl rfl
+    | true =>
+      have hho_t := hrel_ho hrel
+      have hnz_cnt : row.incarnation.retrans.retransmissions ≠ 0#u8 := fun hz => hnot_first ⟨hho_t, hz⟩
+      exact Or.inr (hcnt_pos hho_t hmax hnz_cnt)
   exact ⟨htw_f, TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
     row.settings.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
-    hpa_f hset heo hst (by omega)⟩
+    hpa_f hset heo hho hst (by omega)⟩
 
 /-! ## 3. `una_eq_nxt_cong_clean`: when `st.una = st.nxt`, `dupAcks = 0`, `inRecovery = false`, `(lossEpisode).1 = none` -/
 

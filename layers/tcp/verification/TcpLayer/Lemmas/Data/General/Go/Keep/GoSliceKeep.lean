@@ -371,7 +371,32 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         v.last_heard.trans (k3.trans h2now),
         hcl.congr v (by
           show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
-          rw [hki_65, hki_54, hki_43])⟩
+          rw [hki_65, hki_54, hki_43]) (Or.inr (by
+          have hop_43 : c4.incarnation.opened = c3.incarnation.opened := by
+            rcases stage_ts_any hc4a hc4b with h43e | ⟨_, -, hc4n⟩
+            · rw [h43e]
+            · obtain ⟨c4', hc4', hform⟩ :=
+                TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
+                  (eM := eM) c3 sg (by change c3.recv.next.val < seq.LIMIT.val
+                                       rw [h3.2.2.2]; exact env.next_lim)
+              rw [hc4n] at hc4'
+              obtain rfl := TcpLayerArrive.ok_inj hc4'
+              revert hform
+              cases sg.stamps with
+              | none => intro hform; rw [hform]
+              | some q0 =>
+                rcases q0 with ⟨_, _⟩
+                rintro ⟨_, -, hform⟩
+                rw [hform]; split <;> rfl
+          have hop_54 : c5.incarnation.opened = c4.incarnation.opened := by
+            rcases stage_ecn_any hc5a hc5b with ⟨-, _, _, hc5r⟩ | ⟨_, h54e⟩
+            · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+                { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+              rw [hc5r] at hm5
+              obtain rfl := TcpLayerArrive.ok_inj hm5; rfl
+            · rw [h54e]
+          have hop_65 : c6.incarnation.opened = c5.incarnation.opened := by rw [heq]
+          rw [hop_65, hop_54, hop_43]))⟩
     · show c6.agreed = c.agreed
       rw [heq]
       exact h5agreed

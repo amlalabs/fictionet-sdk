@@ -1,6 +1,8 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Alive.HalfOpenPassive
+import TcpLayer.Effect.Alive.HalfOpenUserTimeoutDeadline
 
 /-! # `Conn::user_timeout_deadline`, the one place proofs read it
 
@@ -44,7 +46,8 @@ def userTimeoutAt (row : conn.Conn B E) : U64 :=
   else if ((row.incarnation.send.window = 0#u64) && answeredFlag row.incarnation.probe_answered) &&
       (row.incarnation.send.una > row.incarnation.send.iss) then seq.FAR
   else if row.incarnation.send.max > row.incarnation.send.una then
-    core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms
+    if halfOpenPassive row then halfOpenUserTimeoutAt row
+    else core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms
   else if (row.settings.keep_alive_ms != seq.FAR) && (row.incarnation.probes_unanswered >= 2#u8) then
     greater (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
       (core.num.U64.saturating_add row.incarnation.keep_alive_from (rtoMs row))
@@ -59,7 +62,8 @@ theorem user_timeout_deadline_eq (row : conn.Conn B E) :
   · simp only [off, ↓reduceIte]
     cases row.incarnation.state <;> cases row.incarnation.probe_answered <;>
       simp only [inactive, answeredFlag, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.and_false,
-        Bool.and_true, lift, rto_ms_eq, max64_eq] <;>
+        Bool.and_true, lift, rto_ms_eq, max64_eq, half_open_passive_eq,
+        half_open_user_timeout_deadline_eq] <;>
       split_ifs <;> rfl
 
 end TcpEffect
