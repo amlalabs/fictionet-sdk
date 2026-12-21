@@ -237,7 +237,7 @@ def cfg0 : HostConfig :=
     upper6 := fun n => n == 17
     upperHeader := fun n => if n = 6 then 20 else if n = 58 then 4 else 8
     knownOption6 := fun _ => false
-    mask4 := fun _ => 0xffffff00
+    masks4 := fun _ => [0xffffff00]
     onNet4 := fun a => be32 a 0 / 256 == 0xC00002
     onLink6 := fun _ => false
     gateways4 := [gw1, gw2]

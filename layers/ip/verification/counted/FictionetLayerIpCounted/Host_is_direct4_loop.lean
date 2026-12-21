@@ -20,8 +20,7 @@ namespace fictionet_layer_ip.Counted
 
 def Host.is_direct4_loop
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
-  (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
-  (direct : Bool) :
+  (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool) :
   C Bool
   := counted_do
   if («at» < i) && (¬ direct)
@@ -29,37 +28,18 @@ def Host.is_direct4_loop
     _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask4 cidr.prefix
+    let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
+    let i2 ← _root_.Counted.lift (lift (~~~ mask))
+    let i3 ← _root_.Counted.lift (lift (i1 ||| i2))
+    let i4 ← _root_.Counted.lift (lift (cidr.address &&& mask))
+    let i5 ← _root_.Counted.lift (lift (destination &&& mask))
     let direct1 ←
-      if cidr.prefix < 31#u8
-      then
-        counted_do
-        let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
-        let i2 ← _root_.Counted.lift (lift (~~~ mask))
-        let bcast ← _root_.Counted.lift (lift (i1 ||| i2))
-        if bcast = destination
-        then _root_.Counted.C.pure true
-        else _root_.Counted.C.pure direct
+      if ((cidr.prefix < 31#u8) && (i3 = destination)) || ((cidr.address =
+        source) && (i4 = i5))
+      then _root_.Counted.C.pure true
       else _root_.Counted.C.pure direct
-    let (matched_src1, direct2) ←
-      if direct1
-      then _root_.Counted.C.pure (matched_src, direct1)
-      else
-        if matched_src
-        then _root_.Counted.C.pure (matched_src, direct1)
-        else
-          if cidr.address = source
-          then
-            counted_do
-            let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
-            let i2 ← _root_.Counted.lift (lift (destination &&& mask))
-            let b ← if i1 = i2
-                      then _root_.Counted.C.pure true
-                      else _root_.Counted.C.pure direct1
-            _root_.Counted.C.pure (true, b)
-          else _root_.Counted.C.pure (matched_src, direct1)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    Host.is_direct4_loop i source destination addresses at1 matched_src1
-      direct2
+    Host.is_direct4_loop i source destination addresses at1 direct1
   else _root_.Counted.C.pure direct
 partial_fixpoint
 
@@ -91,7 +71,7 @@ def Host.is_direct4
         self.v4)
     let direct ←
       Host.is_direct4_loop self.v4_len source destination addresses 0#usize
-        false false
+        false
     if direct
     then _root_.Counted.C.pure true
     else
@@ -150,19 +130,18 @@ def Host.next_hop4_for_at
 
 theorem Host.is_direct4_loop.up
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
-  (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
-  (direct : Bool)  :
-    Up (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» matched_src direct) (Host.is_direct4_loop i source destination addresses «at» matched_src direct) := by
+  (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool)  :
+    Up (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» direct) (Host.is_direct4_loop i source destination addresses «at» direct) := by
   have := @fictionet_layer_ip.Counted.mask4.up
   apply (up_iff_okThen _ _).mpr
-  revert «at» matched_src direct
-  apply fictionet_layer_ip.Host.is_direct4_loop.fixpoint_induct (motive := fun countedF => ∀ «at» matched_src direct,
-    OkThen (countedF «at» matched_src direct) (fun countedR => ∃ countedC, (Host.is_direct4_loop i source destination addresses «at» matched_src direct).run = ok (countedR, countedC)))
-  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert «at» direct
+  apply fictionet_layer_ip.Host.is_direct4_loop.fixpoint_induct (motive := fun countedF => ∀ «at» direct,
+    OkThen (countedF «at» direct) (fun countedR => ∃ countedC, (Host.is_direct4_loop i source destination addresses «at» direct).run = ok (countedR, countedC)))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun «at» matched_src direct => (up_iff_okThen (recF «at» matched_src direct) _).mpr (recIh «at» matched_src direct)
-    intro «at» matched_src direct
+    have ih' := fun «at» direct => (up_iff_okThen (recF «at» direct) _).mpr (recIh «at» direct)
+    intro «at» direct
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Host.is_direct4_loop] | rw [Host.is_direct4_loop.eq_def]
@@ -170,19 +149,18 @@ theorem Host.is_direct4_loop.up
 
 theorem Host.is_direct4_loop.down
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
-  (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
-  (direct : Bool)  :
-    Down (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» matched_src direct) (Host.is_direct4_loop i source destination addresses «at» matched_src direct) := by
+  (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool)  :
+    Down (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» direct) (Host.is_direct4_loop i source destination addresses «at» direct) := by
   have := @fictionet_layer_ip.Counted.mask4.down
   apply (down_iff_okThen _ _).mpr
-  revert «at» matched_src direct
-  apply Host.is_direct4_loop.fixpoint_induct (motive := fun countedG => ∀ «at» matched_src direct,
-    OkThen (countedG «at» matched_src direct).run (fun countedP => fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» matched_src direct = ok countedP.1))
-  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert «at» direct
+  apply Host.is_direct4_loop.fixpoint_induct (motive := fun countedG => ∀ «at» direct,
+    OkThen (countedG «at» direct).run (fun countedP => fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» direct = ok countedP.1))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun «at» matched_src direct => (down_iff_okThen _ (recG «at» matched_src direct)).mpr (recIh «at» matched_src direct)
-    intro «at» matched_src direct
+    have ih' := fun «at» direct => (down_iff_okThen _ (recG «at» direct)).mpr (recIh «at» direct)
+    intro «at» direct
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_ip.Host.is_direct4_loop] | rw [fictionet_layer_ip.Host.is_direct4_loop.eq_def]
@@ -190,10 +168,9 @@ theorem Host.is_direct4_loop.down
 
 theorem Host.is_direct4_loop.erase
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
-  (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
-  (direct : Bool)  :
-    Erases (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» matched_src direct) (Host.is_direct4_loop i source destination addresses «at» matched_src direct) :=
-  Erases.of (Host.is_direct4_loop.up i source destination addresses «at» matched_src direct) (Host.is_direct4_loop.down i source destination addresses «at» matched_src direct)
+  (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool)  :
+    Erases (fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» direct) (Host.is_direct4_loop i source destination addresses «at» direct) :=
+  Erases.of (Host.is_direct4_loop.up i source destination addresses «at» direct) (Host.is_direct4_loop.down i source destination addresses «at» direct)
 
 theorem Host.is_direct4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -53,7 +53,7 @@ not a claim that an implementation has proved it.
 | 1122 3.2.1.2 | Check every received header checksum; silently discard failures | `Ipv4HasError`, `Ipv4Error.AllowedReport` |
 | 1122 3.2.1.3 | Zero-network addresses are initialization sources only; broadcasts, multicast and Class E are not sources; loopback never appears outside a host | `Ipv4HostMaySend`, `Ipv4SourceInvalid`, `Ipv4DestinedForHost` |
 | 1122 3.2.1.3 | Discard invalid sources and destinations not belonging to the host, its broadcasts or joined groups | `Ipv4HostDelivery`, `Ipv4HostAccepts` |
-| 1122 3.2.1.3 | Support subnet masks and use an assigned source address | `Host.HostConfig.mask4`, `Host.sameNet4`, `Ipv4HostMaySend`, `Host.Ipv4Built` |
+| 1122 3.2.1.3 | Support subnet masks and use an assigned source address | `Host.HostConfig.masks4`, `Host.sameNet4`, `Ipv4HostMaySend`, `Host.Ipv4Built` |
 | 1122 3.2.1.4 | Implement reassembly | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract` |
 | 1122 3.2.1.5; 6864 4.2, 4.3 | Non-atomic sends, including retransmitted copies, do not reuse IDs within one maximum datagram lifetime | `Ipv4IdentificationUnique` |
 | 1122 3.2.1.6 | Let transports select TOS | `Ipv4Header.tos`, `Host.Send.tos`, `Host.Ipv4Built` (the sent TOS octet is the transport's) |
@@ -80,7 +80,7 @@ not a claim that an implementation has proved it.
 | 1122 3.3.1.2, 3.3.1.3 | Keep a route cache of next-hop gateways; pick a default gateway when there is no entry and build an entry; support multiple defaults | `Host.RouteEntry`, `Host.HostPaths.route`, `Host.FirstHop`, `Host.CacheAfterSend`, `Host.HostConfig.gateways4` |
 | 1122 3.3.1.4 | Detect a failed next-hop gateway and choose another; take advice from other layers; never ping a gateway continuously, and ping only while sending to it without another positive indication | `Host.Advice`, `Host.AdviceReceived`, `Host.GatewayAdvice`, `Host.LinkFailureReceived`, `Host.GatewayPingAllowed`, `Host.Replaceable` |
 | 1122 3.3.1.5 | When the current default fails, select a different default (if another is known) for the failed route and for new routes | `Host.Replaceable`, `Host.FirstHop`, `Host.CacheAfterSend` |
-| 1122 3.3.1.6 | Addresses, masks and a preference-ordered list of default gateways are configurable | `Host.HostConfig.local4`, `Host.HostConfig.mask4`, `Host.HostConfig.gateways4` |
+| 1122 3.3.1.6 | Addresses, masks and a preference-ordered list of default gateways are configurable | `Host.HostConfig.local4`, `Host.HostConfig.masks4`, `Host.HostConfig.gateways4` |
 | 3927 2.6.2, 2.7 | Never send a packet with a 169.254/16 source or destination to a router | `Host.linkLocal4`, `Host.direct4`, `Host.reachable4` |
 | 1191 3 | Reduce the PMTU estimate of the relevant path on a Datagram Too Big; handle a zero Next-Hop MTU; never below 68; never raised by a Too Big; converge | `Host.TooBigReceived4`, `Host.Ipv4PmtuAfterTooBig`, `Host.HostConfig.oldMtu`, `Host.Ipv4PmtuConverges` |
 | 1191 3 | Try an increase no sooner than 5 minutes after a Too Big for the destination or 1 minute after a successful increase | `Host.IncreaseAllowed`, `Host.Ipv4PmtuIncreaseAllowed`, `Host.PmtuRaised`, `Host.PathForgotten`, `Host.Ipv4Send` (larger probes) |

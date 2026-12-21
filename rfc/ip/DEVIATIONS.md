@@ -146,3 +146,23 @@
   non-lowering feedback does not keep an IPv6 path pinned indefinitely and
   cache aging matches Linux's `ip_rt_mtu_expires` / `ip6_rt_mtu_expires`.
 - **Goes away** No.
+
+## On-link by the source's own masks, not by every connected net
+
+- **Does** An IPv4 destination is on-link when it matches the source under
+  the mask of an address entry of the source; an address held with two
+  masks has both. A destination on the net of another address of the host,
+  and one that only another entry's mask covers, goes through the gateway.
+  Linux sends both straight to the link: it has a route for the net of every
+  address entry, whatever the source.
+- **RFC 1122 section 3.3.1.1** "To decide if the destination is on a
+  connected network, the following algorithm MUST be used: ... (b) If the IP
+  destination address bits extracted by the address mask match the IP
+  source address bits extracted by the same mask, then the destination is
+  on the corresponding connected network ... (c) If not, then the
+  destination is accessible only through a gateway."
+- **Kind** Departs from Linux, as the RFC asks.
+- **Why** The algorithm of section 3.3.1.1 is a MUST, and Linux does not
+  follow it here.
+- **Goes away** No.
+

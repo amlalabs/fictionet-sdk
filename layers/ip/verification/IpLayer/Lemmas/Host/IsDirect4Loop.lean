@@ -624,69 +624,30 @@ theorem host_has_group6_spec
 
 /-! ## Exact `Host.is_direct4` and `Host.next_hop4_for_at` against `rfc/ip`'s `direct4` & `FirstHop` -/
 
-/-- Pure specification of `is_direct4_loop` on remaining prefix entries `l`. -/
-def isDirect4Loop (src dst : U32) (matchedSrc : Bool) : List Cidr4 → Bool
-  | [] => false
-  | e :: rest =>
-    let bcastHit := decide (e.«prefix».val < 31) && decide (directed e = dst.bv)
-    if bcastHit then true
-    else if matchedSrc then isDirect4Loop src dst true rest
-    else if e.address = src then
-      if (e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)
-      then true
-      else isDirect4Loop src dst true rest
-    else isDirect4Loop src dst false rest
-
-theorem isDirect4Loop_eq (src dst : U32) :
-    ∀ (l : List Cidr4) (matched : Bool),
-      isDirect4Loop src dst matched l =
-        (l.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
-          (!matched &&
-            match l.find? (fun e => decide (e.address = src)) with
-            | some e => decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))
-            | none => false)) := by
-  intro l
-  induction l with
-  | nil => intro m; simp [isDirect4Loop]
-  | cons e rest ih =>
-    intro matched
-    unfold isDirect4Loop
-    simp only [List.any_cons, List.find?_cons]
-    by_cases hbc : decide (e.«prefix».val < 31) && decide (directed e = dst.bv)
-    · simp [hbc]
-    · simp only [hbc, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-      cases matched with
-      | true =>
-        simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false]
-        simpa using ih true
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
-        by_cases hsrc : e.address = src
-        · simp only [hsrc, ↓reduceIte, decide_true]
-          by_cases hsame : (e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)
-          · rw [hsrc] at hsame; simp [hsame]
-          · rw [hsrc] at hsame
-            simp only [hsame, ↓reduceIte, decide_false, Bool.or_false]
-            simpa using ih true
-        · simp only [hsrc, ↓reduceIte, decide_false]
-          simpa using ih false
+/-- What `is_direct4_loop` asks of one address entry `e`: the destination is its
+directed broadcast, or `e` is an entry of the source and the destination is on its
+network by its mask. -/
+def isDirect4Hit (src dst : U32) (e : Cidr4) : Bool :=
+  (decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
+    (decide (e.address = src) &&
+      decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)))
 
 theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize) (matched direct : Bool), len.val - k.val ≤ n →
-      Host.is_direct4_loop len src dst s k matched direct ⦃ b =>
-        b = (direct || isDirect4Loop src dst matched ((s.val.take len.val).drop k.val)) ⦄ := by
+    ∀ (n : Nat) (k : Usize) (direct : Bool), len.val - k.val ≤ n →
+      Host.is_direct4_loop len src dst s k direct ⦃ b =>
+        b = (direct || ((s.val.take len.val).drop k.val).any (isDirect4Hit src dst)) ⦄ := by
   intro n
   induction n with
   | zero =>
-    intro k matched direct hk
+    intro k direct hk
     rw [Host.is_direct4_loop]
     have hge : ¬ k < len := by scalar_tac
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    simp [hge, hnil, isDirect4Loop, WP.spec_ok]
+    simp [hge, hnil, WP.spec_ok]
   | succ n ih =>
-    intro k matched direct hk
+    intro k direct hk
     rw [Host.is_direct4_loop]
     by_cases hcond : k < len ∧ ¬ direct
     · obtain ⟨hlt, hnd⟩ := hcond
@@ -710,25 +671,6 @@ theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
         rw [← hdir_bv]
         exact ⟨fun h => congrArg UScalar.bv h,
           fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
-      set direct1 : Bool := decide (cidr.«prefix».val < 31) && decide (directed cidr = dst.bv)
-      have hd1_step :
-          (if cidr.«prefix» < 31#u8 then do
-             let i1 ← lift (cidr.address &&& mask)
-             let i2 ← lift (~~~ mask)
-             let bcast ← lift (i1 ||| i2)
-             if bcast = dst then ok true else ok false
-           else ok false) = ok direct1 := by
-        dsimp only [direct1]
-        by_cases hp : cidr.«prefix» < 31#u8
-        · have hpv : cidr.«prefix».val < 31 := hbc_iff.mp hp
-          simp only [hp, hpv, decide_true, Bool.true_and, ↓reduceIte, lift, bind_ok]
-          by_cases he : ((cidr.address &&& mask) ||| ~~~mask) = dst
-          · simp [he, hdir_eq.mp he]
-          · have hne : directed cidr ≠ dst.bv := fun h => he (hdir_eq.mpr h)
-            simp [he, hne]
-        · have hpv : ¬ cidr.«prefix».val < 31 := fun h => hp (hbc_iff.mpr h)
-          simp [hp, hpv]
-      rw [hd1_step, bind_ok]
       have hsame_iff : ((cidr.address &&& mask) = (dst &&& mask)) ↔
           (cidr.address.bv &&& maskOf cidr.«prefix».val) = (dst.bv &&& maskOf cidr.«prefix».val) := by
         have h1 : (cidr.address &&& mask).bv = cidr.address.bv &&& maskOf cidr.«prefix».val := by
@@ -738,53 +680,29 @@ theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
         rw [← h1, ← h2]
         exact ⟨fun h => congrArg UScalar.bv h,
           fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
-      set pair : Bool × Bool :=
-        if direct1 then (matched, true)
-        else if matched then (true, false)
-        else if cidr.address = src then
-          (true, decide ((cidr.address.bv &&& maskOf cidr.«prefix».val) = (dst.bv &&& maskOf cidr.«prefix».val)))
-        else (false, false)
-      have hpair_step :
-          (if direct1 = true then ok (matched, direct1)
-           else if matched = true then ok (matched, direct1)
-           else if cidr.address = src then do
-             let i1 ← lift (cidr.address &&& mask)
-             let i2 ← lift (dst &&& mask)
-             let b ← if i1 = i2 then ok true else ok direct1
-             ok (true, b)
-           else ok (matched, direct1)) = ok pair := by
-        dsimp only [pair]
-        cases hd1 : direct1
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases hm : matched
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            by_cases hs : cidr.address = src
-            · simp only [hs, ↓reduceIte, lift, bind_ok]
-              by_cases hsm : (cidr.address &&& mask) = (dst &&& mask)
-              · have hsm' := hsame_iff.mp hsm
-                rw [hs] at hsm hsm'
-                simp only [hsm, hsm', ↓reduceIte, decide_true, bind_ok]
-              · have hnsm : ¬ (cidr.address.bv &&& maskOf cidr.«prefix».val) =
-                    (dst.bv &&& maskOf cidr.«prefix».val) := fun h => hsm (hsame_iff.mpr h)
-                rw [hs] at hsm hnsm
-                simp only [hsm, hnsm, ↓reduceIte, decide_false, bind_ok]
-            · simp [hs]
-          · simp
-        · simp
-      rw [hpair_step, bind_ok]
-      change (do let at1 ← k + 1#usize; Host.is_direct4_loop len src dst s at1 pair.1 pair.2) ⦃ _ ⦄
-      step as ⟨at1, hat1⟩
-      apply WP.spec_mono (ih at1 pair.1 pair.2 (by omega))
-      intro b hb
-      rw [hb, hdrop, isDirect4Loop, ← hcidr, hat1]
-      dsimp only [pair, direct1]
-      cases matched <;>
-        by_cases hp : cidr.«prefix».val < 31 <;>
-        by_cases hdd : directed cidr = dst.bv <;>
-        by_cases hs : cidr.address = src <;>
-        first
-          | (subst hs; simp [hp, hdd])
-          | simp [hp, hdd, hs]
+      have hhit : ((cidr.«prefix» < 31#u8 ∧ ((cidr.address &&& mask) ||| ~~~mask) = dst) ∨
+          (cidr.address = src ∧ (cidr.address &&& mask) = (dst &&& mask))) ↔
+          isDirect4Hit src dst cidr = true := by
+        unfold isDirect4Hit
+        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+        rw [hbc_iff, hdir_eq, hsame_iff]
+      simp only [lift, bind_ok]
+      split
+      · rename_i hc
+        have hit : isDirect4Hit src dst cidr = true := hhit.mp (by simpa using hc)
+        step as ⟨at1, hat1⟩
+        apply WP.spec_mono (ih at1 true (by omega))
+        intro b hb
+        rw [hb, hdrop, List.any_cons, ← hcidr, hit]
+        simp
+      · rename_i hc
+        have miss : isDirect4Hit src dst cidr = false :=
+          Bool.eq_false_iff.mpr (fun h => hc (by simpa using hhit.mpr h))
+        step as ⟨at1, hat1⟩
+        apply WP.spec_mono (ih at1 false (by omega))
+        intro b hb
+        rw [hb, hdrop, List.any_cons, ← hcidr, miss, hat1]
+        simp
     · by_cases hdt : direct = true
       · subst hdt
         simp only [not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
@@ -793,7 +711,7 @@ theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
         have hge : ¬ k < len := fun h => hcond ⟨h, hdt⟩
         have hnil : (s.val.take len.val).drop k.val = [] := by
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-        simp [hge, hdf, hnil, isDirect4Loop, WP.spec_ok]
+        simp [hge, hdf, hnil, WP.spec_ok]
 
 theorem linkLocal4_natBytes (x : U32) :
     linkLocal4 (natBytes 4 x.val) = decide (x.val / 2 ^ 16 = 0xa9fe) := by

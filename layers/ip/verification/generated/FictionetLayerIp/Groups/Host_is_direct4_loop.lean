@@ -35,45 +35,25 @@ namespace fictionet_layer_ip
 @[rust_loop]
 def Host.is_direct4_loop
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
-  (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
-  (direct : Bool) :
+  (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool) :
   Result Bool
   := do
   if («at» < i) && (¬ direct)
   then
     let cidr ← Slice.index_usize addresses «at»
     let mask ← mask4 cidr.prefix
+    let i1 ← lift (cidr.address &&& mask)
+    let i2 ← lift (~~~ mask)
+    let i3 ← lift (i1 ||| i2)
+    let i4 ← lift (cidr.address &&& mask)
+    let i5 ← lift (destination &&& mask)
     let direct1 ←
-      if cidr.prefix < 31#u8
-      then
-        do
-        let i1 ← lift (cidr.address &&& mask)
-        let i2 ← lift (~~~ mask)
-        let bcast ← lift (i1 ||| i2)
-        if bcast = destination
-        then ok true
-        else ok direct
+      if ((cidr.prefix < 31#u8) && (i3 = destination)) || ((cidr.address =
+        source) && (i4 = i5))
+      then ok true
       else ok direct
-    let (matched_src1, direct2) ←
-      if direct1
-      then ok (matched_src, direct1)
-      else
-        if matched_src
-        then ok (matched_src, direct1)
-        else
-          if cidr.address = source
-          then
-            do
-            let i1 ← lift (cidr.address &&& mask)
-            let i2 ← lift (destination &&& mask)
-            let b ← if i1 = i2
-                      then ok true
-                      else ok direct1
-            ok (true, b)
-          else ok (matched_src, direct1)
     let at1 ← «at» + 1#usize
-    Host.is_direct4_loop i source destination addresses at1 matched_src1
-      direct2
+    Host.is_direct4_loop i source destination addresses at1 direct1
   else ok direct
 partial_fixpoint
 
@@ -107,7 +87,7 @@ def Host.is_direct4
         self.v4
     let direct ←
       Host.is_direct4_loop self.v4_len source destination addresses 0#usize
-        false false
+        false
     if direct
     then ok true
     else

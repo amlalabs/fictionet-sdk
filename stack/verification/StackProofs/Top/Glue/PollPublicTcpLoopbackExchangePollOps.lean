@@ -93,10 +93,10 @@ private theorem loopback_is_direct4 (s : Stack R0 MB0) (hQuiet : BareIpLoopbackS
     unfold bareIpLoopbackCidr mask4; simp [u32_max_eq]
   rw [hMask, Std.bind_ok]
   have hNotLt31 : ¬ (bareIpLoopbackCidr.prefix < 31#u8) := by unfold bareIpLoopbackCidr; decide
-  simp only [hNotLt31, Bool.false_eq_true, eq_self, ↓reduceIte, Std.bind_ok, lift,
-    StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
+  simp only [hNotLt31, Std.bind_ok, lift, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
+    decide_false, decide_true, Bool.false_and, Bool.and_self, Bool.false_or, ↓reduceIte]
   have hEnd : Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
-      s.ip.host.v4.to_slice 1#usize true true = ok true := by
+      s.ip.host.v4.to_slice 1#usize true = ok true := by
     rw [Host.is_direct4_loop]; simp
   refine thenOk hEnd ?_
   simp only [↓reduceIte]

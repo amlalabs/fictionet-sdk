@@ -279,7 +279,7 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 3.5 row 83"
   "Addr Mask source configurable |3.2.2.9 |x| | | | |" => missing
 
--- partial: FictionetSpec.Ip.Host.sameNet4 uses a configured mask per local address (HostConfig.mask4, a data field); no rule states setting the mask by static configuration
+-- partial: FictionetSpec.Ip.Host.sameNet4 uses the configured masks of each local address (HostConfig.masks4, a data field); no rule states setting the mask by static configuration
 #rfc_requirement "RFC 1122" "table 3.5 row 84"
   "Support static configuration of addr mask |3.2.2.9 |x| | | | |" => missing
 

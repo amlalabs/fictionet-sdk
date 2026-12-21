@@ -52,9 +52,9 @@ host's is about the addresses it holds, so `Taking.source` makes it instead. -/
 def hostConfigTaking (cfg : HostConfig) (taken : TakenAddress) : HostConfig :=
   { cfg with
     local4 := fun address => cfg.local4 address || taken.names4 address
-    mask4 := fun address =>
-      if taken.names4 address then (if taken.connected then 0#32 else BitVec.allOnes 32)
-      else cfg.mask4 address
+    masks4 := fun address =>
+      if taken.names4 address then [if taken.connected then 0#32 else BitVec.allOnes 32]
+      else cfg.masks4 address
     onNet4 := fun address => cfg.onNet4 address || taken.v4.any fun own => BitVec.ofNat 32 (be32 address 0) == own.bv
     own6 := fun address => cfg.own6 address || taken.names6 address
     rejectOwnSource4 := cfg.rejectOwnSource4 && taken.v4.isNone }

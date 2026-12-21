@@ -261,9 +261,10 @@ structure HostConfig where
   upperHeader : Nat → Nat
   /-- IPv6 option types recognised besides Pad1 and PadN (RFC 8200 4.2). -/
   knownOption6 : Nat → Bool
-  /-- RFC 1122 3.2.1.3 and 3.3.1.1: the configured address mask of each local
-  IPv4 address. Masks need not have contiguous one bits. -/
-  mask4 : List UInt8 → BitVec 32
+  /-- RFC 1122 3.2.1.3 and 3.3.1.1: the configured address masks of a local
+  IPv4 address, one for each of its address entries; an address held with
+  two masks has both. Masks need not have contiguous one bits. -/
+  masks4 : List UInt8 → List (BitVec 32)
   /-- RFC 1122 3.2.2.2 and 3.3.1.1: whether an IPv4 address is on a connected
   network of the host, by the mask of any of its address entries. An address
   held with two masks is on two networks. -/
@@ -3051,11 +3052,12 @@ RFC 1122 3.3.1.1:
        network number and subnet number fields of the
        corresponding IP address.
 -/
-/-- RFC 1122 3.3.1.1 (a), (b): the address mask of the host's address `a`
+/-- RFC 1122 3.3.1.1 (a), (b): an address mask of the host's address `a`
 selects "the network number and subnet number fields", and `b` is on that
-network when its bits under the mask match. -/
+network when its bits under the mask match. An address held with two masks
+is on both networks. -/
 def sameNet4 (cfg : HostConfig) (a b : List UInt8) : Bool :=
-  Nat.land (be32 b 0) (cfg.mask4 a).toNat == Nat.land (be32 a 0) (cfg.mask4 a).toNat
+  (cfg.masks4 a).any fun m => Nat.land (be32 b 0) m.toNat == Nat.land (be32 a 0) m.toNat
 
 /- RFC text (verbatim):
 RFC 1122 3.3.1.1:

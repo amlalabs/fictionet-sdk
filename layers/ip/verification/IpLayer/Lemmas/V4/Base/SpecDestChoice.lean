@@ -153,20 +153,16 @@ connected network of the host. -/
 theorem onNet4_of_sameNet4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {g : List UInt8}
     (near : ∃ a, (hostOf c e4 e6 g4 g6).local4 a = true ∧ sameNet4 (hostOf c e4 e6 g4 g6) a g = true) :
     (hostOf c e4 e6 g4 g6).onNet4 g = true := by
-  obtain ⟨a, own, net⟩ := near
-  rw [hostOf_local4, List.any_eq_true] at own
-  obtain ⟨e, inside, is⟩ := own
+  obtain ⟨a, -, net⟩ := near
   unfold sameNet4 at net
-  rw [hostOf_mask4] at net
-  cases first : e4.find? (fun e => a == natBytes 4 e.address.val) with
-  | none => exact absurd is (List.find?_eq_none.mp first e inside)
-  | some f =>
-    rw [first] at net
-    have named : a = natBytes 4 f.address.val := by simpa using List.find?_some first
+  rw [hostOf_masks4, List.any_map, List.any_eq_true] at net
+  obtain ⟨f, chosen, net⟩ := net
+  obtain ⟨inside, is⟩ := List.mem_filter.mp chosen
+  · have named : a = natBytes 4 f.address.val := by simpa using is
     subst named
     show ((e4.map fun e => (e.address, e.«prefix»)).any _) = true
     rw [List.any_map, List.any_eq_true]
-    refine ⟨f, List.mem_of_find?_eq_some first, ?_⟩
+    refine ⟨f, inside, ?_⟩
     simp only [Function.comp_apply, beq_iff_eq] at net ⊢
     have small : be32 g 0 < 2 ^ 32 := by
       unfold be32 beNat

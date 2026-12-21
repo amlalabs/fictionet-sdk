@@ -46,36 +46,35 @@ theorem hostOf_withTaken4 (free : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.va
   have broadcastOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).broadcast4 =
       (hostOf c e4 e6 g4 g6).broadcast4 := by
     funext a; simp [hostOf, RfcFormIpReading.ipHostOf, withTaken4]
-  have maskOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).mask4 =
-      fun a => if a == natBytes 4 d.val then BitVec.allOnes 32 else (hostOf c e4 e6 g4 g6).mask4 a := by
+  have maskOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).masks4 =
+      fun a => if a == natBytes 4 d.val then [BitVec.allOnes 32] else (hostOf c e4 e6 g4 g6).masks4 a := by
     funext a
     simp only [hostOf, RfcFormIpReading.ipHostOf, withTaken4, List.map_append, List.map_cons, List.map_nil,
-      List.find?_append]
+      List.filter_append]
     by_cases same_ : a = natBytes 4 d.val
     · subst same_
-      have none_ : (e4.map fun e => (e.address, e.«prefix»)).find? (fun e => natBytes 4 d.val == natBytes 4 e.1.val) =
-          none := by
-        rw [List.find?_eq_none]
+      have none_ : (e4.map fun e => (e.address, e.«prefix»)).filter (fun e => natBytes 4 d.val == natBytes 4 e.1.val) =
+          [] := by
+        rw [List.filter_eq_nil_iff]
         intro e inside
         have := free
         simp only [hostOf, RfcFormIpReading.ipHostOf, List.any_eq_false] at this
         exact this e inside
       rw [none_]
-      simp only [beq_self_eq_true, List.find?_cons_of_pos, Option.none_or, ↓reduceIte]
+      simp only [beq_self_eq_true, List.filter_cons_of_pos, List.filter_nil, List.nil_append, ↓reduceIte,
+        List.map_cons, List.map_nil]
       rfl
     · have other : (a == natBytes 4 d.val) = false := beq_eq_false_iff_ne.mpr same_
       rw [other]
-      cases (e4.map fun e => (e.address, e.«prefix»)).find? (fun e => a == natBytes 4 e.1.val) with
-      | some _ => rfl
-      | none => simp [other]
+      simp [other]
   have netOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).onNet4 =
       fun a => (hostOf c e4 e6 g4 g6).onNet4 a || BitVec.ofNat 32 (be32 a 0) == d.bv := by
     funext a
     simp [hostOf, RfcFormIpReading.ipHostOf, withTaken4, show RfcFormIpReading.ipMask4 32 = BitVec.allOnes 32 from rfl]
     rw [show (4294967295#32 : BitVec 32) = BitVec.allOnes 32 from rfl, BitVec.and_allOnes]
   have split (x y : HostConfig)
-      (rest : y = { x with local4 := y.local4, broadcast4 := y.broadcast4, mask4 := y.mask4, onNet4 := y.onNet4 })
-      (l : x.local4 = y.local4) (b : x.broadcast4 = y.broadcast4) (m : x.mask4 = y.mask4)
+      (rest : y = { x with local4 := y.local4, broadcast4 := y.broadcast4, masks4 := y.masks4, onNet4 := y.onNet4 })
+      (l : x.local4 = y.local4) (b : x.broadcast4 = y.broadcast4) (m : x.masks4 = y.masks4)
       (n : x.onNet4 = y.onNet4) : x = y := by
     rw [rest, ← l, ← b, ← m, ← n]
   refine split _ _ ?_ localOf broadcastOf ?_ netOf

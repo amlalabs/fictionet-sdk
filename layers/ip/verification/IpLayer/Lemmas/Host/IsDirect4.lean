@@ -5,7 +5,7 @@ import IpLayer.Lemmas.Pmtu
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
-This file: `hostOf_mask4`, `is_direct4_taken_spec`, `is_direct4_spec`, `redirOf`, `PathsInv`, `pathsInv_initial`, and more. -/
+This file: `hostOf_masks4`, `is_direct4_taken_spec`, `is_direct4_spec`, `redirOf`, `PathsInv`, `pathsInv_initial`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -17,21 +17,20 @@ namespace IpLayerHost
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
-theorem hostOf_mask4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem hostOf_masks4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
-    (hostOf c e4 e6 g4 g6).mask4 a =
-      match e4.find? (fun e => a == natBytes 4 e.address.val) with
-      | some e => maskOf e.«prefix».val
-      | none => BitVec.allOnes 32 := by
+    (hostOf c e4 e6 g4 g6).masks4 a =
+      (e4.filter fun e => a == natBytes 4 e.address.val).map fun e => maskOf e.«prefix».val := by
   unfold hostOf RfcFormIpReading.ipHostOf
   dsimp only
-  induction e4 with
+  rw [List.filter_map, List.map_map]
+  rfl
+
+private theorem any_or_split {α : Type} (l : List α) (p q : α → Bool) :
+    l.any (fun x => p x || q x) = (l.any p || l.any q) := by
+  induction l with
   | nil => rfl
-  | cons x xs ih =>
-    simp only [List.map_cons, List.find?_cons]
-    cases a == natBytes 4 x.address.val with
-    | true => rfl
-    | false => exact ih
+  | cons x xs ih => simp only [List.any_cons, ih]; cases p x <;> cases q x <;> simp
 
 /-- On-link from any source: by RFC 1122 for an address the host holds, and by
 `takenDirect4` for one it only takes in. -/
@@ -87,46 +86,40 @@ theorem is_direct4_taken_spec
     exact Nat.mod_eq_of_lt (by omega)
   have hland : ∀ (x : U32) (m : BitVec 32), x.val.land m.toNat = (x.bv &&& m).toNat := by
     intro x m; rw [BitVec.toNat_and]; rfl
+  have hsrc : ∀ e : Cidr4, (natBytes 4 src.val == natBytes 4 e.address.val) = decide (e.address = src) := by
+    intro e
+    rw [Bool.eq_iff_iff]; simp only [beq_iff_eq, decide_eq_true_eq]
+    constructor
+    · intro h1; exact (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1)).symm
+    · intro h1; rw [h1]
   have hsameNet : (cfg.local4 (natBytes 4 src.val) && sameNet4 cfg (natBytes 4 src.val) (natBytes 4 dst.val)) =
-      match e4.find? (fun e => decide (e.address = src)) with
-      | some e => decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))
-      | none => false := by
-    have hfind : e4.find? (fun e => natBytes 4 src.val == natBytes 4 e.address.val) =
-        e4.find? (fun e => decide (e.address = src)) := by
-      congr 1; funext e
-      rw [Bool.eq_iff_iff]; simp only [beq_iff_eq, decide_eq_true_eq]
-      constructor
-      · intro h1; exact (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1)).symm
-      · intro h1; rw [h1]
+      e4.any (fun e => decide (e.address = src) &&
+        decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))) := by
     unfold sameNet4
-    rw [hostOf_local4, hostOf_mask4, hfind, hbe32, hbe32]
-    cases hf : e4.find? (fun e => decide (e.address = src)) with
-    | none =>
-      have hna : e4.any (fun e => natBytes 4 src.val == natBytes 4 e.address.val) = false := by
-        rw [List.any_eq_false]
-        intro e he
-        rw [List.find?_eq_none] at hf
-        have hne := hf e he
-        simp only [decide_eq_true_eq] at hne
-        simp only [beq_iff_eq]
-        intro h1; exact hne (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1)).symm
-      simp [hna]
-    | some e =>
-      have hmem := List.mem_of_find?_eq_some hf
-      have hpred := List.find?_some hf
-      simp only [decide_eq_true_eq] at hpred
-      have ha : e4.any (fun x => natBytes 4 src.val == natBytes 4 x.address.val) = true := by
-        rw [List.any_eq_true]; exact ⟨e, hmem, by rw [hpred]; exact beq_self_eq_true _⟩
-      rw [ha, Bool.true_and, hland, hland, ← hpred, Bool.eq_iff_iff]
-      simp only [beq_iff_eq, decide_eq_true_eq]
-      exact ⟨fun h1 => BitVec.eq_of_toNat_eq h1.symm, fun h1 => congrArg BitVec.toNat h1.symm⟩
+    rw [hostOf_local4, hostOf_masks4, hbe32, hbe32, List.any_map, List.any_filter]
+    simp only [Function.comp_apply, hsrc]
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq, beq_iff_eq]
+    constructor
+    · rintro ⟨-, e, inside, same, net⟩
+      refine ⟨e, inside, same, ?_⟩
+      rw [hland, hland, ← same] at net
+      exact BitVec.eq_of_toNat_eq net.symm
+    · rintro ⟨e, inside, same, net⟩
+      refine ⟨⟨e, inside, same⟩, e, inside, same, ?_⟩
+      rw [hland, hland, ← same]; exact congrArg BitVec.toNat net.symm
   have hdirect_eq : direct4 cfg (natBytes 4 src.val) (natBytes 4 dst.val) =
       (decide (src.val / 2 ^ 16 = 0xa9fe) || decide (dst.val / 2 ^ 16 = 0xa9fe) ||
        decide (dst = core.num.U32.MAX) || decide (dst = 0#u32) || decide (dst.val / 2 ^ 28 = 14) ||
-       isDirect4Loop src dst false e4) := by
+       e4.any (isDirect4Hit src dst)) := by
     unfold direct4 connected4 broadcastTo4
-    rw [hls, hld, hlim, hz4, hmc4, hbc4, hsameNet, isDirect4Loop_eq]
-    simp only [Bool.not_false, Bool.true_and]
+    rw [hls, hld, hlim, hz4, hmc4, hbc4, hsameNet]
+    have split_ : e4.any (isDirect4Hit src dst) =
+        (e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
+          e4.any (fun e => decide (e.address = src) &&
+            decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)))) := by
+      unfold isDirect4Hit; exact any_or_split _ _ _
+    rw [split_]
     cases decide (src.val / 2 ^ 16 = 0xa9fe) <;>
     cases decide (dst.val / 2 ^ 16 = 0xa9fe) <;>
     cases decide (dst = core.num.U32.MAX) <;>
@@ -134,7 +127,6 @@ theorem is_direct4_taken_spec
     cases decide (dst.val / 2 ^ 28 = 14) <;>
     cases e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) <;>
     simp only [Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true]
-    rfl
   rw [hdirect_eq]
   unfold Host.is_direct4
   step as ⟨shs, hshs⟩
@@ -175,8 +167,8 @@ theorem is_direct4_taken_spec
       hcond_eq ▸ hfast_f
     simp only [hfast, hfast_rhs, Bool.false_or, href, bind_ok]
     obtain ⟨own, loopRun, meaning⟩ := ok_of_spec
-      (is_direct4_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false false (by simp))
-    have same : own = isDirect4Loop src dst false e4 := by simpa [e4] using meaning
+      (is_direct4_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false (by simp))
+    have same : own = e4.any (isDirect4Hit src dst) := by simpa [e4] using meaning
     obtain ⟨held, holds, heldIs⟩ := ok_of_spec (holds4_spec mem h s4 href hle src)
     obtain ⟨near, net, nearIs⟩ := ok_of_spec (on_arrival_net_eq mem h s4 href hle dst)
     change held = e4.any _ at heldIs
@@ -317,7 +309,7 @@ theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (src dst : List UInt8) :
     direct4 (hostOf c e4 e6 g4 g6) src dst = direct4 (hostOf c e4 [] [] []) src dst := by
   unfold direct4 connected4 sameNet4 broadcastTo4
-  simp only [hostOf_local4, hostOf_broadcast4, hostOf_mask4]
+  simp only [hostOf_local4, hostOf_broadcast4, hostOf_masks4]
 
 theorem next_hop4_for_at_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

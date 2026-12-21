@@ -580,3 +580,55 @@ fn a_gateway_taken_in_is_not_followed() {
     ip.host.keep_redirect4(100, learned);
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
 }
+
+/// RFC 1122 3.3.1.1: the destination is on a connected network when it
+/// matches the source under the source's address mask, and an address held
+/// with two masks has both. With 10.0.0.2 held under /24 and /8, 10.5.0.1 is
+/// on-link from 10.0.0.2, whichever entry comes first. From 10.0.0.3 (only
+/// /24), and to the net of another address, the datagram goes through the
+/// gateway (Linux sends both directly; DEVIATIONS.md).
+#[test]
+fn every_mask_of_the_source_counts() {
+    let gw = 0x0a00_00fe;
+    let hop = |held: &[Cidr4], from: u32, to: u32| {
+        let limits = Limits::new(1500, 1504);
+        let mut c = Config::new(1500);
+        c.gateway4 = gw;
+        let ip = Ip::build(c, &limits, heap(&limits), held, &[], &[], &[]).expect("built");
+        ip.host.next_hop4_for_at(from, to, 0, 0)
+    };
+    let (a24, b24) = (
+        Cidr4 {
+            address: 0x0a00_0002,
+            prefix: 24,
+        },
+        Cidr4 {
+            address: 0x0a00_0003,
+            prefix: 24,
+        },
+    );
+    let a8 = Cidr4 {
+        address: 0x0a00_0002,
+        prefix: 8,
+    };
+    let c24 = Cidr4 {
+        address: 0xc0a8_0102,
+        prefix: 24,
+    };
+    assert_eq!(hop(&[a24, b24], 0x0a00_0002, 0x0a05_0001), Some(gw));
+    assert_eq!(
+        hop(&[a24, b24, a8], 0x0a00_0002, 0x0a05_0001),
+        Some(0x0a05_0001)
+    );
+    assert_eq!(
+        hop(&[a8, a24, b24], 0x0a00_0002, 0x0a05_0001),
+        Some(0x0a05_0001)
+    );
+    assert_eq!(hop(&[a24, b24, a8], 0x0a00_0003, 0x0a05_0001), Some(gw));
+    assert_eq!(hop(&[a24, b24, a8], 0x0a00_0002, 0x0b00_0001), Some(gw));
+    assert_eq!(hop(&[a24, b24, c24], 0x0a00_0002, 0xc0a8_0132), Some(gw));
+    assert_eq!(
+        hop(&[a24, b24, c24], 0xc0a8_0102, 0xc0a8_0132),
+        Some(0xc0a8_0132)
+    );
+}

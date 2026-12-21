@@ -1391,9 +1391,10 @@ impl<M: Memory> Host<M> {
     /// (RFC 1122 section 3.3.1.1, RFC 3927 sections 2.6.2 and 2.7): link-local
     /// source or destination (`169.254/16`), limited broadcast, zero
     /// broadcast, multicast, directed broadcast of any configured prefix, or
-    /// matching `source`'s own prefix mask. An address the host only takes
-    /// in under `any_ip` has no mask: from it, itself and every address on a
-    /// network of the host are on-link.
+    /// matching `source` under the mask of any entry of `source`; an address
+    /// held with two masks has both. An address the host only takes in under
+    /// `any_ip` has no mask: from it, itself and every address on a network
+    /// of the host are on-link.
     #[cold]
     #[inline(never)]
     #[must_use]
@@ -1408,22 +1409,14 @@ impl<M: Memory> Host<M> {
         }
         let addresses = self.v4.as_ref();
         let mut at = 0;
-        let mut matched_src = false;
         let mut direct = false;
         while (at < self.v4_len) & !direct {
             let cidr = addresses[at];
             let mask = mask4(cidr.prefix);
-            if cidr.prefix < 31 {
-                let bcast = (cidr.address & mask) | !mask;
-                if bcast == destination {
-                    direct = true;
-                }
-            }
-            if !direct && !matched_src && cidr.address == source {
-                matched_src = true;
-                if (cidr.address & mask) == (destination & mask) {
-                    direct = true;
-                }
+            let bcast = (cidr.prefix < 31) & (((cidr.address & mask) | !mask) == destination);
+            let net = (cidr.address == source) & ((cidr.address & mask) == (destination & mask));
+            if bcast | net {
+                direct = true;
             }
             at += 1;
         }

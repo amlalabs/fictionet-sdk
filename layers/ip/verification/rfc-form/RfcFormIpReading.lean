@@ -113,10 +113,7 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize)
   upper6 := fun n => decide (n ≠ 58 ∧ n ≠ 50 ∧ n ≠ 51)
   upperHeader := fun n => if n = 58 then 4 else if n = 17 then 8 else if n = 6 then 20 else 0
   knownOption6 := fun _ => false
-  mask4 := fun a =>
-    match e4.find? (fun e => a == natBytes 4 e.1.val) with
-    | some e => ipMask4 e.2.val
-    | none => BitVec.allOnes 32
+  masks4 := fun a => (e4.filter fun e => a == natBytes 4 e.1.val).map fun e => ipMask4 e.2.val
   onNet4 := fun a => e4.any (fun e =>
     (BitVec.ofNat 32 (be32 a 0) &&& ipMask4 e.2.val) == (e.1.bv &&& ipMask4 e.2.val))
   onLink6 := fun a => held.any (fun e =>
@@ -194,10 +191,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   upper6 := fun n => decide (n ≠ 58 ∧ n ≠ 50 ∧ n ≠ 51)
   upperHeader := fun n => if n = 58 then 4 else if n = 17 then 8 else if n = 6 then 20 else 0
   knownOption6 := fun _ => false
-  mask4 := fun a =>
-    match e4.find? (fun e => a == natBytes 4 e.1.val) with
-    | some e => ipMask4 e.2.val
-    | none => BitVec.allOnes 32
+  masks4 := fun a => (e4.filter fun e => a == natBytes 4 e.1.val).map fun e => ipMask4 e.2.val
   onNet4 := fun a => e4.any (fun e =>
     (BitVec.ofNat 32 (be32 a 0) &&& ipMask4 e.2.val) == (e.1.bv &&& ipMask4 e.2.val))
   onLink6 := fun a => e6.any (fun e =>

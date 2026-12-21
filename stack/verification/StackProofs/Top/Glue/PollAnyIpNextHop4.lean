@@ -41,11 +41,11 @@ theorem direct4_takingSource (cfg : HostConfig) {source destination : U32} (conn
     simp [hostConfigTaking, TakenAddress.names4]
   have net : sameNet4 (hostConfigTaking cfg { v4 := some source, connected }) (natBytes 4 source.val)
       (natBytes 4 destination.val) = (connected || decide (source = destination)) := by
-    have mask : (hostConfigTaking cfg { v4 := some source, connected }).mask4 (natBytes 4 source.val) =
-        if connected then 0#32 else BitVec.allOnes 32 := by
+    have mask : (hostConfigTaking cfg { v4 := some source, connected }).masks4 (natBytes 4 source.val) =
+        [if connected then 0#32 else BitVec.allOnes 32] := by
       simp [hostConfigTaking, TakenAddress.names4]
     unfold sameNet4
-    rw [mask, word, word]
+    rw [mask, List.any_cons, List.any_nil, Bool.or_false, word, word]
     cases connected with
     | true => simp [Nat.land]
     | false =>
