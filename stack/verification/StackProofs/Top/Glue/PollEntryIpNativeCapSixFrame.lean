@@ -105,6 +105,10 @@ theorem ip_end_slot_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     Ip.end_slot mem (withSixLimIp s x lim) at_ now =
       Std.bind (Ip.end_slot mem s at_ now) (fun r => ok (withSixLimIp r x lim)) := by
   unfold Ip.end_slot
+  obtain ⟨c, hc⟩ : ∃ c, (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok c := by
+    split <;> exact ⟨_, rfl⟩
+  simp only [call_time_eq, Std.bind_assoc, bind_ok]
+  rw [show (withSixLimIp s x lim).host.now = s.host.now from rfl, hc, bind_ok, bind_ok]
   frame_steps
   · apply bind_congr_sixLim (wrap := fun r => withSixLimHost r x lim)
     · apply v4_timed_out_sixLim_eq mem (x := x) (lim := lim); rfl
@@ -140,6 +144,7 @@ private theorem ip_end_slot_count_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : Usize} {now : U64}
     (h : Ip.end_slot mem s at_ now = ok s') : s'.reasm.count = s.reasm.count := by
   unfold Ip.end_slot at h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h

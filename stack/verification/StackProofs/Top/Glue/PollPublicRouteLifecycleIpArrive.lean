@@ -461,10 +461,15 @@ theorem ip_arrive_keeps_installed_routes {R MB : Usize}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1Same : SameInstalledRoutes ip.host h1 := by
+        split at hh1
+        · have hr := host_set_now_keeps_installed_routes hh1; exact hr
+        · cases Library.ok_inj hh1; exact SameInstalledRoutes.refl _
       unfold v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact SameInstalledRoutes.refl _
+      | none => cases (Library.ok_pair_inj ha).2; exact h1Same
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -475,20 +480,20 @@ theorem ip_arrive_keeps_installed_routes {R MB : Usize}
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact SameInstalledRoutes.refl _
-          | false => cases (Library.ok_pair_inj ha).2; exact SameInstalledRoutes.refl _
+            cases (Library.ok_pair_inj ha).2; exact h1Same
+          | false => cases (Library.ok_pair_inj ha).2; exact h1Same
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => have hr := v4_fragment_keeps_installed_routes ha; exact hr
+          | true => have hr := v4_fragment_keeps_installed_routes ha; exact h1Same.trans hr
           | false =>
             obtain ⟨⟨_, _⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold v4.deliver at hdel
             split at hdel
-            · have hr := v4_icmp_keeps_installed_routes hdel; exact hr
+            · have hr := v4_icmp_keeps_installed_routes hdel; exact h1Same.trans hr
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact SameInstalledRoutes.refl _
+              cases (Library.ok_pair_inj hdel).2; exact h1Same
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1Same : SameInstalledRoutes ip.host h1 := by

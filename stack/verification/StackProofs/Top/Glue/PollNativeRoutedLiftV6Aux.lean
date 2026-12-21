@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftV6Timeout
+import IpLayer.Top.LaterClock
 
 /-! Exact IPv6 end-slot expiry while preserving the active IPv4 Redirect. -/
 
@@ -73,7 +74,7 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
   have hrun_eq : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 } := by
     have hrun0 := post.run
     unfold Ip.end_slot at hrun0 ⊢
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt] at hrun0 ⊢
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok] at hrun0 ⊢
     obtain ⟨sl0, hsl0, hrun0⟩ := Library.bind_ok_inv hrun0; rw [hsl0, bind_ok]
     obtain ⟨b0, hb0, hrun0⟩ := Library.bind_ok_inv hrun0; rw [hb0, bind_ok]
     by_cases hc : (b0 && (sl0.head > 0#usize)) = true

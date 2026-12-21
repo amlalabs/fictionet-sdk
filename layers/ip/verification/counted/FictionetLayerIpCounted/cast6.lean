@@ -58,7 +58,11 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
   | fictionet_interface_packets.ToIp.Packet ii =>
     match ii with
     | fictionet_interface_packets.IpInput.Ipv4 bytes link =>
-      v4.arrive memoryMemoryInst self now1 link bytes
+      let h ←
+        if self.host.routes4_len != 0#usize
+        then Host.set_now memoryMemoryInst self.host now1
+        else _root_.Counted.C.pure self.host
+      v4.arrive memoryMemoryInst { self with host := h } now1 link bytes
     | fictionet_interface_packets.IpInput.Ipv6 bytes multicast =>
       let h ←
         if self.host.routes6_len != 0#usize
@@ -122,8 +126,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (below : fictionet_interface_packets.ToIp (Slice Std.U8))  :
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below) (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below) := by
   have := @fictionet_core.Counted.layer.call_time.up
-  have := @fictionet_layer_ip.Counted.v4.arrive.up
   have := @fictionet_layer_ip.Counted.Host.set_now.up
+  have := @fictionet_layer_ip.Counted.v4.arrive.up
   have := @fictionet_layer_ip.Counted.cast6.up
   have := @fictionet_layer_ip.Counted.v6.arrive.up
   have := @fictionet_layer_ip.Counted.Ip.address6.up
@@ -149,8 +153,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (below : fictionet_interface_packets.ToIp (Slice Std.U8))  :
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below) (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below) := by
   have := @fictionet_core.Counted.layer.call_time.down
-  have := @fictionet_layer_ip.Counted.v4.arrive.down
   have := @fictionet_layer_ip.Counted.Host.set_now.down
+  have := @fictionet_layer_ip.Counted.v4.arrive.down
   have := @fictionet_layer_ip.Counted.cast6.down
   have := @fictionet_layer_ip.Counted.v6.arrive.down
   have := @fictionet_layer_ip.Counted.Ip.address6.down

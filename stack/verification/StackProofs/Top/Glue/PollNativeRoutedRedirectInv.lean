@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
+import IpLayer.Top.LaterClock
 
 /-! Routed native IPv4 Redirect invariant, first-hop bridge, and static-route
 rerouting relation over arbitrary installed IPv4 routes, including zero or
@@ -123,7 +124,7 @@ theorem IpNativeRoutedInv.with_set_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s 
   let h' : StackHost R MB :=
     { s.host with last4 := p4, last6 := p6, now := callNow now, last4_until := u4, last6_until := u6 }
   have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by
-    unfold Host.set_now; rw [hct, bind_ok]
+    unfold Host.set_now; rw [hct, bind_ok, IpLayerHost.later_clock_of_le hle, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]
   have hinvNow := hinv.with_now hle hlt

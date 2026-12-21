@@ -36,10 +36,7 @@ theorem ReasmNamed6.expire_key (named : ReasmNamed6 ip) {key : reasm.Key} {now :
   swap
   · rw [← Library.ok_inj run]; exact ⟨named, rfl⟩
   unfold Ip.end_slot at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
   obtain ⟨cfg, life, protocol, table, six, inv, stored, none⟩ := named

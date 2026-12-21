@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeOrderedExpireTimedOut
+import IpLayer.Top.LaterClock
 
 /-! All three native IPv4 expiry call sites wired to the single shared ordered
 `v4.timed_out` witness (`native_v4_timed_out_ordered`) with zero
@@ -114,7 +115,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
     have hrun_end : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 } := by
       have hto_run : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_post.run
       have hv4' : sl.key.version = .V4 := hv4
-      unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+      unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
       refine ord_site_bind hslot_ok (ord_site_bind hb1_ok ?_)
       have hcond : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
       simp only [hcond, ↓reduceIte, hv4']
@@ -193,7 +194,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
       · exact Or.inr hrab
     refine ⟨h1, r1, [], .configuredExpire4 eff.val k [], {
       run := by
-        unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+        unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
         refine ord_site_bind hslot_ok (ord_site_bind hb1_ok ?_)
         simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
         exact ord_site_bind hfree_post.ok_eq rfl

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollLowerStepReplay
 import LinkLayer.Lemmas.NoHangs.PrepareNone
 import LinkLayer.Lemmas.NoHangs.RestTimers
 import LinkLayer.Top.Deps.Wrap
+import IpLayer.Top.LaterClock
 
 /-! Fixed-point conditions for the native Link/IP prepare at a poll tick. -/
 
@@ -177,7 +178,7 @@ theorem IpPrepareQuietAt.of_settled_clock {ip : StackDriven.IpState R MB} {tick 
     simp only [Machines.callNow_val, min_assoc, min_self]
   have routeClock : Host.set_now (ipMem R MB) ip.host ip.host.now = ok ip.host := by
     unfold Host.set_now
-    rw [Machines.call_time_eq, clamped, Std.bind_ok]
+    rw [Machines.call_time_eq, clamped, Std.bind_ok, IpLayerHost.later_clock_of_le (le_refl _), Std.bind_ok]
     simp only [not_le_of_gt cached4, not_le_of_gt cached6, ↓reduceIte, bind_ok, uncurry_apply_pair]
   have pathClock : Host.path_mtu_clock (ipMem R MB) ip.host ip.host.now = ok ip.host := by
     rw [IpLayerPmtu.path_mtu_clock_eq]

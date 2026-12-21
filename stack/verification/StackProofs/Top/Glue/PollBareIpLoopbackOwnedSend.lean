@@ -326,7 +326,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   have deliveredByStack : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) afterSend.stack
       final frame = ok (afterSend.stack, delivered) :=
     bare_ip_loopback_deliver_udp afterSend.stack final frame packet d receivedUdp framing ihl receiveFits
-      dueCurrent ipTake specificDst takeUdp
+      dueCurrent (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
   have afterNow : afterSend.now = stamp := by rw [nextFrame]; exact now
   have afterChanged : afterSend.changed = false := by rw [nextFrame]; exact unchanged
   have afterMedium : afterSend.stack.link.medium = .Ip := by rw [nextFrame]; exact medium

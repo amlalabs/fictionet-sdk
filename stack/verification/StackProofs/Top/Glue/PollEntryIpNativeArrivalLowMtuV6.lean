@@ -67,7 +67,7 @@ theorem ipNativeEvolved_onTime_of_own_drop
 /-- Exact low-MTU (`68..575`) native IPv6 packet arrival on `IpNativeEvolvedAt`
 under `IpEvolvedArriveReady`, covering both unaddressed drops and multicast-
 accepted delivery/ICMPv6/fragmentation/reassembly/held/refusal paths without
-requiring any extra clock premise beyond `ready.monoRoutes`. -/
+any extra clock premise. -/
 theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -109,18 +109,16 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         have hv : s.host.routes6_len.val = 0 := by rw [← hr6_len, hr6]; rfl
         have : s.host.routes6_len = 0#usize := UScalar.eq_of_val_eq hv; simp [this]
       exact ⟨s.host, by simp [hr6z], atSt.inv, by rw [hclk, callNow_val], id, Or.inl ⟨rfl, rfl⟩⟩
-    · have hle : s.host.now.val ≤ (callNow now).val := by
-        rcases ready.monoRoutes with ⟨_, hr6e⟩ | hle; exact absurd hr6e hr6; exact hle
-      have hr6nz : (s.host.routes6_len != 0#usize) = true := by
+    · have hr6nz : (s.host.routes6_len != 0#usize) = true := by
         have hpos : 0 < r6.length := List.length_pos_iff.mpr hr6
         have hne : s.host.routes6_len ≠ 0#usize := fun hz => by rw [hz] at hr6_len; change r6.length = 0 at hr6_len; omega
         simpa using hne
       have hcn_lt : (callNow now).val < U64.max := by rw [callNow_val]; omega
       have hcn_id : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-      obtain ⟨h0, hset_ok, h0_now, _, _, hinv0⟩ := atSt.inv.with_set_now (callNow now) (by rw [hcn_id]; exact hle)
-      have h0_val : h0.now.val = t := by rw [h0_now, hcn_id, hclk, callNow_val]; rw [callNow_val] at hle; omega
+      obtain ⟨h0, hset_ok, h0_now, _, _, hinv0⟩ := atSt.inv.with_set_now_later (callNow now)
+      have h0_val : h0.now.val = t := by rw [h0_now, hcn_id, hclk, callNow_val]
       exact ⟨h0, by simp only [hr6nz, ↓reduceIte]; exact hset_ok, hinv0, by rw [h0_val, hclk, callNow_val]; omega,
-        fun hlo => native_leftOwed_of_set_now hset_ok hle hcn_lt hlo, Or.inr h0_val⟩
+        fun hlo => native_leftOwed_of_set_now hset_ok hcn_lt hlo, Or.inr h0_val⟩
   have hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z := fun e he ⟨n, z, hf⟩ => by
     have := (ipNativeEvolvedRuns_specInv atSt.runsInit).2 e.1 e.2 n z he hf
     rw [atSt.inv.heldNone] at this; simp at this
@@ -157,7 +155,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
-      ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv (by omega) now ready.monoRoutes (hleft0 hfits),
+      ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv (by omega) now (hleft0 hfits),
       es', controlOnly_of_nativeEvolvedAt atSt' (by rw [groups4, groups6]; exact hctrl6), by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `.normal ev` + optional `AgedRun6`/`SilentStep6Native`, `Up`, or `Held`)
     left

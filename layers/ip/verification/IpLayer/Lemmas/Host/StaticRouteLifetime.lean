@@ -14,22 +14,24 @@ namespace IpLayerHost
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- Updating the clock frames the route tables. It invalidates each cached
-next hop at that cache's deadline, using the requested time for the check. -/
+/-- Updating the clock frames the route tables. The clock keeps the later of its time and the
+call's. It invalidates each cached next hop at that cache's deadline, using the requested time for
+the check. -/
 theorem set_now_route_cache_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
     Host.set_now mem h now = ok
       { h with
-        now := callNow now
+        now := if callNow now > h.now then callNow now else h.now
         last4 := if h.last4_until ≤ now then (0#u32, none) else h.last4
         last4_until := if h.last4_until ≤ now then core.num.U64.MAX else h.last4_until
         last6 := if h.last6_until ≤ now then (0#u128, 0#u128, none) else h.last6
         last6_until := if h.last6_until ≤ now then core.num.U64.MAX else h.last6_until } := by
   unfold Host.set_now
   rw [call_time_eq, bind_ok]
-  by_cases due4 : h.last4_until ≤ now <;> by_cases due6 : h.last6_until ≤ now <;>
-    simp only [due4, due6, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
+  by_cases later : callNow now > h.now <;>
+    by_cases due4 : h.last4_until ≤ now <;> by_cases due6 : h.last6_until ≤ now <;>
+    simp only [later, due4, due6, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
 
 private structure ExpiryMinimum6 (rows : List routes.Route6) (now bound expiry : U64) : Prop where
   leBound : expiry.val ≤ bound.val

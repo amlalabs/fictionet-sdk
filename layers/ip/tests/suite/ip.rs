@@ -1799,6 +1799,61 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     assert!(matches!(arrive6(&mut l, &pkt6), Arrival::Up(_)));
 }
 
+/// Under `any_ip`, a static route that has expired by the arrival's time
+/// takes no datagram: the route is read at the time the datagram arrives,
+/// on IPv4 as on IPv6.
+#[test]
+fn any_ip_takes_nothing_through_an_expired_route() {
+    let mut l = layer_with(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
+    let remote_v4 = 0xc633_6405;
+    let pkt4 = v4(17, YOU, remote_v4, b"hello");
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: 2000,
+    }));
+    let remote_v6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
+    let pkt6 = v6(17, YOU6, remote_v6, b"hello6");
+    assert!(l.host.add_route6(Route6 {
+        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+        prefix_len: 48,
+        gateway: ME6,
+        expires_at: 2000,
+    }));
+    let at4 = |l: &mut Ip<Heap>, now: u64| {
+        matches!(
+            l.arrive(
+                now,
+                ToIp::Packet(IpInput::Ipv4 {
+                    bytes: &pkt4,
+                    link: LinkCast::Unicast,
+                }),
+            ),
+            Arrival::Up(_)
+        )
+    };
+    let at6 = |l: &mut Ip<Heap>, now: u64| {
+        matches!(
+            l.arrive(
+                now,
+                ToIp::Packet(IpInput::Ipv6 {
+                    bytes: &pkt6,
+                    multicast: false,
+                }),
+            ),
+            Arrival::Up(_)
+        )
+    };
+    assert!(at4(&mut l, 1000), "IPv4 through a live route");
+    assert!(at6(&mut l, 1000), "IPv6 through a live route");
+    assert!(!at4(&mut l, 3000), "IPv4 through an expired route");
+    assert!(!at6(&mut l, 3000), "IPv6 through an expired route");
+}
+
 /// Under `any_ip`, a host that takes a datagram for an address it does not
 /// hold, because the address's route points at one of its own, answers
 /// from that address: the reply's next hop is the peer on the host's own

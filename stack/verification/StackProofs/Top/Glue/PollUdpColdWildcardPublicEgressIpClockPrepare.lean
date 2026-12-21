@@ -52,6 +52,7 @@ private theorem expire_route6Part {s s' : StackDriven.IpState R MB} {now : U64}
         split at ended
         · unfold Ip.end_slot at ended
           obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
+          obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
           obtain ⟨slot, _, ended⟩ := Library.bind_ok_inv ended
           obtain ⟨_, _, ended⟩ := Library.bind_ok_inv ended
           obtain ⟨h1, reported, ended⟩ := Library.bind_ok_inv ended

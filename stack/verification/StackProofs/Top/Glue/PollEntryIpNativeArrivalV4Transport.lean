@@ -41,16 +41,17 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
   cases parsed with
   | none => exact ipNativeEvolvedAt_arrive_v4_malformed now p link atSt taken
   | some header =>
+    obtain ⟨s1, q1, pre, hsetOk, hs1Eq, _, hinv1, hq1Reasm, _, hpreCase⟩ := ipNativeEvolvedAt_v4_enter now atSt
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     let cfg := hostOf c e4 e6 st.groups4 st.groups6
     have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-    have cfg576 := atSt.inv.cfgOk.liftConfigOk_576 (show c.mtu.val < 576 by rwa [mtu])
-    obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
+    have cfg576 := hinv1.cfgOk.liftConfigOk_576 (show c.mtu.val < 576 by rwa [mtu])
+    obtain ⟨addresses, read, bound, same⟩ := hinv1.addr4
     obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ :=
       info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
-        atSt.inv.groups4Len atSt.inv.groups4Take
+      (addressed4_none_taken (ipMem R MB) rfl cfg576 s1.host rfl hinv1.cfgEq hinv1.routes4Take plain4 hinv1.addr4 hinv1.addr6
+        hinv1.groups4Len hinv1.groups4Take
         header.source header.destination link)
     have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link
@@ -80,7 +81,7 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     have packetWire : wire packet.val = datagram4 (wire p.val) := by
       rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
     obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6
-      cfg576 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
+      cfg576 s1.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
       transport packetWire head total src dst tos nonNot nonAcquiring addressed576 castSpec.2.1 castSpec.2.2.1
     obtain ⟨specific, interfaces, readback576⟩ := delivery.received
     have readback : Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces := by
@@ -92,11 +93,12 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     let record := received4 cfg (wire p.val) (castOf link) specific interfaces
     let out : FictionetSpec.Ip.Host.Upward := .transport (v4Protocol (wire p.val)) record
     let ev : IpEvolvedEv := .normal (.recv4 (wire p.val) (castOf link) out)
-    have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s) := by
+    have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s1) := by
       dsimp only [ipTakes]
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
       dsimp only
+      rw [hsetOk, bind_ok, ← hs1Eq]
       unfold v4.arrive
       rw [taken, bind_ok]
       dsimp only
@@ -106,33 +108,26 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
       unfold v4.deliver
       simp only [nonIcmp, ↓reduceIte, trim, bind_ok, delivery.run]
       rfl
-    have step : Whole.Step cfg ipChoices st.q (.recv4 (wire p.val) (castOf link) out) st.q :=
+    have step : Whole.Step cfg ipChoices q1 (.recv4 (wire p.val) (castOf link) out) q1 :=
       ⟨Or.inl ⟨taken_source_route_allowed taken, Or.inl (Recv4TransportFields.spec {
         accepted := ⟨wellFormed, whole, addressed, clean⟩, protocol_eq := rfl, protocol_ne_icmp := transport
         upper := by simp [cfg, hostOf, RfcFormIpReading.ipHostOf, transport]
         dest_spec := specific, interfaces := interfaces, spec_dest := readback.spec_dest
         interface_addresses := readback.interface_addresses, received := rfl }),
         fun icmp => transport icmp.1, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
-    have runs := atSt.snoc_normal step (by intro impossible; cases impossible)
-    have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
     have readUp : ReadUp4 up (.upward out) := ⟨protocol, readback.read⟩
-    have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev])
-        (h ++ .below (.Packet (.Ipv4 p link)) :: answer a) :=
-      kept_native_evolved_append runsInit atSt.kept
-        (by simp [ipEvolvedBelow, ev, tookBelow, a, answer, RfcFormIpReading.ipReading, Whole.whole,
+    have aged1 : q1.aged = s1.host.now.val := by
+      rcases hpreCase with ⟨_, rfl, rfl⟩ | ⟨_, _, _, hs1n, hq1ag, _, _⟩
+      · exact atSt.aged
+      · rw [hq1ag, hs1n]
+    obtain ⟨arrived, atTime, onTime⟩ := ipNativeEvolvedAt_v4_entered_untimed
+      (xs := .below (.Packet (.Ipv4 p link)) :: answer a) atSt hinv1 hpreCase hinv1 hq1Reasm rfl aged1
+      step (by intro impossible; cases impossible) rfl
+      (by simp [ipEvolvedBelow, tookBelow, a, answer, RfcFormIpReading.ipReading, Whole.whole,
           Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev])
-        (by simp [ipEvolvedAbove, ev, tookAbove, a, answer, Whole.whole, Machines.Rfc.ofSteps])
-        (.cons (readUp4_to_reading _ _ readUp) .nil)
-        (by simp [ipEvolvedDown, ev, downs, a, answer, Whole.whole, Machines.Rfc.ofSteps])
-    have arrived : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [ev])
-        (h ++ .below (.Packet (.Ipv4 p link)) :: answer a) st :=
-      { atSt with runs := runs, kept := kept
-                  now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }
-    have atTime : r.At (r.clock l now) [ev] := fun x mem _ time => by
-      rw [List.mem_singleton] at mem
-      rw [mem] at time
-      cases time
+      (by simp [ipEvolvedAbove, tookAbove, a, answer, Whole.whole, Machines.Rfc.ofSteps])
+      (.cons (readUp4_to_reading _ _ readUp) .nil)
+      (by simp [ipEvolvedDown, downs, a, answer, Whole.whole, Machines.Rfc.ofSteps])
     have positive : 0 < dg.packet.length := by
       have totalFits : 20 ≤ v4TotalLength (wire p.val) := by
         have headerFits : v4Ihl (wire p.val) * 4 ≤ v4TotalLength (wire p.val) :=
@@ -148,9 +143,8 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     have version : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
       rw [delivery.packet_eq, packetWire]
       exact (datagram4_header_eq (wire p.val) wellFormed).well_formed.fields.version_4
-    refine ⟨a, s, ran, trivial, Or.inl ⟨[ev], fun _ => ⟨c, e4, e6, r4, r6, st, arrived⟩, atTime,
-      ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-        runsInit atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime,
+    refine ⟨a, s1, ran, trivial, Or.inl ⟨pre ++ [ev], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, arrived⟩,
+      atTime, onTime,
       (fun impossible => by
         change layer.Arrival.Up up = .Held at impossible
         cases impossible), ?_⟩⟩

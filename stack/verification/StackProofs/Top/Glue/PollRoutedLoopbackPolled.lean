@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackHops
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Effect.Tx.PrepareIp
+import IpLayer.Top.LaterClock
 
 /-! # Routed bare-IP loopback: the polled interface
 
@@ -41,14 +42,16 @@ private theorem call_now_below (t : U64) : ¬ (Machines.callNow t ≥ core.num.U
   have : 0 < U64.max := by simp [U64.max, U64.numBits]
   omega
 
-/-- With both route caches unbounded, `Host.set_now` moves only the clock. -/
+/-- With both route caches unbounded and the clock not ahead of the call, `Host.set_now` moves only
+the clock, to the call's time. -/
 private theorem routed_set_now (h : StackHost R0 MB0) (t : U64)
-    (until4 : h.last4_until = core.num.U64.MAX) (until6 : h.last6_until = core.num.U64.MAX) :
+    (until4 : h.last4_until = core.num.U64.MAX) (until6 : h.last6_until = core.num.U64.MAX)
+    (clock : h.now.val ≤ (Machines.callNow t).val) :
     Host.set_now (ipMem R0 MB0) h (Machines.callNow t) = ok { h with now := Machines.callNow t } := by
   have c4 : ¬ (Machines.callNow t ≥ h.last4_until) := by rw [until4]; exact call_now_below t
   have c6 : ¬ (Machines.callNow t ≥ h.last6_until) := by rw [until6]; exact call_now_below t
   unfold Host.set_now
-  rw [Machines.call_time_eq, call_now_idem, Std.bind_ok]
+  rw [Machines.call_time_eq, call_now_idem, Std.bind_ok, IpLayerHost.later_clock_of_le clock, Std.bind_ok]
   simp only [c4, c6, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- On the routed loopback, the native `Ip.prepare` takes the installed-route
@@ -74,7 +77,7 @@ private theorem routed_ip_prepare (st : Stack R0 MB0) (r0 r1 : routes.Route4)
       (if (st.ip.host.routes4_len ||| st.ip.host.routes6_len) != 0#usize then
         Host.set_now (ipMem R0 MB0) st.ip.host now else ok st.ip.host) = ok h' := by
     simp only [routesOn, ↓reduceIte]
-    exact routed_set_now st.ip.host st.last_now ready.last4Until ready.last6Until
+    exact routed_set_now st.ip.host st.last_now ready.last4Until ready.last6Until ready.ipClock
   have ident : (st.ip.host.ident4_wake != 0#u64) = false := by simp [ready.identRetry]
   have icmpOff : (st.ip.host.icmp.len != 0#usize) = false := by simp [ready.icmpEmpty]
   have reasmOff : (st.ip.reasm.earliest != core.num.U64.MAX) = false := by simp [ready.reassembly]

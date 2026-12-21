@@ -72,7 +72,7 @@ private def prepareRest (ip : StackEffect.StackIp R MB) (start : IpHost R MB) (n
 private theorem end_slot_places {ip done : StackEffect.StackIp R MB} {now : U64} {slot : Usize}
     (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) : done.reasm.count = ip.reasm.count := by
   unfold Ip.end_slot at run
-  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
   change freed.count = ip.reasm.count
@@ -88,7 +88,7 @@ private theorem end_slot_places {ip done : StackEffect.StackIp R MB} {now : U64}
 private theorem end_slot_frees {ip done : StackEffect.StackIp R MB} {now : U64} {slot : Usize} (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) :
     reasm.Reassembly.free (ipMem R MB) ip.reasm slot = ok done.reasm := by
   unfold Ip.end_slot at run
-  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]; exact freeing
 

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
+import IpLayer.Top.LaterClock
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
 `IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
@@ -426,13 +427,19 @@ theorem controlOnly_of_nativeEvolvedAt
 theorem native_leftOwed_of_set_now
     {h0 h1 : IpHostLowV6 R MB} {now1 : U64}
     (hset : Host.set_now (ipMem R MB) h0 now1 = ok h1)
-    (hle : h0.now.val ≤ now1.val) (hlt : now1.val < U64.max)
+    (hlt : now1.val < U64.max)
     (hlo : LeftOwed (ipMem R MB) h1 now1) :
     LeftOwed (ipMem R MB) h0 now1 := by
   have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-  unfold Host.set_now at hset; rw [call_time_eq, bind_ok, hct] at hset
+  unfold Host.set_now at hset
+  rw [call_time_eq, bind_ok, hct] at hset
+  obtain ⟨moved, pick⟩ : ∃ moved : U64,
+      (if now1 > h0.now then (ok now1 : Result U64) else ok h0.now) = ok moved := by
+    split_ifs <;> exact ⟨_, rfl⟩
+  have hmv := IpLayerHost.later_clock_val pick
+  rw [pick, bind_ok] at hset
   have hfields : h1.pmtu6 = h0.pmtu6 ∧ h1.path_mtu_entries = h0.path_mtu_entries ∧ h1.has_pmtu6 = h0.has_pmtu6 ∧
-      h1.icmp = h0.icmp ∧ h1.payload_max = h0.payload_max ∧ h1.config = h0.config ∧ h1.now = now1 := by
+      h1.icmp = h0.icmp ∧ h1.payload_max = h0.payload_max ∧ h1.config = h0.config ∧ h1.now = moved := by
     split_ifs at hset <;> (simp only [bind_ok] at hset; have := Result.ok_injective hset; subst this; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   obtain ⟨e, act, o, ic, h1e, h2e, h3e, h4e⟩ := hlo
   have hmax_eq : core.cmp.impls.OrdU64.max now1 h1.now = core.cmp.impls.OrdU64.max now1 h0.now := by

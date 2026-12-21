@@ -36,9 +36,9 @@ theorem Completes4.one {ip middle other : StackEffect.StackIp R MB} {now : U64}
 
 theorem Ready4.one {first second : StackDifftest.StackHost R MB} (one : Ready4 call first) (two : Ready4 call second) :
     first = second := by
-  obtain ⟨_, settled, a1, settles, _, _, a2, a3⟩ := one
-  obtain ⟨_, other, b1, again, _, _, b2, b3⟩ := two
-  cases Library.ok_inj (a1.symm.trans b1)
+  obtain ⟨_, _, settled, a1, settles, _, _, a2, a3⟩ := one
+  obtain ⟨_, _, other, b1, again, _, _, b2, b3⟩ := two
+  obtain ⟨rfl, rfl⟩ := b1.one a1
   have same : settled = other := by
     rcases settles with ⟨full, run, _⟩ | ⟨free, rfl⟩ <;> rcases again with ⟨full', run', _⟩ | ⟨free', rfl⟩
     · exact Library.ok_inj (run.symm.trans run')
@@ -54,9 +54,9 @@ theorem Redirected.one {host other : StackDifftest.StackHost R MB} {sender from_
     (first : Redirected call host sender message) (second : Redirected call other from_ text) :
     host = other ∧ sender = from_ ∧ message = text := by
   cases first with
-  | whole op decoded _ _ unbroken reads _ place =>
+  | whole op _ decoded _ _ unbroken reads _ place =>
     cases second with
-    | whole op' decoded' _ _ _ reads' _ place' =>
+    | whole op' _ decoded' _ _ _ reads' _ place' =>
       cases op.symm.trans op'
       cases Library.ok_inj (decoded.symm.trans decoded')
       exact ⟨place.one place', rfl, Library.ok_inj (reads.2.1.symm.trans reads'.2.1)⟩
@@ -66,13 +66,13 @@ theorem Redirected.one {host other : StackDifftest.StackHost R MB} {sender from_
       cases Library.ok_inj (unbroken.symm.trans fragment)
   | completed op opened _ _ fragment clock completes joins kept _ decoded _ _ reads =>
     cases second with
-    | whole op' decoded' _ _ unbroken =>
+    | whole op' _ decoded' _ _ unbroken =>
       cases op.symm.trans op'
       cases Library.ok_inj (opened.symm.trans decoded')
       cases Library.ok_inj (unbroken.symm.trans fragment)
     | completed op' opened' _ _ _ clock' completes' joins' kept' _ decoded' _ _ reads' =>
       cases op.symm.trans op'
-      cases Library.ok_inj (clock.symm.trans clock')
+      obtain ⟨rfl, rfl⟩ := clock'.one clock
       obtain ⟨rfl, rfl⟩ := completes.one completes'
       obtain ⟨_, _, _, _, _, _, a1, a2, a3, a4, a5, a6⟩ := joins
       obtain ⟨_, _, _, _, _, _, b1, b2, b3, b4, b5, b6⟩ := joins'

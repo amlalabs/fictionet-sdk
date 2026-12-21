@@ -152,10 +152,15 @@ theorem IpOwedQuiet.set_now (cut : IpClocksCut call.clock) {now : U64} (time : c
   have stage := IpOwedPause.setNow time run
   unfold Host.set_now at run
   obtain ⟨_, cutting, run⟩ := Library.bind_ok_inv run
+  obtain ⟨clock, pick, run⟩ := Library.bind_ok_inv run
+  have moved : clock = host.now ∨ call.clock clock := by
+    split at pick
+    · cases Library.ok_inj pick; exact .inr (cut _ time _ cutting)
+    · cases Library.ok_inj pick; exact .inl rfl
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   split at run <;> obtain rfl := Library.ok_inj run <;>
-    exact .of_fields stage (.inr (cut _ time _ cutting)) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    exact .of_fields stage moved (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 /-- The two ways of a branch. -/
 theorem branch_inv {α : Type} {c : Prop} [Decidable c] {yes no answer : Result α}

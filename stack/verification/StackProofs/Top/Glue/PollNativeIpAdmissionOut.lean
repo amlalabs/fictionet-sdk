@@ -164,6 +164,7 @@ theorem ip_wrap_redirect {now : U64} {request : IpSend U32 Unit} {out written : 
       split at moved
       · unfold Host.set_now at moved
         obtain ⟨_, _, moved⟩ := Library.bind_ok_inv moved
+        obtain ⟨_, _, moved⟩ := Library.bind_ok_inv moved
         obtain ⟨⟨_, _⟩, _, moved⟩ := Library.bind_ok_inv moved
         simp only [Std.uncurry_apply_pair] at moved
         split at moved <;> (cases Library.ok_inj moved; rfl)
@@ -188,7 +189,7 @@ theorem IpOwedKept.wrap {now : U64} {request : IpSend U32 Unit} {out written : S
   refine (IpOwedQuiet.of_fields (mine ▸ ends ▸ .whole plain) ?_ ?_ fields.icmp fields.v4 fields.v4_len fields.v6 fields.v6_len fields.routes4
     fields.routes4_len fields.routes6 fields.routes6_len fields.config).kept
   · refine .inr (cut now time _ ?_)
-    rw [Machines.call_time_eq, fields.now_eq fun _ => by rw [Machines.callNow_val]; exact late]
+    rw [Machines.call_time_eq, fields.now_eq]
     congr 1
     apply UScalar.eq_of_val_eq
     rw [core.cmp.impls.OrdU64.max_val, Machines.callNow_val]

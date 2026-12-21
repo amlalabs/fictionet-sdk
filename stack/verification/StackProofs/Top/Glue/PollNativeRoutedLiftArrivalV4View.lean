@@ -3,7 +3,11 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4HeldRead
 /-! One native IPv4 arrival, described once at the local routed state, gives
 the full arrival clause on every state relation that reads that state. The
 routed relation reads it directly. The capacity-bearing relation reads it
-through its IPv6 address shadow. -/
+through its IPv6 address shadow.
+
+A native IPv4 arrival first sets the host clock when IPv4 routes are installed. This reads
+that step at a local routed state and puts its event in front of the arrival's own.
+-/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -359,6 +363,135 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
 
 end
 
+/-- `Host.set_now` changes only the clock and the two route caches. -/
+theorem set_now_clock_and_caches {h h' : StackDifftest.StackHost R MB} {now : U64}
+    (hs : Host.set_now (ipMem R MB) h now = ok h') :
+    h' = { h with
+      now := h'.now
+      last4 := h'.last4
+      last4_until := h'.last4_until
+      last6 := h'.last6
+      last6_until := h'.last6_until } := by
+  unfold Host.set_now at hs; rw [call_time_eq, bind_ok] at hs
+  split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; rfl)
+
+/-- The native IPv4 arrival: with IPv4 routes it first sets the clock, then reads the packet. -/
+theorem routed_v4_call {s : StackDriven.IpState R MB} {hE : StackDifftest.StackHost R MB} {now : U64}
+    {p : Slice U8} {link : fictionet_interface_packets.LinkCast}
+    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
+    (entered : (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+      else ok s.host) = ok hE)
+    (run : v4.arrive (ipMem R MB) { s with host := hE } (callNow now) link p = ok (a, s')) :
+    (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
+  dsimp only [ipTakes]
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  rw [call_time_eq, bind_ok]
+  dsimp only
+  rw [entered, bind_ok]
+  exact run
+
+/-- The routed state a native IPv4 arrival reads the packet at. Without IPv4 routes it is the
+state the call found; with them the clock is the later of itself and the call's time, which the
+spec runs as one `.age` event at that clock. -/
+theorem routed_v4_enter
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (now : U64) :
+    ∃ (hE : StackDifftest.StackHost R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
+      (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+        else ok s.host) = ok hE ∧
+      RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := hE } q1 ∧
+      q1.reasm = st.q.reasm ∧
+      RoutedV4Suffix c₀ st s.host.now.val (max (callTime now) s.host.now.val) pre hE.now.val q1 ∧
+      RoutedV4Obs c₀ pre [] [] [] ∧
+      max (callTime now) hE.now.val = max (callTime now) s.host.now.val ∧
+      (LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)) := by
+  by_cases empty : s.host.routes4_len = 0#usize
+  · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id⟩
+  · have tick : (callNow now).val = callTime now := callNow_val now
+    have limit : (callNow now).val < U64.max := by
+      rw [callNow_val]
+      have positive : 0 < U64.max := by rw [U64.max_eq]; decide
+      exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
+    obtain ⟨h0, set, clock0, _, _, inv0⟩ := ready.inv.with_set_now_later (callNow now)
+    have twice : (callNow (callNow now)).val = (callNow now).val := by rw [callNow_val, callNow_val]; omega
+    have clock : h0.now.val = max (callTime now) s.host.now.val := by rw [clock0, twice, tick]
+    obtain ⟨k4, k6, q1, step, inv1, shape⟩ :=
+      inv0.age_step (max (callTime now) s.host.now.val) (by rw [ready.aged]; exact Nat.le_max_right _ _)
+        (by show _ ≤ h0.now.val; rw [clock])
+    have redirect : redirOf ({ s with host := h0 } : StackDriven.IpState R MB).host = redirOf s.host := by
+      show redirOf h0 = redirOf s.host
+      rw [set_now_clock_and_caches set]; rfl
+    have ready1 : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := h0 } q1 :=
+      { inv := inv1
+        v6_entries := by rw [shape]; exact ready.v6_entries
+        noStale := by
+          rcases ready.noStale with none | clean
+          · exact Or.inl none
+          · right; unfold NoStaleRoute4 at clean ⊢; rw [redirect, shape]; exact clean
+        clean6 := by intro some e member; rw [shape] at member; exact ready.clean6 some e member
+        aged := by rw [shape]; exact clock.symm }
+    have native : IpNativeRoutedStep c₀ st
+        (.evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) { st with q := q1 } :=
+      base.normal (q := st.q) ready.inv.six (by simp [Whole.Ev.Reconfig]) step
+    have used : (s.host.routes4_len != 0#usize) = true := by simpa using empty
+    refine ⟨h0, q1, _, by simp only [used, ↓reduceIte]; exact set, ready1, by rw [shape], ?_,
+      .one (ev := .evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) rfl rfl rfl rfl, by rw [clock, ← Nat.max_assoc, Nat.max_self],
+      fun left => native_leftOwed_of_set_now set limit left⟩
+    rw [clock]
+    exact .at_clock native (fun reconfig => by cases reconfig) rfl
+
+/-- A held read does not look at the model state stored with the settings. -/
+theorem RoutedV4HeldRead.any_q
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q q' : Whole.State} {t : Nat} {now : U64}
+    {u : V4Up} {up : Whole.Up}
+    (read : RoutedV4HeldRead c₀ c e4 e6 r4 r6 g4 g6 s { st with q := q' } q t now u up) :
+    RoutedV4HeldRead c₀ c e4 e6 r4 r6 g4 g6 s st q t now u up where
+  held := read.held
+  reads := read.reads
+  completes := read.completes
+  sound := read.sound
+  drop := by
+    obtain ⟨s', es, q'', run, back⟩ := read.drop
+    exact ⟨s', es, q'', run, ⟨back.suffix, back.obs, back.ready⟩⟩
+  accept := by
+    obtain ⟨s', es, q'', run, back⟩ := read.accept
+    exact ⟨s', es, q'', run, ⟨back.suffix, back.obs, back.ready⟩⟩
+  refuse := fun why reads => by
+    obtain ⟨k, above, refused, readAbove, s', es, q'', run, back⟩ := read.refuse why reads
+    exact ⟨k, above, refused, readAbove, s', es, q'', run, ⟨back.suffix, back.obs, back.ready⟩⟩
+
+/-- An arrival read at the entered state is one at the state the call found, with the entering
+events in front. -/
+theorem RoutedV4Arrival.entered
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState} {hE : StackDifftest.StackHost R MB}
+    {q1 : Whole.State} {pre : List IpNativeRoutedEv} {t : Nat} {now : U64} {p : Slice U8}
+    {link : fictionet_interface_packets.LinkCast}
+    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
+    (suffix : RoutedV4Suffix c₀ st s.host.now.val t pre hE.now.val q1)
+    (obs : RoutedV4Obs c₀ pre [] [] [])
+    (left : LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now))
+    (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 { s with host := hE } { st with q := q1 } t now p link a s') :
+    RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link a s' := by
+  cases arrival with
+  | done suffix' obs' ready => exact .done (suffix.append suffix') (obs.after obs') ready
+  | up suffix' obs' ready reads returnable =>
+    exact .up (suffix.append suffix') (obs.after obs') ready reads returnable
+  | waiting control owed suffix' obs' ready =>
+    exact .waiting control (left owed) (suffix.append suffix') (obs.after obs') ready
+  | held suffix' obs' atClock read => exact .held (suffix.append suffix') (obs.after obs') atClock read.any_q
+
+#print axioms set_now_clock_and_caches
+#print axioms routed_v4_call
+#print axioms routed_v4_enter
+#print axioms RoutedV4HeldRead.any_q
+#print axioms RoutedV4Arrival.entered
 #print axioms RoutedV4Log.runsInit
 #print axioms RoutedV4Log.append
 #print axioms RoutedV4Suffix.at_call

@@ -33,16 +33,6 @@ variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {st : IpEvolvedState}
 
-/-- The native call reaches `v4.arrive` at the bounded call clock. -/
-private theorem v4_call {now : U64} {p : Slice U8} {link : fictionet_interface_packets.LinkCast}
-    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
-    (run : v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s')) :
-    (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
-  dsimp only [ipTakes]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-  rw [call_time_eq, bind_ok]
-  exact run
-
 /-- The native address class of a parsed IPv4 packet for which nothing is taken in, and its
 meaning. -/
 theorem routed_v4_class {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q) {p : Slice U8}
@@ -79,12 +69,11 @@ theorem routed_v4_whole_call {now : U64} {p : Slice U8} {link : fictionet_interf
     (classRun : v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok cast)
     (accepted : cast ≠ .Not)
     (delivered : v4.deliver (ipMem R MB) s.host (callNow now) header { cast := cast, link := link } p = ok (a, host')) :
-    (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, { s with host := host' }) := by
+    v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, { s with host := host' }) := by
   have noFrag : (header.more_fragments || (header.fragment_offset != 0#u16)) = false := by
     have noneMore := info.more_fragments_eq.trans whole.1
     have zero : header.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (info.fragment_offset_eq.trans whole.2)
     simp [noneMore, zero]
-  refine v4_call ?_
   unfold v4.arrive
   rw [taken, bind_ok]
   dsimp only
@@ -105,11 +94,11 @@ theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (taken : v4.taken_ingress p = ok none) :
-    (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) ∧
+    v4.arrive (ipMem R MB) s (callNow now) link p = ok (.Done, s) ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
   obtain ⟨parsed, runTaken, decoded⟩ := ok_of_spec (taken_ingress_spec p)
   obtain rfl : parsed = none := Result.ok_injective (runTaken.symm.trans taken)
-  refine ⟨v4_call (by unfold v4.arrive; rw [taken, bind_ok]), v4_receive_done base ready now p link t ?_⟩
+  refine ⟨(by unfold v4.arrive; rw [taken, bind_ok]), v4_receive_done base ready now p link t ?_⟩
   by_cases allowed : SourceRouteAllowed4 ipChoices (wire p.val)
   · exact ⟨Or.inl ⟨allowed,
       ⟨fun hc => decoded ⟨hc.left.left, hc.left.right.right.right, allowed⟩,
@@ -125,7 +114,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
     (outside : ¬ Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
   have inv := ready.inv
   obtain ⟨addresses, read, bound, same⟩ := inv.addr4
@@ -135,7 +124,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   obtain rfl : cast = .Not := by by_contra other; exact outside (accepted.mp other)
   obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
     addresses read bound same (by rw [inv.stored]) inv.acquiring4 (callNow now) link p taken classRun unaddressed
-  refine ⟨a, s, v4_call arrival.run, ?_⟩
+  refine ⟨a, s, arrival.run, ?_⟩
   rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, packet⟩
   · exact v4_receive_done base ready now p link t arrival.step
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
@@ -168,7 +157,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (plain : takenFor4 s.host (wire p.val) = {})
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
   let cfg := hostOf c e4 e6 st.groups4 st.groups6
   have inv := ready.inv
@@ -245,7 +234,7 @@ theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 s
     (info : TakenPost p header) {d : U32} (named : (takenFor4 s.host (wire p.val)).v4 = some d)
     (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
   have inv := ready.inv
   let cfg := hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)

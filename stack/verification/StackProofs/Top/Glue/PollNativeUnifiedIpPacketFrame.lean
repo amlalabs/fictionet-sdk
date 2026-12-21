@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Packet receipt commutes with the reached IPv6 address configuration
-and capacity fields, including IPv6's conditional native route clock. -/
+and capacity fields, including the conditional native route clocks of IPv4 and IPv6. -/
 theorem ip_takes_packet_arrive_sixLim
     (s : StackDriven.IpState R MB) (now : U64)
     (packet : fictionet_interface_packets.IpInput (Slice U8)) (six : Configured6) (limit : Usize × Usize) :
@@ -23,6 +23,10 @@ theorem ip_takes_packet_arrive_sixLim
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   cases packet <;> frame_steps [host_set_now_sixLim, v4_arrive_sixLim, v6_arrive_sixLim]
+  · rename_i payload link clock present host
+    exact v4_arrive_sixLim (ipMem R MB) { s with host := host } clock link payload six limit
+  · cases s
+    rfl
   · rename_i payload multicast clock present host link
     exact v6_arrive_sixLim (ipMem R MB) { s with host := host } clock link payload six limit
   · cases s

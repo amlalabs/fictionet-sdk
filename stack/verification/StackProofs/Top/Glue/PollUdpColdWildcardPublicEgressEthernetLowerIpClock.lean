@@ -43,7 +43,12 @@ private theorem wrap6_deadline_after_call {s next : StackDriven.IpState R MB} {n
   have installed : (s.host.routes6_len != 0#usize) = true := by simpa using count
   rw [ite_eq_left installed, IpLayerHost.set_now_route_cache_eq, callNow_callNow_eq] at set
   have reached := Library.ok_inj set
-  have clock : host.now = callNow now := by rw [← reached]
+  have clock : (callNow now).val ≤ host.now.val := by
+    rw [← reached]
+    dsimp only
+    split_ifs with later
+    · exact Nat.le_refl _
+    · exact Nat.le_of_not_lt later
   have deadline : callNow now < host.last6_until := by
     rw [← reached]
     dsimp only
@@ -57,8 +62,7 @@ private theorem wrap6_deadline_after_call {s next : StackDriven.IpState R MB} {n
         else ok host.last6_until) = ok u) : callNow now < u := by
     split at chosen
     · obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
-      rw [clock] at chosen
-      exact earliest_expiry6_gt (callNow_lt_u64_max now) chosen
+      exact earliest_expiry6_gt_of_le clock (callNow_lt_u64_max now) chosen
     · cases Library.ok_inj chosen; exact deadline
   unfold wrap6 at wrapped
   obtain ⟨_, _, wrapped⟩ := Library.bind_ok_inv wrapped
@@ -102,7 +106,7 @@ theorem ip_wrap_last6Fresh_of_admitted {s next : StackDriven.IpState R MB} {now 
   have fields := ip_wrap_fields_preserved run
   have tick : (callNow now).val = callTime now := callNow_val now
   have clock : next.host.now.val = callTime now := by
-    rw [fields.now_eq (fun _ => by rw [tick]; exact admitted), core.cmp.impls.OrdU64.max_val, tick]
+    rw [fields.now_eq, core.cmp.impls.OrdU64.max_val, tick]
     exact Nat.max_eq_left admitted
   have routes : liveRoutes6 next = liveRoutes6 s := by
     rw [liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len]

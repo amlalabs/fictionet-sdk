@@ -90,7 +90,11 @@ def
   | fictionet_interface_packets.ToIp.Packet ii =>
     match ii with
     | fictionet_interface_packets.IpInput.Ipv4 bytes link =>
-      v4.arrive memoryMemoryInst self now1 link bytes
+      let h ←
+        if self.host.routes4_len != 0#usize
+        then Host.set_now memoryMemoryInst self.host now1
+        else ok self.host
+      v4.arrive memoryMemoryInst { self with host := h } now1 link bytes
     | fictionet_interface_packets.IpInput.Ipv6 bytes multicast =>
       let h ←
         if self.host.routes6_len != 0#usize

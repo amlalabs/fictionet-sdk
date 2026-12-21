@@ -308,6 +308,8 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     rw [show core.num.U64.MAX = 18446744073709551615#u64 from
       UScalar.eq_of_val_eq (by unfold core.num.U64.MAX U64.rMax; decide)]
     apply thenOk (a := 0#u64) (by rw [ite_eq_left (by decide)])
+    have hR4 : (st.ip.host.routes4_len != 0#usize) = false := by rw [hQuiet.ipRoutes4Len]; decide
+    simp only [hR4, Bool.false_eq_true, ↓reduceIte, bind_ok]
     apply thenOk hTaken
     apply thenOk hAddr
     apply thenOk (a := false) rfl

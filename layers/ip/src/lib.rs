@@ -1214,11 +1214,16 @@ impl<M: Memory> Host<M> {
     }
 
     /// Updates the host's clock used for route expiry checks, invalidating
-    /// cached next hops if their expiry bound has been reached.
+    /// cached next hops if their expiry bound has been reached. The clock
+    /// keeps the later of its time and the call's: a call at an older time
+    /// does not move it back, so an expired route stays expired.
     #[cold]
     #[inline(never)]
     pub const fn set_now(&mut self, now: u64) {
-        self.now = call_time(now);
+        let at = call_time(now);
+        if at > self.now {
+            self.now = at;
+        }
         if now >= self.last4_until {
             self.last4 = (0, None);
             self.last4_until = u64::MAX;
@@ -2401,7 +2406,9 @@ impl<M: Memory> Ip<M> {
     /// only if the reply ring has room), and the slot freed.
     fn end_slot(&mut self, at: usize, now: u64) {
         let now = call_time(now);
-        self.host.now = now;
+        if now > self.host.now {
+            self.host.now = now;
+        }
         let slot = self.reasm.slot(at);
         if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
             match slot.key.version {
@@ -2439,7 +2446,12 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         let now = call_time(now);
         match below {
-            ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
+            ToIp::Packet(IpInput::Ipv4 { bytes, link }) => {
+                if self.host.routes4_len != 0 {
+                    self.host.set_now(now);
+                }
+                v4::arrive(self, now, link, bytes)
+            }
             ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => {
                 if self.host.routes6_len != 0 {
                     self.host.set_now(now);

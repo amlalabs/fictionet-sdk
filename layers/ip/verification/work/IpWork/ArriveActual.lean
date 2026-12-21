@@ -50,7 +50,7 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
           self.host.routes6_len.val self.host.groups6_len.val + v6.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val self.host.groups6_len.val) := by
-  have h4 := fun t l p => v4.arrive_actual_work memoryMemoryInst self t l p N hRead hMut
+  have h4 := fun st t l p => v4.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
   have h6 := fun st t l p => v6.arrive_actual_work memoryMemoryInst st t l p N hRead hMut
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop resolution, Bounded (Ip.unreachable memoryMemoryInst self hop resolution)

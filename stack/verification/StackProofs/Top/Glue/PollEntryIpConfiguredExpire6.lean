@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Error
 import IpLayer.Lemmas.Expire
+import IpLayer.Top.LaterClock
 
 /-! Exact configured IPv6 `Ip.end_slot` (`ipConfiguredSendInv_end_slot6`) and
 unified `Ip.expire` loop (`ipConfiguredSendInv_expire`) on `IpConfiguredSendInv`
@@ -191,7 +192,7 @@ theorem ipConfiguredSendInv_end_slot6
          ok { s with host := h1, reasm := r1 }
        else ok { s with host := { s.host with now := eff }, reasm := r1 }) := by
     unfold Ip.end_slot
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine step_bindE hslot_ok ?_; refine step_bindE hb1_ok ?_
     by_cases hcond : (b1 && (sl.head > 0#usize)) = true
     · have hv6' : sl.key.version = .V6 := hv6

@@ -101,6 +101,7 @@ private theorem ip_expire_key_route6Kept
     | true =>
       unfold fictionet_layer_ip.Ip.end_slot at he
       obtain ⟨now1, hct, he⟩ := Library.bind_ok_inv he
+      obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
       obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
       obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
       obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
@@ -491,10 +492,15 @@ theorem ip_arrive_route6Kept
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1cur : Route6Kept kept h1 := by
+        split at hh1
+        · exact host_set_now_route6Kept hh1 hcur
+        · cases Library.ok_inj hh1; exact hcur
       unfold fictionet_layer_ip.v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact hcur
+      | none => cases (Library.ok_pair_inj ha).2; exact h1cur
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -505,20 +511,20 @@ theorem ip_arrive_route6Kept
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact hcur
-          | false => cases (Library.ok_pair_inj ha).2; exact hcur
+            cases (Library.ok_pair_inj ha).2; exact h1cur
+          | false => cases (Library.ok_pair_inj ha).2; exact h1cur
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => exact v4_fragment_route6Kept ha hcur
+          | true => exact v4_fragment_route6Kept ha h1cur
           | false =>
             obtain ⟨⟨_, h1⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold fictionet_layer_ip.v4.deliver at hdel
             split at hdel
-            · exact v4_icmp_route6Kept hdel hcur
+            · exact v4_icmp_route6Kept hdel h1cur
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact hcur
+              cases (Library.ok_pair_inj hdel).2; exact h1cur
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1cur : Route6Kept kept h1 := by

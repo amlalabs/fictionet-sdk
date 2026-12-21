@@ -37,23 +37,21 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
   cases parsed with
   | none => exact ipNativeEvolvedAt_arrive_v4_malformed now p link atSt taken
   | some header =>
+    obtain ⟨s1, q1, pre, hsetOk, hs1Eq, _, hinv1, hq1Reasm, _, hpreCase⟩ := ipNativeEvolvedAt_v4_enter now atSt
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     obtain ⟨wellFormed, _, _, _, _, _, _, _, _, _, _, _, _, src, dst⟩ := info.left
-    have classification := ipNative_v4_unaddressed_classification (plain4 := plain4) atSt.inv
+    have classification := ipNative_v4_unaddressed_classification (plain4 := plain4) hinv1
       (show c.mtu.val < 576 by rwa [mtu]) wellFormed.1 src dst link unaddressed
-    obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
-    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
-      addresses read bound same (by rw [atSt.inv.cfgEq]) atSt.inv.acquiring4
+    obtain ⟨addresses, read, bound, same⟩ := hinv1.addr4
+    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s1 header q1 c e4 e6 st.groups4 st.groups6
+      addresses read bound same (by rw [hinv1.cfgEq]) hinv1.acquiring4
       (callNow now) link p taken classification unaddressed
-    have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s) := by
+    have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s1) := by
       dsimp only [ipTakes]
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      rw [call_time_eq, bind_ok]; exact arrival.run
+      rw [call_time_eq, bind_ok]; dsimp only; rw [hsetOk, bind_ok, ← hs1Eq]; exact arrival.run
     let ev : IpEvolvedEv := .normal (.recv4 (wire p.val) (castOf link) out)
-    have runs := atSt.snoc_normal arrival.step (by intro invalid; cases invalid)
-    have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
     have upRead : List.Forall₂ RfcFormIpReading.ipReading.up
         (ups ((.below (.Packet (.Ipv4 p link)) :: answer a) : List IpEv)) ([ev].flatMap (ipEvolvedUp c₀)) := by
       rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, _⟩
@@ -62,31 +60,23 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
         | none => cases u with | Upward up => cases up <;> exact False.elim readUp | _ => exact False.elim readUp
         | transport _ _ => exact .cons (readUp4_to_reading _ _ readUp) .nil
         | error _ _ => exact .cons (readUp4_to_reading _ _ readUp) .nil
-    have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev])
-        (h ++ .below (.Packet (.Ipv4 p link)) :: answer a) :=
-      kept_native_evolved_append runsInit atSt.kept
-        (by cases a <;> simp [ipEvolvedBelow, ev, tookBelow, answer, RfcFormIpReading.ipReading,
+    have aged1 : q1.aged = s1.host.now.val := by
+      rcases hpreCase with ⟨_, rfl, rfl⟩ | ⟨_, _, _, hs1n, hq1ag, _, _⟩
+      · exact atSt.aged
+      · rw [hq1ag, hs1n]
+    obtain ⟨arrived, atTime, onTime⟩ := ipNativeEvolvedAt_v4_entered_untimed
+      (xs := .below (.Packet (.Ipv4 p link)) :: answer a) atSt hinv1 hpreCase hinv1 hq1Reasm rfl aged1
+      arrival.step (by intro invalid; cases invalid) rfl
+      (by cases a <;> simp [ipEvolvedBelow, tookBelow, answer, RfcFormIpReading.ipReading,
           Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev])
-        (by cases a <;> simp [ipEvolvedAbove, ev, tookAbove, answer, Whole.whole, Machines.Rfc.ofSteps])
-        upRead
-        (by rcases arrival.outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;>
-          simp [ipEvolvedDown, ev, downs, answer, Whole.whole, Machines.Rfc.ofSteps])
-    have arrived : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [ev])
-        (h ++ .below (.Packet (.Ipv4 p link)) :: answer a) st :=
-      { atSt with
-        runs := runs
-        kept := kept
-        now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }
-    have atTime : r.At (r.clock l now) [ev] := fun x mem _ time => by
-      rw [List.mem_singleton] at mem
-      rw [mem] at time
-      cases time
-    have onTime := ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
-      runsInit atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime
+      (by cases a <;> simp [ipEvolvedAbove, tookAbove, answer, Whole.whole, Machines.Rfc.ofSteps])
+      upRead
+      (by rcases arrival.outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;>
+          simp [ipEvolvedDown, downs, answer, Whole.whole, Machines.Rfc.ofSteps])
     have noHeld : a ≠ .Held := by
       rcases arrival.outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;> intro impossible <;> cases impossible
-    refine ⟨a, s, ran, by cases a <;> trivial,
-      Or.inl ⟨[ev], fun _ => ⟨c, e4, e6, r4, r6, st, arrived⟩, atTime, onTime, ?_, ?_⟩⟩
+    refine ⟨a, s1, ran, by cases a <;> trivial,
+      Or.inl ⟨pre ++ [ev], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, arrived⟩, atTime, onTime, ?_, ?_⟩⟩
     · exact fun held => False.elim (noHeld held)
     · intro u up why back
       rcases arrival.outcome with ⟨done, _⟩ | ⟨native, eq, readUp, packet⟩

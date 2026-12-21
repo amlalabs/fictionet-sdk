@@ -5,6 +5,7 @@ import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Lemmas.Age
 import IpLayer.Effect.Ip.Deferred
 import FictionetStack.Groups.facade_MAX_INSTANT_MS
+import IpLayer.Top.SetNow
 
 /-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static
 route selection (`ConfiguredHop4`/`ConfiguredHop6` over `LongestPrefixRoute4`/`6`
@@ -389,7 +390,8 @@ theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
       last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
       last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
   have hrun : Host.set_now (ipMem R MB) s.host (callNow now) = ok host' := by
-    simpa only [hcall_id] using set_now_route_cache_eq (ipMem R MB) s.host (callNow now)
+    simpa only [hcall_id] using set_now_route_cache_eq_of_le (ipMem R MB) s.host (callNow now)
+      (by rw [hcall_id]; exact hge)
   have hfresh : IpSendLast6Fresh r6 { s with host := host' } := by
     intro _
     by_cases hdue : s.host.last6_until ≤ callNow now

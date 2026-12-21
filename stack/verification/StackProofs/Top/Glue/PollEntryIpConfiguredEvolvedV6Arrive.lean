@@ -668,24 +668,9 @@ theorem v6_arrive_evolved
         unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
 
-/-- Exact native clock-regression obstruction: when `s.host.routes6_len ≠ 0#usize` and
-`now1 < s.host.now`, the native `Ip.arrive` IPv6 branch executes `Host.set_now mem s.host now1`,
-which overwrites `s.host.now` with the smaller value `now1` (strictly regressing the clock).
-This witnesses why `r6 = [] ∨ s.host.now.val ≤ (callNow now).val` is exact and necessary. -/
-theorem set_now_clock_regression_obstruction
-    (s : StackDriven.IpState R MB) (now1 : U64)
-    (hr6 : s.host.routes6_len ≠ 0#usize) (hlt : now1.val < s.host.now.val) :
-    ∃ h', (if s.host.routes6_len != 0#usize then Host.set_now (StackEffect.Tx.ipMem R MB) s.host now1
-           else ok s.host) = ok h' ∧ h'.now.val < s.host.now.val := by
-  have hb : (s.host.routes6_len != 0#usize) = true := by simpa using hr6
-  unfold Host.set_now; simp only [hb, ↓reduceIte]
-  rw [call_time_eq, bind_ok]
-  split_ifs <;> simp only [bind_ok] <;> refine ⟨_, rfl, ?_⟩ <;> (show (callNow now1).val < s.host.now.val; rw [callNow_val]; omega)
-
 end V6ArriveEvolved
 
 #print axioms for_us6_evolved
 #print axioms v6_arrive_evolved
-#print axioms set_now_clock_regression_obstruction
 
 end StackGlue.Poll

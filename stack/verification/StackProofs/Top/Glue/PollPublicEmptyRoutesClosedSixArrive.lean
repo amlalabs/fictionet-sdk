@@ -392,10 +392,15 @@ theorem ip_arrive_keeps_six_fit {R MB : Usize}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1Same : SameSixFit ip.host h1 := by
+        split at hh1
+        · exact host_set_now_keeps_six_fit hh1
+        · cases Library.ok_inj hh1; exact SameSixFit.refl _
       unfold v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl _
+      | none => cases (Library.ok_pair_inj ha).2; exact h1Same
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -406,20 +411,20 @@ theorem ip_arrive_keeps_six_fit {R MB : Usize}
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl _
-          | false => cases (Library.ok_pair_inj ha).2; exact SameSixFit.refl _
+            cases (Library.ok_pair_inj ha).2; exact h1Same
+          | false => cases (Library.ok_pair_inj ha).2; exact h1Same
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => exact v4_fragment_keeps_six_fit ha
+          | true => exact h1Same.trans (v4_fragment_keeps_six_fit ha)
           | false =>
             obtain ⟨⟨_, h1⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold v4.deliver at hdel
             split at hdel
-            · exact v4_icmp_keeps_six_fit hdel
+            · exact h1Same.trans (v4_icmp_keeps_six_fit hdel)
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact SameSixFit.refl _
+              cases (Library.ok_pair_inj hdel).2; exact h1Same
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1Same : SameSixFit ip.host h1 := by

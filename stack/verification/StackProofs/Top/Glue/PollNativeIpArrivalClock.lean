@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollPublicRouteLifecycleIpArrive
+import IpLayer.Top.SetNow
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -36,9 +37,11 @@ private theorem ArrivalClock.of_owed {tick : U64} {h out : StackIpHost R MB}
     (congrArg (·.last6) effect) (congrArg (·.last6_until) effect)
 
 private theorem ArrivalClock.set_now {tick : U64} {h out : StackIpHost R MB}
-    (bounded : tick.val < U64.max) (ran : Host.set_now (ipMem R MB) h tick = ok out) :
+    (bounded : tick.val < U64.max) (ready : ArrivalClock tick h)
+    (ran : Host.set_now (ipMem R MB) h tick = ok out) :
     ArrivalClock tick out := by
-  rw [set_now_route_cache_eq, callNow_of_lt bounded] at ran
+  rw [set_now_route_cache_eq_of_le (ipMem R MB) h tick (by rw [callNow_of_lt bounded, ready.1]),
+    callNow_of_lt bounded] at ran
   obtain rfl := (Library.ok_inj ran).symm
   unfold ArrivalClock
   refine ⟨rfl, ?_⟩
@@ -258,6 +261,9 @@ private theorem ip_expire_key_arrival_clock {tick : U64}
       rw [call_time_eq, callNow_of_lt bounded] at hct
       have timeEq := Library.ok_inj hct
       subst now1
+      obtain ⟨moved, pick, he⟩ := Library.bind_ok_inv he
+      rw [ready.1] at pick
+      cases Library.ok_inj ((IpLayerHost.later_clock_of_ge (le_refl _)).symm.trans pick)
       have atTick : ArrivalClock tick { ip.host with now := tick } :=
         ready.of_fields ready.1.symm rfl rfl
       obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
@@ -576,7 +582,7 @@ private theorem v4_icmp_arrival_clock {tick : U64}
         ok out → ArrivalClock tick out := by
     intro h0 out readyAt ran
     split at ran
-    · exact ArrivalClock.set_now bounded ran
+    · exact ArrivalClock.set_now bounded readyAt ran
     · cases Library.ok_inj ran; exact readyAt
   unfold fictionet_layer_ip.v4.icmp at hi
   obtain ⟨o, -, hi⟩ := Library.bind_ok_inv hi
@@ -591,7 +597,7 @@ private theorem v4_icmp_arrival_clock {tick : U64}
       subst now1
       split at hi
       · obtain ⟨h2, hs, hi⟩ := Library.bind_ok_inv hi
-        cases (Library.ok_pair_inj hi).2; exact ArrivalClock.set_now bounded hs
+        cases (Library.ok_pair_inj hi).2; exact ArrivalClock.set_now bounded hh1 hs
       · cases (Library.ok_pair_inj hi).2; exact hh1
     · iterate 2 obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
       split at hi
@@ -626,7 +632,7 @@ private theorem v4_icmp_arrival_clock {tick : U64}
           subst now1
           split at hi
           · obtain ⟨h2, hs, hi⟩ := Library.bind_ok_inv hi
-            cases (Library.ok_pair_inj hi).2; exact ArrivalClock.set_now bounded hs
+            cases (Library.ok_pair_inj hi).2; exact ArrivalClock.set_now bounded hh1 hs
           · cases (Library.ok_pair_inj hi).2; exact hh1
       · split at hi
         · split at hi
@@ -677,10 +683,15 @@ private theorem ip_arrive_arrival_clock {tick : U64}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1Ready : ArrivalClock tick h1 := by
+        split at hh1
+        · exact ArrivalClock.set_now bounded ready hh1
+        · cases Library.ok_inj hh1; exact ready
       unfold fictionet_layer_ip.v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact ready
+      | none => cases (Library.ok_pair_inj ha).2; exact h1Ready
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -691,25 +702,25 @@ private theorem ip_arrive_arrival_clock {tick : U64}
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact ready
-          | false => cases (Library.ok_pair_inj ha).2; exact ready
+            cases (Library.ok_pair_inj ha).2; exact h1Ready
+          | false => cases (Library.ok_pair_inj ha).2; exact h1Ready
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => exact v4_fragment_arrival_clock ha ready bounded
+          | true => exact v4_fragment_arrival_clock ha h1Ready bounded
           | false =>
             obtain ⟨⟨_, h1⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold fictionet_layer_ip.v4.deliver at hdel
             split at hdel
-            · exact v4_icmp_arrival_clock hdel ready bounded
+            · exact v4_icmp_arrival_clock hdel h1Ready bounded
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact ready
+              cases (Library.ok_pair_inj hdel).2; exact h1Ready
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1Ready : ArrivalClock tick h1 := by
         split at hh1
-        · exact ArrivalClock.set_now bounded hh1
+        · exact ArrivalClock.set_now bounded ready hh1
         · cases Library.ok_inj hh1; exact ready
       obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
       unfold fictionet_layer_ip.v6.arrive at ha

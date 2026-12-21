@@ -88,13 +88,14 @@ theorem Completes4.run {middle : StackEffect.StackIp R MB} {now : U64} {link : f
 /-- The host at which the completed datagram is read, from the host the call found: a reassembly
 whose time was over ended, and the clock is the fragment's. -/
 theorem IpOwedKept.completes4 (cut : IpClocksCut call.clock) {now : U64}
-    (asked : fictionet_core.layer.call_time call.now = ok now) {middle : StackEffect.StackIp R MB}
+    (enters : Entered4 call now ip) {middle : StackEffect.StackIp R MB}
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8} {slot : Usize} {said : _}
     (op : call.op = .arrive (.Packet (.Ipv4 packet link)) said)
-    (completes : Completes4 call.before middle now link packet slot) :
-    IpOwedKept call call.before.host middle.host := by
+    (completes : Completes4 ip middle now link packet slot) :
+    IpOwedKept call ip.host middle.host := by
   refine .timed fun here => ?_
-  have time : call.clock now := cut _ (.inl rfl) _ asked
+  have time : call.clock now := cut _ (.inl rfl) _ enters.1
+  have same : ip.reasm = call.before.reasm := by obtain ⟨_, _, _, rfl⟩ := enters; rfl
   obtain ⟨header, expired, opened, ended, marked, placed, kept, clock, start, stop, data, parsing, starting, slicing,
     _, room, stopping, choice, expiring, opening, some_, ending, marking, placing, keeping, completing, rfl⟩ := completes
   have first : call.clock clock := by
@@ -102,26 +103,28 @@ theorem IpOwedKept.completes4 (cut : IpClocksCut call.clock) {now : U64}
     · exact time
     · exact here
   have settles : call.op.Settles := .inl ⟨packet, link, said, op⟩
-  exact (IpOwedKept.expire_key settles cut first (fun _ _ finds active over cutting =>
-    .arrived4 op parsing asked choice finds active over cutting) expiring).trans
+  exact (IpOwedKept.expire_key settles cut first (fun _ _ _ finds active over cutting keeps => by
+    rw [same] at finds active over ⊢
+    exact .arrived4 op parsing enters choice finds active over cutting keeps) expiring).trans
     (IpOwedQuiet.clock (call := call) settles expired.host first).kept
 
 /-- `v4::arrive`, when the call decodes a Redirect. -/
 theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
-    (asked : fictionet_core.layer.call_time call.now = ok now) {sender : U32} {message : Slice U8}
+    (enters : Entered4 call now ip) {sender : U32} {message : Slice U8}
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8} {said : _}
     (op : call.op = .arrive (.Packet (.Ipv4 packet link)) said) (of : Redirected call host sender message) {answer : _}
-    (run : v4.arrive (ipMem R MB) call.before now link packet = ok (answer, done)) :
-    IpOwedKept call call.before.host done.host [.redirect sender message] := by
-  have time : call.clock now := cut _ (.inl rfl) _ asked
+    (run : v4.arrive (ipMem R MB) ip now link packet = ok (answer, done)) :
+    IpOwedKept call ip.host done.host [.redirect sender message] := by
+  have time : call.clock now := cut _ (.inl rfl) _ enters.1
   have learns := of
   unfold v4.arrive at run
   cases of with
-  | @whole _ _ _ _ _ cast _ same decoded addressed ours unbroken reads kind place =>
+  | @whole _ _ _ _ _ cast _ _ _ same entered decoded addressed ours unbroken reads kind place =>
     cases op.symm.trans same
     obtain ⟨icmp, slicing, long, summing⟩ := reads
-    obtain ⟨_, settled, again, settles, clock, moved, ticked, moving⟩ := place
-    cases Library.ok_inj (asked.symm.trans again)
+    obtain ⟨rfl, rfl⟩ := entered.one enters
+    obtain ⟨_, _, settled, again, settles, clock, moved, ticked, moving⟩ := place
+    obtain ⟨rfl, rfl⟩ := again.one enters
     rw [decoded, bind_ok] at run
     dsimp only at run
     rw [addressed, bind_ok] at run
@@ -132,7 +135,7 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
       ite_eq_right (by decide)] at run
     obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
     refine .lastIp run ?_
-    change IpOwedKept call call.before.host other _
+    change IpOwedKept call ip.host other _
     unfold v4.deliver at delivered
     rw [ite_eq_left icmp] at delivered
     unfold v4.icmp at delivered
@@ -147,18 +150,18 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
       simp only [Std.uncurry_apply_pair] at delivered
       rw [moving, bind_ok] at delivered
       obtain ⟨_, learned, delivered⟩ := Library.bind_ok_inv delivered
-      exact (IpOwedKept.settle (.arrive4 ⟨packet, link, said, op⟩ asked) cut time settling).trans
+      exact (IpOwedKept.settle (.arrive4 ⟨packet, link, said, op⟩ enters) cut time settling).trans
         ((IpOwedKept.moved cut time ticked moving).trans (.last delivered (.redirect learns learned)))
     · rw [ite_eq_right free, ticked, bind_ok] at delivered
       simp only [Std.uncurry_apply_pair] at delivered
       rw [moving, bind_ok] at delivered
       obtain ⟨_, learned, delivered⟩ := Library.bind_ok_inv delivered
       exact (IpOwedKept.moved cut time ticked moving).trans (.last delivered (.redirect learns learned))
-  | @completed _ unit _ _ _ first header cast arrived _ middle slot found same opened reached here fragment clock completes
-      joins kept untaken decoded addressed ours reads kind =>
+  | @completed _ unit _ _ _ first header cast arrived _ middle slot found _ same opened reached here fragment entered
+      completes joins kept untaken decoded addressed ours reads kind =>
     cases op.symm.trans same
     obtain ⟨icmp, slicing, long, summing⟩ := reads
-    cases Library.ok_inj (asked.symm.trans clock)
+    obtain ⟨rfl, rfl⟩ := entered.one enters
     rw [opened, bind_ok] at run
     dsimp only at run
     rw [reached, bind_ok] at run
@@ -180,7 +183,7 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
     obtain ⟨other, answered, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     refine .lastIp run ?_
-    change IpOwedKept call call.before.host other _
+    change IpOwedKept call ip.host other _
     rw [ite_eq_left icmp, addressed, bind_ok] at answered
     obtain ⟨no', noting, answered⟩ := Library.bind_ok_inv answered
     have mine_ : no' = false := by
@@ -189,6 +192,6 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
       summing, bind_ok, ite_eq_left (by simp; scalar_tac), kind, bind_ok] at answered
     iterate 2 obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
     rw [ite_eq_right (by simp), ite_eq_left rfl] at answered
-    exact (IpOwedKept.completes4 cut asked op completes).trans (.redirect learns answered)
+    exact (IpOwedKept.completes4 cut enters op completes).trans (.redirect learns answered)
 
 end StackGlue.Poll

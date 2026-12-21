@@ -214,6 +214,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
     (pkt : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram)
     (hLoop : ip.host.config.loopback = true)
     (hLen : ip.host.v4_len = 1#usize) (hHead : ip.host.v4.val[0]? = some bareIpLoopbackCidr)
+    (hR4 : ip.host.routes4_len = 0#usize)
     (hEnc : FictionetSpec.Ip.Ipv4Encodes d (wire pkt.val))
     (hIhl : d.header.ihl.toNat = 5)
     (hTot : d.header.totalLength.toNat = pkt.length)
@@ -306,6 +307,8 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
   refine ⟨dg, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   apply thenOk (Machines.call_time_eq now)
+  have hNoRoutes : (ip.host.routes4_len != 0#usize) = false := by rw [hR4]; decide
+  simp only [hNoRoutes, Bool.false_eq_true, ↓reduceIte, bind_ok]
   unfold fictionet_layer_ip.v4.arrive
   apply thenOk hTaken
   apply thenOk hAddr

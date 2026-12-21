@@ -44,10 +44,12 @@ private theorem ip_host_set_now_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     (hs : fictionet_layer_ip.Host.set_now mem h now = ok h')
-    (hn : now.val ≤ bound) : h'.now.val ≤ bound := by
+    (hh : h.now.val ≤ bound) (hn : now.val ≤ bound) : h'.now.val ≤ bound := by
   unfold fictionet_layer_ip.Host.set_now at hs
   obtain ⟨n1, hct, hs⟩ := Library.bind_ok_inv hs
   have h1 := call_time_val_le hct
+  obtain ⟨i, hi, hs⟩ := Library.bind_ok_inv hs
+  have hi_le : i.val ≤ bound := by split at hi <;> (cases Library.ok_inj hi; omega)
   pop2 hs
   split at hs <;> (cases Library.ok_inj hs; dsimp only; omega)
 
@@ -340,6 +342,9 @@ private theorem ip_expire_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
           · unfold fictionet_layer_ip.Ip.end_slot at hend
             obtain ⟨n2, hct, hend⟩ := Library.bind_ok_inv hend
             have h2 := call_time_val_le hct
+            obtain ⟨i, hi, hend⟩ := Library.bind_ok_inv hend
+            have hi' : i.val ≤ bound := by
+              split at hi <;> cases Library.ok_inj hi <;> omega
             obtain ⟨slot, _, hend⟩ := Library.bind_ok_inv hend
             pop hend
             obtain ⟨h1', hh1, hend⟩ := Library.bind_ok_inv hend
@@ -432,7 +437,7 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   obtain ⟨h0, hh0, h⟩ := Library.bind_ok_inv h
   have hh0_le : h0.now.val ≤ bound := by
     split at hh0
-    · exact ip_host_set_now_clock_le hh0 hn1
+    · exact ip_host_set_now_clock_le hh0 hs hn1
     · cases Library.ok_inj hh0; exact hs
   obtain ⟨tup, htup, h⟩ := Library.bind_ok_inv h
   have htup_le : tup.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ≤ bound := by
@@ -575,7 +580,7 @@ theorem ip_wrap_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
       obtain ⟨h1, hh1, h⟩ := Library.bind_ok_inv h
       have hh1_le : h1.now.val ≤ bound := by
         split at hh1
-        · exact ip_host_set_now_clock_le hh1 hn1
+        · exact ip_host_set_now_clock_le hh1 hi_le hn1
         · cases Library.ok_inj hh1; exact hi_le
       obtain ⟨⟨h2, _⟩, hw6, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair] at h

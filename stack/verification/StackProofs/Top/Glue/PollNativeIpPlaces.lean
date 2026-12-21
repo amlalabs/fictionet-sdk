@@ -39,6 +39,21 @@ def Entered6 (call : IpCallAt R MB) (now : U64) (ip : StackEffect.StackIp R MB) 
     (if (call.before.host.routes6_len != 0#usize) = true then Host.set_now (ipMem R MB) call.before.host now
       else ok call.before.host) = ok host ∧ ip = { call.before with host := host }
 
+/-- The IP layer at which `v4::arrive` starts: the clock was set when the host has IPv4 routes. -/
+def Entered4 (call : IpCallAt R MB) (now : U64) (ip : StackEffect.StackIp R MB) : Prop :=
+  fictionet_core.layer.call_time call.now = ok now ∧ ∃ host,
+    (if (call.before.host.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) call.before.host now
+      else ok call.before.host) = ok host ∧ ip = { call.before with host := host }
+
+/-- One call enters IPv4 at one clock and one IP layer. -/
+theorem Entered4.one {call : IpCallAt R MB} {now now' : U64} {first second : StackEffect.StackIp R MB}
+    (one : Entered4 call now first) (two : Entered4 call now' second) : now' = now ∧ second = first := by
+  obtain ⟨asked, host, moved, rfl⟩ := one
+  obtain ⟨asked', host', moved', rfl⟩ := two
+  cases Library.ok_inj (asked.symm.trans asked')
+  cases Library.ok_inj (moved.symm.trans moved')
+  exact ⟨rfl, rfl⟩
+
 /-- The messages that outgrew their path are dropped when `full` says that the ring stands in the
 way. The call goes on only when it stands in the way no more. -/
 def Settled (full : StackDifftest.StackHost R MB → Prop) (host : StackDifftest.StackHost R MB) (now : U64)
@@ -51,12 +66,12 @@ def Clocked4 (host : StackDifftest.StackHost R MB) (now : U64) (ready : StackDif
   ∃ clock moved, Host.tick (ipMem R MB) host now = ok (clock, moved) ∧
     (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) moved clock else ok moved) = ok ready
 
-/-- The host at which `v4::icmp` acts on a datagram that came whole: `full` holds no more, and
-the clock has moved. -/
+/-- The host at which `v4::icmp` acts on a datagram that came whole: the call entered IPv4,
+`full` holds no more, and the clock has moved. -/
 def ReadyAt4 (full : StackDifftest.StackHost R MB → Prop) (call : IpCallAt R MB)
     (ready : StackDifftest.StackHost R MB) : Prop :=
-  ∃ now settled, fictionet_core.layer.call_time call.now = ok now ∧
-    Settled full call.before.host now settled ∧ Clocked4 settled now ready
+  ∃ now entered settled, Entered4 call now entered ∧
+    Settled full entered.host now settled ∧ Clocked4 settled now ready
 
 /-- The host at which `v4::icmp` answers an Echo Request: the reply ring has room. -/
 abbrev Ready4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
@@ -69,9 +84,9 @@ abbrev ReadyRedirect4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R 
 theorem ReadyAt4.one {full : StackDifftest.StackHost R MB → Prop} {call : IpCallAt R MB}
     {first second : StackDifftest.StackHost R MB} (one : ReadyAt4 full call first) (two : ReadyAt4 full call second) :
     first = second := by
-  obtain ⟨_, settled, a1, settles, _, _, a2, a3⟩ := one
-  obtain ⟨_, other, b1, again, _, _, b2, b3⟩ := two
-  cases Library.ok_inj (a1.symm.trans b1)
+  obtain ⟨_, entered, settled, a1, settles, _, _, a2, a3⟩ := one
+  obtain ⟨_, _, other, b1, again, _, _, b2, b3⟩ := two
+  obtain ⟨rfl, rfl⟩ := a1.one b1
   have same : settled = other := by
     rcases settles with ⟨full, run, _⟩ | ⟨free, rfl⟩ <;> rcases again with ⟨full', run', _⟩ | ⟨free', rfl⟩
     · exact Library.ok_inj (run.symm.trans run')
@@ -142,8 +157,8 @@ def prepareSettled (ip : StackEffect.StackIp R MB) (now : U64) : Result (StackDi
 
 /-- The host and clock at which a call looks for messages that outgrew their path. -/
 inductive Settling (call : IpCallAt R MB) : StackDifftest.StackHost R MB → U64 → Prop
-  | arrive4 {now : U64} (op : call.op.Datagram4) (clock : fictionet_core.layer.call_time call.now = ok now) :
-      Settling call call.before.host now
+  | arrive4 {now : U64} {entered : StackEffect.StackIp R MB} (op : call.op.Datagram4) (enters : Entered4 call now entered) :
+      Settling call entered.host now
   | arrive6 {now : U64} {entered : StackEffect.StackIp R MB} (op : call.op.Packet6) (enters : Entered6 call now entered) :
       Settling call entered.host now
   | prepare {now : U64} {found : _} {clocked : StackDifftest.StackHost R MB} (op : call.op = .prepare found)
@@ -182,21 +197,22 @@ datagram that arrived, or from the one that the arriving fragment completed, rea
 inductive Redirected (call : IpCallAt R MB) : StackDifftest.StackHost R MB → U32 → Slice U8 → Prop
   | whole {packet message : Slice U8} {link : fictionet_interface_packets.LinkCast} {answer : _}
       {header : fictionet_proto_ip.ipv4.Header} {cast : v4.Cast4} {ready : StackDifftest.StackHost R MB}
-      (op : call.op = .arrive (.Packet (.Ipv4 packet link)) answer)
+      {now : U64} {entered : StackEffect.StackIp R MB}
+      (op : call.op = .arrive (.Packet (.Ipv4 packet link)) answer) (enters : Entered4 call now entered)
       (decoded : v4.taken_ingress packet = ok (some header))
-      (addressed : v4.Host.addressed4 (ipMem R MB) call.before.host header.source header.destination link = ok cast)
+      (addressed : v4.Host.addressed4 (ipMem R MB) entered.host header.source header.destination link = ok cast)
       (ours : cast ≠ .Not) (unbroken : v4.is_fragment header = ok false)
       (reads : Message4 header packet message) (kind : Slice.index_usize message 0#usize = ok 5#u8)
       (place : ReadyRedirect4 call ready) : Redirected call ready header.source message
   | completed {packet unit message : Slice U8} {link : fictionet_interface_packets.LinkCast} {answer : _}
       {first header : fictionet_proto_ip.ipv4.Header} {cast arrived : v4.Cast4} {now : U64}
-      {middle : StackEffect.StackIp R MB} {slot : Usize} {found : _}
+      {middle : StackEffect.StackIp R MB} {slot : Usize} {found : _} {entered : StackEffect.StackIp R MB}
       (op : call.op = .arrive (.Packet (.Ipv4 packet link)) answer)
       (opened : v4.taken_ingress packet = ok (some first))
-      (reached : v4.Host.addressed4 (ipMem R MB) call.before.host first.source first.destination link = ok arrived)
+      (reached : v4.Host.addressed4 (ipMem R MB) entered.host first.source first.destination link = ok arrived)
       (here : arrived ≠ .Not) (fragment : v4.is_fragment first = ok true)
-      (clock : fictionet_core.layer.call_time call.now = ok now)
-      (completes : Completes4 call.before middle now link packet slot) (joins : Unit4 middle.reasm slot unit)
+      (enters : Entered4 call now entered)
+      (completes : Completes4 entered middle now link packet slot) (joins : Unit4 middle.reasm slot unit)
       (kept : reasm.Reassembly.slot (ipMem R MB) middle.reasm slot = ok found)
       (untaken : v4.held (ipMem R MB) middle.host found.cast unit = ok none)
       (decoded : v4.taken unit = ok (some header))

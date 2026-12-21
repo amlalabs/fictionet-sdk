@@ -124,11 +124,15 @@ private theorem ip_expire_key_v6_v4Slot
   have ended : Ip.end_slot (ipMem R MB) (withV4SlotIp s v) idx now =
       Std.bind (Ip.end_slot (ipMem R MB) s idx now) (fun r => ok (withV4SlotIp r v)) := by
     unfold Ip.end_slot
-    simp only [slotRead, bind_ok, version6, Std.bind_assoc]
+    obtain ⟨c, hc⟩ : ∃ c, (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok c := by
+      split <;> exact ⟨_, rfl⟩
+    simp only [call_time_eq, Std.bind_assoc, bind_ok]
+    rw [show (withV4SlotIp s v).host.now = s.host.now from rfl, hc]
+    simp only [slotRead, bind_ok, version6]
     frame_steps [v6_timed_out_v4Slot]
-    · rw [show ∀ time : U64, v6.timed_out (ipMem R MB) { (withV4SlotIp s v).host with now := time } s.reasm idx time =
-          Std.bind (v6.timed_out (ipMem R MB) { s.host with now := time } s.reasm idx time) (fun r => ok (withV4Slot r v)) from
-        fun time => v6_timed_out_v4Slot { s.host with now := time } s.reasm idx time v]
+    · rw [show ∀ time clock : U64, v6.timed_out (ipMem R MB) { (withV4SlotIp s v).host with now := clock } s.reasm idx time =
+          Std.bind (v6.timed_out (ipMem R MB) { s.host with now := clock } s.reasm idx time) (fun r => ok (withV4Slot r v)) from
+        fun time clock => v6_timed_out_v4Slot { s.host with now := clock } s.reasm idx time v]
       frame_steps
     · apply IpLayerTop.bind_congr_fun; intro _; rfl
   frame_steps [ended]

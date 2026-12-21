@@ -33,6 +33,7 @@ theorem Ip.end_slot_table_sizes
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   dsimp only at h
   split at h <;> simp only [Counted.c_pure_bind_value] at h
   all_goals simp only [Counted.c_bind_ite] at h

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Reasm
+import IpLayer.Top.LaterClock
 
 /-! Shared `IpNativeEvolvedInv` helpers for low-MTU (`68..575`) IPv6 fragment
 gathering (`v6.gather`):
@@ -134,7 +135,7 @@ theorem v6_expire_key_native_of_lt_1280 {times : IpTimes}
         (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
         (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
       have hend_ok : Ip.end_slot mem s idx eff = ok { s with host := { s.host with now := eff }, reasm := r1 } := by
-        unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+        unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
         refine v6_low_bind hslot_ok ?_
         cases hp : (ss.val[idx.val]'hvl').phase with
         | Free | Abandoned | Held => simp [bind_ok, hfree_post.ok_eq]

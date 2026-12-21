@@ -434,7 +434,7 @@ theorem prepare_none_post
       hR.now.val ≤ max (Machines.callNow tick).val ip.host.now.val ∧
       hR.now.val < U64.max ∧
       ((hR.routes4_len ||| hR.routes6_len) ≠ 0#usize →
-        hR.now = Machines.callNow tick ∧
+        hR.now.val = max (Machines.callNow tick).val ip.host.now.val ∧
         Machines.callNow tick < hR.last4_until ∧
         Machines.callNow tick < hR.last6_until) := by
     by_cases hRt : (ip.host.routes4_len ||| ip.host.routes6_len) = 0#usize
@@ -446,9 +446,10 @@ theorem prepare_none_post
       simp only [hNe, ↓reduceIte] at hStage2
       obtain ⟨hN, h4, h6, hW, hId, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc, _⟩ :=
         host_set_now_fixed hStage2
+      have hCallLt := callNow_lt_u64_max' tick
       exact ⟨hW, hId, hR4, hR6, hP4, hP6, hPm, hPe, hMx, hCfg, hIc,
-        by rw [hN]; exact Nat.le_max_left _ _, by rw [hN]; exact callNow_lt_u64_max' tick,
-        fun _ => ⟨hN, h4, h6⟩⟩
+        by rw [hN, Nat.max_comm], by rw [hN]; exact max_lt hNowLt hCallLt,
+        fun _ => ⟨by rw [hN, Nat.max_comm], h4, h6⟩⟩
   obtain ⟨hS2Want, _, _, _, _, hS2P6, hS2Pmtu6, hS2PmtuEnt, hS2Payload, _, hS2Icmp,
     hS2NowLe, hS2NowLt, hS2Routes⟩ := hS2
   obtain ⟨tup, hS3Raw, hPrep⟩ := Library.bind_ok_inv hPrep
@@ -642,11 +643,9 @@ theorem prepare_none_post
     have hR6Eq : ip'.host.routes6_len = hR.routes6_len := hAllFrame.routes6_len.trans (by rw [hIdEq])
     have hRtR : (hR.routes4_len ||| hR.routes6_len) ≠ 0#usize := by rw [← hR4Eq, ← hR6Eq]; exact hRt
     obtain ⟨hNowR, h4R, h6R⟩ := hS2Routes hRtR
-    have hNowFinal : ip'.host.now = Machines.callNow tick := by
-      apply UScalar.eq_of_val_eq
+    have hNowFinal : (Machines.callNow tick).val ≤ ip'.host.now.val := by
       have hGe : hR.now.val ≤ ip'.host.now.val := by omega
-      have hLe : ip'.host.now.val ≤ max (Machines.callNow tick).val hR.now.val := by omega
-      rw [hNowR] at hGe hLe; omega
+      omega
     have hL4Eq : ip'.host.last4_until = hR.last4_until := hAllFrame.last4_until.trans (by rw [hIdEq])
     have hL6Eq : ip'.host.last6_until = hR.last6_until := hAllFrame.last6_until.trans (by rw [hIdEq])
     exact host_set_now_fixed_of_fields hNowFinal (hL4Eq.symm ▸ h4R) (hL6Eq.symm ▸ h6R)

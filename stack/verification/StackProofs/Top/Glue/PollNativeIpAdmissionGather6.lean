@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeIpCompletes
 import StackProofs.Top.Glue.PollNativeIpAdmissionArrive6
+import IpLayer.Top.LaterClock
 
 /-! An IPv6 fragment arrives, and any IPv6 packet: the book of owed messages goes on. -/
 
@@ -20,23 +21,30 @@ theorem IpMoved6.end_slot {now : U64} {slot : Usize} (fresh : IpFresh6 ip.host n
     (reads : IpAdmissionReads (ipMem R MB) ip.host (ipAdmissionView ip.host))
     (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) : IpMoved6 ip.host done.host now := by
   unfold Ip.end_slot at run
-  rw [fresh.cut, bind_ok] at run
+  obtain ⟨called, cutting, run⟩ := Library.bind_ok_inv run
+  have below : called.val ≤ now.val := call_time_le cutting
+  obtain ⟨installed, pick, run⟩ := Library.bind_ok_inv run
+  have keeps : (ipAdmissionView ip.host).routes6 = [] ∨ installed = ip.host.now :=
+    fresh.fresh.imp id fun early =>
+      UScalar.eq_of_val_eq (by rw [IpLayerHost.later_clock_val pick]; omega)
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨host, told, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
-  have moved := IpMoved6.clock fresh rfl
-  have clocked : IpAdmissionReads (ipMem R MB) { ip.host with now := now }
-      (ipAdmissionView { ip.host with now := now }) := by
+  have moved := IpMoved6.clock fresh keeps
+  have clocked : IpAdmissionReads (ipMem R MB) { ip.host with now := installed }
+      (ipAdmissionView { ip.host with now := installed }) := by
     obtain ⟨_, fits4, fits6⟩ := ipAdmissionView_of_reads reads
     exact ipAdmissionView_reads _ fits4 fits6
   have wrote {about : StackBoundary.Frame → Prop}
-      (made : IpAdmissionMade (ipMem R MB) (ipAdmissionView { ip.host with now := now }) about
-        { ip.host with now := now } host) : IpMoved6 ip.host host now := by
+      (made : IpAdmissionMade (ipMem R MB) (ipAdmissionView { ip.host with now := installed }) about
+        { ip.host with now := installed } host) : IpMoved6 ip.host host now := by
     have same := (ipAdmissionView_of_reads made.reads).1
-    refine ⟨fun address sends => by rw [same]; exact moved.still address sends, fresh.cut, ?_⟩
-    exact .inr made.clock
+    refine ⟨fun address sends => by rw [same]; exact moved.still address sends, ⟨?_⟩, ?_, ?_⟩
+    · rw [same, made.clock]; exact moved.fresh.fresh
+    · rw [same]; exact moved.routes
+    · rw [made.clock]; exact moved.keeps
   split at told
   · split at told
     · exact wrote (made_v4_timed_out ipMem_laws clocked told)
@@ -79,6 +87,7 @@ theorem expire_key_unrouted6 {now : U64} {key : reasm.Key} (none : (ipAdmissionV
   swap
   · rw [← Library.ok_inj run]; exact same
   unfold Ip.end_slot at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -160,20 +169,22 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
     rcases branch_inv choice with ⟨_, same⟩ | ⟨_, same⟩ <;> rw [← Library.ok_inj same]
     · exact time
     · exact here
-  have freshClock : IpFresh6 ip.host clock ∨ ip.host.routes6_len = 0#usize := by
-    rcases fresh.fresh with none | same
+  have freshClock : (IpFresh6 ip.host clock ∧ clock = ip.host.now) ∨
+      (ipAdmissionView ip.host).routes6 = [] := by
+    rcases fresh.fresh with none | early
     · exact .inr none
     · refine .inl ?_
-      rcases branch_inv choice with ⟨_, is⟩ | ⟨_, is⟩ <;> rw [← Library.ok_inj is]
-      · exact fresh
-      · rw [same]; exact fresh
+      rcases branch_inv choice with ⟨later, is⟩ | ⟨_, is⟩ <;> rw [← Library.ok_inj is]
+      · have : ip.host.now.val < now.val := later
+        omega
+      · exact ⟨⟨.inr (Nat.le_refl _)⟩, rfl⟩
   obtain ⟨stop, stopping, run⟩ := Library.bind_ok_inv run
   obtain ⟨expired, expiring, run⟩ := Library.bind_ok_inv run
   have settles : call.op.Settles := .inr (.inl ⟨packet, group, said, op⟩)
   have same : ip.reasm = call.before.reasm := by obtain ⟨_, _, _, rfl⟩ := entered; rfl
-  refine (IpOwedKept.expire_key settles cut first (fun _ _ finds active over cutting => by
+  refine (IpOwedKept.expire_key settles cut first (fun _ _ _ finds active over cutting keeps => by
     rw [same] at finds active over ⊢
-    exact .arrived6 op entered parse finding choice finds active over cutting) expiring).trans ?_
+    exact .arrived6 op entered parse finding choice finds active over cutting keeps) expiring).trans ?_
   obtain ⟨⟨slot, opened⟩, opening, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨some, run⟩
   · exact .lastIp run (.refl _ _)
@@ -227,10 +238,13 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
       op, entered, framed, parse, tail, path, unit6, rfl⟩) (whole _ slot path) ?_ run)
     intro unicast
     have still : SendsStill6 ip.host { expired.host with now := clock } := by
-      rcases freshClock with freshClock | none
+      rcases freshClock with ⟨freshClock, same⟩ | none
       · have first := IpMoved6.expire_key freshClock reads expiring
-        exact (first.trans (.clock first.fresh rfl)).still
-      · exact (expire_key_unrouted6 (routes6_none none) reads expiring).trans_clock clock
+        refine (first.trans (.clock first.fresh ?_)).still
+        rcases first.keeps with none | back
+        · exact .inl (first.routes.trans none)
+        · exact .inr (same.trans back.symm)
+      · exact (expire_key_unrouted6 none reads expiring).trans_clock clock
     exact still _ (own unicast)
   rcases branch_inv run with ⟨zero, run⟩ | ⟨later, run⟩
   swap

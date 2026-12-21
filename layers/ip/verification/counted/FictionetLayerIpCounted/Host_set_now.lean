@@ -31,7 +31,10 @@ def Host.set_now
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← fictionet_core.Counted.layer.call_time now
+  let «at» ← fictionet_core.Counted.layer.call_time now
+  let i ← if «at» > self.now
+            then _root_.Counted.C.pure «at»
+            else _root_.Counted.C.pure self.now
   let (p, i1) ←
     if now >= self.last4_until
     then _root_.Counted.C.pure ((0#u32, none), core.num.U64.MAX)

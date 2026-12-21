@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressIpClock
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
+import IpLayer.Top.SetNow
 
 /-! # What one native IP wrap writes to the last IPv6 route -/
 
@@ -65,7 +66,7 @@ theorem ip_wrap_not_v6_lastRoute6 {s next : StackDriven.IpState R MB} {now : U64
   have fields := ip_wrap_fields_preserved run
   have tick : (callNow now).val = callTime now := callNow_val now
   have clock : next.host.now.val = callTime now := by
-    rw [fields.now_eq (fun _ => by rw [tick]; exact admitted), core.cmp.impls.OrdU64.max_val, tick]
+    rw [fields.now_eq, core.cmp.impls.OrdU64.max_val, tick]
     exact Nat.max_eq_left admitted
   have routes : liveRoutes6 next = liveRoutes6 s := by
     rw [liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len]
@@ -152,7 +153,7 @@ entry if it is for this pair and lasts. Otherwise it writes this pair, the
 native next hop at the call time, and the earliest end of a live route. -/
 theorem ip_wrap_v6_lastRoute6 {s next : StackDriven.IpState R MB} {now : U64}
     {request : IpSend U32 Unit} {sa da : Array U8 16#usize} {out out' : Slice U8}
-    (installed : liveRoutes6 s ≠ [])
+    (installed : liveRoutes6 s ≠ []) (admitted : s.host.now.val ≤ callTime now)
     (source : request.source = .V6 sa) (destination : request.destination = .V6 da)
     (run : (ipLayer R MB).wrap s now request out = ok (next, out')) :
     let src := core.num.U128.from_be_bytes sa
@@ -174,7 +175,9 @@ theorem ip_wrap_v6_lastRoute6 {s next : StackDriven.IpState R MB} {now : U64}
     (ipMem R MB) s now request out = _ at run
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at run
   rw [call_time_eq, bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨moved, pick, run⟩ := Library.bind_ok_inv run
+  rw [IpLayerHost.later_clock_of_le (by rw [callNow_val]; exact admitted)] at pick
+  cases Library.ok_inj pick
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, source, destination] at run
   obtain ⟨host, set, run⟩ := Library.bind_ok_inv run
@@ -182,7 +185,8 @@ theorem ip_wrap_v6_lastRoute6 {s next : StackDriven.IpState R MB} {now : U64}
   simp only [uncurry_apply_pair] at run
   cases (Library.ok_pair_inj run).1
   have used : (s.host.routes6_len != 0#usize) = true := by simpa using count
-  rw [ite_eq_left used, IpLayerHost.set_now_route_cache_eq, callNow_callNow_eq] at set
+  rw [ite_eq_left used, IpLayerHost.set_now_route_cache_eq_of_le (ipMem R MB) _ _
+    (le_of_eq (by rw [callNow_callNow_eq])), callNow_callNow_eq] at set
   have reached := Library.ok_inj set
   have clock : host.now = callNow now := by rw [← reached]
   have entry : (host.last6, host.last6_until) = lastRoute6At now (lastRoute6 s) := by

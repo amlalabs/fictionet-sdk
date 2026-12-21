@@ -98,9 +98,10 @@ theorem ipv4 (live : AtIp ip log calls q) (tick : U64)
   obtain ⟨a, next, post⟩ := v4_arrive_spec ipMem cfg v4 v6 g4 g6 ip q live.inv
     (live.inv.unfinished live.runs_init) _ _ same bound link p
   refine ⟨a, next, ?_, post⟩
+  have empty : (ip.host.routes4_len != 0#usize) = false := by rw [live.inv.routes4Empty]; decide
   change arriveFn ipMem ip tick (.Packet (.Ipv4 p link)) = ok (a, next)
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-  rw [call_time_eq, Std.bind_ok]
+  simp only [call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   exact post.run
 
 /-- IPv6 delivery keeps using the same retained reassembly evidence. -/

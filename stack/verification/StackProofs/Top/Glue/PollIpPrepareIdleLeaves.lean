@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollIpPrepareIdleSend
+import IpLayer.Top.LaterClock
 
 /-! Stage 6 (`Ip.end_slot`, `Ip.expire_loop`, `Ip.expire`) preservation and
 fixed-point leaves for native `Ip.prepare` returning `none`, re-exporting
@@ -84,13 +85,13 @@ private theorem reasm_free_keeps_slots
   · intro hNe; simp only [hBackSlVal, List.getElem_set_ne (Ne.symm hNe)]
 
 /-- Native `Ip.end_slot` preserves `IpExpireHostFrame`, `deferred_at`, `retry`,
-`reasm.count`, sets `host.now = callNow eff`, frees slot `atIdx` without
+`reasm.count`, keeps the later of `host.now` and `callNow eff`, frees slot `atIdx` without
 changing any other slot, and preserves `IpIcmpRingWf` and `IpHeadFitsAt`. -/
 theorem end_slot_keeps_frame_and_head
     {s s' : StackIpState R MB} {atIdx : Usize} {eff : U64} {entries : Slice Pmtu6}
     (hRun : Ip.end_slot (ipMem R MB) s atIdx eff = ok s') :
     IpExpireHostFrame s.host s'.host ∧
-    s'.host.now = Machines.callNow eff ∧
+    s'.host.now.val = max s.host.now.val (Machines.callNow eff).val ∧
     s'.deferred_at = s.deferred_at ∧ s'.retry = s.retry ∧
     s'.reasm.count = s.reasm.count ∧
     atIdx.val < 4 ∧
@@ -108,13 +109,15 @@ theorem end_slot_keeps_frame_and_head
       IpHeadFitsAt (ipMem R MB) s'.host.icmp entries s'.host.payload_max.2 eff s'.host.config.path_mtu_expiry_ms.2) := by
   unfold Ip.end_slot at hRun
   rw [Machines.call_time_eq, bind_ok] at hRun
+  obtain ⟨moved, pick, hRun⟩ := Library.bind_ok_inv hRun
+  have hMoved := IpLayerHost.later_clock_val pick
   obtain ⟨slot, _, hRun⟩ := Library.bind_ok_inv hRun
   obtain ⟨b, _, hRun⟩ := Library.bind_ok_inv hRun
   obtain ⟨h1, hHost, hRun⟩ := Library.bind_ok_inv hRun
   obtain ⟨r1, hFree, hOk⟩ := Library.bind_ok_inv hRun
   cases Library.ok_inj hOk
   obtain ⟨hCnt, hAt4, hSlots, hEarl⟩ := reasm_free_keeps_slots hFree
-  have hHostPost : IpExpireHostFrame s.host h1 ∧ h1.now = Machines.callNow eff ∧
+  have hHostPost : IpExpireHostFrame s.host h1 ∧ h1.now = moved ∧
       (IpPmtu6Floor s.host →
         (∀ (j : Nat) (hj : j < entries.val.length),
           (entries.val[j]'hj).mtu ≠ 0#u32 → 1280 ≤ (entries.val[j]'hj).mtu.val) →
@@ -128,7 +131,7 @@ theorem end_slot_keeps_frame_and_head
       | V4 =>
         rw [hVer] at hHost
         obtain ⟨hFr, hNow, hRest⟩ := v4_timed_out_keeps_frame_and_head
-          (h := { s.host with now := Machines.callNow eff }) (entries := entries) (eff := eff) hHost
+          (h := { s.host with now := moved }) (entries := entries) (eff := eff) hHost
         exact ⟨⟨hFr.config, hFr.last4, hFr.last6, hFr.payload_max, hFr.routes4_len, hFr.routes6_len,
             hFr.last4_until, hFr.last6_until, hFr.want_wake, hFr.pmtu6, hFr.path_mtu_entries,
             hFr.has_pmtu4, hFr.has_pmtu6, hFr.ident4_wake⟩,
@@ -137,7 +140,7 @@ theorem end_slot_keeps_frame_and_head
       | V6 =>
         rw [hVer] at hHost
         obtain ⟨hFr, hNow, hRest⟩ := v6_timed_out_keeps_frame_and_head
-          (h := { s.host with now := Machines.callNow eff }) (entries := entries) (eff := eff) hHost
+          (h := { s.host with now := moved }) (entries := entries) (eff := eff) hHost
         exact ⟨⟨hFr.config, hFr.last4, hFr.last6, hFr.payload_max, hFr.routes4_len, hFr.routes6_len,
             hFr.last4_until, hFr.last6_until, hFr.want_wake, hFr.pmtu6, hFr.path_mtu_entries,
             hFr.has_pmtu4, hFr.has_pmtu6, hFr.ident4_wake⟩,
@@ -147,7 +150,7 @@ theorem end_slot_keeps_frame_and_head
       cases hHost
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         fun _ _ hw hf => ⟨hw, hf⟩⟩
-  exact ⟨hHostPost.1, hHostPost.2.1, rfl, rfl, hCnt, hAt4, hSlots, hEarl, hHostPost.2.2⟩
+  exact ⟨hHostPost.1, by rw [hHostPost.2.1]; exact hMoved, rfl, rfl, hCnt, hAt4, hSlots, hEarl, hHostPost.2.2⟩
 
 /-- If every slot `< s.reasm.count` is unexpired at `callNow eff`, then
 `Ip.expire` is an exact fixed point (`Ip.expire mem s eff = ok s`). -/
@@ -312,7 +315,11 @@ theorem ip_expire_post
         refine ⟨hFr1.trans hFr2, ?_, hDef2.trans hDef1, hRet2.trans hRet1, hCnt2.trans hCnt1,
           hUn2, ?_, ?_, ?_⟩
         · rcases hNow2 with hEq | hEq
-          · exact Or.inr (hEq.trans (hNow1.trans hEffClamp))
+          · rw [hEq]
+            rw [hEffClamp] at hNow1
+            by_cases hle : eff.val ≤ s0.host.now.val
+            · exact Or.inl (UScalar.eq_of_val_eq (by omega))
+            · exact Or.inr (UScalar.eq_of_val_eq (by omega))
           · exact Or.inr hEq
         · intro j hj hAct
           have hj4 : j < 4 := by simpa using hj

@@ -61,6 +61,12 @@ theorem ip_arrive_timed {R MB : Usize}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1Same : HostTimed now1 ip.host h1 := by
+        split at hh1
+        · exact host_set_now_timed hh1
+        · cases Library.ok_inj hh1; exact HostTimed.refl _
+      refine IpTimed.trans (b := { ip with host := h1 }) (.of_host h1Same rfl) ?_
       unfold v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with

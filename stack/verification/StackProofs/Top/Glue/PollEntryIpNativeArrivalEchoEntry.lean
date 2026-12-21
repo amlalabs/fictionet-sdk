@@ -39,11 +39,11 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
     (full := fun host => host.icmp.len >= host.icmp.count) now p link atSt low addressed whole icmp _ waiting
-  intro header cast taken info ours
+  intro sE qE inv aged redir routes header cast taken info ours
   have localHeader : IsLocal4 e4 header.destination := by unfold IsLocal4; rw [info.destination_eq]; exact localDest
   rw [ours localHeader unicast]
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_echo atSt.inv noStale (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_echo inv (noStaleRoute4_entered redir routes noStale) (callNow now) (callNow_callNow now) aged
       link p header taken info.well_formed whole info.clean addressed localHeader info.header_len_eq
       info.total_len_eq info.source_eq info.destination_eq info.protocol_eq
       (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid echo code

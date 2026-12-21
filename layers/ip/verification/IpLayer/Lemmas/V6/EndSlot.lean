@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.ReasmFind
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Top.LaterClock
 
 /-! # `Ip::end_slot` on an IPv6 reassembly
 
@@ -211,7 +212,7 @@ theorem end_slot6_static_spec
         slots_freed := hslices }⟩
     have hto_ok' : v6.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto.timed_out_ok
     unfold Ip.end_slot
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
     have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
     have hv6' : sl.key.version = .V6 := hv6
@@ -255,7 +256,7 @@ theorem end_slot6_static_spec
         owe_size := fun _ h => by cases h
         slots_freed := hslices }⟩
     unfold Ip.end_slot
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind hfree_ok rfl

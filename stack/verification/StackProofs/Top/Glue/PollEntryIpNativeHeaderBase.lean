@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpSource4
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
+import IpLayer.Top.SetNow
 
 /-! Shared native `68..65535` header and send helpers on `IpNativeEvolvedInv`:
 1. `ipv4_built_of_write_ge_68`: IPv4 datagram construction over `NativeConfigOk`
@@ -236,7 +237,7 @@ theorem IpNativeEvolvedInv.set_now_monotone {times : IpTimes}
     last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
     last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
   have hset : Host.set_now (ipMem R MB) s.host (callNow now) = ok h' := by
-    rw [set_now_route_cache_eq, hcall_eq]
+    rw [set_now_route_cache_eq_of_le (ipMem R MB) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
   have hfresh : Last6Fresh r6 { s with host := h' } := by
     intro _ hne
     by_cases hdue : s.host.last6_until ≤ callNow now
@@ -304,7 +305,7 @@ theorem ipNative_prepare_none_wake_finite_of_armed
     by_cases hRoutes : ((s.host.routes4_len ||| s.host.routes6_len) != 0#usize) = true
     · simp only [hRoutes, ↓reduceIte] at hStage2
       obtain ⟨hNow0, -, -, hWW0, hId0, -⟩ := host_set_now_fixed hStage2
-      exact ⟨hWW0, hId0, by rw [hNow0]; exact Nat.le_max_left _ _, by rw [hNow0]; exact hCallLt⟩
+      exact ⟨hWW0, hId0, by rw [hNow0, Nat.max_comm], by rw [hNow0]; exact max_lt hNowLt hCallLt⟩
     · simp only [hRoutes, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hStage2
       subst hStage2
       exact ⟨rfl, rfl, Nat.le_max_right _ _, hNowLt⟩

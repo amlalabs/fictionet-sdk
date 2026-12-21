@@ -45,7 +45,6 @@ structure IpEvolvedArriveReady
   redirGw4 : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
   noRedir4 : r4 = [] ∨ s.host.redirect4_set = false
   noBcastTie4 : Routes4NoBcastTie e4 r4
-  monoRoutes : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val
   /-- No IPv6 address is only taken in. -/
   plain6 : c.any_ip = false ∨ r6 = []
   /-- No IPv4 address is only taken in. -/
@@ -61,7 +60,6 @@ theorem IpEvolvedArriveReady.of_empty_routes
   redirGw4 := Or.inl rfl
   noRedir4 := Or.inl rfl
   noBcastTie4 := routes4NoBcastTie_nil e4
-  monoRoutes := Or.inl ⟨rfl, rfl⟩
   plain6 := Or.inr rfl
   plain4 := Or.inr rfl
 
@@ -78,7 +76,7 @@ theorem ipEvolvedRel_arrive_v4
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
   ipEvolvedAt_arrive_v4 (plain4 := ready.plain4) now p link atSt
-    ready.noStale4 ready.noRedir4 ready.noBcastTie4 ready.monoRoutes
+    ready.noStale4 ready.noRedir4 ready.noBcastTie4
 
 /-- Exact `IpEvolvedArrives` for an IPv6 packet `.Packet (.Ipv6 p mc)` at
 `IpEvolvedRel` under `IpEvolvedArriveReady`. -/
@@ -92,7 +90,7 @@ theorem ipEvolvedRel_arrive_v6
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
-  ipEvolvedAt_arrive_v6 (plain4 := ready.plain4) now p mc atSt ready.noStale4 ready.noBcastTie4 ready.monoRoutes ready.plain6
+  ipEvolvedAt_arrive_v6 (plain4 := ready.plain4) now p mc atSt ready.noStale4 ready.noBcastTie4 ready.plain6
 
 /-- Predicate selecting ordinary (non-reconfiguring) arrivals: IPv4 packets,
 IPv6 packets, link failure notices, and link unreachable notices. -/

@@ -98,6 +98,7 @@ theorem ip_wrap_preserves_acquiring4 {ip ip' : StackDriven.IpState R MB} {now : 
         rcases if_ok_cases hh1 with hh1 | hh1
         · unfold fictionet_layer_ip.Host.set_now at hh1
           obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
+          obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
           obtain ⟨⟨_, _⟩, -, hh1⟩ := Library.bind_ok_inv hh1; simp only [Std.uncurry_apply_pair] at hh1
           rcases if_ok_cases hh1 with hh1 | hh1 <;> (cases Library.ok_inj hh1; rfl)
         · cases Library.ok_inj hh1; rfl

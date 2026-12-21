@@ -102,7 +102,9 @@ theorem ip_meets_rfc_aux
           show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
             mem s now (.Packet (.Ipv4 p link)) = ok (a, s')
           unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          rw [call_time_eq, bind_ok]; exact harr
+          have hr4z : (s.host.routes4_len != 0#usize) = false := by rw [hinv.routes4Empty]; decide
+          simp only [call_time_eq, hr4z, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          exact harr
         refine ⟨a, s', harr', by cases a <;> exact trivial, ?_⟩
         obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival4 hpre hHq hrunC
         have hrun_pre := runs_start_imp (fun _ h => h.1) hrun_preC

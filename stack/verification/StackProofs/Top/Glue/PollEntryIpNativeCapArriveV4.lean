@@ -117,6 +117,18 @@ private theorem cap_v4_outTooBig_prefix
     rw [hpre_lat drops hne]
   exact ⟨hrunPre, hkeptPre, hAtPre, hlat_nil, hlat_cons⟩
 
+/-- Without IPv4 routes the IPv4 arrival does not set the clock. -/
+private theorem cap_routes4_off {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hInvSh : IpEvolvedInv c e4 e6 [] [] g4 g6 (withShadowSix s e6) q) :
+    (s.host.routes4_len != 0#usize) = false := by
+  have hlen : ([] : List routes.Route4).length = s.host.routes4_len.val := by
+    rw [← hInvSh.routes4Take]; unfold liveRoutes4
+    dsimp only [withShadowSix, withSixLimIp, withSixLimHost]
+    rw [List.length_take, s.host.routes4.property]; exact Nat.min_eq_left hInvSh.routes4Len
+  have hv : s.host.routes4_len = 0#usize := UScalar.eq_of_val_eq hlen.symm
+  simp [hv]
+
 /-- High-MTU (`576..65535`) empty-route IPv4 packet arrival on `IpNativeCapEvolvedAt`. -/
 theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -142,6 +154,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
   have hunf := atSt.unfinished
   have hInvSh : IpEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) :=
     atSt.inv.shadowInv.toEvolved (Or.inl h576c)
+  have hr4z := cap_routes4_off hInvSh
   obtain ⟨a, sSh', harr4⟩ := v4_arrive_evolved (plain4 := (.inr rfl)) hInvSh atSt.v6_entries hunf hmtu0
     (Or.inl rfl) (Or.inl rfl) (routes4NoBcastTie_nil e4) (callNow now) t ht ht_lt link p
   obtain ⟨s', hv4Real, hSix', hLim', hShEq'⟩ :=
@@ -151,7 +164,8 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem s now (.Packet (.Ipv4 p link)) = ok (a, s')
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]; exact hv4Real
+    rw [call_time_eq, bind_ok]; dsimp only; rw [hr4z]; simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    exact hv4Real
   have hInvFromSh : ∀ (qSh' : Whole.State),
       qSh'.six = shadowQSixOf e6 s.host.six →
       IpEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 sSh' qSh' →
@@ -593,25 +607,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         have herr_now : ∀ pr er, u = .Upward (.Error pr er) → min now.val (U64.max - 1) ≤ s'.host.now.val := by
           intro pr er hu; rw [hu] at hru
           rcases hs.time with ⟨htn, _, _, _, _⟩ | ⟨_, hnw⟩
-          · exfalso
-            cases u' with
-            | upward up' =>
-              cases up' with
-              | error _ _ =>
-                cases ev with
-                | recv4 _ _ out0 =>
-                  simp only [Whole.whole, Machines.Rfc.ofSteps] at hup_ev
-                  cases out0 with
-                  | none | transport _ _ => cases hup_ev
-                  | error _ _ =>
-                    have hst0 : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 _ q1 := hstepE
-                    rcases (step_recv4_facts hst0).receive with hacc | href
-                    · exact hacc.right.left
-                    · cases href.right
-                | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ | evictReasm4 _ _ _ _ => cases htn
-                | _ => exact absurd hs.below (by simp [Whole.whole, Machines.Rfc.ofSteps])
-              | _ => exact False.elim hru
-            | _ => exact False.elim hru
+          · exact (v4_deliver_untimed_no_error hs.step htn hs.below hup_ev hru).elim
           · have h1 : sSh'.host.now.val = max (min (callNow now).val (U64.max - 1)) s.host.now.val := by
               rw [hs'_eqSh]; exact hnw
             rw [hs'NowEq, h1]; have := callNow_val now; omega
@@ -649,7 +645,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         (le_of_eq hnow_aged.1.symm) hAtPre hsync0
       exact ⟨hl.arrival_done,
         cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved (plain4 := (.inr rfl)) hInvSh atSt.v6_entries hunf hmtu0
-          (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hl.left_owed),
+          (Or.inl rfl) (routes4NoBcastTie_nil e4) now hl.left_owed),
         es', controlOnly_of_capAt atSt' hl.icmp_protocol, ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
 
 end CapArriveV4

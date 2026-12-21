@@ -460,10 +460,15 @@ theorem ip_arrive_keeps_route_lens {R MB : Usize}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1Same : SameRouteLens ip.host h1 := by
+        split at hh1
+        · exact host_set_now_keeps_route_lens hh1
+        · cases Library.ok_inj hh1; exact SameRouteLens.refl _
       unfold v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact SameRouteLens.refl _
+      | none => cases (Library.ok_pair_inj ha).2; exact h1Same
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -474,20 +479,20 @@ theorem ip_arrive_keeps_route_lens {R MB : Usize}
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact SameRouteLens.refl _
-          | false => cases (Library.ok_pair_inj ha).2; exact SameRouteLens.refl _
+            cases (Library.ok_pair_inj ha).2; exact h1Same
+          | false => cases (Library.ok_pair_inj ha).2; exact h1Same
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => exact v4_fragment_keeps_route_lens ha
+          | true => exact h1Same.trans (v4_fragment_keeps_route_lens ha)
           | false =>
             obtain ⟨⟨_, h1⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold v4.deliver at hdel
             split at hdel
-            · exact v4_icmp_keeps_route_lens hdel
+            · exact h1Same.trans (v4_icmp_keeps_route_lens hdel)
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact SameRouteLens.refl _
+              cases (Library.ok_pair_inj hdel).2; exact h1Same
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1Same : SameRouteLens ip.host h1 := by

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Step.DropTo
 import IpLayer.Effect.Ip.Unblocked
+import IpLayer.Top.LaterClock
 
 /-! Shared configured-IP route semantics, reassembly-coexistence lemmas, and
 `IpConfiguredInv` frame helpers factored independently of any full bundle
@@ -494,7 +495,7 @@ theorem with_set_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
       last4_until := u4
       last6_until := u6 }
   have hrun : Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' := by
-    unfold Host.set_now; rw [hct, bind_ok]
+    unfold Host.set_now; rw [hct, bind_ok, IpLayerHost.later_clock_of_le hge, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]
   have hinvNow := hinv.with_now (callNow now) hge hlt

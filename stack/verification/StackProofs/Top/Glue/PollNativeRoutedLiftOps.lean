@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathCalls
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import IpLayer.Top.SetNow
 
 /-! Lifted non-header / non-arrival operations on `IpNativeRoutedInv` &
 `IpNativeRoutedRel`:
@@ -442,7 +443,7 @@ theorem IpNativeRoutedInv.set_now_monotone {times : IpTimes}
     last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
     last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
   have hset : Host.set_now (ipMem R MB) s.host (callNow now) = ok h' := by
-    rw [set_now_route_cache_eq, hcall_eq]
+    rw [set_now_route_cache_eq_of_le (ipMem R MB) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
   have hfresh : Last6Fresh r6 { s with host := h' } := by
     intro _ hne
     by_cases hdue : s.host.last6_until ≤ callNow now

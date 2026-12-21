@@ -93,6 +93,7 @@ theorem Ip.end_slot_count
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   try dsimp only at h
   split at h <;> simp only [Counted.c_pure_bind_value] at h
   all_goals

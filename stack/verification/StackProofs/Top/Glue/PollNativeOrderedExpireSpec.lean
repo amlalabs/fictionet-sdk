@@ -356,7 +356,6 @@ structure IpEvolvedArriveReadyOrdered
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   redirGw4 : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
   noRedir4 : r4 = [] ∨ s.host.redirect4_set = false
-  monoRoutes : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val
 
 theorem IpEvolvedArriveReadyOrdered.of_empty_routes
     {c : Config} {e4 : List Cidr4} {s : StackDriven.IpState R MB}
@@ -365,7 +364,6 @@ theorem IpEvolvedArriveReadyOrdered.of_empty_routes
   noStale4 := Or.inl rfl
   redirGw4 := Or.inl rfl
   noRedir4 := Or.inl rfl
-  monoRoutes := Or.inl ⟨rfl, rfl⟩
 
 theorem IpEvolvedArriveReady.toOrdered
     {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6}
@@ -375,20 +373,17 @@ theorem IpEvolvedArriveReady.toOrdered
   noStale4 := ready.noStale4
   redirGw4 := ready.redirGw4
   noRedir4 := ready.noRedir4
-  monoRoutes := ready.monoRoutes
 
 theorem IpNativeStaticRoutes4CacheClean.arriveReadyOrdered
     {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {now : U64}
     (clean : IpNativeStaticRoutes4CacheClean r4 s st.q.paths)
     (defRouter : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
-    (redirect : r4 = [] ∨ s.host.redirect4_set = false)
-    (clock : s.host.now.val ≤ (callNow now).val) :
+    (redirect : r4 = [] ∨ s.host.redirect4_set = false) :
     IpEvolvedArriveReadyOrdered c e4 r4 r6 s st now where
   noStale4 := clean.noStaleRoute4
   redirGw4 := defRouter
   noRedir4 := redirect
-  monoRoutes := Or.inr clock
 
 /-- The ordered native source selection uses the exact IPv4 address slice and
 ordered next-hop readbacks at the same native clock. -/

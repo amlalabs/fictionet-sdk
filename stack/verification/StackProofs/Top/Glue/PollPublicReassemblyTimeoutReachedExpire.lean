@@ -38,6 +38,7 @@ theorem ip_end_slot_timed {ip ip' : StackEffect.StackIp R MB} {i : Usize} {now :
     (ran : Ip.end_slot (ipMem R MB) ip i now = ok ip') : IpTimed now ip ip' := by
   unfold Ip.end_slot at ran
   obtain ⟨read, time, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨moved, pick, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨slot, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨h1, host, ran⟩ := Library.bind_ok_inv ran
@@ -46,6 +47,8 @@ theorem ip_end_slot_timed {ip ip' : StackEffect.StackIp R MB} {i : Usize} {now :
   refine .of_kept (fun early below => ?_) (reassembly_free_slots free)
   have same := call_time_of_lt below time
   subst same
+  rw [IpLayerHost.later_clock_of_le early] at pick
+  cases Result.ok_injective pick
   have kept : HostKept { ip.host with now := read } h1 := by
     split at host
     · cases version : slot.key.version with

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedModel
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import IpLayer.Top.LaterClock
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Effect.Host.Add6
 import IpLayer.Top.Join.RefusedOwedOnly
@@ -103,6 +104,9 @@ theorem host_set_now_timed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   obtain ⟨read, time, ran⟩ := Library.bind_ok_inv ran
   have := call_time_of_lt below time
   subst this
+  obtain ⟨clock, pick, ran⟩ := Library.bind_ok_inv ran
+  rw [IpLayerHost.later_clock_of_le early] at pick
+  cases Result.ok_injective pick
   pop2 ran
   split at ran <;> (cases Library.ok_inj ran; exact ⟨rfl, rfl, early, Nat.le_refl _⟩)
 

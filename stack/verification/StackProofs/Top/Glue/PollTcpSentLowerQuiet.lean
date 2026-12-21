@@ -119,7 +119,7 @@ theorem tcp_step_sent_keeps_ipClock {isIp : Bool}
       have hlt : s.stack.last_now.val < U64.max := Nat.lt_of_le_of_ne hleMax hmax
       have hcall : Machines.callNow s.stack.last_now = s.stack.last_now :=
         Machines.callNow_of_lt hlt
-      have hnow := hf.now_eq (fun _ => by rw [hcall]; exact hip)
+      have hnow := hf.now_eq
       rw [hnow, hcall]
       unfold core.cmp.impls.OrdU64.max
       split

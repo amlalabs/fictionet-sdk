@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedOwed
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.Expire
+import IpLayer.Top.LaterClock
 
 /-! Evolved `Ip.expire` and `OwesPrepare ∨ HeldBack` proof (`ip_owes_of_fits_evolved`)
 directly on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`, retained
@@ -140,7 +141,7 @@ private theorem ip_prepare_from_leftOwed_evolved
     (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (htie : Routes4NoBcastTie e4 r4)
-    (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (now : U64)
     (hfits : LeftOwed (StackEffect.Tx.ipMem R MB) s.host (callNow now))
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ o s1,
@@ -193,32 +194,15 @@ private theorem ip_prepare_from_leftOwed_evolved
         redirOf h_sn = redirOf s.host ∧
         h_sn.now.val ≤ max now1.val s.host.now.val ∧ s.host.now.val ≤ h_sn.now.val := by
     by_cases hrz : ((s.host.routes4_len ||| s.host.routes6_len) != 0#usize) = true
-    · have hle : s.host.now.val ≤ now1.val := by
-        rcases hmono with ⟨hr4, hr6⟩ | hle
-        · exfalso
-          have h40 : s.host.routes4_len = 0#usize := UScalar.eq_of_val_eq (by
-            have h1 := hinv.routes4Take; rw [hr4] at h1
-            have h2 := congrArg List.length h1; simp only [liveRoutes4, List.length_take, List.length_nil] at h2
-            have hlen8 : s.host.routes4.val.length = 8 := by simp
-            have hz0 : (0#usize : Usize).val = 0 := rfl
-            rw [hlen8] at h2; have := hinv.routes4Len; omega)
-          have h60 : s.host.routes6_len = 0#usize := UScalar.eq_of_val_eq (by
-            have h1 := hinv.routes6Take; rw [hr6] at h1
-            have h2 := congrArg List.length h1; simp only [liveRoutes6, List.length_take, List.length_nil] at h2
-            have hlen8 : s.host.routes6.val.length = 8 := by simp
-            have hz0 : (0#usize : Usize).val = 0 := rfl
-            rw [hlen8] at h2; have := hinv.routes6Len; omega)
-          simp [h40, h60] at hrz
-        · exact hle
-      have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-      obtain ⟨h_sn, hset, hnow_sn, _, _, hinv_sn⟩ := hinv0.with_set_now now1 (by rw [hct]; exact hle)
+    · have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
+      obtain ⟨h_sn, hset, hnow_sn, _, _, hinv_sn⟩ := hinv0.with_set_now_later now1
       have hfields : h_sn.icmp = h0.icmp ∧ h_sn.pmtu6 = h0.pmtu6 ∧ IpLayerPmtu.owedCount h_sn = IpLayerPmtu.owedCount h0 ∧
           h_sn.payload_max = h0.payload_max ∧ h_sn.config = h0.config ∧ redirOf h_sn = redirOf h0 := by
         unfold Host.set_now at hset; rw [call_time_eq, bind_ok] at hset
         split_ifs at hset <;> (simp only [bind_ok] at hset; have := Result.ok_injective hset; subst this; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
       refine ⟨h_sn, by simp only [hrz, ↓reduceIte]; exact hset, hinv_sn, hfields.1,
         ⟨hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2.1⟩, hfields.2.2.2.2.2,
-        by rw [hnow_sn, hct]; exact le_max_left _ _, by rw [hnow_sn, hct]; exact hle⟩
+        by rw [hnow_sn, hct], by rw [hnow_sn, hct]; exact le_max_right _ _⟩
     · exact ⟨h0, by simp only [hrz, Bool.false_eq_true, ↓reduceIte], hinv0, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, le_max_right _ _, le_refl _⟩
   -- Step 3: `ident4_wake` + `path_mtu_clock`
   have htick_step : ∀ (hx : Host _ _ _ _ _ _ _ _ _ _ _),
@@ -479,25 +463,100 @@ theorem ip_owes_of_fits_evolved
     (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (htie : Routes4NoBcastTie e4 r4)
-    (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (now : U64)
     (hfits : LeftOwed (StackEffect.Tx.ipMem R MB) s.host (callNow now))
     (plain4 : c.any_ip = false ∨ r4 = []) :
     Machines.Calls.OwesPrepare (IpTakesOw R MB) s now ∨
     Machines.Calls.HeldBack (IpTakesOw R MB) s now := by
-  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_evolved (plain4 := plain4) hinv hinv6 hunf hmtu0 hns htie now hmono hfits
+  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_evolved (plain4 := plain4) hinv hinv6 hunf hmtu0 hns htie now hfits
   cases o with
   | some hd => exact Or.inl ⟨hd, s1, hprep⟩
   | none =>
     right
     refine ⟨{ s with deferred_at := core.num.U64.MAX, retry := none }, IpEffect.ip_unblocked_effect (StackEffect.Tx.ipMem R MB) s, ?_⟩
     obtain ⟨o2, s2, hprep2, hsome2⟩ := ip_prepare_from_leftOwed_evolved (plain4 := plain4)
-      (hinv.with_retry core.num.U64.MAX none) hinv6 hunf hmtu0 hns htie now hmono hfits
+      (hinv.with_retry core.num.U64.MAX none) hinv6 hunf hmtu0 hns htie now hfits
     cases o2 with
     | none => exact absurd (hsome2 rfl rfl) (by decide)
     | some hd2 => exact ⟨hd2, s2, hprep2⟩
 
+/-- What is owed after `Host.set_now` moved the clock forward was owed before. -/
+theorem leftOwed_of_set_now
+    {h0 h1 : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
+      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
+    {now1 : U64}
+    (hset : Host.set_now (StackEffect.Tx.ipMem R MB) h0 now1 = ok h1)
+    (hlt : now1.val < U64.max)
+    (hlo : LeftOwed (StackEffect.Tx.ipMem R MB) h1 now1) :
+    LeftOwed (StackEffect.Tx.ipMem R MB) h0 now1 := by
+  have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
+  unfold Host.set_now at hset
+  rw [call_time_eq, bind_ok, hct] at hset
+  obtain ⟨moved, pick⟩ : ∃ moved : U64,
+      (if now1 > h0.now then (ok now1 : Result U64) else ok h0.now) = ok moved := by
+    split_ifs <;> exact ⟨_, rfl⟩
+  have hmv := IpLayerHost.later_clock_val pick
+  rw [pick, bind_ok] at hset
+  have hfields : h1.pmtu6 = h0.pmtu6 ∧ h1.path_mtu_entries = h0.path_mtu_entries ∧ h1.has_pmtu6 = h0.has_pmtu6 ∧
+      h1.icmp = h0.icmp ∧ h1.payload_max = h0.payload_max ∧ h1.config = h0.config ∧ h1.now = moved := by
+    split_ifs at hset <;> (simp only [bind_ok] at hset; have := Result.ok_injective hset; subst this; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  obtain ⟨e, act, o, ic, h1e, h2e, h3e, h4e⟩ := hlo
+  have hmax_eq : core.cmp.impls.OrdU64.max now1 h1.now = core.cmp.impls.OrdU64.max now1 h0.now := by
+    apply UScalar.eq_of_val_eq; rw [hfields.2.2.2.2.2.2]; unfold core.cmp.impls.OrdU64.max
+    split_ifs with hlt1 hlt2 <;> scalar_tac
+  refine ⟨e, act, o, ic, by rw [← hfields.1]; exact h1e, ?_, ?_, h4e⟩
+  · have : IpLayerPmtu.owedCount h1 = IpLayerPmtu.owedCount h0 := by
+      unfold IpLayerPmtu.owedCount; rw [hfields.2.1, hfields.2.2.1]
+    rw [← this]; exact h2e
+  · rw [← hfields.2.2.2.1, ← hfields.2.2.2.2.1, ← hfields.2.2.2.2.2.1, ← hmax_eq]; exact h3e
+
+/-- The host at which `v4::arrive` starts: when there are IPv4 routes, `Host.set_now`
+has moved the clock to the later of itself and the call's time first. -/
+theorem ipEvolved_v4_entered
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {t : Nat} (ht : t = max (callNow now).val s.host.now.val) :
+    ∃ h0,
+      (if s.host.routes4_len != 0#usize then Host.set_now (StackEffect.Tx.ipMem R MB) s.host (callNow now) else ok s.host) = ok h0 ∧
+      IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := h0 } st.q ∧
+      t = max (callNow now).val h0.now.val ∧
+      (LeftOwed (StackEffect.Tx.ipMem R MB) h0 (callNow now) → LeftOwed (StackEffect.Tx.ipMem R MB) s.host (callNow now)) ∧
+      h0.redirect4_set = s.host.redirect4_set ∧ redirOf h0 = redirOf s.host ∧
+      (h0.now = s.host.now ∨ h0.now.val = t) := by
+  have hr4_len : r4.length = s.host.routes4_len.val := by
+    rw [← atSt.inv.routes4Take]; unfold liveRoutes4
+    rw [List.length_take, s.host.routes4.property]; exact Nat.min_eq_left atSt.inv.routes4Len
+  by_cases hr4 : r4 = []
+  · have hr4z : (s.host.routes4_len != 0#usize) = false := by
+      have hv : s.host.routes4_len.val = 0 := by rw [← hr4_len, hr4]; rfl
+      have : s.host.routes4_len = 0#usize := UScalar.eq_of_val_eq hv; simp [this]
+    exact ⟨s.host, by simp [hr4z], atSt.inv, ht, id, rfl, rfl, Or.inl rfl⟩
+  · have hr4nz : (s.host.routes4_len != 0#usize) = true := by
+      have hpos : 0 < r4.length := List.length_pos_iff.mpr hr4
+      have hne : s.host.routes4_len ≠ 0#usize := fun hz => by rw [hz] at hr4_len; change r4.length = 0 at hr4_len; omega
+      simpa using hne
+    have hcn_lt : (callNow now).val < U64.max := by rw [callNow_val]; have := atSt.inv.nowBelowMax; omega
+    have hcn_id : callNow (callNow now) = callNow now := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
+    obtain ⟨h0, hset_ok, h0_now, _, _, hinv0⟩ := atSt.inv.with_set_now_later (callNow now)
+    have h0_val : h0.now.val = t := by
+      rw [h0_now, hcn_id, ht]
+    have hred : h0.redirect4_set = s.host.redirect4_set ∧ redirOf h0 = redirOf s.host := by
+      have hset := hset_ok
+      unfold Host.set_now at hset; rw [call_time_eq, bind_ok] at hset
+      split_ifs at hset <;> (simp only [bind_ok] at hset; have := Result.ok_injective hset; subst this; exact ⟨rfl, rfl⟩)
+    exact ⟨h0, by simp only [hr4nz, ↓reduceIte]; exact hset_ok, hinv0, by rw [h0_val, ht]; omega,
+      fun hlo => leftOwed_of_set_now hset_ok hcn_lt hlo, hred.1, hred.2, Or.inr h0_val⟩
+
 end EvolvedOwes
 
 #print axioms ip_owes_of_fits_evolved
+#print axioms leftOwed_of_set_now
+#print axioms ipEvolved_v4_entered
 
 end StackGlue.Poll

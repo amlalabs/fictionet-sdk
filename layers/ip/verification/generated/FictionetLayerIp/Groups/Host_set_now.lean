@@ -43,7 +43,10 @@ def Host.set_now
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let i ← fictionet_core.layer.call_time now
+  let «at» ← fictionet_core.layer.call_time now
+  let i ← if «at» > self.now
+            then ok «at»
+            else ok self.now
   let (p, i1) ←
     if now >= self.last4_until
     then ok ((0#u32, none), core.num.U64.MAX)

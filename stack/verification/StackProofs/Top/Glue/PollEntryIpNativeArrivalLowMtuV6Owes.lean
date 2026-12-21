@@ -28,7 +28,7 @@ private theorem ip_prepare_from_leftOwed_native
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
-    (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (now : U64)
     (hfits : LeftOwed (ipMem R MB) s.host (callNow now))
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ o s1,
@@ -77,21 +77,15 @@ private theorem ip_prepare_from_leftOwed_native
          h_sn.payload_max = s.host.payload_max ∧ h_sn.config = s.host.config) ∧
         h_sn.now.val ≤ max now1.val s.host.now.val ∧ s.host.now.val ≤ h_sn.now.val := by
     by_cases hrz : ((s.host.routes4_len ||| s.host.routes6_len) != 0#usize) = true
-    · have hle : s.host.now.val ≤ now1.val := by
-        rcases hmono with ⟨hr4, hr6⟩ | hle
-        · exfalso
-          have hz := hinv.routes_or_eq_zero_iff.mpr ⟨hr4, hr6⟩
-          simp [hz] at hrz
-        · exact hle
-      have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-      obtain ⟨h_sn, hset, hnow_sn, _, _, hinv_sn⟩ := hinv0.with_set_now now1 (by rw [hct]; exact hle)
+    · have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
+      obtain ⟨h_sn, hset, hnow_sn, _, _, hinv_sn⟩ := hinv0.with_set_now_later now1
       have hfields : h_sn.icmp = h0.icmp ∧ h_sn.pmtu6 = h0.pmtu6 ∧ IpLayerPmtu.owedCount h_sn = IpLayerPmtu.owedCount h0 ∧
           h_sn.payload_max = h0.payload_max ∧ h_sn.config = h0.config := by
         unfold Host.set_now at hset; rw [call_time_eq, bind_ok] at hset
         split_ifs at hset <;> (simp only [bind_ok] at hset; have := Result.ok_injective hset; subst this; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
       refine ⟨h_sn, by simp only [hrz, ↓reduceIte]; exact hset, hinv_sn, hfields.1,
         ⟨hfields.2.1, hfields.2.2.1, hfields.2.2.2.1, hfields.2.2.2.2⟩,
-        by rw [hnow_sn, hct]; exact le_max_left _ _, by rw [hnow_sn, hct]; exact hle⟩
+        by rw [hnow_sn, hct], by rw [hnow_sn, hct]; exact le_max_right _ _⟩
     · exact ⟨h0, by simp only [hrz, Bool.false_eq_true, ↓reduceIte], hinv0, rfl, ⟨rfl, rfl, rfl, rfl⟩, le_max_right _ _, le_refl _⟩
   have htick_step : ∀ (hx : IpHostLowV6 R MB),
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } q →
@@ -328,12 +322,12 @@ theorem ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
-    (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (now : U64)
     (hfits : LeftOwed (ipMem R MB) s.host (callNow now))
     (plain4 : c.any_ip = false ∨ r4 = []) :
     Machines.Calls.OwesPrepare (ipTakes R MB) s now ∨
     Machines.Calls.HeldBack (ipTakes R MB) s now := by
-  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_native (plain4 := plain4) hinv hlt now hmono hfits
+  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_native (plain4 := plain4) hinv hlt now hfits
   cases o with
   | some hd => exact Or.inl ⟨hd, s1, hprep⟩
   | none =>
@@ -341,7 +335,7 @@ theorem ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280
     refine ⟨{ s with deferred_at := core.num.U64.MAX, retry := none },
       IpEffect.ip_unblocked_effect (ipMem R MB) s, ?_⟩
     obtain ⟨o2, s2, hprep2, hsome2⟩ :=
-      ip_prepare_from_leftOwed_native (plain4 := plain4) (hinv.with_retry core.num.U64.MAX none) hlt now hmono hfits
+      ip_prepare_from_leftOwed_native (plain4 := plain4) (hinv.with_retry core.num.U64.MAX none) hlt now hfits
     cases o2 with
     | none => exact absurd (hsome2 rfl rfl) (by decide)
     | some hd2 => exact ⟨hd2, s2, hprep2⟩

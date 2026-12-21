@@ -113,7 +113,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     · simp only [empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at setRun
       rwa [setRun]
     · have nativeSet : Host.set_now mem sSh.host (callNow now) = ok s1.host := by simpa [empty] using setRun
-      exact native_leftOwed_of_set_now nativeSet admittedNow limit left
+      exact native_leftOwed_of_set_now nativeSet limit left
   have routed (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = t := by
     rw [v6_arrival_clock_of_routes atSt.inv.shadowRouted now (Or.inr admittedNow) setRun some_, callNow_val]
     rfl

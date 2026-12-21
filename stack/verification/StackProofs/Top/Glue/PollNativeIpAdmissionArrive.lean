@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionCalls
 import StackProofs.Top.Glue.PollNativeIpAdmissionCompleted
 import StackProofs.Top.Glue.PollNativeIpAdmissionGather6
 import StackProofs.Top.Glue.PollNativeIpAdmissionLearns
+import IpLayer.Top.LaterClock
 
 /-! Whatever the link hands to IP: a datagram or packet, a report of an address, the link's
 parameters, a next hop it cannot reach, or a failure. The book of owed messages goes on. -/
@@ -164,12 +165,19 @@ theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.T
   | Packet input =>
     cases input with
     | Ipv4 packet link =>
+      obtain ⟨host, moved, run⟩ := Library.bind_ok_inv run
+      have enters : Entered4 (⟨.arrive (.Packet (.Ipv4 packet link)) answer, now, ip, done⟩ : IpCallAt R MB) clock
+          { ip with host := host } := ⟨cutting, host, moved, rfl⟩
+      have step : IpOwedKept ⟨.arrive (.Packet (.Ipv4 packet link)) answer, now, ip, done⟩ ip.host host := by
+        rcases branch_inv moved with ⟨_, moved⟩ | ⟨_, moved⟩
+        · exact (IpOwedQuiet.set_now cut time moved).kept
+        · rw [← Library.ok_inj moved]; exact .refl _ _
       by_cases learns : ∃ host sender message,
           Redirected (⟨.arrive (.Packet (.Ipv4 packet link)) answer, now, ip, done⟩ : IpCallAt R MB) host sender message
-      · obtain ⟨host, sender, message, of⟩ := learns
-        exact .of (checks := [.redirect sender message]) (.inl ⟨host, sender, message, of, rfl⟩)
-          (.arrive4_redirect cut cutting op of run)
-      · exact .of (checks := []) (.inr ⟨learns, rfl⟩) (.arrive4 cut cutting rfl op learns run)
+      · obtain ⟨other, sender, message, of⟩ := learns
+        exact .of (checks := [.redirect sender message]) (.inl ⟨other, sender, message, of, rfl⟩)
+          (step.trans (.arrive4_redirect cut enters op of run))
+      · exact .of (checks := []) (.inr ⟨learns, rfl⟩) (step.trans (.arrive4 cut enters op learns run))
     | Failure _ => exact .of (checks := []) rfl (.lastIp run (.refl _ _))
     | Ipv6 packet multicast =>
       obtain ⟨host, moved, run⟩ := Library.bind_ok_inv run
@@ -177,14 +185,17 @@ theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.T
       have named := completedNamed6 (named packet multicast rfl) now packet host clock link
       have step : IpOwedKept ⟨.arrive (.Packet (.Ipv6 packet multicast)) answer, now, ip, done⟩ ip.host host ∧ IpFresh6 host clock := by
         rcases branch_inv moved with ⟨_, moved⟩ | ⟨none, moved⟩
-        · refine ⟨(IpOwedQuiet.set_now cut time moved).kept, again, .inr ?_⟩
+        · refine ⟨(IpOwedQuiet.set_now cut time moved).kept, ⟨.inr ?_⟩⟩
           unfold Host.set_now at moved
           obtain ⟨set, setting, moved⟩ := Library.bind_ok_inv moved
           cases Library.ok_inj (again.symm.trans setting)
+          obtain ⟨installed, pick, moved⟩ := Library.bind_ok_inv moved
+          have later := IpLayerHost.later_clock_val pick
           obtain ⟨⟨_, _⟩, _, moved⟩ := Library.bind_ok_inv moved
-          rcases branch_inv moved with ⟨_, moved⟩ | ⟨_, moved⟩ <;> rw [← Library.ok_inj moved]
+          rcases branch_inv moved with ⟨_, moved⟩ | ⟨_, moved⟩ <;> rw [← Library.ok_inj moved] <;>
+            (dsimp only; omega)
         · rw [← Library.ok_inj moved]
-          exact ⟨.refl _ _, again, .inl (UScalar.eq_of_val_eq (by simpa using none))⟩
+          exact ⟨.refl _ _, ⟨.inl (routes6_none (UScalar.eq_of_val_eq (by simpa using none)))⟩⟩
       refine .of (checks := []) rfl ?_
       exact step.1.trans (.arrive6 (ip := { ip with host := host }) cut time step.2
         (by exact ⟨cutting, host, moved, rfl⟩) op framed

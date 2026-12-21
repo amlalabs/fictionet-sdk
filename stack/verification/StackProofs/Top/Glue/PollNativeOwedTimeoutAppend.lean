@@ -38,19 +38,19 @@ private theorem timeout_reads_fits {host : StackHost R MB} {view : IpAdmissionVi
   exact ⟨by simpa using len4, by simpa using len6⟩
 
 /-- A literal writer either preserves the ordered frames or appends one
-typed packet admitted at its actual writer clock. The input read is from the
-real clock-adjusted writer host so the source and hop facts are from that
+typed packet admitted at its actual writer clock, the later of the host's clock and the call's
+time. The input read is from the real clock-adjusted writer host so the source and hop facts are from that
 same stage. -/
 theorem NativeOwedTimeoutWriter.admission {before after : StackIp R MB}
-    {at_ : Usize} {clock : U64} {slot : reasm.Slot}
-    (writer : NativeOwedTimeoutWriter before after at_ clock slot)
+    {at_ : Usize} {clock moved : U64} {slot : reasm.Slot}
+    (writer : NativeOwedTimeoutWriter before after at_ clock moved slot)
     (read : reasm.Reassembly.slot (ipMem R MB) before.reasm at_ = ok slot)
     (laws : MemLaws (ipMem R MB))
     (fits4 : before.host.v4_len.val ≤ 4) (fits6 : before.host.v6_len.val ≤ 4) :
-    IpAdmissionMade (ipMem R MB) (ipAdmissionView { before.host with now := clock })
-      (NativeTimeoutPacketOf slot (ipAdmissionView { before.host with now := clock }))
-      { before.host with now := clock } after.host := by
-  let input := { before.host with now := clock }
+    IpAdmissionMade (ipMem R MB) (ipAdmissionView { before.host with now := moved })
+      (NativeTimeoutPacketOf slot (ipAdmissionView { before.host with now := moved }))
+      { before.host with now := moved } after.host := by
+  let input := { before.host with now := moved }
   have reads := ipAdmissionView_reads input fits4 fits6
   cases writer with
   | none _ same =>
@@ -71,13 +71,14 @@ theorem NativeOwedTimeoutWriter.admission {before after : StackIp R MB}
 family writer and native free returned. -/
 def NativeTimeoutAppendAt (before after : StackIp R MB) (at_ : Usize) (now : U64)
     (frames : List StackBoundary.Frame) (packet : StackBoundary.Frame) : Prop :=
-  ∃ clock slot,
+  ∃ clock moved slot,
     layer.call_time now = ok clock ∧
+    (if clock > before.host.now then ok clock else ok before.host.now) = ok moved ∧
     reasm.Reassembly.slot (ipMem R MB) before.reasm at_ = ok slot ∧
-    NativeOwedTimeoutWriter before after at_ clock slot ∧
+    NativeOwedTimeoutWriter before after at_ clock moved slot ∧
     Owes (ipMem R MB) after.host.icmp (frames ++ [packet]) ∧
-    (ipAdmissionView { before.host with now := clock }).recheckBoth clock packet = some packet ∧
-    NativeTimeoutPacketOf slot (ipAdmissionView { before.host with now := clock }) packet
+    (ipAdmissionView { before.host with now := moved }).recheckBoth moved packet = some packet ∧
+    NativeTimeoutPacketOf slot (ipAdmissionView { before.host with now := moved }) packet
 
 /-- Exact physical FIFO effect of one literal end-slot call. When it
 appends, the same returned slot and writer witness the new frame's origin. -/
@@ -90,13 +91,13 @@ theorem NativeOwedEndSlot.append {before after : StackIp R MB} {at_ : Usize} {no
     after.host.v4_len.val ≤ 4 ∧ after.host.v6_len.val ≤ 4 ∧
     (Owes (ipMem R MB) after.host.icmp frames ∨
       ∃ packet, NativeTimeoutAppendAt before after at_ now frames packet) := by
-  obtain ⟨clock, slot, time, read, writer, _, _⟩ := slotRun
+  obtain ⟨clock, moved, slot, time, pick, read, writer, _, _⟩ := slotRun
   have admitted := writer.admission read laws fits4 fits6
   obtain ⟨len, outcome⟩ := admitted.ring countBound frames owed
   obtain ⟨left4, left6⟩ := timeout_reads_fits admitted.reads
   refine ⟨len, left4, left6, outcome.imp_right ?_⟩
   rintro ⟨packet, next, checked, kind⟩
-  exact ⟨packet, clock, slot, time, read, writer, next, checked, kind⟩
+  exact ⟨packet, clock, moved, slot, time, pick, read, writer, next, checked, kind⟩
 
 /-- The appended packets are in the order of the actual native scan.
 A skipped or suppressed slot contributes no packet. Each appending stage
@@ -154,7 +155,7 @@ theorem NativeOwedExpireSlots.appends {clock : U64} {at_ : Usize} {before after 
       exact ⟨added, .suppressed (within := within) (check := check) (endSlot := endSlot)
         (writer := writer) (advance := advance) same ran, next, len.trans count, left4, left6⟩
     · have birth := appended
-      obtain ⟨_, _, _, _, _, midOwed, _, _⟩ := birth
+      obtain ⟨_, _, _, _, _, _, _, midOwed, _, _⟩ := birth
       obtain ⟨added, ran, next, len, left4, left6⟩ :=
         ih mid4 mid6 (by simpa only [midBound] using countBound) midOwed
       exact ⟨packet :: added, .appended (within := within) (check := check) (endSlot := endSlot)

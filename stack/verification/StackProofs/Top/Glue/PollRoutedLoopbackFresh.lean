@@ -23,6 +23,7 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   linkOwed : s.link.owed_len = 0#usize
   receiveLimit : s.link.receive_limit = core.num.Usize.MAX
   linkClock : Machines.callNow s.last_now ≤ s.link.now
+  ipNow : s.ip.host.now = 0#u64
   turn : s.turn = .First
   identRetry : s.ip.host.ident4_wake = 0#u64
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
@@ -80,7 +81,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         arenas medium mac sources s.cx.device_ip_mtu (some link) linkNew with
     | .created (fields := fields) .. => exact ⟨fields.owedUpLenEq, fields.owedLenEq, fields.receiveLimitEq⟩
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
-  have fields : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
+  have fields : s.stack.ip.host.now = 0#u64 ∧ s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
       s.stack.ip.host.address_limits.1 = 4#usize ∧ s.stack.ip.host.route_limits.1 = 8#usize ∧
       s.stack.ip.host.link_mtu6 = 0#u32 ∧
       s.stack.ip.host.icmp.len = 0#usize ∧ s.stack.ip.host.routes4_len = 0#usize ∧
@@ -116,7 +117,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         rw [← Result.ok_injective reasmNew]
       simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4, layout.routes4Eq, limitRoutes] using reasmWake
-  obtain ⟨has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu4, noRedirect,
+  obtain ⟨ipNow, has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu4, noRedirect,
     noPmtu6, reassembly⟩ := fields
   have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
       s.stack.ip.host.last4_until = core.num.U64.MAX ∧
@@ -137,6 +138,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       split
       · exact le_rfl
       · exact le_of_not_gt ‹_›
+    ipNow := ipNow
     turn := made.turnFirst
     identRetry := identRetry
     reassembly := reassembly

@@ -102,6 +102,8 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
   linkClock : Machines.callNow s.last_now ≤ s.link.now
+  /-- The IP clock is not ahead of the stack's clock. -/
+  ipClock : s.ip.host.now.val ≤ (Machines.callNow s.last_now).val
   receiveLimit : s.link.receive_limit = core.num.Usize.MAX
   linkDue : Stack.sync_link_due s = ok s
   sixCurrent : s.ip.host.six.changes = s.generation
@@ -173,6 +175,7 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   linkOwed : link0.owed_len = 0#usize
   receiveLimit : link0.receive_limit = core.num.Usize.MAX
   linkClock : Machines.callNow s.last_now ≤ link0.now
+  ipClock : s.ip.host.now.val ≤ (Machines.callNow s.last_now).val
   idleLink : link0.due = core.num.U64.MAX
   linkEmpty : link0.addresses_len = 0#usize
   noBroadcasts : link0.broadcasts_len = 0#usize
@@ -433,6 +436,10 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     linkOwed := by change out.link.owed_len = _; rw [copyLink]; exact input.linkOwed
     linkLater := upperClock
     linkClock := by change Machines.callNow out.last_now ≤ out.link.now; rw [copyLink, copyNow]; exact input.linkClock
+    ipClock := by
+      change out.ip.host.now.val ≤ (Machines.callNow out.last_now).val
+      have e : out.ip.host.now = s.ip.host.now := by rw [ipOut, hostOut]; rfl
+      rw [e, copyNow]; exact input.ipClock
     receiveLimit := by change out.link.receive_limit = _; rw [copyLink]; exact input.receiveLimit
     linkDue := by
       rw [StackEffect.sync_link_due_eq]
@@ -491,6 +498,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     linkOwed := fresh.linkOwed
     receiveLimit := fresh.receiveLimit
     linkClock := fresh.linkClock
+    ipClock := by rw [fresh.ipNow]; exact Nat.zero_le _
     idleLink := fresh.idleLink
     linkEmpty := fresh.linkEmpty
     noBroadcasts := fresh.noBroadcasts

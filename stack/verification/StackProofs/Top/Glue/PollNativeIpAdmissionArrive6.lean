@@ -46,41 +46,62 @@ theorem SendsStill6.of_settings
   · rw [empty] at sends ⊢
     exact sends
 
-/-- The clock `now` is the host's already, or the host has no IPv6 route whose time could count. -/
+/-- The clock `now` is not ahead of the host's, or the host has no IPv6 route whose time could
+count: a step at `now`, which keeps the later clock, leaves the host's clock. -/
 structure IpFresh6 (host : StackDifftest.StackHost R MB) (now : U64) : Prop where
-  cut : fictionet_core.layer.call_time now = ok now
-  fresh : host.routes6_len = 0#usize ∨ host.now = now
+  fresh : (ipAdmissionView host).routes6 = [] ∨ now.val ≤ host.now.val
 
-/-- From `host` to `after` no address is lost to send from, and the clock stays fresh. -/
+/-- From `host` to `after` no address is lost to send from, the clock stays fresh, the IPv6
+routes stay, and the clock stays when they count. -/
 structure IpMoved6 (host after : StackDifftest.StackHost R MB) (now : U64) : Prop where
   still : SendsStill6 host after
   fresh : IpFresh6 after now
+  routes : (ipAdmissionView after).routes6 = (ipAdmissionView host).routes6
+  keeps : (ipAdmissionView host).routes6 = [] ∨ after.now = host.now
+
+/-- `call_time` reads a time no later than the one asked. -/
+theorem call_time_le {now called : U64} (cutting : fictionet_core.layer.call_time now = ok called) :
+    called.val ≤ now.val := by
+  rw [Machines.call_time_eq] at cutting
+  rw [← Library.ok_inj cutting, Machines.callNow_val]; omega
 
 theorem IpMoved6.refl {now : U64} (fresh : IpFresh6 host now) : IpMoved6 host host now :=
-  ⟨fun _ sends => sends, fresh⟩
+  ⟨fun _ sends => sends, fresh, rfl, .inr rfl⟩
 
 theorem IpMoved6.trans {now : U64} (first : IpMoved6 host middle now) (second : IpMoved6 middle after now) :
-    IpMoved6 host after now :=
-  ⟨fun address sends => second.still address (first.still address sends), second.fresh⟩
+    IpMoved6 host after now := by
+  refine ⟨fun address sends => second.still address (first.still address sends), second.fresh,
+    second.routes.trans first.routes, ?_⟩
+  rcases first.keeps with none | same
+  · exact .inl none
+  · rcases second.keeps with none | again
+    · exact .inl (first.routes.symm.trans none)
+    · exact .inr (again.trans same)
 
-/-- The clock set to `now`, or left, on a fresh host. -/
-theorem IpMoved6.clock {now clock : U64} (fresh : IpFresh6 host now) (is : clock = now) :
+/-- The clock set on a fresh host: it stays, or the host has no IPv6 route. -/
+theorem IpMoved6.clock {now clock : U64} (fresh : IpFresh6 host now)
+    (is : (ipAdmissionView host).routes6 = [] ∨ clock = host.now) :
     IpMoved6 host { host with now := clock } now := by
-  subst is
-  exact ⟨.of_settings ⟨rfl, rfl, rfl, rfl⟩ (fresh.fresh.symm.imp Eq.symm routes6_none), fresh.cut, .inr rfl⟩
+  rcases is with none | same
+  · exact ⟨.of_settings ⟨rfl, rfl, rfl, rfl⟩ (.inr none), ⟨.inl none⟩, rfl, .inl none⟩
+  · subst same
+    exact .refl fresh
 
 theorem IpMoved6.tick {now clock : U64} (fresh : IpFresh6 host now)
     (run : Host.tick (ipMem R MB) host now = ok (clock, after)) : IpMoved6 host after now := by
   unfold Host.tick at run
-  rw [fresh.cut, bind_ok] at run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩ <;> rw [← (Library.ok_pair_inj run).2]
-  · exact .clock fresh rfl
+  obtain ⟨called, cutting, run⟩ := Library.bind_ok_inv run
+  have below : called.val ≤ now.val := call_time_le cutting
+  rcases branch_inv run with ⟨later, run⟩ | ⟨_, run⟩ <;> rw [← (Library.ok_pair_inj run).2]
+  · refine .clock fresh (fresh.fresh.imp id fun early => ?_)
+    have : host.now.val < called.val := later
+    omega
   · exact .refl fresh
 
 theorem IpMoved6.settle {now : U64} (fresh : IpFresh6 host now)
     (run : Host.settle_owed (ipMem R MB) host now = ok after) : IpMoved6 host after now := by
   have ringed (ring : _) : IpMoved6 host { host with icmp := ring } now :=
-    ⟨fun _ sends => sends, fresh.cut, fresh.fresh⟩
+    ⟨fun _ sends => sends, ⟨fresh.fresh⟩, rfl, .inr rfl⟩
   unfold Host.settle_owed at run
   obtain ⟨⟨entries, _⟩, counted, run⟩ := Library.bind_ok_inv run
   have kept : entries = host.path_mtu_entries := by

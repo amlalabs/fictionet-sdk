@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
+import IpLayer.Top.LaterClock
 
 /-! Native `68..65535` IPv6 reconfiguration and link-parameter helpers on
 `IpNativeEvolvedInv`:
@@ -228,21 +229,27 @@ theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState R MB}
   arena := by rw [hZero]; decide
   mtu := fun hne => absurd (by rw [hZero]; rfl) hne
 
-/-- Native `Host.set_now` preservation on `IpNativeEvolvedInv` across the full
-`68..65535` device MTU range when `s.host.now.val ≤ (callNow now).val`. -/
-theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
+/-- Native `Host.set_now` keeps `IpNativeEvolvedInv` across the full `68..65535` device MTU range
+at any call time: the clock becomes the later of itself and the call's time. `last6` stays fresh
+when the clock was not ahead of the call or was fresh before. -/
+theorem IpNativeEvolvedInv.with_set_now_later {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
-    (hle : s.host.now.val ≤ (callNow now).val) :
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
       Host.set_now (ipMem R MB) s.host now = ok h' ∧
-      h'.now = callNow now ∧ h'.limit = s.host.limit ∧
-      Last6Fresh r6 { s with host := h' } ∧
+      h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
+      (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
       IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
-  have hlt : (callNow now).val < U64.max := by rw [callNow_val]; have := hinv.nowBelowMax; omega
+  obtain ⟨moved, pick⟩ : ∃ moved : U64,
+      (if callNow now > s.host.now then (ok (callNow now) : Result U64) else ok s.host.now) = ok moved := by
+    split_ifs <;> exact ⟨_, rfl⟩
+  have hmv : moved.val = max s.host.now.val (callNow now).val := IpLayerHost.later_clock_val pick
+  have hle : s.host.now.val ≤ moved.val := by rw [hmv]; exact Nat.le_max_left _ _
+  have hlt : moved.val < U64.max := by
+    rw [hmv, callNow_val]; have := hinv.nowBelowMax; omega
   let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4
   let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
   let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
@@ -251,9 +258,9 @@ theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-    { s.host with last4 := p4, last6 := p6, now := callNow now, last4_until := u4, last6_until := u6 }
+    { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
   have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by
-    unfold Host.set_now; rw [hct, bind_ok]
+    unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]
   have hinvNow := hinv.with_now hle hlt
@@ -267,16 +274,20 @@ theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
       · cases h6
       · obtain ⟨hsrc, t₀, ht₀, hhop, hlim⟩ := hinv.routeCache.last6_valid src dst nh h6
         exact ⟨hsrc, t₀, le_trans ht₀ hle, hhop, by simp only [hexp, ↓reduceIte]; exact hlim⟩
-  have hfresh : Last6Fresh r6 { s with host := h' } := by
-    intro _ hne
+  have hfresh : s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s →
+      Last6Fresh r6 { s with host := h' } := by
+    intro hcase hr6 hne
     dsimp only [h', p6, u6] at hne ⊢
     by_cases hexp : now >= s.host.last6_until
     · simp only [hexp, ↓reduceIte] at hne; exact absurd rfl hne
-    · simp only [hexp, ↓reduceIte]
+    · simp only [hexp, ↓reduceIte] at hne ⊢
       have hlt_n : now.val < s.host.last6_until.val := by scalar_tac
       have hcn_le : (callNow now).val ≤ now.val := by rw [callNow_val]; omega
-      omega
-  refine ⟨h', hrun, rfl, rfl, hfresh, { hinvNow with
+      rcases hcase with hcl | hold
+      · rw [hmv]; omega
+      · have := hold hr6 hne
+        rw [hmv]; omega
+  refine ⟨h', hrun, by rw [show h'.now = moved from rfl, hmv, Nat.max_comm], rfl, hfresh, { hinvNow with
     pmax := hinv.pmax.frame rfl rfl rfl
     last4 := fun d nh h => by
       dsimp only [h', p4] at h
@@ -290,6 +301,21 @@ theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
       · exact hinv.last4Redir hr
     routeCache := hrc' }⟩
 
+/-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
+theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (hle : s.host.now.val ≤ (callNow now).val) :
+    ∃ h',
+      Host.set_now (ipMem R MB) s.host now = ok h' ∧
+      h'.now = callNow now ∧ h'.limit = s.host.limit ∧
+      Last6Fresh r6 { s with host := h' } ∧
+      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+  obtain ⟨h', hrun, hnow, hlim, hfresh, hinv'⟩ := hinv.with_set_now_later now
+  exact ⟨h', hrun, UScalar.eq_of_val_eq (by rw [hnow]; omega), hlim, hfresh (Or.inl hle), hinv'⟩
+
 end NativeApply6
 
 #print axioms IpNativeEvolvedInv.lower_progress
@@ -297,6 +323,7 @@ end NativeApply6
 #print axioms ipNativeEvolvedInv_reconfig_static
 #print axioms ipNativeEvolvedInv_link_parameters
 #print axioms sixFitBounds_of_six_len_zero
+#print axioms IpNativeEvolvedInv.with_set_now_later
 #print axioms IpNativeEvolvedInv.with_set_now
 
 end StackGlue.Poll

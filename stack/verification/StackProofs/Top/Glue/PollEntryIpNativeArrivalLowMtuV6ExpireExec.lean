@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
+import IpLayer.Top.LaterClock
 
 /-! Low-MTU execution-only `Ip.expire_loop` (`end_slot4_native_exec` and
 `ip_expire_loop_native_exec`) on `IpNativeEvolvedInv` without any static-route
@@ -91,7 +92,7 @@ private theorem end_slot4_native_exec
          let h1 ← v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff
          ok { s with host := h1, reasm := r1 }
        else ok { s with host := { s.host with now := eff }, reasm := r1 }) := by
-    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine v6_low_bind hslot_ok (v6_low_bind hb1_ok ?_)
     by_cases hcond : (b1 && (sl.head > 0#usize)) = true
     · have hv4_sl : sl.key.version = .V4 := hv4
@@ -389,7 +390,7 @@ theorem ip_expire_loop_native_exec
               hfree_post.holding_eq (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
               (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
             have hrun : Ip.end_slot mem s atIdx eff = ok { s with host := { s.host with now := eff }, reasm := r1 } := by
-              unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+              unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
               refine v6_low_bind hslot_ok ?_
               cases hp : (ss.val[atIdx.val]'hvl).phase with
               | Free | Abandoned | Held => simp [bind_ok, hfree_post.ok_eq]

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredArriveV4
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
+import IpLayer.Top.LaterClock
 
 /-! Configured IPv4 reassembly expiry and held-datagram release specs directly
 on `IpConfiguredInv` with live static routes (`r4`, `r6`), retained legacy IPv4
@@ -190,7 +191,7 @@ theorem end_slot4_configured
     · have hto_run : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_post.run
       have hv4' : sl.key.version = .V4 := hv4
       unfold Ip.end_slot
-      rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+      rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
       refine end_bind_r4 hslot_ok (end_bind_r4 hb1_ok ?_)
       have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
       simp only [hcond_t, ↓reduceIte, hv4']
@@ -207,7 +208,7 @@ theorem end_slot4_configured
     refine ⟨h1, r1, [], ?_, hinv1, hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq,
       rfl, rfl, rfl, hslices, Or.inl rfl⟩
     unfold Ip.end_slot
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine end_bind_r4 hslot_ok (end_bind_r4 hb1_ok ?_)
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind_r4 hfree_post.ok_eq rfl

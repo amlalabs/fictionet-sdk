@@ -48,16 +48,16 @@ variable {R MB : Usize}
 
 private theorem NativeOwedEndSlot.keeps_config {before after : StackIp R MB} {at_ : Usize} {now : U64}
     (receipt : NativeOwedEndSlot before after at_ now) : after.host.config = before.host.config := by
-  obtain ⟨clock, _, _, _, writer, _, _⟩ := receipt
+  obtain ⟨clock, moved, _, _, _, _, writer, _, _⟩ := receipt
   cases writer with
   | none _ sameHost => rw [sameHost]
   | v4 _ _ _ run =>
     have kept := native_v4_timed_out_keeps_config (mem := ipMem R MB)
-      (before := { before.host with now := clock }) (after := after.host) run
+      (before := { before.host with now := moved }) (after := after.host) run
     exact kept
   | v6 _ _ _ run =>
     have kept := native_v6_timed_out_keeps_config (mem := ipMem R MB)
-      (before := { before.host with now := clock }) (after := after.host) run
+      (before := { before.host with now := moved }) (after := after.host) run
     exact kept
 
 theorem NativeOwedExpireSlots.keeps_config {before after : StackIp R MB} {at_ : Usize} {clock : U64}

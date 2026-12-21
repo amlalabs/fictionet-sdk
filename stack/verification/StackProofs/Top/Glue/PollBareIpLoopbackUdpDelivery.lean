@@ -20,6 +20,7 @@ theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : Stack R MB)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (after : AppVecUdpState)
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
     (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (routes4 : s.ip.host.routes4_len = 0#usize)
     (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
       ok (.Up (.Upward (.Transport 17#u8 d)), s.ip))
     (specific : d.specific = .Destination)
@@ -40,6 +41,6 @@ theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : Stack R MB)
       fictionet_interface_datagrams.upward_protocol,
       tcpOther, ← udpProtocol, specific, keep, take]
   exact bare_ip_loopback_deliver_transport (socketUpper vecTcpSocketsMemory udpMemory) s ss _
-    frame packet 17#u8 d encoded ihl fits due ip upper
+    frame packet 17#u8 d encoded ihl fits due routes4 ip upper
 
 end StackGlue.Poll

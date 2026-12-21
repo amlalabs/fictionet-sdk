@@ -47,7 +47,7 @@ private theorem ready_polled (r0 r1 : routes.Route4) (s : iface.InterfaceOf R0 M
     · simp only [c, ↓reduceIte] at h ⊢
       have e : s.stack.link.arp_due = s.stack.link_due := congrArg Stack.link_due (Library.ok_inj h)
       rw [e]
-  exact { ready with linkDue := due }
+  exact { ready with linkDue := due, ipClock := le_refl _ }
 
 private theorem restack_polled (s : iface.InterfaceOf R0 MB0) (restack : RoutedRestackReady s.stack) :
     RoutedRestackReady (routedPolled s).stack :=

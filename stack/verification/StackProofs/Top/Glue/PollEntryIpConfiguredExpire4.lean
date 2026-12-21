@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredV4Error
+import IpLayer.Top.LaterClock
 
 /-! Exact configured IPv4 reassembly timeout (`Ip.end_slot` on expired IPv4
 slots) under `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`
@@ -139,7 +140,7 @@ theorem ipConfiguredSendInv_end_slot4
          ok { s with host := h1, reasm := r1 }
        else ok { s with host := { s.host with now := eff }, reasm := r1 }) := by
     unfold Ip.end_slot
-    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine step_bind4 hslot_ok ?_; refine step_bind4 hb1_ok ?_
     by_cases hcond : (b1 && (sl.head > 0#usize)) = true
     · have hv4' : sl.key.version = .V4 := hv4

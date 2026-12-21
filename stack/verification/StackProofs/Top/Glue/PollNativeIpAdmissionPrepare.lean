@@ -19,7 +19,7 @@ variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.Stack
 theorem end_slot_count {now : U64} {slot : Usize}
     (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) : done.reasm.count = ip.reasm.count := by
   unfold Ip.end_slot at run
-  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
   change freed.count = ip.reasm.count
@@ -67,8 +67,8 @@ theorem IpOwedKept.expire_loop (cut : IpClocksCut call.clock) {now : U64} (time 
     have below : cursor.val < ip.reasm.count.val := active
     rcases branch_inv ended with ⟨over, ended⟩ | ⟨live, ended⟩
     · rw [over] at asking
-      refine (IpOwedKept.end_slot (.inr (.inr op)) cut time (fun clock again =>
-        .prepared starts cutting reached active asking again) ended).trans (ih next after ?_ (reached.trans
+      refine (IpOwedKept.end_slot (.inr (.inr op)) cut time (fun clock moved again keeps =>
+        .prepared starts cutting reached active asking again keeps) ended).trans (ih next after ?_ (reached.trans
           (.ended active asking ended stepped (.here _ _))) run)
       rw [end_slot_count ended, value]; omega
     · cases Library.ok_inj ended

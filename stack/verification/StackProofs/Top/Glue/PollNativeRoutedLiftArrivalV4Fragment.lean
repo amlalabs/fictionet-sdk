@@ -24,7 +24,7 @@ private theorem fragmentBind {α β : Type} {x : Result α} {a : α} {f : α →
     (run : x = ok a) (rest : f a = r) : (do let value ← x; f value) = r := by
   rw [run, bind_ok, rest]
 
-/-- The actual native arrival of an addressed IPv4 fragment at a local routed
+/-- The native reading of an addressed IPv4 fragment at a local routed
 state, with its exact relative history and reached invariant. The destination is held or taken in
 at the clock the host has stored. What the fragment completes is judged again at the call's clock. -/
 theorem routed_v4_fragment_arrival
@@ -37,7 +37,7 @@ theorem routed_v4_fragment_arrival
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
     (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   let t := max (callTime now) s.host.now.val
   have inv := ready.inv
@@ -66,13 +66,9 @@ theorem routed_v4_fragment_arrival
     inv ready.v6_entries unfinished base.mtu ready.noStale (callNow now) t atCall bounded
     link p parsed taken wf clean addressedM notWhole
     head total tos ident offset more protocol src dst
-  have arrived : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
+  have arrived : v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') := by
     obtain ⟨cast, classRun, _, accepts, _⟩ := class4_words inv wf.1 src dst link
     have accepted : cast ≠ .Not := accepts.mpr addressed
-    dsimp only [ipTakes]
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    dsimp only
     unfold v4.arrive
     rw [taken, bind_ok]
     dsimp only
@@ -275,23 +271,31 @@ theorem IpNativeRoutedAt.reasm_unfinished (atSt : IpNativeRoutedAt c₀ e4₀ g4
 
 /-- The relative receipt of an addressed IPv4 fragment: the actual native
 call, its exact suffix of routed events with their boundary readings, IPv6
-cursor and clock, and the reached invariant or the held reassembly. -/
+cursor and clock, and the reached invariant or the held reassembly. The fragment is addressed at
+the state the arrival reads it at, after setting the clock. -/
 theorem ipNativeRoutedAt_v4_fragment_receipt
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
-    (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
+    (addressed : ∀ hE, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+        else ok s.host) = ok hE →
+      Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 hE (wire p.val)) (wire p.val) (castOf link)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
   have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   rw [clock]
-  exact routed_v4_fragment_arrival ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
-    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ atSt.reasm_unfinished
-    now p link parsed taken fragment addressed
+  have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
+  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left⟩ :=
+    routed_v4_enter base ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ now
+  obtain ⟨a, s', run, arrival⟩ := routed_v4_fragment_arrival (st := { st with q := q1 }) (base.at_state q1) ready1
+    (fun e member => atSt.reasm_unfinished e (reasm1 ▸ member))
+    now p link parsed taken fragment (addressed hE entered)
+  rw [later] at arrival
+  exact ⟨a, s', routed_v4_call entered run, arrival.entered suffix obs left⟩
 
 /-- Native arrival of an addressed IPv4 fragment refines the routed relation,
 through expiry, placement, completion, the held delivery and its refusal. -/
@@ -302,12 +306,16 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
     (clock : s.host.now.val ≤ callTime now)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
-    (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
+    (addressed : ∀ hE, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+        else ok s.host) = ok hE →
+      Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 hE (wire p.val)) (wire p.val) (castOf link)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
-  obtain ⟨a, s', run, arrival⟩ := routed_v4_fragment_arrival base
-    ⟨atSt.inv, atSt.v6_entries, noStale, atSt.clean6, atSt.aged⟩ atSt.reasm_unfinished
-    now p link parsed taken fragment addressed
+  obtain ⟨a, s', run, arrival⟩ := ipNativeRoutedAt_v4_fragment_receipt now p link atSt noStale parsed taken
+    fragment addressed
+  have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
+    simp only [Machines.Rfc.clock, atSt.now_eq]
+  rw [at_] at arrival
   exact RoutedV4Arrival.arrives (routedV4View_self base) base rfl
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.sound k r member }

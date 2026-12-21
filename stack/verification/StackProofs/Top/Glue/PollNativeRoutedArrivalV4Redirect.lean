@@ -229,7 +229,6 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (low : c₀.mtu.val < 576)
     (noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (monoRoutes : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
@@ -239,19 +238,20 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
   have mtu : c.mtu.val < 1280 := by have same : c.mtu = c₀.mtu := (by rw [atSt.cfgBase]); rw [same]; omega
   apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
     (full := fun host => host.icmp.len > 0#usize) now p link atSt low addressed whole icmp _
-    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := plain4) atSt.inv mtu now monoRoutes)
-  intro header cast taken info _
+    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := plain4) atSt.inv mtu now)
+  intro sE qE inv aged redir routes header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect (plain4 := plain4) atSt.inv noStale4 (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_redirect (plain4 := plain4) inv (noStaleRoute4_entered redir routes noStale4)
+      (callNow now) (callNow_callNow now) aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid redirect cast
   refine ⟨host, state, pre, host', ?_, run, ?_⟩
-  · by_cases start : s.host.icmp.len > 0#usize
+  · by_cases start : sE.host.icmp.len > 0#usize
     · exact Or.inl ⟨start, settled⟩
     · have empty : pre = [] := by
         by_contra some
         have := settled.dropped some
-        change ¬ 0 < s.host.icmp.len.val at start
+        change ¬ 0 < sE.host.icmp.len.val at start
         omega
       obtain ⟨sameHost, sameState⟩ := settled.unchanged empty
       exact Or.inr ⟨start, sameHost, sameState, empty⟩

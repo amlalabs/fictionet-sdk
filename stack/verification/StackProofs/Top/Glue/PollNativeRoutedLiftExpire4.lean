@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire4
 import StackProofs.Top.Glue.PollAnyIpV4Expire
 import StackProofs.Top.Glue.PollAnyIpV4ErrorSource
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
+import IpLayer.Top.LaterClock
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeRoutedInv` across the full `68..65535` device MTU range, emitting
@@ -178,7 +179,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
          let h1 ← v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff
          ok { s with host := h1, reasm := r1 }
        else ok { s with host := { s.host with now := eff }, reasm := r1 }) := by
-    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine step_bindR4 hslot_ok (step_bindR4 hb1_ok ?_)
     by_cases hcond : (b1 && (sl.head > 0#usize)) = true
     · have hv4_sl : sl.key.version = .V4 := hv4

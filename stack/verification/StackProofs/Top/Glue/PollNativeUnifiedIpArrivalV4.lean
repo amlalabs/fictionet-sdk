@@ -20,16 +20,16 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Every native IPv4 arrival at a local routed state, by the parser, address
+/-- Every native reading of an IPv4 packet at a local routed state, by the parser, address
 class, fragmentation and ICMP handler the native call takes. -/
-theorem routed_v4_arrival
+private theorem routed_v4_read
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   classical
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
@@ -73,6 +73,24 @@ theorem routed_v4_arrival
     · exact routed_v4_icmp_arrival base ready now p link header taken info addressed whole icmp
         fun checksum length => ⟨fun kind => redirect ⟨checksum, length, kind⟩,
           fun request => echo ⟨checksum, length, request⟩⟩
+
+/-- Every native IPv4 arrival at a local routed state: with IPv4 routes the clock is set first,
+then the packet is read by the parser, address class, fragmentation and ICMP handler the native
+call takes. -/
+theorem routed_v4_arrival
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
+    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+  obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left⟩ := routed_v4_enter base ready now
+  obtain ⟨a, s', run, arrival⟩ := routed_v4_read (st := { st with q := q1 }) (base.at_state q1) ready1
+    (fun e member => unfinished e (reasm1 ▸ member)) now p link
+  rw [later] at arrival
+  exact ⟨a, s', routed_v4_call entered run, arrival.entered suffix obs left⟩
 
 section
 

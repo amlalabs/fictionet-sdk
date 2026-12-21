@@ -54,14 +54,14 @@ theorem IpNativeStaticRoutes4Clean.after_wrap4
     simp [redirectPathKey, key] at kept
 
 /-- Reuse the prepare invariant at configured arrival, with the separate
-gateway, Redirect, and monotone-clock conditions from the arrival rule. -/
+gateway and Redirect conditions from the arrival rule. -/
 theorem IpNativeStaticRoutes4Clean.arriveReady
     {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {now : U64}
     (clean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     (gateway : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (redirect : r4 = [] ∨ s.host.redirect4_set = false)
-    (clock : s.host.now.val ≤ (callNow now).val) (plain6 : c.any_ip = false ∨ r6 = [])
+    (plain6 : c.any_ip = false ∨ r6 = [])
     (plain4 : c.any_ip = false ∨ r4 = []) :
     IpEvolvedArriveReady c e4 r4 r6 s st now where
   noStale4 := by
@@ -71,7 +71,6 @@ theorem IpNativeStaticRoutes4Clean.arriveReady
   redirGw4 := gateway
   noRedir4 := redirect
   noBcastTie4 := clean.toRoutes4NoBcastTie
-  monoRoutes := Or.inr clock
   plain6 := plain6
   plain4 := plain4
 

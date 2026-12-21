@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import IpLayer.Step.Prepare
+import IpLayer.Top.LaterClock
 
 /-! Independent stage-wise fixed-point leaves for native `Ip.prepare`
 returning `none`:
@@ -81,26 +82,25 @@ theorem prepare_want_wake_fixed
     exact ⟨show (Machines.callNow tick).val < ww1.val by omega,
       fun n hn => show n.val < ww1.val by omega⟩
 
-/-- If `h.now = callNow tick` and both route-cache expiries are strictly after
+/-- If `h.now` is not before `callNow tick` and both route-cache expiries are strictly after
 `callNow tick`, then `Host.set_now mem h (callNow tick)` leaves `h` unchanged. -/
 theorem host_set_now_fixed_of_fields
     {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tick : U64}
-    (hNow : h.now = Machines.callNow tick)
+    (hNow : (Machines.callNow tick).val ≤ h.now.val)
     (h4 : Machines.callNow tick < h.last4_until)
     (h6 : Machines.callNow tick < h.last6_until) :
     Host.set_now mem h (Machines.callNow tick) = ok h := by
   unfold Host.set_now
-  rw [Machines.call_time_eq, callNow_idemp, bind_ok]
+  rw [Machines.call_time_eq, callNow_idemp, bind_ok, IpLayerHost.later_clock_of_ge hNow, bind_ok]
   simp only [not_le_of_gt h4, not_le_of_gt h6, ↓reduceIte, bind_ok, uncurry_apply_pair]
-  rw [← hNow]
 
-/-- Stage 2 (`Host.set_now`, covering arbitrary installed static routes) sets
-`h'.now = callNow tick` and strictly future route-cache expiries, so a second
+/-- Stage 2 (`Host.set_now`, covering arbitrary installed static routes) keeps the later of
+`h.now` and `callNow tick` and leaves strictly future route-cache expiries, so a second
 same-tick `Host.set_now` is an exact fixed point. -/
 theorem host_set_now_fixed
     {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {tick : U64}
     (hRun : Host.set_now mem h (Machines.callNow tick) = ok h') :
-    h'.now = Machines.callNow tick ∧
+    h'.now.val = max h.now.val (Machines.callNow tick).val ∧
     Machines.callNow tick < h'.last4_until ∧
     Machines.callNow tick < h'.last6_until ∧
     h'.want_wake = h.want_wake ∧
@@ -121,22 +121,25 @@ theorem host_set_now_fixed
     exact callNow_lt_u64_max tick
   unfold Host.set_now at hRun
   rw [Machines.call_time_eq, callNow_idemp, bind_ok] at hRun
+  obtain ⟨clock, pick, hRun⟩ := Library.bind_ok_inv hRun
+  have hClock := IpLayerHost.later_clock_val pick
+  have hLater : (Machines.callNow tick).val ≤ clock.val := by omega
   by_cases h4 : Machines.callNow tick ≥ h.last4_until <;>
     by_cases h6 : Machines.callNow tick ≥ h.last6_until <;>
     (simp only [h4, h6, ↓reduceIte, bind_ok, uncurry_apply_pair, ok.injEq] at hRun
      subst hRun)
-  · exact ⟨rfl, hLtMax, hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      host_set_now_fixed_of_fields rfl hLtMax hLtMax⟩
+  · exact ⟨hClock, hLtMax, hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      host_set_now_fixed_of_fields hLater hLtMax hLtMax⟩
   · have h6' : Machines.callNow tick < h.last6_until := Nat.lt_of_not_ge h6
-    exact ⟨rfl, hLtMax, h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      host_set_now_fixed_of_fields rfl hLtMax h6'⟩
+    exact ⟨hClock, hLtMax, h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      host_set_now_fixed_of_fields hLater hLtMax h6'⟩
   · have h4' : Machines.callNow tick < h.last4_until := Nat.lt_of_not_ge h4
-    exact ⟨rfl, h4', hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      host_set_now_fixed_of_fields rfl h4' hLtMax⟩
+    exact ⟨hClock, h4', hLtMax, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      host_set_now_fixed_of_fields hLater h4' hLtMax⟩
   · have h4' : Machines.callNow tick < h.last4_until := Nat.lt_of_not_ge h4
     have h6' : Machines.callNow tick < h.last6_until := Nat.lt_of_not_ge h6
-    exact ⟨rfl, h4', h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      host_set_now_fixed_of_fields rfl h4' h6'⟩
+    exact ⟨hClock, h4', h6', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      host_set_now_fixed_of_fields hLater h4' h6'⟩
 
 /-- Stage 3 (`ident4_wake`) leaves `ident4_wake` either `0` or strictly above
 both `callNow tick` and `h'.now`, preserves `max (callNow tick) now`, and

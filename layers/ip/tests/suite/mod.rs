@@ -5,5 +5,6 @@ mod ip;
 mod multicast_and_rfc;
 mod no_hangs;
 mod pmtu6;
+mod route_clock;
 mod six;
 mod wire_facts;

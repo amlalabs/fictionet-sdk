@@ -39,7 +39,10 @@ theorem ipNative_prepare_last6Fresh
       hRoute.now.val ≤ (callNow tick).val ∧
       (s.host.routes6_len ≠ 0#usize → hRoute.now = callNow tick ∧ callNow tick < hRoute.last6_until) := by
     split at hSet
-    · obtain ⟨hNow, _, hDeadline, _, _, _, hCount, _⟩ := host_set_now_fixed hSet
+    · obtain ⟨hLater, _, hDeadline, _, _, _, hCount, _⟩ := host_set_now_fixed hSet
+      have hCallVal := callNow_val tick
+      dsimp only at hLater
+      have hNow : hRoute.now = callNow tick := UScalar.eq_of_val_eq (by omega)
       exact ⟨hCount, hNow.le, fun _ => ⟨hNow, hDeadline⟩⟩
     · rename_i noRoute
       cases Library.ok_inj hSet

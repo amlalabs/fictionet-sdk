@@ -72,8 +72,8 @@ def Whole4 (call : IpCallAt R MB) (host : StackDifftest.StackHost R MB) (header 
     (packet : Slice U8) : Prop :=
   ∃ bytes link answer, call.op = .arrive (.Packet (.Ipv4 bytes link)) answer ∧
     ((packet = bytes ∧ v4.taken_ingress bytes = ok (some header) ∧ Ready4 call host) ∨
-      ∃ now middle slot, fictionet_core.layer.call_time call.now = ok now ∧
-        Completes4 call.before middle now link bytes slot ∧ Unit4 middle.reasm slot packet ∧
+      ∃ now entered middle slot, Entered4 call now entered ∧
+        Completes4 entered middle now link bytes slot ∧ Unit4 middle.reasm slot packet ∧
         v4.taken packet = ok (some header) ∧ host = middle.host)
 
 /-- The whole IPv6 packet that the arriving fragment completed, read from its slot, at `host`. -/
@@ -87,22 +87,24 @@ def Joined6 (call : IpCallAt R MB) (host : StackDifftest.StackHost R MB)
     Unit6 middle.reasm slot cast packet ∧ host = middle.host
 
 /-- The reassembly in slot `slot` of `gathered` ends in this call, and its message is made at
-`host`, at the clock `now`: the slot of the arriving fragment's own key, or one that `prepare`
+`host`, whose clock is the later of its own and `now`, at the time `now`: the slot of the arriving fragment's own key, or one that `prepare`
 came to after it ended those before. -/
 inductive Expiring (call : IpCallAt R MB) :
     StackDifftest.StackHost R MB → StackReasm R MB → Usize → U64 → Prop
   | arrived4 {bytes : Slice U8} {link : _} {answer : _} {header : fictionet_proto_ip.ipv4.Header}
-      {asked effective now : U64} {slot : Usize} (op : call.op = .arrive (.Packet (.Ipv4 bytes link)) answer)
+      {entered : StackEffect.StackIp R MB} {asked effective now moved : U64} {slot : Usize}
+      (op : call.op = .arrive (.Packet (.Ipv4 bytes link)) answer)
       (opened : v4.taken_ingress bytes = ok (some header))
-      (clock : fictionet_core.layer.call_time call.now = ok asked)
-      (later : (if asked > call.before.host.now then ok asked else ok call.before.host.now) = ok effective)
+      (enters : Entered4 call asked entered)
+      (later : (if asked > entered.host.now then ok asked else ok entered.host.now) = ok effective)
       (finds : reasm.Reassembly.find (ipMem R MB) call.before.reasm (key4 header) = ok slot)
       (active : slot < call.before.reasm.count)
       (over : reasm.Reassembly.expired (ipMem R MB) call.before.reasm slot effective = ok true)
-      (cut : fictionet_core.layer.call_time effective = ok now) :
-      Expiring call { call.before.host with now := now } call.before.reasm slot now
+      (cut : fictionet_core.layer.call_time effective = ok now)
+      (keeps : (if now > entered.host.now then ok now else ok entered.host.now) = ok moved) :
+      Expiring call { entered.host with now := moved } call.before.reasm slot now
   | arrived6 {bytes : Slice U8} {group : Bool} {answer : _} {header : fictionet_proto_ip.ipv6.Packet} {at_ : Usize}
-      {fragment : fictionet_proto_ip.ipv6.Fragment} {entered : StackEffect.StackIp R MB} {asked effective now : U64}
+      {fragment : fictionet_proto_ip.ipv6.Fragment} {entered : StackEffect.StackIp R MB} {asked effective now moved : U64}
       {slot : Usize} (op : call.op = .arrive (.Packet (.Ipv6 bytes group)) answer)
       (enters : Entered6 call asked entered)
       (decoded : fictionet_proto_ip.ipv6.decode
@@ -112,14 +114,16 @@ inductive Expiring (call : IpCallAt R MB) :
       (finds : reasm.Reassembly.find (ipMem R MB) call.before.reasm (key6 header fragment) = ok slot)
       (active : slot < call.before.reasm.count)
       (over : reasm.Reassembly.expired (ipMem R MB) call.before.reasm slot effective = ok true)
-      (cut : fictionet_core.layer.call_time effective = ok now) :
-      Expiring call { entered.host with now := now } call.before.reasm slot now
-  | prepared {effective clock now : U64} {start there : StackEffect.StackIp R MB} {slot : Usize}
+      (cut : fictionet_core.layer.call_time effective = ok now)
+      (keeps : (if now > entered.host.now then ok now else ok entered.host.now) = ok moved) :
+      Expiring call { entered.host with now := moved } call.before.reasm slot now
+  | prepared {effective clock now moved : U64} {start there : StackEffect.StackIp R MB} {slot : Usize}
       (starts : PrepareExpires call effective start) (cut : fictionet_core.layer.call_time effective = ok clock)
       (reaches : ExpireReaches clock start 0#usize there slot) (active : slot < there.reasm.count)
       (over : reasm.Reassembly.expired (ipMem R MB) there.reasm slot clock = ok true)
-      (again : fictionet_core.layer.call_time clock = ok now) :
-      Expiring call { there.host with now := now } there.reasm slot now
+      (again : fictionet_core.layer.call_time clock = ok now)
+      (keeps : (if now > there.host.now then ok now else ok there.host.now) = ok moved) :
+      Expiring call { there.host with now := moved } there.reasm slot now
 
 /-- The datagram that the layer above refused, with its frame's cast and the reason: the one it was
 handed, or the one IP held for it, read from its slot. The message is made once the clock of the

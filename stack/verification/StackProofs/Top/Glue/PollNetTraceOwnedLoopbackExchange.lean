@@ -295,7 +295,8 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       change frame.len ≤ s.stack.link.receive_limit
       rw [receiveLimit]
       exact frame_fits_usize frame)
-    (by rw [nextFrame]; exact sync_link_due_after_ip s.stack _ .First dueCurrent) ipTake specificDst takeUdp
+    (by rw [nextFrame]; exact sync_link_due_after_ip s.stack _ .First dueCurrent)
+    (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
   have nextPoll := bare_ip_loopback_poll_after_send next final _ next.stack stamp frame
     (by rw [nextFrame]; exact now) (by rw [nextFrame]; exact unchanged) (by rw [nextFrame]; exact medium) finalGen arrived
   have nextLower : BareIpLoopbackLowerIdle next.stack := by rw [nextFrame]; exact { lower with }

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpTimeoutFrame
+import IpLayer.Top.LaterClock
 
 /-! Native `Ip.end_slot` specification on expired IPv6 reassembly slots over
 `IpNativeEvolvedInv` across the full `68..65535` device MTU range and arbitrary
@@ -219,7 +220,7 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
          let h1 ← v6.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff
          ok { s with host := h1, reasm := r1 }
        else ok { s with host := { s.host with now := eff }, reasm := r1 }) := by
-    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine step_bindE hslot_ok (step_bindE hb1_ok ?_)
     by_cases hcond : (b1 && (sl.head > 0#usize)) = true
     · have hv6_sl : sl.key.version = .V6 := hv6

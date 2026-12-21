@@ -165,7 +165,7 @@ theorem host_set_now_keeps_installed_routes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : T
     {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (hs : Host.set_now mem h now = ok h') : SameInstalledRoutes h h' := by
   unfold Host.set_now at hs
-  pop hs; pop2 hs
+  pop hs; pop hs; pop2 hs
   split at hs <;> (cases Library.ok_inj hs; exact SameInstalledRoutes.refl h)
 
 theorem host_path_mtu_clock_keeps_installed_routes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -305,6 +305,7 @@ theorem ip_end_slot_keeps_installed_routes {R MB : Usize}
     {ip ip' : StackEffect.StackIp R MB} {at_ : Usize} {now : U64}
     (he : Ip.end_slot (ipMem R MB) ip at_ now = ok ip') : SameInstalledRoutes ip.host ip'.host := by
   unfold Ip.end_slot at he
+  pop he
   pop he
   obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
   pop he

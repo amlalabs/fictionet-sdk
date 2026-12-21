@@ -383,6 +383,8 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
   cases parsed with
   | none => exact ipNativeEvolvedAt_arrive_v4_malformed now p link atSt taken
   | some header =>
+    obtain ⟨sE, qE, preN, entered, sEEq, atE, atN, clockN, _, _, _⟩ :=
+      ipNativeEvolvedAt_v4_enter_at now atSt
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     let t := r.clock l now
     let cfg := hostOf c e4 e6 st.groups4 st.groups6
@@ -390,15 +392,18 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     have lowC : c.mtu.val < 576 := by rwa [mtu]
     have cfg576 := atSt.inv.cfgOk.liftConfigOk_576 lowC
-    have time : t = max (callTime now) s.host.now.val := by
-      simp only [t, r, Machines.Rfc.clock, atSt.now_eq]
-    have clockLe : s.host.now.val ≤ t := by rw [time]; exact Nat.le_max_right _ _
-    obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
+    have time : t = max (callTime now) sE.host.now.val := by
+      show r.clock l now = _
+      rw [← clockN]
+      simp only [Machines.Rfc.clock, atE.now_eq]
+    have clockLe : sE.host.now.val ≤ t := by rw [time]; exact Nat.le_max_right _ _
+    have atN' : r.At t preN := atN
+    obtain ⟨addresses, read, bound, same⟩ := atE.inv.addr4
     obtain ⟨wellFormed, clean, _, meaning, head, total, _, _, _, more, offset, ttl, protocol, src, dst⟩ :=
       info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
-        atSt.inv.groups4Len atSt.inv.groups4Take
+      (addressed4_none_taken (ipMem R MB) rfl cfg576 sE.host rfl atE.inv.cfgEq atE.inv.routes4Take plain4 atE.inv.addr4 atE.inv.addr6
+        atE.inv.groups4Len atE.inv.groups4Take
         header.source header.destination link)
     have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link
@@ -434,15 +439,16 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have callClock : callTime (callNow now) = callTime now := by
       simpa only [callNow_val, callTime] using congrArg (fun clock : U64 => clock.val) (callNow_callNow now)
     obtain ⟨a, host', out, action, delivery, received, clock, nextInv, outcome⟩ :=
-      native_v4_deliver_icmp_without_echo_or_redirect atSt.inv lowC (callNow now) t link p header cast taken
+      native_v4_deliver_icmp_without_echo_or_redirect atE.inv lowC (callNow now) t link p header cast taken
         wellFormed clean whole meaning head total ttl protocol src dst noNot nonAcquiring addressed
         ours' broadcast' multicast' (UScalar.eq_of_val_eq (protocol.trans icmp)) (by rw [callClock]; exact time) quiet'
-    let s' := { s with host := host' }
+    let s' := { sE with host := host' }
     have ran : (ipTakes R MB).arrive s now b = ok (a, s') := by
       dsimp only [ipTakes, b]
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
       dsimp only
+      rw [entered, bind_ok, ← sEEq]
       unfold v4.arrive
       rw [taken, bind_ok]
       dsimp only
@@ -451,26 +457,26 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
       simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, noFrag, bind_ok, delivery]
       rfl
     obtain ⟨k4, k6, qa, stepAge, agedInv, agedEq⟩ :=
-      nextInv.age_step t (by rw [atSt.aged]; exact clockLe) (by rw [clock])
+      nextInv.age_step t (by rw [atE.aged]; exact clockLe) (by rw [clock])
     let ev : IpEvolvedEv := .normal (.icmp4 t (wire p.val) (castOf link) out action [])
     let age : IpEvolvedEv := .normal (.age t k4 k6)
     have runsRecv : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-        (IpNativeEvolvedStep c₀) (l ++ [ev]) st :=
-      atSt.snoc_normal received (by simp [Whole.Ev.Reconfig])
-    have cfgEq : st.hostConfig c₀ = cfg := by
+        (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev]) { st with q := qE } :=
+      atE.snoc_normal received (by simp [Whole.Ev.Reconfig])
+    have cfgEq : ({ st with q := qE } : IpEvolvedState).hostConfig c₀ = cfg := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
       exact hostsOfConfig_now atSt.cfgBase nextInv.six
     have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-        (IpNativeEvolvedStep c₀) (l ++ [ev, age]) { st with q := qa } := by
-      rw [show l ++ [ev, age] = (l ++ [ev]) ++ [age] by simp]
+        (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev, age]) { st with q := qa } := by
+      rw [show (l ++ preN) ++ [ev, age] = ((l ++ preN) ++ [ev]) ++ [age] by simp]
       exact .snoc runsRecv ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-        change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa
+        change Whole.Step (({ st with q := qE } : IpEvolvedState).hostConfig c₀) ipChoices qE _ qa
         rw [cfgEq]; exact stepAge), rfl⟩
-    have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev, age]) { st with q := qa } :=
+    have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ preN) ++ [ev, age]) { st with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
-    have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev, age]) (h ++ .below b :: answer a) := by
-      refine kept_native_evolved_append runsInit atSt.kept ?_ ?_ ?_ ?_
+    have kept : Kept r RfcFormIpReading.ipReading ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) := by
+      refine kept_native_evolved_append runsInit atE.kept ?_ ?_ ?_ ?_
       · rcases outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;>
           simp [ipEvolvedBelow, ev, age, b, tookBelow, answer, RfcFormIpReading.ipReading, Whole.whole,
             Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev]
@@ -484,22 +490,25 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
       · rcases outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;>
           simp [ipEvolvedDown, ev, age, b, downs, answer, Whole.whole, Machines.Rfc.ofSteps]
     have arrived : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s'
-        (l ++ [ev, age]) (h ++ .below b :: answer a) { st with q := qa } :=
-      { atSt with runs := runs, inv := agedInv, kept := kept
-                  v6_entries := by rw [agedEq]; exact atSt.v6_entries
-                  aged := by rw [agedEq]; exact clock.symm
-                  now_eq := by
-                    rw [clock, show l ++ [ev, age] = (l ++ [ev]) ++ [age] by simp,
-                      IpLayerTop.latest_append, IpLayerTop.latest_append,
-                      latest_singleton_some _ _ t rfl, latest_singleton_some _ _ t rfl, ← atSt.now_eq]
-                    omega }
-    have atTime : r.At t [ev, age] := by
+        ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) { st with q := qa } :=
+      { atE with
+        runs := runs, inv := agedInv, kept := kept
+        v6_entries := by rw [agedEq]; exact atE.v6_entries
+        aged := by rw [agedEq]; exact clock.symm
+        now_eq := by
+          rw [clock, show (l ++ preN) ++ [ev, age] = ((l ++ preN) ++ [ev]) ++ [age] by simp,
+            IpLayerTop.latest_append, IpLayerTop.latest_append,
+            latest_singleton_some _ _ t rfl, latest_singleton_some _ _ t rfl, ← atE.now_eq]
+          omega }
+    rw [List.append_assoc] at arrived runsInit
+    have atTime0 : r.At t [ev, age] := by
       intro x mem tx timestamp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
       rcases mem with rfl | rfl <;> (change some t = some tx at timestamp; exact (Option.some.inj timestamp).symm)
     have hands : Hands RfcFormIpReading.ipBack b a := by
       rcases outcome with ⟨rfl, _⟩ | ⟨_, rfl, _, _⟩ <;> trivial
-    refine ⟨a, s', ran, hands, Or.inl ⟨[ev, age], fun _ => ⟨c, e4, e6, r4, r6, _, arrived⟩, atTime,
+    have atTime : r.At t (preN ++ [ev, age]) := Machines.Calls.at_append atN' atTime0
+    refine ⟨a, s', ran, hands, Or.inl ⟨preN ++ [ev, age], fun _ => ⟨c, e4, e6, r4, r6, _, arrived⟩, atTime,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         runsInit agedInv.heldNone (fun f hf => by rw [← mtu]; exact agedInv.owedWire f hf) atTime,
       ?_, ?_⟩⟩

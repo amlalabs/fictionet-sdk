@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.EndSlot
+import IpLayer.Top.LaterClock
 
 /-! Evolved IPv6 reassembly expiry (`v6.timed_out`, `Ip.end_slot`, `Ip.expire_key`)
 directly on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`, producing
@@ -553,7 +554,7 @@ theorem end_slot6_evolved {times : IpTimes}
         routes4 := hto_p.routes4, routes6 := hto_p.routes6, last6_until := hto_p.last6_until
         icmp_len_le := hto_p.icmp_len_le, owe_size := hto_p.owe_size, slots_freed := hslices }⟩
     have hto_ok' : v6.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_p.timed_out_ok
-    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine exp_bind hslot_ok (exp_bind hb1_ok ?_)
     have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
     have hv6' : sl.key.version = .V6 := hv6; simp only [hcond_t, ↓reduceIte, hv6']
@@ -579,7 +580,7 @@ theorem end_slot6_evolved {times : IpTimes}
         routes4 := rfl, routes6 := rfl, last6_until := rfl
         icmp_len_le := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
         owe_size := (fun _ h => by cases h), slots_freed := hslices }⟩
-    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
+    unfold Ip.end_slot; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, IpLayerHost.later_clock_of_le heff_ge, bind_ok]
     refine exp_bind hslot_ok (exp_bind hb1_ok ?_)
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]; exact exp_bind hfree_ok rfl
 

@@ -54,13 +54,16 @@ theorem host_tick_clock_le {R MB : Usize}
 theorem host_set_now_clock_le {R MB : Usize}
     {h h' : StackIpHost R MB} {now bound : U64}
     (hs : fictionet_layer_ip.Host.set_now (ipMem R MB) h now = ok h')
-    (hnow : now.val ≤ bound.val) : h'.now.val ≤ bound.val := by
+    (hcur : h.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) : h'.now.val ≤ bound.val := by
   unfold fictionet_layer_ip.Host.set_now at hs
   obtain ⟨now1, hct, hs⟩ := Library.bind_ok_inv hs
   have h1 : now1.val ≤ bound.val := (call_time_val_le hct).trans hnow
+  obtain ⟨clock, pick, hs⟩ := Library.bind_ok_inv hs
+  have hclock : clock.val ≤ bound.val := by
+    split at pick <;> (cases Library.ok_inj pick; assumption)
   obtain ⟨⟨_, _⟩, -, hs⟩ := Library.bind_ok_inv hs
   simp only [Std.uncurry_apply_pair] at hs
-  split at hs <;> (cases Library.ok_inj hs; exact h1)
+  split at hs <;> (cases Library.ok_inj hs; exact hclock)
 
 theorem host_settle_owed_clock_le {R MB : Usize}
     {h h' : StackIpHost R MB} {now bound : U64}

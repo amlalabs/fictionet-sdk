@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
+import IpLayer.Top.LaterClock
 
 /-! Unconditional same-tick IP quiet-prepare transfer across `Ip.wrap` and
 native TCP `.Sent` steps on both bare-IP and Ethernet media.
@@ -38,37 +39,47 @@ abbrev IpWrapStackHost (R MB : Usize) :=
 
 /-! ## Section 1: Route-cache expiry and `Ip.wrap` field preservation -/
 
-/-- `routes.earliest_expiry6` always returns a timestamp strictly greater than
-`now` whenever `now < core.num.U64.MAX`. -/
-theorem earliest_expiry6_gt {table : Slice routes.Route6} {len : Usize} {now e : U64}
-    (hlt : now < core.num.U64.MAX)
+/-- `routes.earliest_expiry6` returns a timestamp strictly greater than any time `c` not after
+`now` and below `core.num.U64.MAX`. -/
+theorem earliest_expiry6_gt_of_le {table : Slice routes.Route6} {len : Usize} {now e c : U64}
+    (hc : c.val ≤ now.val) (hlt : c < core.num.U64.MAX)
     (h : routes.earliest_expiry6 table len now = ok e) :
-    now < e := by
+    c < e := by
   have hSpec : ∀ (limit : Usize) (ear : U64) (at_ : Usize) (out : U64),
       routes.earliest_expiry6_loop table now limit ear at_ = ok out →
-      now < ear → now < out := by
+      c < ear → c < out := by
     intro limit
     apply routes.earliest_expiry6_loop.fixpoint_induct table now limit
-      (motive := fun loop => ∀ ear at_ out, loop ear at_ = ok out → now < ear → now < out)
-    · exact Loop.answers_admissible2 (fun ear _ out => now < ear → now < out)
+      (motive := fun loop => ∀ ear at_ out, loop ear at_ = ok out → c < ear → c < out)
+    · exact Loop.answers_admissible2 (fun ear _ out => c < ear → c < out)
     · intro loop ih ear at_ out hrun hne
       dsimp only at hrun
       split at hrun
       · obtain ⟨r, _, hrun⟩ := Library.bind_ok_inv hrun
         obtain ⟨ear1, hear1, hrun⟩ := Library.bind_ok_inv hrun
         obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-        have hne1 : now < ear1 := by
+        have hne1 : c < ear1 := by
           split at hear1
           · rename_i hcond
             cases Library.ok_inj hear1
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-            exact hcond.1
+            have later : now.val < _ := hcond.1
+            show c.val < _
+            omega
           · cases Library.ok_inj hear1; exact hne
         exact ih ear1 at1 out hrun hne1
       · cases Library.ok_inj hrun; exact hne
   unfold routes.earliest_expiry6 at h
   obtain ⟨limit, _, h⟩ := Library.bind_ok_inv h
   exact hSpec limit core.num.U64.MAX 0#usize e h hlt
+
+/-- `routes.earliest_expiry6` always returns a timestamp strictly greater than
+`now` whenever `now < core.num.U64.MAX`. -/
+theorem earliest_expiry6_gt {table : Slice routes.Route6} {len : Usize} {now e : U64}
+    (hlt : now < core.num.U64.MAX)
+    (h : routes.earliest_expiry6 table len now = ok e) :
+    now < e :=
+  earliest_expiry6_gt_of_le (Nat.le_refl _) hlt h
 
 /-- Exact summary of the IP and Host fields preserved and bounded across
 `Ip.wrap` (and across native TCP `.Sent` on both media). -/
@@ -110,8 +121,7 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64)
   pmtu4 : ip'.host.pmtu4 = ip.host.pmtu4
   address_limits : ip'.host.address_limits = ip.host.address_limits
   route_limits : ip'.host.route_limits = ip.host.route_limits
-  now_eq : (ip.host.routes6_len ≠ 0#usize → ip.host.now.val ≤ (Machines.callNow tick).val) →
-    ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now
+  now_eq : ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now
   last4_until_gt : Machines.callNow tick < ip.host.last4_until →
     Machines.callNow tick < ip'.host.last4_until
   last6_until_gt : Machines.callNow tick < ip.host.last6_until →
@@ -207,7 +217,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id,
+        now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
     | V4 d =>
       simp only [hdst] at h
@@ -261,7 +271,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id,
+        now_eq := hiEq, last4_until_gt := hhostShape.2, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
   | V6 s =>
     simp only [hsrc] at h
@@ -280,7 +290,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         path_mtu_entries := rfl, has_pmtu4 := rfl, has_pmtu6 := rfl,
         ident4_wake := rfl, link_mtu6 := rfl, six := rfl, acquiring4 := rfl,
         pmtu4 := rfl, address_limits := rfl, route_limits := rfl,
-        now_eq := fun _ => hiEq, last4_until_gt := id, last6_until_gt := id,
+        now_eq := hiEq, last4_until_gt := id, last6_until_gt := id,
         last6_fresh_at_tick := fun _ fresh => fresh }
     | V6 d =>
       simp only [hdst] at h
@@ -294,17 +304,25 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
             now := host.now, last4 := host.last4,
             last6 := host.last6, last4_until := host.last4_until, last6_until := host.last6_until
           } ∧
-          ((ip.host.routes6_len ≠ 0#usize → ip.host.now.val ≤ (Machines.callNow tick).val) →
-            host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now) ∧
+          host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now ∧
           (Machines.callNow tick < ip.host.last4_until → Machines.callNow tick < host.last4_until) ∧
           (Machines.callNow tick < ip.host.last6_until → Machines.callNow tick < host.last6_until) ∧
-          (ip.host.routes6_len ≠ 0#usize → host.now = Machines.callNow tick) ∧
+          (ip.host.routes6_len ≠ 0#usize → (Machines.callNow tick).val ≤ host.now.val) ∧
           (ip.host.routes6_len ≠ 0#usize → Machines.callNow tick < host.last6_until) := by
         split at hhost
         · rename_i hne
           have hr6 : ip.host.routes6_len ≠ 0#usize := by simpa using hne
           unfold Host.set_now at hhost
           rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hhost
+          obtain ⟨clock, pick, hhost⟩ := Library.bind_ok_inv hhost
+          have hClock := IpLayerHost.later_clock_val pick
+          dsimp only at hClock
+          have hiVal := congrArg UScalar.val hiEq
+          rw [core.cmp.impls.OrdU64.max_val] at hiVal
+          have hMax : clock = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by
+            apply UScalar.eq_of_val_eq
+            rw [core.cmp.impls.OrdU64.max_val]
+            omega
           obtain ⟨⟨p4, u4⟩, hp4, hhost⟩ := Library.bind_ok_inv hhost
           simp only [uncurry_apply_pair] at hhost
           have hu4 : Machines.callNow tick < ip.host.last4_until → Machines.callNow tick < u4 := by
@@ -314,22 +332,15 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
             · cases (Library.ok_pair_inj hp4).2; exact hlt
           split at hhost
           · cases Library.ok_inj hhost
-            refine ⟨rfl, fun hle => ?_, hu4, fun _ => callNow_lt_u64_max tick,
-              fun _ => rfl, fun _ => callNow_lt_u64_max tick⟩
-            have h1 := hle hr6
-            apply UScalar.eq_of_val_eq
-            rw [core.cmp.impls.OrdU64.max_val]; dsimp only; omega
+            exact ⟨rfl, hMax, hu4, fun _ => callNow_lt_u64_max tick,
+              fun _ => by dsimp only; omega, fun _ => callNow_lt_u64_max tick⟩
           · rename_i hUnexpired
             cases Library.ok_inj hhost
-            refine ⟨rfl, fun hle => ?_, hu4, id, fun _ => rfl, fun _ => ?_⟩
-            · have h1 := hle hr6
-              apply UScalar.eq_of_val_eq
-              rw [core.cmp.impls.OrdU64.max_val]; dsimp only; omega
-            · exact lt_of_not_ge hUnexpired
+            exact ⟨rfl, hMax, hu4, id, fun _ => by dsimp only; omega, fun _ => lt_of_not_ge hUnexpired⟩
         · rename_i heq
           have hr6 : ip.host.routes6_len = 0#usize := UScalar.eq_of_val_eq (by simpa using heq)
           cases Library.ok_inj hhost
-          exact ⟨rfl, fun _ => hiEq, id, id, fun h => (h hr6).elim, fun h => (h hr6).elim⟩
+          exact ⟨rfl, hiEq, id, id, fun h => (h hr6).elim, fun h => (h hr6).elim⟩
       have hw6Shape : host1 = { host with last6 := host1.last6, last6_until := host1.last6_until } ∧
           (Machines.callNow tick < host.last6_until → Machines.callNow tick < host1.last6_until) := by
         unfold wrap6 at hw6
@@ -354,10 +365,9 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
               have hlenEq : host.routes6_len = ip.host.routes6_len := by rw [hhostShape.1]
               rw [hlenEq] at hpos
               intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
-            have hnowEq := hhostShape.2.2.2.2.1 hne
+            have hnowGe := hhostShape.2.2.2.2.1 hne
             obtain ⟨s1, _, hrun⟩ := Library.bind_ok_inv hrun
-            rw [hnowEq] at hrun
-            exact earliest_expiry6_gt (callNow_lt_u64_max tick) hrun
+            exact earliest_expiry6_gt_of_le hnowGe (callNow_lt_u64_max tick) hrun
           · cases Library.ok_inj hrun; exact hlt
         refine ⟨rfl, fun hlt => ?_⟩
         split at hu6
@@ -399,11 +409,13 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
 
 theorem set_now_eq_self_inv {h : IpWrapStackHost R MB} {tick : U64}
     (hsn : Host.set_now (ipMem R MB) h (Machines.callNow tick) = ok h) :
-    h.now = Machines.callNow tick ∧
+    (Machines.callNow tick).val ≤ h.now.val ∧
     Machines.callNow tick < h.last4_until ∧
     Machines.callNow tick < h.last6_until := by
   unfold Host.set_now at hsn
   rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hsn
+  obtain ⟨clock, pick, hsn⟩ := Library.bind_ok_inv hsn
+  have hClock := IpLayerHost.later_clock_val pick
   obtain ⟨⟨p4, u4⟩, hp4, hsn⟩ := Library.bind_ok_inv hsn
   simp only [uncurry_apply_pair] at hsn
   have hlt4 : Machines.callNow tick < u4 := by
@@ -414,28 +426,27 @@ theorem set_now_eq_self_inv {h : IpWrapStackHost R MB} {tick : U64}
       show (Machines.callNow tick).val < h.last4_until.val; omega
   split at hsn
   · have heq := Library.ok_inj hsn
-    have hnow := congrArg Host.now heq
+    have hnow : clock = h.now := congrArg Host.now heq
     have hu4 := congrArg Host.last4_until heq
     have hu6 := congrArg Host.last6_until heq
-    exact ⟨hnow.symm, hu4 ▸ hlt4, hu6 ▸ callNow_lt_u64_max tick⟩
+    exact ⟨by rw [← hnow]; omega, hu4 ▸ hlt4, hu6 ▸ callNow_lt_u64_max tick⟩
   · rename_i hge6
     have heq := Library.ok_inj hsn
-    have hnow := congrArg Host.now heq
+    have hnow : clock = h.now := congrArg Host.now heq
     have hu4 := congrArg Host.last4_until heq
     have hlt6 : Machines.callNow tick < h.last6_until := by
       have : ¬ (h.last6_until.val ≤ (Machines.callNow tick).val) := hge6
       show (Machines.callNow tick).val < h.last6_until.val; omega
-    exact ⟨hnow.symm, hu4 ▸ hlt4, hlt6⟩
+    exact ⟨by rw [← hnow]; omega, hu4 ▸ hlt4, hlt6⟩
 
 theorem set_now_eq_self_of_parts {h : IpWrapStackHost R MB} {tick : U64}
-    (hnow : h.now = Machines.callNow tick)
+    (hnow : (Machines.callNow tick).val ≤ h.now.val)
     (hlt4 : Machines.callNow tick < h.last4_until)
     (hlt6 : Machines.callNow tick < h.last6_until) :
     Host.set_now (ipMem R MB) h (Machines.callNow tick) = ok h := by
   unfold Host.set_now
-  rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok]
+  rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok, IpLayerHost.later_clock_of_ge hnow, bind_ok]
   simp only [not_le_of_gt hlt4, not_le_of_gt hlt6, ↓reduceIte, bind_ok, uncurry_apply_pair]
-  cases h; simp only at hnow; subst hnow; rfl
 
 theorem bind_eq_of_eq {α β : Type} {x : Result α} {a : α} {f : α → Result β}
     {r : Result β} (hx : x = ok a) (hf : f a = r) : Std.bind x f = r := by
@@ -492,12 +503,8 @@ theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick
     (hwrap : (ipLayer R MB).wrap ip tick req out = ok (ip', out')) :
     IpPrepareQuietAt ip' tick := by
   have f := ip_wrap_fields_preserved hwrap
-  have hNowEq : ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by
-    apply f.now_eq
-    intro hr6
-    have hsn := quiet.routeClock (or_ne_zero_of_right hr6)
-    have ⟨hnow, _, _⟩ := set_now_eq_self_inv hsn
-    exact le_of_eq (congrArg UScalar.val hnow)
+  have hNowEq : ip'.host.now = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now :=
+    f.now_eq
   have hEffEq : core.cmp.impls.OrdU64.max (Machines.callNow tick) ip'.host.now =
       core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by
     apply UScalar.eq_of_val_eq
@@ -518,11 +525,8 @@ theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick
       omega
   · intro hne
     rw [f.routes4_len, f.routes6_len] at hne
-    obtain ⟨hnow, hlt4, hlt6⟩ := set_now_eq_self_inv (quiet.routeClock hne)
-    have hnow' : ip'.host.now = Machines.callNow tick := by
-      rw [hNowEq, hnow]
-      apply UScalar.eq_of_val_eq; simp [core.cmp.impls.OrdU64.max_val]
-    exact set_now_eq_self_of_parts hnow' (f.last4_until_gt hlt4) (f.last6_until_gt hlt6)
+    obtain ⟨_, hlt4, hlt6⟩ := set_now_eq_self_inv (quiet.routeClock hne)
+    exact set_now_eq_self_of_parts hNowGe (f.last4_until_gt hlt4) (f.last6_until_gt hlt6)
   · rw [f.ident4_wake]
     rcases quiet.identFuture with h0 | ⟨ht, hh⟩
     · exact Or.inl h0
@@ -560,6 +564,7 @@ theorem ip_wrap_keeps_ipPrepareQuietAt {ip ip' : StackDriven.IpState R MB} {tick
       exact .retry (by rw [f.icmp]; exact read) (by rw [f.retry]; exact pend) same wait
 
 
+#print axioms earliest_expiry6_gt_of_le
 #print axioms earliest_expiry6_gt
 #print axioms ip_wrap_fields_preserved
 #print axioms ip_wrap_keeps_ipPrepareQuietAt

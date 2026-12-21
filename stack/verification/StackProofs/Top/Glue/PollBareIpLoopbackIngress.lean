@@ -232,6 +232,7 @@ theorem bare_ip_loopback_deliver_transport {R MB : Usize} {U : Type} (upper : Up
     (proto : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
     (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (routes4 : s.ip.host.routes4_len = 0#usize)
     (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
       ok (.Up (.Upward (.Transport proto d)), s.ip))
     (accepted : upper.arrive u s.last_now (.Upward (.Transport proto d)) = ok (none, u')) :
@@ -251,7 +252,7 @@ theorem bare_ip_loopback_deliver_transport {R MB : Usize} {U : Type} (upper : Up
       (.Packet (.Ipv4 frame .Unicast)) = ok (none, s.ip, u') := by
     simp [deliver_ip_packet,
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
-      Machines.call_time_eq, ip, accepted, is_error, answer_ip_refusal]
+      Machines.call_time_eq, routes4, ip, accepted, is_error, answer_ip_refusal]
   simp only [Stack.deliver_frame_ip, nonempty, limit, fits, first, version, ingress, due,
     Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 

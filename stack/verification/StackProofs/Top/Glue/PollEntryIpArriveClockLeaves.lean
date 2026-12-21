@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
+import IpLayer.Top.LaterClock
 import FictionetLayerIp.Groups.cast6
 import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 import FictionetLayerIp.Groups.v6_solicited_node
@@ -119,6 +120,8 @@ private theorem ip_expire_key_clock_le {R MB : Usize}
       unfold fictionet_layer_ip.Ip.end_slot at he
       obtain ⟨now1, hct, he⟩ := Library.bind_ok_inv he
       have h1le : now1.val ≤ bound.val := (call_time_val_le hct).trans hnow
+      obtain ⟨clock, pick, he⟩ := Library.bind_ok_inv he
+      have hclock : clock.val ≤ bound.val := by rw [IpLayerHost.later_clock_val pick]; omega
       obtain ⟨slot, -, he⟩ := Library.bind_ok_inv he
       obtain ⟨_, -, he⟩ := Library.bind_ok_inv he
       obtain ⟨h1, hh1, he⟩ := Library.bind_ok_inv he
@@ -126,9 +129,9 @@ private theorem ip_expire_key_clock_le {R MB : Usize}
       cases Library.ok_inj he
       rcases if_eq_ok_cases hh1 with hh1 | hh1
       · cases hver : slot.key.version with
-        | V4 => simp only [hver] at hh1; rw [v4_timed_out_keeps_now hh1]; exact h1le
-        | V6 => simp only [hver] at hh1; rw [v6_timed_out_keeps_now hh1]; exact h1le
-      · cases Library.ok_inj hh1; exact h1le
+        | V4 => simp only [hver] at hh1; rw [v4_timed_out_keeps_now hh1]; exact hclock
+        | V6 => simp only [hver] at hh1; rw [v6_timed_out_keeps_now hh1]; exact hclock
+      · cases Library.ok_inj hh1; exact hclock
   · cases Library.ok_inj he; exact hcur
 
 private theorem v4_reassembled_keeps_now {R MB : Usize}
@@ -229,7 +232,7 @@ private theorem v4_icmp_clock_le {R MB : Usize}
         ok h2 → h2.now.val ≤ bound.val := by
     intro h0 h2 now1 h0le hn1 hrun
     split at hrun
-    · exact host_set_now_clock_le hrun hn1
+    · exact host_set_now_clock_le hrun h0le hn1
     · cases Library.ok_inj hrun; exact h0le
   unfold fictionet_layer_ip.v4.icmp at hi
   obtain ⟨o, -, hi⟩ := Library.bind_ok_inv hi
@@ -243,7 +246,7 @@ private theorem v4_icmp_clock_le {R MB : Usize}
       obtain ⟨hn1, hh1⟩ := host_tick_clock_le ht hcur hnow
       split at hi
       · obtain ⟨h2, hs, hi⟩ := Library.bind_ok_inv hi
-        cases (Library.ok_pair_inj hi).2; exact host_set_now_clock_le hs hn1
+        cases (Library.ok_pair_inj hi).2; exact host_set_now_clock_le hs hh1 hn1
       · cases (Library.ok_pair_inj hi).2; exact hh1
     · iterate 2 obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
       split at hi
@@ -275,7 +278,7 @@ private theorem v4_icmp_clock_le {R MB : Usize}
           obtain ⟨hn1, hh1⟩ := host_tick_clock_le ht hcur hnow
           split at hi
           · obtain ⟨h2, hs, hi⟩ := Library.bind_ok_inv hi
-            cases (Library.ok_pair_inj hi).2; exact host_set_now_clock_le hs hn1
+            cases (Library.ok_pair_inj hi).2; exact host_set_now_clock_le hs hh1 hn1
           · cases (Library.ok_pair_inj hi).2; exact hh1
       · split at hi
         · split at hi
@@ -514,10 +517,15 @@ theorem ip_arrive_clock_le {R MB : Usize}
   | Packet ii =>
     cases ii with
     | Ipv4 _ _ =>
+      obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
+      have h1cur : h1.now.val ≤ bound.val := by
+        split at hh1
+        · exact host_set_now_clock_le hh1 hcur h1le
+        · cases Library.ok_inj hh1; exact hcur
       unfold fictionet_layer_ip.v4.arrive at ha
       obtain ⟨o, -, ha⟩ := Library.bind_ok_inv ha
       cases o with
-      | none => cases (Library.ok_pair_inj ha).2; exact hcur
+      | none => cases (Library.ok_pair_inj ha).2; exact h1cur
       | some _ =>
         obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
         obtain ⟨b, -, ha⟩ := Library.bind_ok_inv ha
@@ -528,25 +536,25 @@ theorem ip_arrive_clock_le {R MB : Usize}
           cases b1 with
           | true =>
             obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
-            cases (Library.ok_pair_inj ha).2; exact hcur
-          | false => cases (Library.ok_pair_inj ha).2; exact hcur
+            cases (Library.ok_pair_inj ha).2; exact h1cur
+          | false => cases (Library.ok_pair_inj ha).2; exact h1cur
         | false =>
           obtain ⟨frag, -, ha⟩ := Library.bind_ok_inv ha
           cases frag with
-          | true => exact v4_fragment_clock_le ha hcur h1le
+          | true => exact v4_fragment_clock_le ha h1cur h1le
           | false =>
             obtain ⟨⟨_, h1⟩, hdel, ha⟩ := Library.bind_ok_inv ha
             cases (Library.ok_pair_inj ha).2
             unfold fictionet_layer_ip.v4.deliver at hdel
             split at hdel
-            · exact v4_icmp_clock_le hdel hcur h1le
+            · exact v4_icmp_clock_le hdel h1cur h1le
             · iterate 2 obtain ⟨_, -, hdel⟩ := Library.bind_ok_inv hdel
-              cases (Library.ok_pair_inj hdel).2; exact hcur
+              cases (Library.ok_pair_inj hdel).2; exact h1cur
     | Ipv6 _ _ =>
       obtain ⟨h1, hh1, ha⟩ := Library.bind_ok_inv ha
       have h1cur : h1.now.val ≤ bound.val := by
         split at hh1
-        · exact host_set_now_clock_le hh1 h1le
+        · exact host_set_now_clock_le hh1 hcur h1le
         · cases Library.ok_inj hh1; exact hcur
       obtain ⟨_, -, ha⟩ := Library.bind_ok_inv ha
       unfold fictionet_layer_ip.v6.arrive at ha

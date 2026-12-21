@@ -66,8 +66,8 @@ theorem IpOwedKept.clocked (cut : IpClocksCut call.clock) {now : U64} (time : ca
 
 /-- `v4::icmp`, for a message that is no Redirect: an Echo is answered, an error goes up, the rest
 is dropped. -/
-theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64}
-    (asked : fictionet_core.layer.call_time call.now = ok now) (mine : host = call.before.host)
+theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64} {entry : StackEffect.StackIp R MB}
+    (enters : Entered4 call now entry) (mine : host = entry.host)
     {arrived : v4.Arrived} {packet : Slice U8} {link : fictionet_interface_packets.LinkCast} {said : _}
     (op : call.op = .arrive (.Packet (.Ipv4 packet link)) said)
     (never : ∀ header message ready, v4.taken_ingress packet = ok (some header) →
@@ -76,15 +76,15 @@ theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64}
       fictionet_codec.checksum.internet message = ok 0#u16 → Slice.index_usize message 0#usize = ok 5#u8 →
       ReadyRedirect4 call ready → False) {answer : _}
     (run : v4.icmp (ipMem R MB) host now arrived packet = ok (answer, after)) : IpOwedKept call host after := by
-  have time : call.clock now := cut _ (.inl rfl) _ asked
-  have place : Settling call host now := mine ▸ .arrive4 ⟨packet, link, said, op⟩ asked
+  have time : call.clock now := cut _ (.inl rfl) _ enters.1
+  have place : Settling call host now := mine ▸ .arrive4 ⟨packet, link, said, op⟩ enters
   have ready {full : StackDifftest.StackHost R MB → Prop} {start settled moved ready : StackDifftest.StackHost R MB}
       {clock : U64} (_ : start = host) (settles : Settled full start now settled)
       (ticked : Host.tick (ipMem R MB) settled now = ok (clock, moved))
       (moving : (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) moved clock else ok moved) =
         ok ready) : ReadyAt4 full call ready := by
     subst start; subst mine
-    exact ⟨now, settled, asked, settles, clock, moved, ticked, moving⟩
+    exact ⟨now, entry, settled, enters, settles, clock, moved, ticked, moving⟩
   unfold v4.icmp at run
   obtain ⟨parsed, parsing, run⟩ := Library.bind_ok_inv run
   cases parsed with
@@ -147,32 +147,41 @@ theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64}
 /-- `Ip::end_slot`: a datagram that was not finished in time, with Time Exceeded when its
 first fragment came. -/
 theorem IpOwedKept.end_slot (op : call.op.Settles) (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now) {slot : Usize}
-    (ending : ∀ clock, fictionet_core.layer.call_time now = ok clock →
-      Expiring call { ip.host with now := clock } ip.reasm slot clock)
+    (ending : ∀ clock moved, fictionet_core.layer.call_time now = ok clock →
+      (if clock > ip.host.now then ok clock else ok ip.host.now) = ok moved →
+      Expiring call { ip.host with now := moved } ip.reasm slot clock)
     (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) : IpOwedKept call ip.host done.host := by
   unfold Ip.end_slot at run
   obtain ⟨clock, cutting, run⟩ := Library.bind_ok_inv run
+  obtain ⟨moved, keeps, run⟩ := Library.bind_ok_inv run
+  have later : IpOwedKept call ip.host { ip.host with now := moved } := by
+    split at keeps
+    · cases Library.ok_inj keeps
+      exact (IpOwedQuiet.clock op ip.host (cut _ time _ cutting)).kept
+    · cases Library.ok_inj keeps
+      exact .refl _ _
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨host, told, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
-  refine (IpOwedQuiet.clock op ip.host (cut _ time _ cutting)).kept.trans ?_
+  refine later.trans ?_
   split at told
   · split at told
-    · exact IpAdmissionMade.kept (writing := .timedOut4 ip.reasm slot clock) (ending clock cutting) told
+    · exact IpAdmissionMade.kept (writing := .timedOut4 ip.reasm slot clock) (ending clock moved cutting keeps) told
         fun reads => made_v4_timed_out ipMem_laws reads told
-    · exact IpAdmissionMade.kept (writing := .timedOut6 ip.reasm slot clock) (ending clock cutting) told
+    · exact IpAdmissionMade.kept (writing := .timedOut6 ip.reasm slot clock) (ending clock moved cutting keeps) told
         fun reads => made_v6_timed_out ipMem_laws reads told
   · rw [← Library.ok_inj told]; exact .refl _ _
 
 /-- The slot of `key` ends when its time is over. -/
 theorem IpOwedKept.expire_key (op : call.op.Settles) (cut : IpClocksCut call.clock) {now : U64}
     (time : call.clock now) {key : reasm.Key}
-    (ending : ∀ slot clock, reasm.Reassembly.find (ipMem R MB) ip.reasm key = ok slot → slot < ip.reasm.count →
+    (ending : ∀ slot clock moved, reasm.Reassembly.find (ipMem R MB) ip.reasm key = ok slot → slot < ip.reasm.count →
       reasm.Reassembly.expired (ipMem R MB) ip.reasm slot now = ok true →
       fictionet_core.layer.call_time now = ok clock →
-      Expiring call { ip.host with now := clock } ip.reasm slot clock)
+      (if clock > ip.host.now then ok clock else ok ip.host.now) = ok moved →
+      Expiring call { ip.host with now := moved } ip.reasm slot clock)
     (run : Ip.expire_key (ipMem R MB) ip key now = ok done) : IpOwedKept call ip.host done.host := by
   unfold Ip.expire_key at run
   obtain ⟨slot, finding, run⟩ := Library.bind_ok_inv run
@@ -180,7 +189,7 @@ theorem IpOwedKept.expire_key (op : call.op.Settles) (cut : IpClocksCut call.clo
   · obtain ⟨over, asking, run⟩ := Library.bind_ok_inv run
     rcases branch_inv run with ⟨is, run⟩ | ⟨_, run⟩
     · rw [is] at asking
-      exact .end_slot op cut time (fun clock cutting => ending slot clock finding active asking cutting) run
+      exact .end_slot op cut time (fun clock moved cutting keeps => ending slot clock moved finding active asking cutting keeps) run
     · rw [← Library.ok_inj run]; exact .refl _ _
   · rw [← Library.ok_inj run]; exact .refl _ _
 
@@ -263,7 +272,7 @@ theorem fragment_fits4 {data : Slice U8} {start most room : Usize} (small : ¬ S
 /-- `v4::fragment`, from the IP layer the call found, when the datagram it completes, if any, is no
 Redirect. -/
 theorem IpOwedKept.fragment4 (cut : IpClocksCut call.clock) {now : U64}
-    (asked : fictionet_core.layer.call_time call.now = ok now) (mine : ip = call.before)
+    (enters : Entered4 call now ip)
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8} {said : _}
     (op : call.op = .arrive (.Packet (.Ipv4 packet link)) said)
     (never : ∀ middle slot found unit header cast message, Completes4 ip middle now link packet slot →
@@ -272,7 +281,8 @@ theorem IpOwedKept.fragment4 (cut : IpClocksCut call.clock) {now : U64}
       v4.Host.addressed4 (ipMem R MB) middle.host header.source header.destination found.cast = ok cast →
       cast ≠ .Not → Message4 header unit message → Slice.index_usize message 0#usize = ok 5#u8 → False) {answer : _}
     (run : v4.fragment (ipMem R MB) ip now link packet = ok (answer, done)) : IpOwedKept call ip.host done.host := by
-  subst mine
+  have asked := enters.1
+  have same : ip.reasm = call.before.reasm := by obtain ⟨_, _, _, rfl⟩ := enters; rfl
   have time : call.clock now := cut _ (.inl rfl) _ asked
   refine .timed fun start_ => ?_
   unfold v4.fragment at run
@@ -308,8 +318,9 @@ theorem IpOwedKept.fragment4 (cut : IpClocksCut call.clock) {now : U64}
   cases Library.ok_inj naming
   obtain ⟨expired, expiring, run⟩ := Library.bind_ok_inv run
   have settles : call.op.Settles := .inl ⟨packet, link, said, op⟩
-  refine (IpOwedKept.expire_key settles cut first (fun _ _ finds active over cutting =>
-    .arrived4 op parsing asked choice finds active over cutting) expiring).trans ?_
+  refine (IpOwedKept.expire_key settles cut first (fun _ _ _ finds active over cutting keeps => by
+    rw [same] at finds active over ⊢
+    exact .arrived4 op parsing enters choice finds active over cutting keeps) expiring).trans ?_
   obtain ⟨⟨slot, opened⟩, opening, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨some_, run⟩
   · exact .lastIp run (.refl _ _)
@@ -360,13 +371,13 @@ theorem IpOwedKept.fragment4 (cut : IpClocksCut call.clock) {now : U64}
     cases completes with
     | false => exact .lastIp run moved
     | true =>
-    have path : Completes4 call.before { expired with host := { expired.host with now := clock }, reasm := kept } now link
+    have path : Completes4 ip { expired with host := { expired.host with now := clock }, reasm := kept } now link
         packet slot := ⟨header, expired, opened, ended, marked, placed, kept, clock, start, stop, data, parsing, starting,
       slicing, ⟨eights, multiple, whole8⟩, room, stopping, choice, expiring, opening, some_, ending, marking, placing,
       keeping, completing, rfl⟩
     refine moved.trans (.reassembled4 (now := clock)
       (fun found unit inner cast message => never _ slot found unit inner cast message path)
-      (fun unit inner unit4 taken => ⟨packet, link, said, op, .inr ⟨now, _, slot, asked, path, unit4, taken, rfl⟩⟩) run)
+      (fun unit inner unit4 taken => ⟨packet, link, said, op, .inr ⟨now, ip, _, slot, enters, path, unit4, taken, rfl⟩⟩) run)
   rcases branch_inv run with ⟨zero, run⟩ | ⟨later, run⟩
   swap
   · exact finish (by rw [keepHeaders4, ite_eq_right later]) run
@@ -396,12 +407,11 @@ theorem IpOwedKept.fragment4 (cut : IpClocksCut call.clock) {now : U64}
 
 /-- `v4::arrive`, for any octets, from the IP layer the call found, when the call decodes no Redirect. -/
 theorem IpOwedKept.arrive4 (cut : IpClocksCut call.clock) {now : U64}
-    (asked : fictionet_core.layer.call_time call.now = ok now) (mine : ip = call.before)
+    (enters : Entered4 call now ip)
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8} {said : _}
     (op : call.op = .arrive (.Packet (.Ipv4 packet link)) said)
     (never : ¬ ∃ host sender message, Redirected call host sender message) {answer : _}
     (run : v4.arrive (ipMem R MB) ip now link packet = ok (answer, done)) : IpOwedKept call ip.host done.host := by
-  subst mine
   unfold v4.arrive at run
   obtain ⟨parsed, parsing, run⟩ := Library.bind_ok_inv run
   cases parsed with
@@ -411,29 +421,29 @@ theorem IpOwedKept.arrive4 (cut : IpClocksCut call.clock) {now : U64}
   obtain ⟨_, noting, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨some_, run⟩
   · obtain ⟨⟨state, _⟩, stating, run⟩ := Library.bind_ok_inv run
-    have same : { call.before.host with acquiring4 := state } = call.before.host := by
-      have kept : call.before.host.acquiring4 = state := by
+    have same : { ip.host with acquiring4 := state } = ip.host := by
+      have kept : ip.host.acquiring4 = state := by
         split at stating <;> rename_i is <;> rw [is] <;> exact (Library.ok_pair_inj stating).1
       rw [← kept]
     rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact .lastIp run (by change IpOwedKept call call.before.host { call.before.host with acquiring4 := state }; rw [same]; exact .refl _ _)
-    · exact .lastIp run (by change IpOwedKept call call.before.host { call.before.host with acquiring4 := state }; rw [same]; exact .refl _ _)
+      exact .lastIp run (by change IpOwedKept call ip.host { ip.host with acquiring4 := state }; rw [same]; exact .refl _ _)
+    · exact .lastIp run (by change IpOwedKept call ip.host { ip.host with acquiring4 := state }; rw [same]; exact .refl _ _)
   have ours : cast ≠ .Not := by rintro rfl; exact some_ (Library.ok_inj noting).symm
   obtain ⟨broken, breaking, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
   · rw [is] at breaking
-    exact .fragment4 cut asked rfl op (fun middle slot found unit inner arrived message path finding joins untaken
-      taken reached here reads kind => never ⟨_, _, _, .completed op parsing casting ours breaking asked path joins
+    exact .fragment4 cut enters op (fun middle slot found unit inner arrived message path finding joins untaken
+      taken reached here reads kind => never ⟨_, _, _, .completed op parsing casting ours breaking enters path joins
         finding untaken taken reached here reads kind⟩) run
   obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
   refine .lastIp run ?_
-  change IpOwedKept call call.before.host other
+  change IpOwedKept call ip.host other
   unfold v4.deliver at delivered
   rcases branch_inv delivered with ⟨icmp, delivered⟩ | ⟨_, delivered⟩
-  · refine .icmp4 cut asked rfl op (fun other message ready parsed slicing long summing kind place => ?_) delivered
+  · refine .icmp4 cut enters rfl op (fun other message ready parsed slicing long summing kind place => ?_) delivered
     cases Library.ok_inj (parsing.symm.trans parsed)
-    exact never ⟨_, _, _, .whole op parsing casting ours (by simpa [is] using breaking)
+    exact never ⟨_, _, _, .whole op enters parsing casting ours (by simpa [is] using breaking)
       ⟨icmp, slicing, long, summing⟩ kind place⟩
   iterate 2 obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   exact .last delivered (.refl _ _)

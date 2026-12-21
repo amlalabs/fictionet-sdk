@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import IpLayer.Effect.PathMtuClock
+import IpLayer.Top.SetNow
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -17,14 +18,15 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- A native route-cache clock update establishes IPv6 cache freshness
-directly from its returned host, independently of the IP model state. -/
+/-- A native route-cache clock update at a time not before the host's clock establishes IPv6
+cache freshness directly from its returned host, independently of the IP model state. -/
 theorem ipNative_last6Fresh_of_set_now {s : StackDriven.IpState R MB}
     {host' : StackIpHost R MB} {now : U64}
+    (hClock : s.host.now.val ≤ callTime now)
     (hSet : Host.set_now (ipMem R MB) s.host now = ok host') :
     host'.now.val = callTime now ∧
       IpSendLast6Fresh (liveRoutes6 { s with host := host' }) { s with host := host' } := by
-  rw [IpLayerHost.set_now_route_cache_eq] at hSet
+  rw [IpLayerHost.set_now_route_cache_eq_of_le _ _ _ (by rw [callNow_val]; exact hClock)] at hSet
   obtain rfl := (Library.ok_inj hSet).symm
   refine ⟨callNow_val now, ?_⟩
   intro _
@@ -155,7 +157,19 @@ theorem ipNative_wrap6_static_last6Fresh
     have hMax : 0 < U64.max := by simp [U64.max, U64.numBits]
     omega
   have hIdem : callNow (callNow now) = callNow now := callNow_of_lt hCallLt
-  have hfresh1 := ipNative_last6Fresh_of_set_now (s := { s with host := base }) hSet
+  have hEffEq : eff = callNow now := by
+    dsimp only [eff]
+    split_ifs with later
+    · rfl
+    · have : ¬ s.host.now.val < (callNow now).val := later
+      have call : (callNow now).val = callTime now := callNow_val now
+      exact UScalar.eq_of_val_eq (by omega)
+  have hfresh1 := ipNative_last6Fresh_of_set_now (s := { s with host := base })
+    (by
+      have e := congrArg UScalar.val hEffEq
+      have twice := callNow_val (callNow now)
+      rw [hIdem] at twice
+      exact le_of_eq (e.trans twice)) hSet
   have hNow1 : host1.now.val = callTime now := calc
     _ = callTime (callNow now) := hfresh1.1
     _ = (callNow (callNow now)).val := (callNow_val _).symm
@@ -208,7 +222,7 @@ theorem ipNative_wrap_preserves_last6Fresh_at_poll_clock
   have fields := ip_wrap_fields_preserved hWrap
   have hCall : (callNow now).val = s.host.now.val := (callNow_val now).trans hClock
   have hNextClock : next.host.now.val = (callNow now).val := by
-    rw [fields.now_eq (fun _ => hCall.ge), core.cmp.impls.OrdU64.max_val, hCall, Nat.max_self]
+    rw [fields.now_eq, core.cmp.impls.OrdU64.max_val, hCall, Nat.max_self]
   have hRoutes : liveRoutes6 next = liveRoutes6 s := by
     rw [liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len]
   refine ⟨hNextClock.trans (callNow_val now), hRoutes, fun hNonempty => ?_⟩

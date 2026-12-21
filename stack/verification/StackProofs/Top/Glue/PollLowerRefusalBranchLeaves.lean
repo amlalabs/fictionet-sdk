@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
 import StackProofs.Top.Glue.PollInitialIfaceReadback
+import IpLayer.Top.LaterClock
 
 /-! Exact refusal classification for `Link.header`, Bare IP constructor MTU
 coherence and refusal exclusion (preserving the sub-1280 IPv6 qualification),
@@ -483,9 +484,12 @@ theorem ip_prepare_none_of_empty_icmp_and_reasm_future
     split at hhr
     · unfold Host.set_now at hhr
       rw [Machines.call_time_eq, hnow1, callNow_idem, ← hnow1, Std.bind_ok] at hhr
+      obtain ⟨clock, pick, hhr⟩ := Library.bind_ok_inv hhr
+      have hClock := IpLayerHost.later_clock_val pick
+      dsimp only at hClock
       obtain ⟨⟨_, _⟩, _, hhr⟩ := Library.bind_ok_inv hhr
       simp only [uncurry_apply_pair] at hhr
-      split at hhr <;> (cases Library.ok_inj hhr; exact ⟨rfl, Nat.le_max_left _ _⟩)
+      split at hhr <;> (cases Library.ok_inj hhr; exact ⟨rfl, by dsimp only; omega⟩)
     · cases Library.ok_inj hhr; exact ⟨rfl, Nat.le_max_right _ _⟩
   obtain ⟨hid, hhid, hprep⟩ := Library.bind_ok_inv hprep
   have hhidParts : hid.2.2.2.2.2.2.2.2.2.1 = ip.host.icmp ∧
@@ -620,11 +624,12 @@ theorem ip_unsent_single_entry_ipPrepareQuietAt
     have hsn := routeClock hne0
     unfold Host.set_now at hsn ⊢
     rw [Machines.call_time_eq, callNow_idem, Std.bind_ok] at hsn ⊢
+    obtain ⟨clock, pick, hsn⟩ := Library.bind_ok_inv hsn
     obtain ⟨⟨p4, u4⟩, hp4, hsn⟩ := Library.bind_ok_inv hsn
     simp only [uncurry_apply_pair] at hsn
     rw [hHostEq]
     dsimp only
-    rw [hp4, Std.bind_ok, uncurry_apply_pair]
+    rw [pick, Std.bind_ok, hp4, Std.bind_ok, uncurry_apply_pair]
     split at hsn
     · rename_i hle6
       simp only [hle6, ↓reduceIte, ok.injEq] at hsn ⊢

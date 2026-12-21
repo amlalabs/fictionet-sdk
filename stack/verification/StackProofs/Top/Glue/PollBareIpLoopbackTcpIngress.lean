@@ -43,6 +43,7 @@ theorem bare_ip_loopback_deliver_owned_tcp {R MB : Usize} (s : Stack R MB)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (next : AppVecTcpHost)
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
     (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (routes4 : s.ip.host.routes4_len = 0#usize)
     (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
       ok (.Up (.Upward (.Transport fictionet_layer_tcp.PROTOCOL d)), s.ip))
     {answer : _}
@@ -84,6 +85,6 @@ theorem bare_ip_loopback_deliver_owned_tcp {R MB : Usize} (s : Stack R MB)
       fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
       fictionet_interface_datagrams.upward_protocol, take, empty]
   exact bare_ip_loopback_deliver_transport (socketUpper vecTcpSocketsMemory udpMemory) s ss _
-    frame packet fictionet_layer_tcp.PROTOCOL d encoded ihl fits due ip upper
+    frame packet fictionet_layer_tcp.PROTOCOL d encoded ihl fits due routes4 ip upper
 
 end StackGlue.Poll

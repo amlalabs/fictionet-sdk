@@ -159,6 +159,9 @@ def Ip.end_slot
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let now1 ← fictionet_core.layer.call_time now
+  let i ← if now1 > self.host.now
+            then ok now1
+            else ok self.host.now
   let slot ← reasm.Reassembly.slot memoryMemoryInst self.reasm «at»
   let b ←
     match slot.phase with
@@ -171,12 +174,12 @@ def Ip.end_slot
     then
       match slot.key.version with
       | reasm.Version.V4 =>
-        v4.timed_out memoryMemoryInst { self.host with now := now1 } 
-          self.reasm «at» now1
+        v4.timed_out memoryMemoryInst { self.host with now := i } self.reasm
+          «at» now1
       | reasm.Version.V6 =>
-        v6.timed_out memoryMemoryInst { self.host with now := now1 } 
-          self.reasm «at» now1
-    else ok { self.host with now := now1 }
+        v6.timed_out memoryMemoryInst { self.host with now := i } self.reasm
+          «at» now1
+    else ok { self.host with now := i }
   let r ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
   ok { self with host := h, reasm := r }
 

@@ -17,31 +17,33 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- An expired slot calls its family writer only when it is gathering and
-has the first fragment. The writer sees the clock that `end_slot` installed
-and the same reassembly value that was read before freeing the slot. -/
+has the first fragment. The writer sees the clock `moved` that `end_slot` installed (the later
+of the host's clock and the call's time `clock`), the call's time, and the same reassembly value
+that was read before freeing the slot. -/
 inductive NativeOwedTimeoutWriter (before after : StackIp R MB) (at_ : Usize)
-    (clock : U64) (slot : reasm.Slot) : Prop where
+    (clock moved : U64) (slot : reasm.Slot) : Prop where
   | none
       (noWriter : ¬ (slot.phase = .Gathering ∧ 0#usize < slot.head))
-      (host : after.host = { before.host with now := clock })
+      (host : after.host = { before.host with now := moved })
   | v4
       (gathering : slot.phase = .Gathering)
       (head : 0#usize < slot.head) (family : slot.key.version = .V4)
-      (run : v4.timed_out (ipMem R MB) { before.host with now := clock } before.reasm at_ clock =
+      (run : v4.timed_out (ipMem R MB) { before.host with now := moved } before.reasm at_ clock =
         ok after.host)
   | v6
       (gathering : slot.phase = .Gathering)
       (head : 0#usize < slot.head) (family : slot.key.version = .V6)
-      (run : v6.timed_out (ipMem R MB) { before.host with now := clock } before.reasm at_ clock =
+      (run : v6.timed_out (ipMem R MB) { before.host with now := moved } before.reasm at_ clock =
         ok after.host)
 
 /-- The literal end-slot call reads one slot, chooses the exact writer
 branch, and frees that slot in its returned state. -/
 def NativeOwedEndSlot (before after : StackIp R MB) (at_ : Usize) (now : U64) : Prop :=
-  ∃ clock slot,
+  ∃ clock moved slot,
     layer.call_time now = ok clock ∧
+    (if clock > before.host.now then ok clock else ok before.host.now) = ok moved ∧
     reasm.Reassembly.slot (ipMem R MB) before.reasm at_ = ok slot ∧
-    NativeOwedTimeoutWriter before after at_ clock slot ∧
+    NativeOwedTimeoutWriter before after at_ clock moved slot ∧
     reasm.Reassembly.free (ipMem R MB) before.reasm at_ = ok after.reasm ∧
     after = { before with host := after.host, reasm := after.reasm }
 
@@ -50,6 +52,7 @@ theorem native_ip_end_slot_writer {before after : StackIp R MB} {at_ : Usize} {n
     NativeOwedEndSlot before after at_ now := by
   unfold Ip.end_slot at run
   obtain ⟨clock, time, run⟩ := Library.bind_ok_inv run
+  obtain ⟨moved, pick, run⟩ := Library.bind_ok_inv run
   obtain ⟨slot, read, run⟩ := Library.bind_ok_inv run
   obtain ⟨isGathering, phase, run⟩ := Library.bind_ok_inv run
   obtain ⟨host, writer, run⟩ := Library.bind_ok_inv run
@@ -59,7 +62,7 @@ theorem native_ip_end_slot_writer {before after : StackIp R MB} {at_ : Usize} {n
   have gathering : isGathering = true ↔ slot.phase = .Gathering := by
     cases status : slot.phase <;> rw [status] at phase <;>
       rw [← Library.ok_inj phase] <;> simp
-  refine ⟨clock, slot, time, read, ?_, free, rfl⟩
+  refine ⟨clock, moved, slot, time, pick, read, ?_, free, rfl⟩
   by_cases decision : (isGathering && (slot.head > 0#usize)) = true
   · rw [ite_eq_left decision] at writer
     simp only [Bool.and_eq_true] at decision
