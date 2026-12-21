@@ -741,7 +741,7 @@ fn stale_timestamp(side: &mut Side, now: i64, t: &Tcp, peer: Option<&wire::TcpOp
 /// Last.ACK.sent" (RFC 7323 4.3), whatever its acknowledgment is.
 /// Should TS.Recent be newer than it, what is older than it is stale too.
 /// Text wholly before RCV.NXT sets none: "If the segment is outside the
-/// window, reject it" (5.3 R2) comes before "record its timestamp" (R3).
+/// window, reject it" (5.3 R2) comes before "record its timestamp", the next step.
 fn refresh_recent(side: &mut Side, now: i64, rcv_nxt: Option<u32>, t: &Tcp) {
     let end = t.seq.wrapping_add(t.len());
     if let Some((val, _)) = t.options.timestamps
@@ -794,7 +794,7 @@ fn new_octets_sacked(side: &mut Side, blocks: &[(u32, u32)]) -> bool {
 
 /// TS.Recent for a segment at RCV.NXT, whatever its ACK: "If `SEG.TSval`
 /// is at least TS.Recent and SEG.SEQ <= Last.ACK.sent" (RFC 7323 4.3),
-/// recorded at R3 of 5.3, before the ACK is read at R4. Whether the
+/// recorded in the third step of 5.3, before the fourth reads the ACK. Whether the
 /// segment surely passed PAWS: only such a one may move a window edge left.
 fn record_recent(
     side: &mut Side,
@@ -4385,7 +4385,7 @@ mod tests {
     fn text_before_rcv_nxt_sets_no_recent_timestamp() {
         // 1410000107287: five segments in one poll. The second lies before
         // RCV.NXT and is the newest: RFC 7323 5.3 rejects it (R2) before its
-        // timestamp is recorded (R3), so the FIN, a little older, is taken.
+        // timestamp is recorded, so the FIN, a little older, is taken.
         let (syn, ip) = syn_packet();
         let agreed = wire::TcpOptions {
             timestamps: Some((1, 0)),

@@ -934,7 +934,7 @@ fn gap_said((times, below, held): (u32, i64, i64)) -> String {
     )
 }
 
-/// #779 item 4: how much a sender's right edge (SND.UNA + SND.WND) under
+/// How much a sender's right edge (SND.UNA + SND.WND) under
 /// RFC 9293 3.10.7.4's update rule lies below the one Linux 6.12's
 /// `tcp_may_update_window` gives (any ACK of new data sets the window; an
 /// equal SEG.SEQ with a larger or zero window too), on the windows the

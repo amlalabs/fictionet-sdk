@@ -639,7 +639,7 @@ fn closed_before_an_ack_was_due(out: &Outcome, c: &super::plan::Conn, i: usize) 
 /// (`<SEQ=SND.NXT-1>`, no text) unanswered by the time it closed: the idle
 /// user-timeout close the stack keeps silent (rfc/tcp/DEVIATIONS.md
 /// "Keep-alive probe count, repeat interval, active reset, and
-/// user-timeout precedence"; DST seed 1420000005320, #629).
+/// user-timeout precedence"; DST seed 1420000005320).
 fn keep_alive_timed_out(out: &Outcome, c: &super::plan::Conn, i: usize) -> bool {
     let states = &out.subject[i].states;
     let Some(&(closed, TcpState::Closed)) = states.last() else {
@@ -6062,7 +6062,7 @@ mod tests {
 
     #[test]
     fn a_silent_user_timeout_after_unanswered_keep_alives_is_settled() {
-        // 1420000005320 (ours>smol, #629 closed): in CLOSE-WAIT with
+        // 1420000005320 (ours>smol): in CLOSE-WAIT with
         // keep-alives of 121 ms and a user timeout of 232 ms, two probes go
         // unanswered and the row closes with nothing sent; smoltcp stays in
         // FIN-WAIT-2.

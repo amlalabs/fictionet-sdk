@@ -201,7 +201,7 @@ fn two_falls(r: &mut Rng, c: &mut Conn, s: &mut Scenario, linux: bool) {
             // A window never over 536 octets bounds the segment (Linux
             // `tcp_bound_to_half_wnd`: the whole window up to 536, half of
             // it past that); it then grows past 536 to less than twice the
-            // cut size, so the segment size falls after the cut (#755).
+            // cut size, so the segment size falls after the cut.
             WindowCap {
                 octets: r.range(200, 536) as u32,
                 until_us,
