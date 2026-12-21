@@ -55,6 +55,7 @@ theorem closed_applications_standard_arenas :
     obtain ⟨ip, _, run, _, _⟩ :=
       StackDifftest.ip_layer_some_of_limits_valid R0 MB0 1500#usize 1500#usize 1480#usize limits
         StackDifftest.standard_message StackDifftest.standard_data makeLimits validLimits
+        (by decide)
     exact ⟨ip, run⟩
 
 /-- Concrete standard-arena (`7172#usize`, `6000#usize`) borrowed `&mut [T]`

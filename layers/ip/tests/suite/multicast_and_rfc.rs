@@ -505,8 +505,8 @@ fn a_redirect_about_a_datagram_from_an_address_taken_in_is_followed() {
     let limits = Limits::new(1500, 1504);
     let mut cfg = Config::new(1500);
     cfg.gateway4 = GW4;
-    cfg.any_ip = true;
     let mut ip = Ip::new(cfg, &limits, heap(&limits)).expect("the arenas fit");
+    ip.set_any_ip(0, true);
     assert!(ip.host.add4(Cidr4 {
         address: ME4,
         prefix: 24,
@@ -554,8 +554,8 @@ fn a_gateway_taken_in_is_not_followed() {
     let host = || {
         let mut cfg = Config::new(1500);
         cfg.gateway4 = GW4;
-        cfg.any_ip = true;
         let mut ip = Ip::new(cfg, &limits, heap(&limits)).expect("the arenas fit");
+        ip.set_any_ip(0, true);
         assert!(ip.host.add4(Cidr4 {
             address: ME4,
             prefix: 24,

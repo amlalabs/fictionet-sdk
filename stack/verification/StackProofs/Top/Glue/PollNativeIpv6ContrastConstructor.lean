@@ -185,6 +185,7 @@ theorem native_stack_constructor_576
   obtain ⟨ip, _, ipRun, _, _⟩ :=
     StackDifftest.ip_layer_some_of_limits_valid R0 MB0 576#usize 1500#usize 1480#usize limits
         StackDifftest.standard_message StackDifftest.standard_data limitsRun limitsValid
+        (by decide)
   have linkFields := linkRun
   unfold link_layer at linkFields
   obtain ⟨arenas, _, linkNew⟩ := Library.bind_ok_inv linkFields

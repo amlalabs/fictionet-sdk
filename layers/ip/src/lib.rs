@@ -1950,6 +1950,30 @@ const fn header_to(
     })
 }
 
+/// The smallest MTU a link may have (RFC 791 section 3.2: "Every internet
+/// module must be able to forward a datagram of 68 octets without further
+/// fragmentation").
+pub const LINK_MTU_MIN: usize = 68;
+
+/// Whether `timeout_ms` is an IPv4 reassembly timeout IP takes: positive
+/// (RFC 1122 section 3.3.2: "There MUST be a reassembly timeout") and at
+/// most `u64::MAX / 2`, so that a deadline fits.
+const fn reassembly_timeout_valid(timeout_ms: u64) -> bool {
+    (timeout_ms != 0) & (timeout_ms <= u64::MAX / 2)
+}
+
+/// Whether IP starts on `config`: the one check of the settings that
+/// [`Ip::new`] and [`Ip::build`] make. `any_ip` starts off
+/// ([`Ip::set_any_ip`]).
+const fn config_valid(config: &Config) -> bool {
+    (config.hop_limit != 0)
+        & reassembly_timeout_valid(config.reassembly_timeout_ms)
+        & (config.path_mtu_expiry_ms.0 >= PATH_MTU_EXPIRY_MS)
+        & (config.path_mtu_expiry_ms.1 >= PATH_MTU_EXPIRY_MIN6_MS)
+        & (config.mtu >= LINK_MTU_MIN)
+        & !config.any_ip
+}
+
 /// The IP layer: the host's state, and the datagrams in reassembly, in
 /// the arenas `M` names.
 pub struct Ip<M: Memory> {
@@ -1966,15 +1990,18 @@ pub struct Ip<M: Memory> {
 }
 
 impl<M: Memory> Ip<M> {
-    /// The layer on `config` for `limits`, on the arenas `arenas`; `None`
-    /// when the limits do not suit the link's MTU ([`limits_valid`], the
-    /// check [`Self::build`] makes) or an arena is smaller than
-    /// `layout(limits)` says. The stack supplies the MTU validated by the
-    /// link layer. [`Self::build`] validates the rest of the host
-    /// configuration, including the RFC 1122 MTU floor.
+    /// The layer on `config` for `limits`, on the arenas `arenas`, with no
+    /// address; `None` when a setting is one no host may have (a hop limit
+    /// or reassembly timeout of zero, a reassembly timeout above
+    /// `u64::MAX / 2` milliseconds, a path MTU held for less than RFC 1191
+    /// or RFC 8201 allows, an MTU below [`LINK_MTU_MIN`], `any_ip` on), when
+    /// the limits do not suit the link's MTU ([`limits_valid`]), or when an
+    /// arena is smaller than `layout(limits)` says. [`Self::build`] makes
+    /// the same checks, and takes no MTU below 576, or below 1280 with an
+    /// IPv6 address.
     #[must_use]
     pub fn new(config: Config, limits: &Limits, arenas: Arenas<M>) -> Option<Self> {
-        if !limits_valid(limits, config.mtu) {
+        if !config_valid(&config) || !limits_valid(limits, config.mtu) {
             return None;
         }
         let need = layout(limits);
@@ -2099,7 +2126,7 @@ impl<M: Memory> Ip<M> {
     /// [`Ip::build`] refuses: zero, and above `u64::MAX / 2` milliseconds.
     #[must_use]
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) -> bool {
-        if (timeout_ms == 0) | (timeout_ms > u64::MAX / 2) {
+        if !reassembly_timeout_valid(timeout_ms) {
             return false;
         }
         self.host.config.reassembly_timeout_ms = timeout_ms;
@@ -2159,25 +2186,9 @@ impl<M: Memory> Ip<M> {
         groups4: &[u32],
         groups6: &[u128],
     ) -> Option<Self> {
-        if (config.hop_limit == 0)
-            | (config.reassembly_timeout_ms == 0)
-            | (config.reassembly_timeout_ms > u64::MAX / 2)
-            | (config.path_mtu_expiry_ms.0 < PATH_MTU_EXPIRY_MS)
-            | (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MIN6_MS)
-        {
-            return None;
-        }
+        // `Self::new` checks the settings and the limits.
         let min_mtu = if addrs6.is_empty() { 576 } else { v6::MTU_MIN };
-        if (config.mtu < min_mtu) | (config.mtu > LENGTH_MAX) {
-            return None;
-        }
-        // The ICMP messages fit a datagram, and RFC 1122 section 3.3.2:
-        // "The IP layer MUST implement reassembly of IP datagrams", up to
-        // EMTU_R, at least 576 and the link MTU. `Self::new` checks the same.
-        if !limits_valid(limits, config.mtu) {
-            return None;
-        }
-        if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
+        if config.mtu < min_mtu || !Self::addrs_valid(addrs4, addrs6) {
             return None;
         }
         // Every IPv6 address the host is built with is configured

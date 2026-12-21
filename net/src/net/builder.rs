@@ -107,7 +107,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`
     /// ([`reassembly_arena`](crate::iface::reassembly_arena),
     /// [`message_arena`](crate::iface::message_arena)). With the standard
-    /// arenas the interface takes a device MTU of 1500 at most. The stack
+    /// arenas the interface takes a device MTU of 1500 at most. No network
+    /// is made on a device whose IP MTU is below 68 octets. The stack
     /// holds the arenas inline, so their sizes are part of the network's
     /// type.
     pub const fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2> {
@@ -120,8 +121,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     ///
     /// # Errors
     ///
-    /// `Device` for a device the stack refuses, `Layout` for limits with
-    /// no layout, and `NoUdpPorts`.
+    /// `Device` for a device the stack refuses, as one whose IP MTU is below
+    /// 68 octets, `Layout` for limits with no layout, and `NoUdpPorts`.
     #[cfg(feature = "alloc")]
     pub fn build<D: Device + ?Sized>(
         self,

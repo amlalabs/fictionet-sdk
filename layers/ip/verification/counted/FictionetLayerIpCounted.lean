@@ -114,6 +114,7 @@ public import FictionetLayerIpCounted.reasm_all_marked_tail_loop
 public import FictionetLayerIpCounted.reasm_any_marked_tail_loop
 public import FictionetLayerIpCounted.reasm_ecn_of
 public import FictionetLayerIpCounted.reasm_same_key
+public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
 public import FictionetLayerIpCounted.routes_is_unicast6

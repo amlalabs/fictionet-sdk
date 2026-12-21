@@ -360,10 +360,8 @@ fn a_reassembled_datagram_refused_past_the_expiry_leaves_no_ipv6_next_hop() {
 #[test]
 fn an_any_ip_source_has_no_next_hop_past_the_expiry() {
     let taken = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
-    let mut l = layer_with(Config {
-        any_ip: true,
-        ..Config::new(1500)
-    });
+    let mut l = layer_with(Config::new(1500));
+    l.set_any_ip(0, true);
     assert!(l.host.add_route6(Route6 {
         prefix: 0x2001_0db8_9999 << 80,
         prefix_len: 48,

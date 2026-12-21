@@ -36,6 +36,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (R MB mtu message data : Usize)
         fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.1.val) := by
   obtain ⟨ip, p, hrun, hp, hmax⟩ :=
     ip_layer_some_of_limits_valid R MB mtu message data limits hmessage hdata hlimits hvalid
+      (Nat.le_trans (by decide : 68 ≤ 1280) hmin)
   have hmtu_hi : mtu.val ≤ 65535 := by
     obtain ⟨_, _, _, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp hvalid
     have := lok.mtuHi

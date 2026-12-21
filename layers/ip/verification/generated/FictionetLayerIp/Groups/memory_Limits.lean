@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
+public import FictionetLayerIp.Groups.reassembly_timeout_valid
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.memory_Arenas
@@ -121,38 +122,42 @@ def Ip.new
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let b ← memory.limits_valid limits config.mtu
+  let b ← config_valid config
   if b
   then
-    let need ← memory.layout limits
-    let b1 ← memory.Arenas.fit memoryMemoryInst arenas need
+    let b1 ← memory.limits_valid limits config.mtu
     if b1
     then
-      let owed ←
-        icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
-          need
-      let host ←
-        Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
-          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
-          arenas.path_mtu6)
-      let r ←
-        reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
-          need
-      ok (some
-        {
-          host :=
-            {
-              host
-                with
-                path_mtu_entries := need.path_mtu_entries,
-                address_limits := (need.addresses4, need.addresses6),
-                route_limits := (need.routes4, need.routes6)
-            },
-          reasm := r,
-          deferred_at := core.num.U64.MAX,
-          retry := none,
-          failed_v6 := 0#u64
-        })
+      let need ← memory.layout limits
+      let b2 ← memory.Arenas.fit memoryMemoryInst arenas need
+      if b2
+      then
+        let owed ←
+          icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
+            need
+        let host ←
+          Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
+            arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
+            arenas.path_mtu6)
+        let r ←
+          reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
+            need
+        ok (some
+          {
+            host :=
+              {
+                host
+                  with
+                  path_mtu_entries := need.path_mtu_entries,
+                  address_limits := (need.addresses4, need.addresses6),
+                  route_limits := (need.routes4, need.routes6)
+              },
+            reasm := r,
+            deferred_at := core.num.U64.MAX,
+            retry := none,
+            failed_v6 := 0#u64
+          })
+      else ok none
     else ok none
   else ok none
 

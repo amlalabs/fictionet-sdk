@@ -5,7 +5,8 @@ import IpWork.NewParts
 /-! # Work of creating an IP layer
 
 The bound reads one upper bound for arena capacities and the configured
-slot count and data room, after the check of the limits (`limits_valid`). It covers clearing both tables and marker arrays. -/
+slot count and data room, after the checks of the settings
+(`config_valid`) and of the limits (`limits_valid`). It covers clearing both tables and marker arrays. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -42,7 +43,7 @@ theorem Ip.new.work
     (h7 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut arenas.slots =
       ok (s, back) → (Slice.len s).val ≤ n) :
     Bounded (Ip.new memoryMemoryInst config limits arenas)
-      (1 + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + n) +
+      (1 + config_valid.cost + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + n) +
         (17 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) +
         (3 + n + limits.slots.val * (4 + limits.data_max.val))) := by
   have hIcmp : ∀ l, Bounded (icmp.Icmp.new memoryMemoryInst arenas.messages

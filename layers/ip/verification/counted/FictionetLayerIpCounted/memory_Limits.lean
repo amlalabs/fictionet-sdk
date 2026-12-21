@@ -7,6 +7,7 @@ public import FictionetLayerIpCounted.memory_REASSEMBLED6
 public import FictionetLayerIpCounted.memory_emtu_r
 public import FictionetLayerIpCounted.multicast_NO_GROUP4
 public import FictionetLayerIpCounted.reasm_HEAD
+public import FictionetLayerIpCounted.reassembly_timeout_valid
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -91,38 +92,42 @@ def Ip.new
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← memory.limits_valid limits config.mtu
+  let b ← config_valid config
   if b
   then
-    let need ← memory.layout limits
-    let b1 ← memory.Arenas.fit memoryMemoryInst arenas need
+    let b1 ← memory.limits_valid limits config.mtu
     if b1
     then
-      let owed ←
-        icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
-          need
-      let host ←
-        Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
-          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
-          arenas.path_mtu6)
-      let r ←
-        reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
-          need
-      _root_.Counted.C.pure (some
-        {
-          host :=
-            {
-              host
-                with
-                path_mtu_entries := need.path_mtu_entries,
-                address_limits := (need.addresses4, need.addresses6),
-                route_limits := (need.routes4, need.routes6)
-            },
-          reasm := r,
-          deferred_at := core.num.U64.MAX,
-          retry := none,
-          failed_v6 := 0#u64
-        })
+      let need ← memory.layout limits
+      let b2 ← memory.Arenas.fit memoryMemoryInst arenas need
+      if b2
+      then
+        let owed ←
+          icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
+            need
+        let host ←
+          Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
+            arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
+            arenas.path_mtu6)
+        let r ←
+          reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
+            need
+        _root_.Counted.C.pure (some
+          {
+            host :=
+              {
+                host
+                  with
+                  path_mtu_entries := need.path_mtu_entries,
+                  address_limits := (need.addresses4, need.addresses6),
+                  route_limits := (need.routes4, need.routes6)
+              },
+            reasm := r,
+            deferred_at := core.num.U64.MAX,
+            retry := none,
+            failed_v6 := 0#u64
+          })
+      else _root_.Counted.C.pure none
     else _root_.Counted.C.pure none
   else _root_.Counted.C.pure none
 
@@ -197,6 +202,7 @@ theorem Ip.new.up
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.Ip.new memoryMemoryInst config limits arenas) (Ip.new memoryMemoryInst config limits arenas) := by
+  have := @fictionet_layer_ip.Counted.config_valid.up
   have := @fictionet_layer_ip.Counted.memory.limits_valid.up
   have := @fictionet_layer_ip.Counted.memory.layout.up
   have := @fictionet_layer_ip.Counted.memory.Arenas.fit.up
@@ -219,6 +225,7 @@ theorem Ip.new.down
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.Ip.new memoryMemoryInst config limits arenas) (Ip.new memoryMemoryInst config limits arenas) := by
+  have := @fictionet_layer_ip.Counted.config_valid.down
   have := @fictionet_layer_ip.Counted.memory.limits_valid.down
   have := @fictionet_layer_ip.Counted.memory.layout.down
   have := @fictionet_layer_ip.Counted.memory.Arenas.fit.down

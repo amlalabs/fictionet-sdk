@@ -70,7 +70,7 @@ theorem standard_arena_ip_layer_some :
   obtain ⟨limits, hLim, hValid⟩ := StackDifftest.standard_limits_valid
   exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize 6000#usize 1500#usize
     1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
-    hLim hValid
+    hLim hValid (by decide)
 
 /-- Any `InterfaceOf.new 7172#usize 6000#usize` caps `device_ip_mtu` at `1500`. -/
 theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D}

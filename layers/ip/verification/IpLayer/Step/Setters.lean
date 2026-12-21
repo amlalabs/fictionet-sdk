@@ -1,5 +1,6 @@
 import IpLayer.Top.Inv.CfgFrame
 import IpLayer.Lemmas.Setters.HostCfg
+import IpLayer.Lemmas.ConfigValid
 
 /-! # The setter calls on IP's invariant
 
@@ -125,37 +126,20 @@ theorem set_reassembly_timeout_ms_spec
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (ms : U64) :
     ∃ accepted s' q', SetReassemblyTimeoutPost mem c e4 e6 g4 g6 s q ms accepted s' q' := by
-  have h2u64 : (2#u64 : U64).val = 2 := rfl
-  have hmax64 : core.num.U64.MAX.val = U64.max := by
-    simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨half64, hhalf64, hhalf64v⟩ := ok_of_spec
-    (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
-  rw [hmax64, h2u64] at hhalf64v
   by_cases taken : RfcFormIpReading.reassemblyTimeoutOk ms.val = true
-  · have bounds : 0 < ms.val ∧ ms.val ≤ U64.max / 2 := of_decide_eq_true taken
-    have inv := ipInv_setHost mem hinv c.loopback ms taken q.loopback ms.val hinv.loopback rfl
+  · have inv := ipInv_setHost mem hinv c.loopback ms taken q.loopback ms.val hinv.loopback rfl
     obtain rfl := hinv.cfgEq
     refine ⟨true, _, _, { set_eq := ?_, accepted_eq := taken.symm, step := ?_, inv := inv }⟩
     · unfold Ip.set_reassembly_timeout_ms
-      rw [hhalf64]
-      have hc : ((ms = 0#u64) || (ms > half64)) = false := by
-        have z : ms ≠ 0#u64 := fun e => by rw [e] at bounds; exact absurd bounds.1 (by decide)
-        have g : ¬ ms > half64 := fun e => by have : half64.val < ms.val := e; omega
-        simp [z, g]
-      simp only [bind_ok, hc, Bool.false_eq_true, ↓reduceIte]
+      have hc : decide (0 < ms.val ∧ ms.val ≤ U64.max / 2) = true := taken
+      simp only [IpLayerConfigValid.reassembly_timeout_valid_eq, bind_ok, hc, ↓reduceIte]
     · exact ⟨taken.symm, Or.inl ⟨taken, rfl⟩⟩
   · have refused : RfcFormIpReading.reassemblyTimeoutOk ms.val = false := by simpa using taken
     refine ⟨false, s, q, { set_eq := ?_, accepted_eq := refused.symm, step := ?_, inv := hinv }⟩
     · unfold Ip.set_reassembly_timeout_ms
-      rw [hhalf64]
-      have out : ¬ (0 < ms.val ∧ ms.val ≤ U64.max / 2) := fun h => taken (decide_eq_true h)
-      have hc : ((ms = 0#u64) || (ms > half64)) = true := by
-        by_cases z : ms.val = 0
-        · have : ms = 0#u64 := UScalar.eq_of_val_eq z
-          simp [this]
-        · have : half64.val < ms.val := by omega
-          simp [show ms > half64 from this]
-      simp only [bind_ok, hc, ↓reduceIte]
+      have hc : decide (0 < ms.val ∧ ms.val ≤ U64.max / 2) = false := refused
+      simp only [IpLayerConfigValid.reassembly_timeout_valid_eq, bind_ok, hc, Bool.false_eq_true,
+        ↓reduceIte]
     · exact ⟨refused.symm, Or.inr ⟨refused, rfl⟩⟩
 
 end IpLayerSend

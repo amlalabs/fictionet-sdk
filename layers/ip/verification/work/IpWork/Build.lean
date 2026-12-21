@@ -7,8 +7,8 @@ import CoreProofs.Lemmas.Loop.For
 
 /-! # Composing the initialization work
 
-Validation has its own bound, and so has the check of the IPv6 addresses against
-`CONFIGURED6`. The four build loops use the supplied uniform
+The check of the addresses has its own bound, and so has the check of the IPv6
+addresses against `CONFIGURED6`; the settings and the limits are checked by `Ip.new`. The four build loops use the supplied uniform
 round costs, while initialization and configuration refresh use the supplied
 call bounds. The resulting certificate is conditional on these leaf bounds. -/
 
@@ -52,7 +52,7 @@ theorem Ip.build_work_from_calls
   (round2 : ∀ h x, Bounded (Host.join_group4 memoryMemoryInst h x) R2)
   (round3 : ∀ h x, Bounded (Host.join_group6 memoryMemoryInst h x) R3) :
     Bounded (Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6)
-      (2 + memory.limits_valid.cost + addrs4.length * (2 + addrs4.length * 2) + addrs6.length +
+      (2 + addrs4.length * (2 + addrs4.length * 2) + addrs6.length +
         newCost + addrs4.length * (1 + R0) + addrs6.length * (1 + R1) +
         groups4.length * (1 + R2) + groups6.length * (1 + R3) + Ip.configured.cost + 2 + 2 * addrs6.length +
         CONFIGURED6.cost) := by

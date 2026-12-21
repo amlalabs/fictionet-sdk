@@ -90,11 +90,10 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   let arenas := StackEffect.stackIpArenas R MB
   have newRun := (IpEffect.ip_new_effect (ipMem R MB) cfg limits arenas (some ip0)).mp hNew
   generalize hmade : (some ip0 : Option (StackEffect.StackIp R MB)) = made at newRun
-  cases newRun with
-  | invalid _ => cases hmade
-  | unfit _ _ _ => cases hmade
-  | @created need owed hostState reasmState ip _ layoutCall fit icmpNew hostNew reasmNew hostEq
-      reasmEq =>
+  cases newRun
+  all_goals try (cases hmade; done)
+  rename_i need owed hostState reasmState ip _ layoutCall fit icmpNew hostNew reasmNew hostEq
+    reasmEq _ _ _ _
   have hip : ip0 = ip := Option.some.inj hmade
   rw [← hip] at hostEq reasmEq
   have hneed : need = layout := by

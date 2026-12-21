@@ -3,6 +3,7 @@ import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.MemoryLayout
+import IpLayer.Lemmas.ConfigValid
 import IpLayer.Lemmas.Reassembles
 
 /-! # Shared host fixture for IP layer acceptance
@@ -226,6 +227,21 @@ theorem testMem_laws : IpLayerWire.MemLaws testMem :=
    testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
    testMem_slice_lawful, testMem_slice_lawful⟩
 
+/-- `config_valid` takes `hostCfg`: every setting is one a host may have. -/
+theorem hostCfg_valid : config_valid hostCfg = ok true := by
+  obtain ⟨half, call, value⟩ := IpLayerConfigValid.half_u64
+  exact IpLayerConfigValid.config_valid_true.mpr ⟨half,
+    { halfU64Call := call
+      hopPos := by unfold hostCfg; decide
+      timeoutPos := by unfold hostCfg; decide
+      timeoutBound := by
+        show 60000 ≤ half.val
+        rw [value]; simp [U64.max, U64.numBits]
+      expiry4Lo := by unfold hostCfg PATH_MTU_EXPIRY_MS; decide
+      expiry6Lo := by unfold hostCfg PATH_MTU_EXPIRY_MS PATH_MTU_EXPIRY_MIN6_MS; decide
+      linkMtuLo := by unfold hostCfg LINK_MTU_MIN; decide
+      notAnyIp := rfl }⟩
+
 /-- Check B2 witness: `Ip.build` accepts our closed dual-stack configuration
 (`192.0.2.1/24`, `2001:db8::1/64`, MTU 1280, hop limit 64, 60 s reassembly
 timeout, 2 × 1280 B ICMP queue). Proved strictly on the foundations. -/
@@ -233,33 +249,12 @@ theorem ip_starts_net_default :
     ∃ s₀, Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s₀) := by
   unfold Ip.build
-  obtain ⟨half64, hhalf64, hhalf64v⟩ := IpLayerWire.ok_of_spec
-    (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
-  have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  have h1f : (((((hostCfg.hop_limit = 0#u8) || (hostCfg.reassembly_timeout_ms = 0#u64)) ||
-      (hostCfg.reassembly_timeout_ms > half64)) ||
-      (hostCfg.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS)) ||
-      (hostCfg.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS)) = false := by
-    have h60 : 60000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
-    have h2v : (2#u64).val = 2 := rfl
-    have hle60 : 60000 ≤ half64.val := by rw [hhalf64v, hmax64, h2v]; exact h60
-    have h60v : hostCfg.reassembly_timeout_ms.val = 60000 := rfl
-    have hgt : ¬ (hostCfg.reassembly_timeout_ms > half64) := by
-      intro h; have : half64.val < hostCfg.reassembly_timeout_ms.val := h; omega
-    have he4 : ¬ (hostCfg.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
-      unfold hostCfg PATH_MTU_EXPIRY_MS; decide
-    have he6 : ¬ (hostCfg.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
-      unfold hostCfg PATH_MTU_EXPIRY_MS PATH_MTU_EXPIRY_MIN6_MS; decide
-    simp only [hgt, he4, he6, decide_false, Bool.or_false]; unfold hostCfg; decide
-  have hexp : hostCfg.path_mtu_expiry_ms = (hostCfg.path_mtu_expiry_ms.1, hostCfg.path_mtu_expiry_ms.2) := rfl
-  rw [hhalf64, bind_ok, hexp]; simp only [Std.uncurry_apply_pair, h1f, Bool.false_eq_true, ↓reduceIte]
   have hemp6 : core.slice.Slice.is_empty hostAddrs6 = ok false := by
     unfold core.slice.Slice.is_empty
     simp [hostAddrs6, slOf, Slice.from_val]
   rw [hemp6, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-  have hmtu_ok : ((hostCfg.mtu < v6.MTU_MIN) || (hostCfg.mtu > LENGTH_MAX)) = false := by
-    unfold hostCfg v6.MTU_MIN LENGTH_MAX; decide
-  simp only [hmtu_ok, Bool.false_eq_true, ↓reduceIte]
+  have hmtu_ok : ¬ (hostCfg.mtu < v6.MTU_MIN) := by unfold hostCfg v6.MTU_MIN; decide
+  simp only [hmtu_ok, ↓reduceIte]
   obtain ⟨halfSz, hhalfSz, hhalfSzv⟩ := IpLayerWire.ok_of_spec
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
   have hmaxSz : core.num.Usize.MAX.val = Usize.max := by
@@ -271,7 +266,6 @@ theorem ip_starts_net_default :
     have hm2v : hostLimits.messages.val = 2 := rfl
     show hostLimits.messages.val ≤ halfSz.val
     omega
-  have hany_f : hostCfg.any_ip = false := rfl
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
       slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 1775#usize,
@@ -328,8 +322,7 @@ theorem ip_starts_net_default :
       (by unfold hostLimits; decide) hmsgLe (by unfold hostLimits hostCfg; decide)
       (by unfold hostLimits LENGTH_MAX; decide) hlay (by rw [hhdr20]; exact hadd1484') (by unfold hostLimits; decide)
       hfits (by rw [hmtuV]; show IpLayerReassembles.data6Of 1280 ≤ (1464#usize : Usize).val; decide)
-  rw [hlv, bind_ok]
-  simp only [↓reduceIte, hany_f, Bool.false_eq_true, host_addrs_valid, bind_ok]
+  simp only [↓reduceIte, host_addrs_valid, bind_ok]
   have hfew6 : ¬ (Slice.len hostAddrs6 > 8#usize) := by
     have h1 : Slice.len hostAddrs6 = 1#usize :=
       UScalar.eq_of_val_eq (by simp [hostAddrs6, slOf, Slice.from_val])
@@ -396,6 +389,8 @@ theorem ip_starts_net_default :
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
     rw [IpEffect.ip_new_eq]
+    rw [hostCfg_valid, bind_ok]
+    simp only [↓reduceIte]
     rw [hlv, bind_ok]
     simp only [↓reduceIte]
     rw [hlay, bind_ok, hfit, bind_ok]

@@ -4,11 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.held6_loop
-public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
-public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
@@ -195,55 +192,41 @@ def Ip.build
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let i ← core.num.U64.MAX / 2#u64
-  let (i1, i2) := config.path_mtu_expiry_ms
-  if ((((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
-    (config.reassembly_timeout_ms > i)) || (i1 < PATH_MTU_EXPIRY_MS)) || (i2 <
-    PATH_MTU_EXPIRY_MIN6_MS)
+  let b ← core.slice.Slice.is_empty addrs6
+  let min_mtu ← if b
+                  then ok 576#usize
+                  else ok v6.MTU_MIN
+  if config.mtu < min_mtu
   then ok none
   else
-    let b ← core.slice.Slice.is_empty addrs6
-    let min_mtu ← if b
-                    then ok 576#usize
-                    else ok v6.MTU_MIN
-    if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
-    then ok none
-    else
-      let b1 ← memory.limits_valid limits config.mtu
-      if b1
-      then
-        if config.any_ip
-        then ok none
-        else
-          let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
-          if b2
+    let b1 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
+    if b1
+    then
+      let i := Slice.len addrs6
+      let i1 ← CONFIGURED6
+      if i > i1
+      then ok none
+      else
+        let o ← Ip.new memoryMemoryInst config limits arenas
+        match o with
+        | none => ok none
+        | some ip =>
+          let (ip1, ok1) ←
+            Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
+          let (ip2, ok2) ←
+            Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
+          let (ip3, ok3) ←
+            Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
+          let (ip4, ok4) ←
+            Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
+          if ok4
           then
-            let i3 := Slice.len addrs6
-            let i4 ← CONFIGURED6
-            if i3 > i4
-            then ok none
-            else
-              let o ← Ip.new memoryMemoryInst config limits arenas
-              match o with
-              | none => ok none
-              | some ip =>
-                let (ip1, ok1) ←
-                  Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
-                let (ip2, ok2) ←
-                  Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
-                let (ip3, ok3) ←
-                  Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
-                let (ip4, ok4) ←
-                  Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
-                if ok4
-                then
-                  let c ← held6 addrs6 ip4.host.config.gateway6
-                  let ip5 ←
-                    Ip.configured memoryMemoryInst
-                      { ip4 with host := { ip4.host with six := c } }
-                  ok (some ip5)
-                else ok none
+            let c ← held6 addrs6 ip4.host.config.gateway6
+            let ip5 ←
+              Ip.configured memoryMemoryInst
+                { ip4 with host := { ip4.host with six := c } }
+            ok (some ip5)
           else ok none
-      else ok none
+    else ok none
 
 end fictionet_layer_ip

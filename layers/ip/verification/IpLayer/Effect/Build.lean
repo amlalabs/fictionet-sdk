@@ -3,16 +3,17 @@ import IpLayer.Effect.HostNew
 import FictionetLayerIp
 import CodecMeaning
 import Table
+import IpLayer.Lemmas.ConfigValid
 import IpLayer.Lemmas.LimitsValid
 import IpLayer.Lemmas.Configured6
 
 /-! # `Ip::build`, the one place proofs read it
 
-`build` checks a configuration and its limits (hop limit, reassembly timeout,
-MTU against `buildMinMtu`, then the limits with `memory.limits_valid`, the
-check `Ip.new` also makes: the ICMP ring and room to reassemble `buildEmtuR`
-octets; `any_ip` off, valid addresses, no more IPv6 addresses than the
-eight it configures, `CONFIGURED6`), makes the layer with `Ip.new`, adds
+`build` checks the MTU against `buildMinMtu`, the addresses, and that there
+are no more IPv6 addresses than the eight it configures (`CONFIGURED6`),
+makes the layer with `Ip.new`, which checks the settings (`config_valid`) and
+the limits (`memory.limits_valid`, with room to reassemble `buildEmtuR`
+octets), adds
 the IPv4 and IPv6 addresses and joins the IPv4 and IPv6 groups (four loops,
 each stopping at the first refusal), and finishes with `Ip.configured`. Any
 failed check, a refused address or group, or arenas too small answer `none`.
@@ -157,7 +158,8 @@ structure BuildChecksWitness where
   halfUsize : Usize
   dataPlusHdr : Usize
 
-/-- Named record of all scalar configuration and layout checks passing in `Ip.build`. -/
+/-- Named record of all scalar configuration and layout checks passing in `Ip.build`,
+those `Ip.new` makes for it among them. -/
 structure BuildChecksOk (config : Config) (limits : memory.Limits)
     (addrs6 : Slice Cidr6) (layout : memory.Layout) (w : BuildChecksWitness) : Prop where
   halfU64Call : core.num.U64.MAX / 2#u64 = ok w.halfU64
@@ -189,74 +191,20 @@ inductive IpBuildRun
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128) :
     Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
-  /-- A zero hop limit or reassembly timeout, a timeout past half of `u64::MAX`,
-  or a path MTU expiry below the configured per-family minimum. -/
-  | badTimeout {halfU64 : U64}
-      (halfU64Call : core.num.U64.MAX / 2#u64 = ok halfU64)
-      (bad : (((((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
-        (config.reassembly_timeout_ms > halfU64)) ||
-        (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS)) ||
-        (config.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS)) = true) :
-      IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
-  /-- The MTU is below `buildMinMtu` or above `LENGTH_MAX`. -/
-  | badMtu {halfU64 : U64}
-      (halfU64Call : core.num.U64.MAX / 2#u64 = ok halfU64)
-      (hopPos : config.hop_limit ≠ 0#u8)
-      (timeoutPos : config.reassembly_timeout_ms ≠ 0#u64)
-      (timeoutBound : config.reassembly_timeout_ms ≤ halfU64)
-      (expiry4Lo : PATH_MTU_EXPIRY_MS ≤ config.path_mtu_expiry_ms.1)
-      (expiry6Lo : PATH_MTU_EXPIRY_MIN6_MS ≤ config.path_mtu_expiry_ms.2)
-      (bad : ((config.mtu < buildMinMtu addrs6) || (config.mtu > LENGTH_MAX)) = true) :
-      IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
-  /-- The limits do not suit the MTU: `memory.limits_valid`, the check `Ip.new`
-  also makes, answered `false`. -/
-  | badLimits {halfU64 : U64}
-      (halfU64Call : core.num.U64.MAX / 2#u64 = ok halfU64)
-      (hopPos : config.hop_limit ≠ 0#u8)
-      (timeoutPos : config.reassembly_timeout_ms ≠ 0#u64)
-      (timeoutBound : config.reassembly_timeout_ms ≤ halfU64)
-      (expiry4Lo : PATH_MTU_EXPIRY_MS ≤ config.path_mtu_expiry_ms.1)
-      (expiry6Lo : PATH_MTU_EXPIRY_MIN6_MS ≤ config.path_mtu_expiry_ms.2)
-      (mtuLo : buildMinMtu addrs6 ≤ config.mtu)
-      (mtuHi : config.mtu ≤ LENGTH_MAX)
-      (bad : memory.limits_valid limits config.mtu = ok false) :
-      IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
-  /-- The configuration asks to accept every address. -/
-  | anyIp {halfU64 : U64} {halfUsize dataPlusHdr : Usize} {layout : memory.Layout}
-      (halfU64Call : core.num.U64.MAX / 2#u64 = ok halfU64)
-      (hopPos : config.hop_limit ≠ 0#u8)
-      (timeoutPos : config.reassembly_timeout_ms ≠ 0#u64)
-      (timeoutBound : config.reassembly_timeout_ms ≤ halfU64)
-      (expiry4Lo : PATH_MTU_EXPIRY_MS ≤ config.path_mtu_expiry_ms.1)
-      (expiry6Lo : PATH_MTU_EXPIRY_MIN6_MS ≤ config.path_mtu_expiry_ms.2)
-      (mtuLo : buildMinMtu addrs6 ≤ config.mtu)
-      (mtuHi : config.mtu ≤ LENGTH_MAX)
-      (halfUsizeCall : core.num.Usize.MAX / 2#usize = ok halfUsize)
-      (messagesPos : limits.messages ≠ 0#usize)
-      (messagesBound : limits.messages ≤ halfUsize)
-      (msgBytesLo : config.mtu ≤ limits.message_bytes)
-      (msgBytesHi : limits.message_bytes ≤ LENGTH_MAX)
-      (layoutCall : memory.layout limits = ok layout)
-      (dataPlusHdrCall : layout.data_max + v4.HEADER = ok dataPlusHdr)
-      (slotsPos : limits.slots ≠ 0#usize)
-      (dataFits : buildEmtuR config.mtu ≤ dataPlusHdr)
-      (data6Fits : IpLayerReassembles.data6Of config.mtu.val ≤ layout.data_max.val)
-      (anyIp : config.any_ip = true) :
+  /-- The MTU is below `buildMinMtu`. -/
+  | badMtu (bad : config.mtu < buildMinMtu addrs6) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- An address is invalid. -/
-  | badAddrs {layout : memory.Layout} {w : BuildChecksWitness}
-      (checks : BuildChecksOk config limits addrs6 layout w)
+  | badAddrs (mtuLo : buildMinMtu addrs6 ≤ config.mtu)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok false) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- More IPv6 addresses than IP configures (`CONFIGURED6`, eight). -/
-  | tooMany6 {layout : memory.Layout} {w : BuildChecksWitness}
-      (checks : BuildChecksOk config limits addrs6 layout w)
+  | tooMany6 (mtuLo : buildMinMtu addrs6 ≤ config.mtu)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
       (many : 8 < addrs6.length) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
-  /-- The arenas are too small for the limits. -/
-  | newFailed {layout : memory.Layout} {w : BuildChecksWitness}
-      (checks : BuildChecksOk config limits addrs6 layout w)
+  /-- `Ip.new` refused the settings, the limits or the arenas. -/
+  | newFailed (mtuLo : buildMinMtu addrs6 ≤ config.mtu)
       (addrsValid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
       (few6 : addrs6.length ≤ 8)
       (new : Ip.new mem config limits arenas = ok none) :
@@ -565,152 +513,6 @@ private theorem emtu_r_eq (mtu : Usize) :
   unfold buildEmtuR
   by_cases h : mtu > 576#usize <;> simp [h]
 
-theorem ip_build_to_run
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (config : Config) (limits : memory.Limits)
-    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
-    (groups4 : Slice U32) (groups6 : Slice U128)
-    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
-    (h : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok res) :
-    IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 res := by
-  unfold Ip.build at h
-  obtain ⟨halfU64, hhalf64, h⟩ := CodecMeaning.bind_eq_ok h
-  rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-  rw [hexp] at h
-  simp only [Std.uncurry_apply_pair] at h
-  cases hc1 : (((((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
-      (config.reassembly_timeout_ms > halfU64)) ||
-      (exp4 < PATH_MTU_EXPIRY_MS)) ||
-      (exp6 < PATH_MTU_EXPIRY_MIN6_MS)) with
-  | true =>
-    simp only [hc1, ↓reduceIte, ok.injEq] at h; subst h
-    exact .badTimeout hhalf64 (by simpa [hexp] using hc1)
-  | false =>
-    simp only [hc1, Bool.false_eq_true, ↓reduceIte] at h
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc1
-    have hhop : config.hop_limit ≠ 0#u8 := hc1.1.1.1.1
-    have htoPos : config.reassembly_timeout_ms ≠ 0#u64 := hc1.1.1.1.2
-    have htoLe : config.reassembly_timeout_ms ≤ halfU64 := by
-      have : ¬ (halfU64.val < config.reassembly_timeout_ms.val) := hc1.1.1.2
-      show config.reassembly_timeout_ms.val ≤ halfU64.val; omega
-    have hexp4Lo : PATH_MTU_EXPIRY_MS ≤ config.path_mtu_expiry_ms.1 := by
-      rw [hexp]
-      have : ¬ (exp4.val < PATH_MTU_EXPIRY_MS.val) := hc1.1.2
-      show PATH_MTU_EXPIRY_MS.val ≤ exp4.val; omega
-    have hexp6Lo : PATH_MTU_EXPIRY_MIN6_MS ≤ config.path_mtu_expiry_ms.2 := by
-      rw [hexp]
-      have : ¬ (exp6.val < PATH_MTU_EXPIRY_MIN6_MS.val) := hc1.2
-      show PATH_MTU_EXPIRY_MIN6_MS.val ≤ exp6.val; omega
-    rw [is_empty_eq, Std.bind_ok] at h
-    have hifMin : (if decide (Slice.len addrs6 = 0#usize) = true then ok 576#usize else ok v6.MTU_MIN) =
-        ok (buildMinMtu addrs6) := by
-      unfold buildMinMtu; by_cases he : Slice.len addrs6 = 0#usize <;> simp [he]
-    rw [hifMin, Std.bind_ok] at h
-    cases hc2 : ((config.mtu < buildMinMtu addrs6) || (config.mtu > LENGTH_MAX)) with
-    | true =>
-      simp only [hc2, ↓reduceIte, ok.injEq] at h; subst h
-      exact .badMtu hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hc2
-    | false =>
-      simp only [hc2, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc2
-      have hmtuLo : buildMinMtu addrs6 ≤ config.mtu := by
-        have : ¬ (config.mtu.val < (buildMinMtu addrs6).val) := hc2.1
-        show (buildMinMtu addrs6).val ≤ config.mtu.val; omega
-      have hmtuHi : config.mtu ≤ LENGTH_MAX := by
-        have : ¬ (LENGTH_MAX.val < config.mtu.val) := hc2.2
-        show config.mtu.val ≤ LENGTH_MAX.val; omega
-      obtain ⟨b1, hlv, h⟩ := CodecMeaning.bind_eq_ok h
-      cases b1 with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
-        exact .badLimits hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hlv
-      | true =>
-        simp only [↓reduceIte] at h
-        obtain ⟨halfUsize, layout, dataPlusHdr, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp hlv
-        have hhalfU := lok.halfUsizeCall
-        have hmsgPos := lok.messagesPos
-        have hmsgLe := lok.messagesBound
-        have hmbLo := lok.msgBytesLo
-        have hmbHi := lok.msgBytesHi
-        have hlay := lok.layoutCall
-        have hdp := lok.dataPlusHdrCall
-        have hslotsPos := lok.slotsPos
-        have hdataFits : buildEmtuR config.mtu ≤ dataPlusHdr := by
-          have := lok.dataFits
-          show (buildEmtuR config.mtu).val ≤ dataPlusHdr.val
-          rw [buildEmtuR_val]; exact this
-        have hdata6Fits := lok.data6Fits
-        cases hany : config.any_ip with
-        | true =>
-          simp only [hany, ↓reduceIte, ok.injEq] at h; subst h
-          exact .anyIp hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe
-            hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits hany
-        | false =>
-          simp only [hany, Bool.false_eq_true, ↓reduceIte] at h
-          let w : BuildChecksWitness := { halfU64, halfUsize, dataPlusHdr }
-          have hchecks : BuildChecksOk config limits addrs6 layout w := {
-            halfU64Call := hhalf64
-            hopPos := hhop
-            timeoutPos := htoPos
-            timeoutBound := htoLe
-            expiry4Lo := hexp4Lo
-            expiry6Lo := hexp6Lo
-            mtuLo := hmtuLo
-            mtuHi := hmtuHi
-            halfUsizeCall := hhalfU
-            messagesPos := hmsgPos
-            messagesBound := hmsgLe
-            msgBytesLo := hmbLo
-            msgBytesHi := hmbHi
-            layoutCall := hlay
-            dataPlusHdrCall := hdp
-            slotsPos := hslotsPos
-            dataFits := hdataFits
-            data6Fits := hdata6Fits
-            notAnyIp := hany
-          }
-          obtain ⟨b1, hvalid, h⟩ := CodecMeaning.bind_eq_ok h
-          cases b1 with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
-            exact .badAddrs hchecks hvalid
-          | true =>
-            simp only [↓reduceIte] at h
-            rw [IpLayerSix.configured6_eq, bind_ok] at h
-            by_cases hmany : Slice.len addrs6 > 8#usize
-            · simp only [hmany, ↓reduceIte, ok.injEq] at h; subst h
-              exact .tooMany6 hchecks hvalid (by scalar_tac)
-            have few6 : addrs6.length ≤ 8 := by scalar_tac
-            simp only [hmany, ↓reduceIte] at h
-            obtain ⟨o, hnew, h⟩ := CodecMeaning.bind_eq_ok h
-            cases o with
-            | none =>
-              simp only [ok.injEq] at h; subst h
-              exact .newFailed hchecks hvalid few6 hnew
-            | some ip0 =>
-              dsimp only at h
-              obtain ⟨⟨ip1, ok1⟩, hl0, h⟩ := CodecMeaning.bind_eq_ok h
-              obtain ⟨⟨ip2, ok2⟩, hl1, h⟩ := CodecMeaning.bind_eq_ok h
-              obtain ⟨⟨ip3, ok3⟩, hl2, h⟩ := CodecMeaning.bind_eq_ok h
-              obtain ⟨⟨ip4, ok4⟩, hl3, h⟩ := CodecMeaning.bind_eq_ok h
-              have hr0 := loop0_to_run mem addrs4 (Slice.len addrs4).val ip0 ip1 true ok1 0#usize (by omega) hl0
-              have hr1 := loop1_to_run mem addrs6 (Slice.len addrs6).val ip1 ip2 ok1 ok2 0#usize (by omega) hl1
-              have hr2 := loop2_to_run mem groups4 (Slice.len groups4).val ip2 ip3 ok2 ok3 0#usize (by omega) hl2
-              have hr3 := loop3_to_run mem groups6 (Slice.len groups6).val ip3 ip4 ok3 ok4 0#usize (by omega) hl3
-              cases ok4 with
-              | false =>
-                simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
-                subst h
-                exact .installFailed hchecks hvalid few6 hnew hr0 hr1 hr2 hr3
-              | true =>
-                simp only [Std.uncurry_apply_pair, ↓reduceIte] at h
-                obtain ⟨six, held, h⟩ := CodecMeaning.bind_eq_ok h
-                obtain ⟨ip5, hcfg, h⟩ := CodecMeaning.bind_eq_ok h
-                obtain rfl := Result.ok_injective h
-                exact .built hchecks hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg
-
 /-- The limit facts `Ip.build` and `Ip.new` read make `limits_valid` answer `true`. -/
 theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
     {halfUsize dataPlusHdr : Usize} {layout : memory.Layout}
@@ -784,6 +586,87 @@ theorem buildChecks_of_limits_valid {config : Config} {limits : memory.Limits}
   show (buildEmtuR config.mtu).val ≤ dataPlusHdr.val
   rw [buildEmtuR_val]; exact this
 
+/-- The checks `Ip.build` makes, from a run of `Ip.new` that made the layer and
+the MTU `Ip.build` takes. -/
+theorem buildChecks_of_new
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {config : Config} {limits : memory.Limits}
+    {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {addrs6 : Slice Cidr6}
+    (new : Ip.new mem config limits arenas = ok (some ip))
+    (mtuLo : buildMinMtu addrs6 ≤ config.mtu) :
+    ∃ layout w, BuildChecksOk config limits addrs6 layout w := by
+  cases ip_new_to_run mem config limits arenas _ new with
+  | created valid _ _ _ _ _ _ _ _ _ _ settings =>
+    obtain ⟨_, facts⟩ := IpLayerConfigValid.config_valid_true.mp settings
+    obtain ⟨layout, _, _, checks⟩ := buildChecks_of_limits_valid valid facts.halfU64Call
+      facts.hopPos facts.timeoutPos facts.timeoutBound facts.expiry4Lo facts.expiry6Lo mtuLo
+      facts.notAnyIp
+    exact ⟨layout, _, checks⟩
+
+theorem ip_build_to_run
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (res : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))
+    (h : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok res) :
+    IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 res := by
+  unfold Ip.build at h
+  rw [is_empty_eq, Std.bind_ok] at h
+  have hifMin : (if decide (Slice.len addrs6 = 0#usize) = true then ok 576#usize else ok v6.MTU_MIN) =
+      ok (buildMinMtu addrs6) := by
+    unfold buildMinMtu; by_cases he : Slice.len addrs6 = 0#usize <;> simp [he]
+  rw [hifMin, Std.bind_ok] at h
+  by_cases hlow : config.mtu < buildMinMtu addrs6
+  · simp only [hlow, ↓reduceIte, ok.injEq] at h; subst h
+    exact .badMtu hlow
+  simp only [hlow, ↓reduceIte] at h
+  have mtuLo : buildMinMtu addrs6 ≤ config.mtu := by scalar_tac
+  obtain ⟨b1, hvalid, h⟩ := CodecMeaning.bind_eq_ok h
+  cases b1 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
+    exact .badAddrs mtuLo hvalid
+  | true =>
+    simp only [↓reduceIte] at h
+    rw [IpLayerSix.configured6_eq, bind_ok] at h
+    by_cases hmany : Slice.len addrs6 > 8#usize
+    · simp only [hmany, ↓reduceIte, ok.injEq] at h; subst h
+      exact .tooMany6 mtuLo hvalid (by scalar_tac)
+    have few6 : addrs6.length ≤ 8 := by scalar_tac
+    simp only [hmany, ↓reduceIte] at h
+    obtain ⟨o, hnew, h⟩ := CodecMeaning.bind_eq_ok h
+    cases o with
+    | none =>
+      simp only [ok.injEq] at h; subst h
+      exact .newFailed mtuLo hvalid few6 hnew
+    | some ip0 =>
+      dsimp only at h
+      obtain ⟨layout, w, hchecks⟩ := buildChecks_of_new hnew mtuLo
+      obtain ⟨⟨ip1, ok1⟩, hl0, h⟩ := CodecMeaning.bind_eq_ok h
+      obtain ⟨⟨ip2, ok2⟩, hl1, h⟩ := CodecMeaning.bind_eq_ok h
+      obtain ⟨⟨ip3, ok3⟩, hl2, h⟩ := CodecMeaning.bind_eq_ok h
+      obtain ⟨⟨ip4, ok4⟩, hl3, h⟩ := CodecMeaning.bind_eq_ok h
+      have hr0 := loop0_to_run mem addrs4 (Slice.len addrs4).val ip0 ip1 true ok1 0#usize (by omega) hl0
+      have hr1 := loop1_to_run mem addrs6 (Slice.len addrs6).val ip1 ip2 ok1 ok2 0#usize (by omega) hl1
+      have hr2 := loop2_to_run mem groups4 (Slice.len groups4).val ip2 ip3 ok2 ok3 0#usize (by omega) hl2
+      have hr3 := loop3_to_run mem groups6 (Slice.len groups6).val ip3 ip4 ok3 ok4 0#usize (by omega) hl3
+      cases ok4 with
+      | false =>
+        simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+        subst h
+        exact .installFailed hchecks hvalid few6 hnew hr0 hr1 hr2 hr3
+      | true =>
+        simp only [Std.uncurry_apply_pair, ↓reduceIte] at h
+        obtain ⟨six, held, h⟩ := CodecMeaning.bind_eq_ok h
+        obtain ⟨ip5, hcfg, h⟩ := CodecMeaning.bind_eq_ok h
+        obtain rfl := Result.ok_injective h
+        exact .built hchecks hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg
+
 private theorem build_after_checks
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -791,8 +674,7 @@ private theorem build_after_checks
     (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
     (groups4 : Slice U32) (groups6 : Slice U128)
-    {layout : memory.Layout} {w : BuildChecksWitness}
-    (hc : BuildChecksOk config limits addrs6 layout w) :
+    (mtuLo : buildMinMtu addrs6 ≤ config.mtu) :
     Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 =
       (do
         let b1 ← Ip.addrs_valid mem addrs4 addrs6
@@ -814,28 +696,13 @@ private theorem build_after_checks
                 ok (some ip5)
               else ok none
         else ok none) := by
-  have h1 : ¬ (config.reassembly_timeout_ms > w.halfU64) := by
-    have : config.reassembly_timeout_ms.val ≤ w.halfU64.val := hc.timeoutBound; scalar_tac
-  have he4 : ¬ (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
-    have : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := hc.expiry4Lo; scalar_tac
-  have he6 : ¬ (config.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
-    have : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := hc.expiry6Lo; scalar_tac
-  have h2 : ¬ (config.mtu < buildMinMtu addrs6) := by
-    have : (buildMinMtu addrs6).val ≤ config.mtu.val := hc.mtuLo; scalar_tac
-  have h3 : ¬ (config.mtu > LENGTH_MAX) := by
-    have : config.mtu.val ≤ LENGTH_MAX.val := hc.mtuHi; scalar_tac
+  have low : ¬ (config.mtu < buildMinMtu addrs6) := by scalar_tac
   have hifMin : (if decide (Slice.len addrs6 = 0#usize) = true then ok 576#usize else ok v6.MTU_MIN) =
       ok (buildMinMtu addrs6) := by
     unfold buildMinMtu; by_cases he : Slice.len addrs6 = 0#usize <;> simp [he]
   unfold Ip.build
-  rw [hc.halfU64Call, Std.bind_ok]
-  rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-  rw [hexp] at he4 he6
-  simp only [Std.uncurry_apply_pair, hc.hopPos, hc.timeoutPos, h1, he4, he6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   rw [is_empty_eq, Std.bind_ok, hifMin, Std.bind_ok]
-  simp only [h2, h3, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-  rw [hc.limits_valid, Std.bind_ok]
-  simp only [↓reduceIte, hc.notAnyIp, Bool.false_eq_true]
+  simp only [low, ↓reduceIte]
   rfl
 
 theorem ip_build_of_run
@@ -852,67 +719,10 @@ theorem ip_build_of_run
       ok (buildMinMtu addrs6) := by
     unfold buildMinMtu; by_cases he : Slice.len addrs6 = 0#usize <;> simp [he]
   cases r with
-  | badTimeout hhalf64 hbad =>
+  | badMtu hbad =>
     unfold Ip.build
-    rw [hhalf64, Std.bind_ok]
-    rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-    rw [hexp] at hbad
-    simp only [Std.uncurry_apply_pair, hbad, ↓reduceIte]
-  | @badMtu halfU64 hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hbad =>
-    have h1 : ¬ (config.reassembly_timeout_ms > halfU64) := by
-      have : config.reassembly_timeout_ms.val ≤ halfU64.val := htoLe; scalar_tac
-    have he4 : ¬ (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
-      have : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := hexp4Lo; scalar_tac
-    have he6 : ¬ (config.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
-      have : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := hexp6Lo; scalar_tac
-    unfold Ip.build
-    rw [hhalf64, Std.bind_ok]
-    rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-    rw [hexp] at he4 he6
-    simp only [Std.uncurry_apply_pair, hhop, htoPos, h1, he4, he6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     rw [is_empty_eq, Std.bind_ok, hifMin, Std.bind_ok]
     simp only [hbad, ↓reduceIte]
-  | @badLimits halfU64 hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hbad =>
-    have h1 : ¬ (config.reassembly_timeout_ms > halfU64) := by
-      have : config.reassembly_timeout_ms.val ≤ halfU64.val := htoLe; scalar_tac
-    have he4 : ¬ (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
-      have : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := hexp4Lo; scalar_tac
-    have he6 : ¬ (config.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
-      have : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := hexp6Lo; scalar_tac
-    have h2 : ¬ (config.mtu < buildMinMtu addrs6) := by
-      have : (buildMinMtu addrs6).val ≤ config.mtu.val := hmtuLo; scalar_tac
-    have h3 : ¬ (config.mtu > LENGTH_MAX) := by
-      have : config.mtu.val ≤ LENGTH_MAX.val := hmtuHi; scalar_tac
-    unfold Ip.build
-    rw [hhalf64, Std.bind_ok]
-    rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-    rw [hexp] at he4 he6
-    simp only [Std.uncurry_apply_pair, hhop, htoPos, h1, he4, he6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [is_empty_eq, Std.bind_ok, hifMin, Std.bind_ok]
-    simp only [h2, h3, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [hbad, Std.bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-  | @anyIp halfU64 halfU dp layout hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits hany =>
-    have h1 : ¬ (config.reassembly_timeout_ms > halfU64) := by
-      have : config.reassembly_timeout_ms.val ≤ halfU64.val := htoLe; scalar_tac
-    have he4 : ¬ (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
-      have : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := hexp4Lo; scalar_tac
-    have he6 : ¬ (config.path_mtu_expiry_ms.2 < PATH_MTU_EXPIRY_MIN6_MS) := by
-      have : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := hexp6Lo; scalar_tac
-    have h2 : ¬ (config.mtu < buildMinMtu addrs6) := by
-      have : (buildMinMtu addrs6).val ≤ config.mtu.val := hmtuLo; scalar_tac
-    have h3 : ¬ (config.mtu > LENGTH_MAX) := by
-      have : config.mtu.val ≤ LENGTH_MAX.val := hmtuHi; scalar_tac
-    unfold Ip.build
-    rw [hhalf64, Std.bind_ok]
-    rcases hexp : config.path_mtu_expiry_ms with ⟨exp4, exp6⟩
-    rw [hexp] at he4 he6
-    simp only [Std.uncurry_apply_pair, hhop, htoPos, h1, he4, he6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [is_empty_eq, Std.bind_ok, hifMin, Std.bind_ok]
-    simp only [h2, h3, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [limits_valid_of_fields hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits,
-      Std.bind_ok]
-    simp only [↓reduceIte, hany]
   | badAddrs hc hvalid =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -925,13 +735,13 @@ theorem ip_build_of_run
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
     simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok]
   | installFailed hc hvalid few6 hnew hr0 hr1 hr2 hr3 =>
-    rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
+    rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc.mtuLo, hvalid, Std.bind_ok]
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
     simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, Bool.false_eq_true]
   | built hc hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg =>
-    rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
+    rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc.mtuLo, hvalid, Std.bind_ok]
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
     simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,

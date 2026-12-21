@@ -110,8 +110,9 @@ let net = Net::builder(config)
 ```
 
 The network clamps the device IP MTU to the capacity of its arenas (on
-Ethernet, the device IP MTU excludes the Ethernet header). Arena storage is
-fixed when the network is made.
+Ethernet, the device IP MTU excludes the Ethernet header). No network is made
+on a device whose IP MTU is below 68 octets. Arena storage is fixed when the
+network is made.
 
 ### A port that stays open between `listen` calls
 

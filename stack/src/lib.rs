@@ -51,7 +51,8 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 /// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
 /// link MTU (RFC 1122 section 3.3.2): what `R` of [`Stack`] is for that
 /// link. RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
-/// receives and reassembles (`MMS_R`).
+/// receives and reassembles (`MMS_R`). No stack is made on a link below 68
+/// octets.
 #[must_use]
 pub const fn reassembly_arena(mtu: usize) -> usize {
     reassembly_bytes(reassembly_data(mtu))
@@ -59,7 +60,7 @@ pub const fn reassembly_arena(mtu: usize) -> usize {
 
 /// The octets of the ICMP message arena a stack on a link of `mtu` needs:
 /// [`QUEUE`] messages of up to the link MTU. What `MB` of [`Stack`] is for
-/// that link.
+/// that link. No stack is made on a link below 68 octets.
 #[must_use]
 pub const fn message_arena(mtu: usize) -> usize {
     QUEUE * mtu
@@ -67,7 +68,9 @@ pub const fn message_arena(mtu: usize) -> usize {
 
 /// The largest link MTU a stack with `reassembly` and `messages` octets of
 /// arena takes: what its IP reassembles and the longest ICMP message it
-/// keeps. [`Stack::new`] refuses a larger device MTU.
+/// keeps.
+///
+/// [`Stack::new`] refuses a larger device MTU, and one below 68.
 #[must_use]
 pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
     let reassembled = data_in(reassembly, SLOTS) + HEADER4;
@@ -216,7 +219,7 @@ fn link_layer(
 /// each ICMP message its share of `MB`; `None` when that cannot reassemble a
 /// datagram of the link's MTU or keep an ICMP message of it, or a share is
 /// past what a datagram carries (RFC 1122 section 3.3.2, RFC 791 section
-/// 3.1: `limits_valid`, which `Ip::new` checks as `Ip::build` does).
+/// 3.1: `limits_valid`), or when the MTU is below 68. `Ip::new` checks both.
 #[allow(
     clippy::large_stack_arrays,
     reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
@@ -308,7 +311,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters. The device IP MTU must be between 68 octets and what the
     /// stack's arenas take, [`arena_mtu(R, MB)`][arena_mtu]: its IP reassembles
-    /// datagrams of that MTU and keeps ICMP messages of it.
+    /// datagrams of that MTU and keeps ICMP messages of it. Below 68 octets
+    /// no stack is made (RFC 791 section 3.2).
     #[must_use]
     pub fn new(
         medium: LinkMedium,
@@ -1301,8 +1305,9 @@ mod tests {
         }
     }
 
-    /// `ip_layer` makes the IP layer exactly when `limits_valid` accepts
-    /// the limits it computes from the arenas at the device MTU, and the
+    /// `ip_layer` makes the IP layer exactly when the device MTU is at least
+    /// 68 and `limits_valid` accepts the limits it computes from the arenas
+    /// at that MTU, and the
     /// layer's payload limits are the MTU less each family's header (the
     /// statement of `tcp_mss_fits_ip_payload_max_rfc` and
     /// `ip_layer_none_of_limits_invalid`).
@@ -1314,7 +1319,7 @@ mod tests {
                 let made = ip_layer::<R, MB>(mtu);
                 assert_eq!(
                     made.is_some(),
-                    fictionet_layer_ip::limits_valid(&limits, mtu),
+                    mtu >= 68 && fictionet_layer_ip::limits_valid(&limits, mtu),
                     "R {R} MB {MB} mtu {mtu}"
                 );
                 if let Some(ip) = made {

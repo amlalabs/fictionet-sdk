@@ -1849,10 +1849,8 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     let pkt4 = v4(17, YOU, remote_v4, b"hello");
     // Without any_ip, non-local destination is dropped.
     assert!(matches!(arrive4(&mut ip(), &pkt4), Arrival::Done));
-    let mut l = layer_with(Config {
-        any_ip: true,
-        ..Config::new(1500)
-    });
+    let mut l = layer_with(Config::new(1500));
+    l.set_any_ip(0, true);
     // Still dropped without a route pointing to our own address.
     assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
     assert!(l.host.add_route4(Route4 {
@@ -1891,10 +1889,8 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
 /// on IPv4 as on IPv6.
 #[test]
 fn any_ip_takes_nothing_through_an_expired_route() {
-    let mut l = layer_with(Config {
-        any_ip: true,
-        ..Config::new(1500)
-    });
+    let mut l = layer_with(Config::new(1500));
+    l.set_any_ip(0, true);
     let remote_v4 = 0xc633_6405;
     let pkt4 = v4(17, YOU, remote_v4, b"hello");
     assert!(l.host.add_route4(Route4 {
@@ -1977,10 +1973,8 @@ fn any_ip_answers_from_the_address_it_took() {
     ));
     assert!(matches!(l.header(&reply6), Sending::Later));
 
-    let mut l = routed(Config {
-        any_ip: true,
-        ..Config::new(1500)
-    });
+    let mut l = routed(Config::new(1500));
+    l.set_any_ip(0, true);
     assert!(matches!(
         arrive4(&mut l, &v4(6, YOU, site, &[0; 20])),
         Arrival::Up(_)
@@ -2011,10 +2005,8 @@ fn any_ip_answers_from_the_address_it_took() {
 #[test]
 fn any_ip_reaches_an_address_it_takes_in_directly() {
     let site = 0xc633_6405;
-    let mut l = layer_with(Config {
-        any_ip: true,
-        ..Config::new(1500)
-    });
+    let mut l = layer_with(Config::new(1500));
+    l.set_any_ip(0, true);
     assert!(l.host.add_route4(Route4 {
         prefix: 0xc633_6400,
         prefix_len: 24,
@@ -2954,4 +2946,76 @@ fn turning_any_ip_off_drops_what_is_owed_from_addresses_taken_in() {
     assert_eq!(owed(&l), before, "on again changes nothing");
     l.set_any_ip(0, false);
     assert_eq!(owed(&l), [before[0].clone(), before[2].clone()]);
+}
+
+// ---- Ip::new and the configurations Ip::build refuses ----
+
+type Change = fn(&mut Config);
+
+/// Each configuration `Ip::build` refuses with no address, by its reason.
+const REFUSED: [(&str, Change); 9] = [
+    ("hop limit 0", |c| c.hop_limit = 0),
+    ("reassembly timeout 0", |c| c.reassembly_timeout_ms = 0),
+    ("reassembly timeout u64::MAX / 2 + 1", |c| {
+        c.reassembly_timeout_ms = u64::MAX / 2 + 1
+    }),
+    ("reassembly timeout u64::MAX", |c| {
+        c.reassembly_timeout_ms = u64::MAX
+    }),
+    ("IPv4 path MTU held 599999 ms", |c| {
+        c.path_mtu_expiry_ms.0 = 599_999
+    }),
+    ("IPv6 path MTU held 299999 ms", |c| {
+        c.path_mtu_expiry_ms.1 = 299_999
+    }),
+    ("any_ip on", |c| c.any_ip = true),
+    ("MTU 67", |c| c.mtu = 67),
+    ("MTU 0", |c| c.mtu = 0),
+];
+
+#[test]
+fn the_configured_constructor_refuses_what_build_refuses() {
+    let limits = Limits::new(1500, 1504);
+    let mut taken = Vec::new();
+    for (why, change) in REFUSED {
+        let mut config = Config::new(1500);
+        change(&mut config);
+        assert!(
+            Ip::build(config, &limits, heap(&limits), &[], &[], &[], &[]).is_none(),
+            "{why}"
+        );
+        if Ip::new(config, &limits, heap(&limits)).is_some() {
+            taken.push(why);
+        }
+    }
+    println!("Ip::new takes: {taken:?}");
+    assert!(
+        taken.is_empty(),
+        "Ip::new takes what Ip::build refuses: {taken:?}"
+    );
+}
+
+/// The values at the edge are taken by both, and a link of 68 to 575
+/// octets by `Ip::new` alone.
+#[test]
+fn the_configured_constructor_takes_the_edges() {
+    let limits = Limits::new(1500, 1504);
+    let edges: [Change; 6] = [
+        |c| c.hop_limit = 1,
+        |c| c.reassembly_timeout_ms = 1,
+        |c| c.reassembly_timeout_ms = u64::MAX / 2,
+        |c| c.path_mtu_expiry_ms = (600_000, 300_000),
+        |c| c.mtu = 576,
+        |c| c.mtu = 1500,
+    ];
+    for change in edges {
+        let mut config = Config::new(1500);
+        change(&mut config);
+        assert!(Ip::build(config, &limits, heap(&limits), &[], &[], &[], &[]).is_some());
+        assert!(Ip::new(config, &limits, heap(&limits)).is_some());
+    }
+    for mtu in [68, 575] {
+        assert!(Ip::build(Config::new(mtu), &limits, heap(&limits), &[], &[], &[], &[]).is_none());
+        assert!(Ip::new(Config::new(mtu), &limits, heap(&limits)).is_some());
+    }
 }

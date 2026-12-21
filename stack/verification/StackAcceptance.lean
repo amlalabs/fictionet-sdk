@@ -571,7 +571,7 @@ private theorem identification_ip_wake :
       (by unfold FictionetSpec.Ip.ipv6MinMtu; decide)
     obtain ⟨made, _, hrun, -, -⟩ := StackDifftest.ip_layer_some_of_limits_valid 7172#usize 6000#usize
       1500#usize 1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
-      hlimits hvalid
+      hlimits hvalid (by decide)
     simp only [hrun, Std.bind_ok, Option.map_some, Result.ok.injEq, Option.some.injEq] at hip
     subst hip
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6

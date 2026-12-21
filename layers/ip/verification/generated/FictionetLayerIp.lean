@@ -172,6 +172,8 @@ public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.Host_identification_retry_due
 public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
+public import FictionetLayerIp.Groups.LINK_MTU_MIN
+public import FictionetLayerIp.Groups.reassembly_timeout_valid
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone

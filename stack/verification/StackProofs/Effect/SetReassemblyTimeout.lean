@@ -45,18 +45,19 @@ private theorem set_reassembly_timeout_bounds (stack : Stack R MB) (timeout : ti
   obtain ⟨h, call, hv⟩ := Library.ok_of_spec
     (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
   have value : h.val = U64.max / 2 := by rw [hv, hmax64]; rfl
-  unfold Stack.set_reassembly_timeout fictionet_layer_ip.Ip.set_reassembly_timeout_ms withReassemblyTimeout
+  unfold Stack.set_reassembly_timeout fictionet_layer_ip.Ip.set_reassembly_timeout_ms
+    fictionet_layer_ip.reassembly_timeout_valid withReassemblyTimeout
   simp only [total_millis_eq, call, bind_ok]
   generalize millis timeout = ms
   by_cases zero : ms.val = 0
   · have : ms = 0#u64 := UScalar.eq_of_val_eq zero
     simp [this]
   · by_cases above : U64.max / 2 < ms.val
-    · have : ms > h := by scalar_tac
-      simp [this, zero, above]
+    · have notLe : ¬ ms ≤ h := by scalar_tac
+      simp [notLe, zero, above]
     · have notZero : ms ≠ 0#u64 := fun e => zero (by rw [e]; rfl)
-      have notAbove : ¬ ms > h := by scalar_tac
-      simp [notZero, notAbove, zero, above]
+      have le : ms ≤ h := by scalar_tac
+      simp [notZero, le, zero, above]
 
 /-- The answer is whether `reassemblyTimeoutOk` takes the duration's whole milliseconds; only a
 timeout it takes is stored. -/

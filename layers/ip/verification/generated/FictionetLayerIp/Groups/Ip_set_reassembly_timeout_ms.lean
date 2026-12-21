@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.reassembly_timeout_valid
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,10 +44,9 @@ def Ip.set_reassembly_timeout_ms
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let i ← core.num.U64.MAX / 2#u64
-  if (timeout_ms = 0#u64) || (timeout_ms > i)
-  then ok (false, self)
-  else
+  let b ← reassembly_timeout_valid timeout_ms
+  if b
+  then
     ok (true,
       {
         self
@@ -59,5 +59,6 @@ def Ip.set_reassembly_timeout_ms
                   { self.host.config with reassembly_timeout_ms := timeout_ms }
             }
       })
+  else ok (false, self)
 
 end fictionet_layer_ip

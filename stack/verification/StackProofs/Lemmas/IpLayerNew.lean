@@ -15,11 +15,12 @@ import StackProofs.Effect.Stack.New
 `ip_layer R MB mtu` computes its limits from the two arena sizes of the
 stack's configuration (`MB / QUEUE` octets for each ICMP message, `data_in R
 SLOTS` data octets for each reassembly slot) and calls `Ip::new`, which checks
-them with `limits_valid`. When `limits_valid` accepts them at `mtu`, the
+the settings with `config_valid` and the limits with `limits_valid`. When `mtu`
+is at least 68 and `limits_valid` accepts them at `mtu`, the
 arenas fit the layout they ask for (`data_in` is the inverse of `slot_bytes`,
 and `QUEUE` messages of `MB / QUEUE` octets fit in `MB`), so `Ip::new` makes
 the layer, and the host's payload limits are `payload_limits mtu`
-(`ip_layer_some_of_limits_valid`). When it refuses them, `ip_layer` answers
+(`ip_layer_some_of_limits_valid`). When `limits_valid` refuses them, `ip_layer` answers
 `none` (`ip_layer_none_of_limits_invalid`). -/
 
 open Aeneas Aeneas.Std Result
@@ -193,6 +194,27 @@ private theorem len_repeat {α : Type} (n : Usize) (x : α) :
   apply UScalar.eq_of_val_eq
   simp [Slice.len, Std.Array.to_slice]
 
+/-- The settings `ip_layer R MB mtu` gives IP pass `config_valid` exactly when
+`mtu` is at least `LINK_MTU_MIN`. -/
+private theorem configValid_eq (mtu : Usize) :
+    fictionet_layer_ip.config_valid
+      { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
+        path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
+        reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false } =
+      ok (decide (fictionet_layer_ip.LINK_MTU_MIN ≤ mtu)) := by
+  obtain ⟨half, call, value⟩ := Library.ok_of_spec
+    (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
+  have max64 : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+  have big : 60000 ≤ half.val := by
+    have : half.val = U64.max / 2 := by rw [value, max64]; rfl
+    rw [this]; simp [U64.max, U64.numBits]
+  unfold fictionet_layer_ip.config_valid fictionet_layer_ip.reassembly_timeout_valid
+  rw [call]
+  unfold fictionet_layer_ip.PATH_MTU_EXPIRY_MS fictionet_layer_ip.PATH_MTU_EXPIRY_MIN6_MS
+  simp
+  exact fun _ => big
+
 /-- `ip_layer R MB mtu` answers `none` when `limits_valid` refuses the limits
 it computes from the configuration's arenas at `mtu`. -/
 theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
@@ -206,17 +228,20 @@ theorem ip_layer_none_of_limits_invalid (R MB mtu message data : Usize)
   rw [hmessage, Std.bind_ok, hdata, Std.bind_ok, hlimits, Std.bind_ok]
   unfold fictionet_layer_ip.Config.new
   simp only [Std.bind_ok]
-  exact IpEffect.ip_new_of_run _ _ _ _ _ (.invalid hinvalid)
+  unfold fictionet_layer_ip.Ip.new
+  rw [configValid_eq]
+  simp [hinvalid]
 
-/-- `ip_layer R MB mtu` makes the layer when `limits_valid` accepts the limits
-it computes from the configuration's arenas at `mtu`; the host's payload
-limits are `payload_limits mtu`. -/
+/-- `ip_layer R MB mtu` makes the layer when `mtu` is at least 68 and
+`limits_valid` accepts the limits it computes from the configuration's arenas
+at `mtu`; the host's payload limits are `payload_limits mtu`. -/
 theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
     (limits : fictionet_layer_ip.memory.Limits)
     (hmessage : MB / fictionet_layer_ip.icmp.QUEUE = ok message)
     (hdata : fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data)
     (hlimits : fictionet_layer_ip.memory.Limits.new message data = ok limits)
-    (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true) :
+    (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
+    (hmtu : 68 ≤ mtu.val) :
     ∃ (ip : StackEffect.StackIp R MB) (p : U32 × U32),
       ip_layer R MB mtu = ok (some ip) ∧
       fictionet_layer_ip.payload_limits mtu = ok p ∧ ip.host.payload_max = p := by
@@ -346,6 +371,11 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
     { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
       path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
       reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false }
+  have settings : fictionet_layer_ip.config_valid cfg = ok true := by
+    rw [configValid_eq, ok.injEq, decide_eq_true_eq]
+    show (fictionet_layer_ip.LINK_MTU_MIN).val ≤ mtu.val
+    unfold fictionet_layer_ip.LINK_MTU_MIN
+    exact hmtu
   let h0 : fictionet_layer_ip.Host (IpArena R MB)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
@@ -429,6 +459,6 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
   simp only [Std.bind_ok]
   change fictionet_layer_ip.Ip.new mem cfg limits arenas = ok (some ip0)
   exact IpEffect.ip_new_of_run _ _ _ _ _
-    (.created hvalid lok.layoutCall hfit howed_eq hhost_eq hr0.ok_eq rfl rfl rfl rfl rfl)
+    (.created hvalid lok.layoutCall hfit howed_eq hhost_eq hr0.ok_eq rfl rfl rfl rfl rfl settings)
 
 end StackDifftest
