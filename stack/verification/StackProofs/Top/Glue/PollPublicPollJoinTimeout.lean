@@ -1,10 +1,13 @@
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
+import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
 
 /-! # The call that sets the reassembly timeout
 
-It is one event of IP's log and one native call in the book, which sends nothing. Link, the
-transports and what passed between the layers stay. -/
+It is one event of IP's log and one native call in the book, which sends nothing. IP hears the
+call from above and, when it refuses the timeout, answers `refused`; both are the stack's own
+setting, which the transports never see. Link, the transports and what passed between the layers
+stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Calls FictionetSpec.Ip.Host IpLayerTop
@@ -16,49 +19,71 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
-    {out : Stack p.R p.MB} {ms : U64} (run : Stack.set_reassembly_timeout_ms before.stack ms = ok out) :
-    ∃ ip owed, IpOwedCalls [⟨.setReassembly ms, before.stack.last_now, before.stack.ip, out.ip⟩]
-        m.owed.ip m.owed.book owed.ip owed.book ∧
-      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget [] ip owed) := by
+    {out : Stack p.R p.MB} {timeout : time.Duration} {answer : Bool}
+    (run : Stack.set_reassembly_timeout before.stack timeout = ok (answer, out)) :
+    ∃ owed, IpOwedCalls [⟨.setReassembly (StackEffect.millis timeout) answer, before.stack.last_now, before.stack.ip,
+        out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
+      PublicLowerReached p { before with stack := out }
+        (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+          (timeoutCalls (StackEffect.millis timeout) answer) owed) := by
   have next := ipNativeUnifiedRel_timeout (before := before.stack) at_.lower.ip run
-  obtain ⟨owed, calls, book⟩ := at_.owed.called (more := [.timed (.set ms)]) (.setReassembly run)
+  obtain ⟨owed, calls, book⟩ := at_.owed.called
+    (more := [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]) (.setReassembly run)
     (.setReassembly run) rfl
-  refine ⟨[.timed (.set ms)], owed, calls, ?_⟩
-  obtain rfl := stack_set_reassembly_timeout run
-  refine ⟨?_, ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩, at_.sources.of_cache_eq rfl rfl, at_.anyIpCopied, at_.medium,
-    at_.marked, at_.deviceMtu, at_.maxTime, at_.timeRead, ?_, book⟩
-  · simp only [PublicModel.configured, List.append_nil]
+  refine ⟨owed, calls, ?_⟩
+  have shape : ∃ t : U64, out = { before.stack with ip := withTimeout before.stack.ip t } := by
+    rcases StackEffect.set_reassembly_timeout_cases run with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+    · exact ⟨_, rfl⟩
+    · exact ⟨before.stack.ip.host.config.reassembly_timeout_ms, rfl⟩
+  obtain ⟨t, rfl⟩ := shape
+  refine ⟨?_, ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩, at_.sources.of_cache_eq rfl rfl,
+    at_.anyIpCopied, at_.medium, at_.marked, at_.deviceMtu, at_.maxTime, at_.timeRead, ?_, book⟩
+  · simp only [PublicModel.lowerWent, List.append_nil]
     rcases at_.lower with staged | aligned
     · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
     · exact .inr ⟨aligned.link, next, aligned.clock⟩
   · have installed := at_.installed
     unfold InstalledRoutesFrom InstalledContextRoutes at installed ⊢
-    simp only [PublicModel.configured] at installed ⊢
+    simp only [PublicModel.lowerWent] at installed ⊢
     exact installed
 
+/-- The call and IP's answer to it are lessons: no transport sees them, and Link is not called. -/
+theorem timeoutCalls_alone (ms : U64) (answer : Bool) : LowerAlone [] (timeoutCalls ms answer) := by
+  cases answer <;> exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+
 theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : Stack p.R p.MB} {ms : U64} (run : Stack.set_reassembly_timeout_ms before.ifaceState.stack ms = ok out)
+    {out : Stack p.R p.MB} {timeout : time.Duration} {answer : Bool}
+    (run : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, out))
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
-    (one : made.IpSteps [⟨.own, [stackCall (.setReassembly ms) before.ifaceState.stack out]⟩]) : made.Steps m := by
-  obtain ⟨ip, owed, calls, lower⟩ := reached.lower.timeout_set run
-  have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
-  have joined := lower.joined linked
-  obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
-  exact ⟨_, configurationSeen [] ip, {
-    follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
-    device := quiet ▸ device, frames := frames
+    (one : made.IpSteps
+      [⟨.own, [stackCall (.setReassembly (StackEffect.millis timeout) answer) before.ifaceState.stack out]⟩]) :
+    made.Steps m := by
+  obtain ⟨owed, calls, lower⟩ := reached.lower.timeout_set run
+  have alone := timeoutCalls_alone (StackEffect.millis timeout) answer
+  have seen := m.lowerWent_follows m.applied m.linkTarget [] []
+    [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+    (timeoutCalls (StackEffect.millis timeout) answer) (owed := owed) ⟨_, calls⟩
+  have shown : PublicObservation.device (lowerSeen p [] []
+      [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+      (timeoutCalls (StackEffect.millis timeout) answer)) = [] := by
+    simp [lowerSeen, PublicObservation.device, List.filterMap_map]
+  exact ⟨_, _, {
+    follows := seen
+    device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own (m.configured_follows _ _ [] ip ⟨_, calls⟩) calls (by exact nofun) rfl rfl rfl List.prefix_rfl⟩
-    bypass := fun _ here => by simp [configurationSeen] at here
-    read := fun _ here => by rw [read] at here; cases here
-    overLimit := fun _ here => by rw [over] at here; cases here }, {
+      .own seen calls (by exact nofun) rfl (alone.units rfl) rfl List.prefix_rfl⟩
+    frames := by simp [lowerSeen, PublicObservation.links, PublicObservation.deviceLinkFrames, linkDeviceFrames,
+      List.filterMap_map]
+    bypass := fun _ here => by simp [lowerSeen] at here
+    read := by simp [lowerSeen, PublicObservation.framesRead, List.filterMap_map]
+    overLimit := by simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map] }, {
     lower, tcp := reached.tcp
     udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
+    crossed := reached.crossed.lowerWent alone lower
     synced := reached.synced }⟩
 
 #print axioms PublicLowerReached.timeout_set
+#print axioms timeoutCalls_alone
 #print axioms PublicReached.timeout_set
 
 end StackGlue.Poll

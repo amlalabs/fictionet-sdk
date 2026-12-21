@@ -66,7 +66,6 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
           owed := q1.owed.filterMap
             (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1) (IpLayerSix.assignedFrom six1 0)) } ∧
       s3 = { s2 with deferred_at := s3.deferred_at, retry := s3.retry } := by
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   have hrun := hrq.runsInit
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
   have hinv2 := IpLayerReconfig.ipInv_reconfig mem c e4 e6 g4 g6 s1 q1 hinv1 six1 haddr hlen v hconf hvgw
@@ -75,11 +74,10 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
   have hgw : GatewayOf c₀ { c with gateway6 := IpLayerSix.gatewayOf six1 } := by
     unfold GatewayOf at hc ⊢
-    show { c with gateway6 := IpLayerSix.gatewayOf six1 } = { c₀ with gateway6 := IpLayerSix.gatewayOf six1 }
-    rw [hc]
-  have hH3 := hostsOf_now hH hgw hinv3.six
+    conv_lhs => rw [hc]
+  have hH3 := hostsOf_now hH hgw hinv3.six hinv3.loopback hinv3.timeout4
   have hstep := step _ ⟨_, by
-    rw [hH3]
+    rw [show H.now { q1 with six := { v with held := v.assigned } } = _ from hH3]
     exact IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
       (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
       (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
@@ -88,7 +86,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hrun3 := runs_start_imp (fun _ h => h.1) hrun3C
   refine ⟨s3, { arrive := run s3 hlower, at_ := ?_, onTime := ?_, rel := ?_ }, lower_progress_shape mem hlower⟩
   · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htime] at ht'; cases ht'
-  · exact onTime_of_runs mem H timed _ e4 _ g4 g6 s s3 l _ q _ hrun hrq.inv hH3 hrun3 hinv3 _
+  · exact onTime_of_runs mem H _ e4 _ g4 g6 s s3 l _ q _ hrun hrq.inv hH3 hrun3 hinv3 _
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htime] at ht'; cases ht')
   · exact
       { aged := by

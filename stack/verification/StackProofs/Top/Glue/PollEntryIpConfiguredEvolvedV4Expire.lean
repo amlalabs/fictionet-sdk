@@ -34,7 +34,6 @@ theorem IpEvolvedInv.with_reasm_filter4
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k, timeout reasmCfg k = timeout (hostOf c e4 e6 g4 g6) k)
     {r1 : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -48,7 +47,7 @@ theorem IpEvolvedInv.with_reasm_filter4
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl
     routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-    slots := .ofConfigured ⟨reasmCfg, hto, hr1⟩
+    reasm := ⟨reasmCfg, hr1⟩
     slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
     dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4

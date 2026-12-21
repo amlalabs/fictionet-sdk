@@ -20,14 +20,14 @@ namespace StackIpTold
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- Inputs omitted from IP's projection to transport: lessons and acquisition. -/
+/-- Inputs omitted from IP's projection to transport: lessons, acquisition and settings. -/
 def ipLessonCall : RfcFormIpReading.IpCall → Bool
-  | .pathTooBig _ | .acquiring _ => true
+  | .pathTooBig _ | .acquiring _ | .loopback _ | .reassemblyTimeout _ => true
   | .maxSizes _ => false
 
-/-- IP's lesson answers: `taken`. -/
+/-- IP's answers to lessons and settings: `taken`, and a refused setting. -/
 def ipLessonAnswer : RfcFormIpReading.IpAnswer → Bool
-  | .taken => true
+  | .taken | .refused => true
   | .sizes _ => false
 
 /-- **IP told `TooBig` keeps its relation read with the lesson events taken

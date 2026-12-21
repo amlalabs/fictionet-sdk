@@ -17,55 +17,37 @@ variable {R MB : Usize}
 
 /-- The native invariant after `any_ip` is set and the owed messages are checked again: no
 other clause reads the setting. -/
-theorem IpNativeEvolvedInv.with_any_ip {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
-    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
-    IpNativeEvolvedInv (times := times) { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
+    IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
-  exact {
-    memLaws := inv.memLaws
-    within := ⟨inv.within.least, inv.within.greatest, inv.within.life6⟩, stored := by show { s.host.config with any_ip := on } = _; rw [inv.stored]
+  exact { inv with
+    cfgEq := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]
     cfgOk := {
-      mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
-      reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
-      addrs4_ok := inv.cfgOk.addrs4_ok, addrs6_ok := inv.cfgOk.addrs6_ok
-      groups4_ok := inv.cfgOk.groups4_ok, groups6_ok := inv.cfgOk.groups6_ok }
+    mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
+    reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
+    addrs4_ok := inv.cfgOk.addrs4_ok, addrs6_ok := inv.cfgOk.addrs6_ok
+    groups4_ok := inv.cfgOk.groups4_ok, groups6_ok := inv.cfgOk.groups6_ok }
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
-    addr4 := inv.addr4, addr6 := inv.addr6
-    groups4Len := inv.groups4Len, groups4Take := inv.groups4Take
-    groups6Len := inv.groups6Len, groups6Take := inv.groups6Take
-    last4 := inv.last4, last4Redir := inv.last4Redir, redirGateway := inv.redirGateway
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
     icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
-    limit := inv.limit, limit4 := inv.limit4, limitLeNow := inv.limitLeNow, nowBelowMax := inv.nowBelowMax
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
-    ident4Valid := inv.ident4Valid, ident4Clock := inv.ident4Clock, ident4Deadline := inv.ident4Deadline
-    sent4Ids := inv.sent4Ids, heldNone := inv.heldNone
-    routes4Len := inv.routes4Len, routes4Take := inv.routes4Take
-    routes6Len := inv.routes6Len, routes6Take := inv.routes6Take
-    expiry6Min := inv.expiry6Min, expiry4Min := inv.expiry4Min, agedLe := inv.agedLe
-    slotsFrozen := inv.slotsFrozen
     ringFrozen := by rw [count]; exact inv.ringFrozen
-    dataRoom := inv.dataRoom, reassemblyData4 := inv.reassemblyData4
-    sound := inv.sound, v4Live := inv.v4Live, pmtu := inv.pmtu
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
       exact ⟨entries, view, estimates, floor, times⟩
-    acquiring4 := inv.acquiring4
-    sixLen := inv.sixLen
-    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩
-    sixValid := inv.sixValid, holdNone := inv.holdNone }
+    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩ }
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
 theorem IpNativeUnifiedAt.any_ip_step
@@ -79,17 +61,17 @@ theorem IpNativeUnifiedAt.any_ip_step
   have whole := atSt.inv.toRoutedInv
   obtain ⟨live4, live6⟩ := whole.live
   have router : liveGateway6 before.ip = c.gateway6 := by
-    show before.ip.host.config.gateway6 = _; rw [whole.stored]
+    show before.ip.host.config.gateway6 = _; rw [whole.cfgEq]
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨kept, fits, _, owes⟩ := stack_set_any_ip_native (on := on) run
-    whole.nativeBounds.toLiveBounds (by rw [whole.stored, atSt.cfgBase])
-    (live4.trans atSt.addrs4Eq.symm) live6 (whole.routes4Take.trans atSt.routes4Eq.symm)
+    whole.nativeBounds.toLiveBounds (by rw [whole.cfgEq]; exact atSt.cfgBase)
+    (stored := st.timeout4) (live4.trans atSt.addrs4Eq.symm) live6 (whole.routes4Take.trans atSt.routes4Eq.symm)
     (whole.routes6Take.trans atSt.routes6Eq.symm) whole.owed whole.paths gateway
     (by rw [router]; exact whole.six) atSt.aged.symm
   have now : out.ip.host.now = before.ip.host.now := by rw [kept.ip]
   have six : out.ip.host.six = before.ip.host.six := by rw [kept.ip]
   have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept.ip]; rfl
-  have inv : IpNativeEvolvedInv (times := st.times) { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
+  have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
     whole.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
       obtain ⟨old, inside, left⟩ := List.mem_filterMap.mp inside
@@ -97,7 +79,7 @@ theorem IpNativeUnifiedAt.any_ip_step
       rw [bytes, tos]
       exact whole.owedWire old inside)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .anyIp on reading)
-    (st' := reading.state c₀ st on) ⟨fits, rfl⟩
+    (st' := reading.state c₀ st on) ⟨fits, rfl⟩ (fun _ _ same => by cases same)
   exact {
     cfgBase := by
       show { c with any_ip := on } = _

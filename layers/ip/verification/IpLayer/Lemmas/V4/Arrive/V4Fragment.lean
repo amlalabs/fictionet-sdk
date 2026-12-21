@@ -256,7 +256,7 @@ theorem v4_fragment_spec
         body := hfr.body }⟩ }⟩
   obtain ⟨atIdx, r0, hslot_post⟩ :=
     v4_slot_for_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key eff s.host.config.reassembly_timeout_ms
-      hinv.reasm hcanon hinv.holdNone hdm_pos hto_eq
+      hinv.reasm hcanon hinv.holdNone hdm_pos (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
   have hslot_for := hslot_post.run
   have hat_le := hslot_post.idx_le
   have hcnt0 := hslot_post.count
@@ -324,9 +324,11 @@ theorem v4_fragment_spec
         zero := match q_base.zero with | some z' => some z' | none => z0 }
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] }
     have hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := fun e he => hunf e (hexp_post.reasm_subset e he)
-    have hcases : Whole.SlotTable4 q k t s.reasm.count.val qr0 := by
+    have hcases : Whole.SlotTable4 (hostOf c e4 e6 g4 g6) q k t s.reasm.count.val qr0 := by
+      have hto_k : timeout (hostOf c e4 e6 g4 g6) (Host.key4 (wire p.val)) =
+          s.host.config.reassembly_timeout_ms.val := by rw [← hkey_eq]; exact hto_eq
       have hc := hqr0_cases
-      rw [hkey_eq, heff_val] at hc
+      rw [hkey_eq, heff_val, ← hto_k] at hc
       exact hc
     have hmem0' : (k, q_base) ∈ qr0 := by
       show (Host.key4 (wire p.val), q_base) ∈ qr0
@@ -336,7 +338,7 @@ theorem v4_fragment_spec
         hinv.heldNone hwf hclean allowed haddr hnwh haligned hunfq hinv.slotsFrozen qr0 q_base hmem0' hcases
         (fun qx hm => by
           have hfr := hkey_fresh qx (by rw [hkey_eq]; exact hm)
-          rw [hkey_eq, heff_val] at hfr; exact hfr)
+          rw [heff_val] at hfr; exact hfr)
     have hstep1 (disjoint : ¬ g.PartialOverlap q_base.fragments) : (¬ ∃ n z', Finished r_new n z') →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q1 :=
       hstep1_un disjoint
@@ -784,7 +786,7 @@ theorem v4_fragment_spec
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
           obtain ⟨r5, ss5, bs4, hkeep⟩ :=
             v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf allowed haddr hhl htl hhl_tl hmf hfo hpr
-              hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq r_new hrnew_z
+              hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl k hkey_eq r_new hrnew_z
               g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
               (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
               hmf_t atIdx r0 r3 ss0 bs0 ss3 bs3
@@ -795,8 +797,7 @@ theorem v4_fragment_spec
               hss3 hbs3 hss3_len hbs3_len
               newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp) hss3_set hbs3_ot
               htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
-              (by rcases hmatch0.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩; exact hab; rw [hgath0] at hab; cases hab)
-              hmatch0.deadlineEq hmatch0.firstEq hmatch0.timeoutEq
+              q_base hmatch0 (fun p hp => by cases p <;> first | exact rfl | (exfalso; revert hp; decide))
           have hstep_z := hkeep.run
           have hwf5 := hkeep.wf
           have hcnt5 := hkeep.count

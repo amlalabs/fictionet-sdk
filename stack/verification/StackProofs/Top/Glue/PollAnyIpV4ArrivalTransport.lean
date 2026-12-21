@@ -22,7 +22,7 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
 /-- The datagram handed up for an address taken in, read at the wider host. -/
-theorem native_datagram_taken {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
+theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     {link : fictionet_interface_packets.LinkCast} {d : U32}
     (named : (takenFor4 s.host (wire p.val)).v4 = some d)

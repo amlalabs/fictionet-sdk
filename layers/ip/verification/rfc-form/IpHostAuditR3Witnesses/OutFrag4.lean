@@ -1,4 +1,5 @@
 import IpHostAuditR3Witnesses.Answer4
+import Ip.Facts.IdentificationUnique
 
 /-! # `Carries4Reply` / `Step.out` IPv4 fragmentation witnesses -/
 
@@ -46,10 +47,10 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
       f1Dg.header.fragmentOffset.toNat = 6 ∧
       Step cfg68 testCh { initState with owed := [errFrag0Frame, errFrag1Frame] }
         (.out 10 errFrag0Frame)
-        { initState with owed := [errFrag1Frame], sent4 := [(10, f0Dg)] } ∧
-      Step cfg68 testCh { initState with owed := [errFrag1Frame], sent4 := [(10, f0Dg)] }
+        { initState with owed := [errFrag1Frame], sent4 := [(10, cfg68.mdl, f0Dg)] } ∧
+      Step cfg68 testCh { initState with owed := [errFrag1Frame], sent4 := [(10, cfg68.mdl, f0Dg)] }
         (.out 11 errFrag1Frame)
-        { initState with owed := [], sent4 := [(10, f0Dg)] } := by
+        { initState with owed := [], sent4 := [(10, cfg68.mdl, f0Dg)] } := by
   cases hmOrig : ipv4Meaning errOrig96 true with
   | none => exfalso; revert hmOrig; unfold errOrig96 errOrigHdr96 errPayload76; decide +kernel
   | some errDg =>
@@ -279,15 +280,8 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte]
             refine ⟨f0Dg, h0MeanFalse, ?_, ?_⟩
-            · simp only [h0Props.2.2.2.2.1, ↓reduceIte]
-              refine ⟨by unfold cfg68 testCfg; decide, fun i j t1 t2 d1 d2 hij hi hj => ?_⟩
-              exfalso
-              cases i with
-              | zero =>
-                cases j with
-                | zero => exact hij rfl
-                | succ j' => simp [initState] at hj
-              | succ i' => simp [initState] at hi
+            · simp only [h0Props.2.2.2.2.1, ↓reduceIte, initState, List.nil_append]
+              exact Ipv4IdentificationUniqueEach.single (by unfold cfg68 testCfg; decide)
             · simp [h0Props.2.2.2.2.1, initState]
         · have hnot6 : decide (errFrag1Frame.bytes.length ≥ 40 ∧
               FictionetSpec.Ip.byteAt errFrag1Frame.bytes 0 / 16 = 6) = false := by
@@ -320,14 +314,7 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
             simp only [Bool.false_eq_true, ↓reduceIte]
             refine ⟨f1Dg, h1MeanFalse, ?_, ?_⟩
             · simp only [h1Props.2.2.2.2.1, Nat.reduceEqDiff, ↓reduceIte, List.append_nil]
-              refine ⟨by unfold cfg68 testCfg; decide, fun i j t1 t2 d1 d2 hij hi hj => ?_⟩
-              exfalso
-              cases i with
-              | zero =>
-                cases j with
-                | zero => exact hij rfl
-                | succ j' => simp at hj
-              | succ i' => simp at hi
+              exact Ipv4IdentificationUniqueEach.single (by unfold cfg68 testCfg; decide)
             · simp only [h1Props.2.2.2.2.1, Nat.reduceEqDiff, ↓reduceIte, List.append_nil]; rfl
 
 /-- Unfragmented 600-byte Echo Reply (exceeding reduced PMTU = 576 on `kOutHP`). -/

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSixFitOps
 import StackProofs.Lemmas.IpLimits
+import StackProofs.Effect.SetLoopback
 
 /-! # A configuration leaves IP's limits on addresses, and the constructor sets both to 4
 
@@ -186,7 +187,8 @@ theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address 
     obtain ⟨looped, loopback, ran⟩ := Library.bind_ok_inv ran
     pop ran; pop ran
     cases (Library.ok_pair_inj ran).1
-    cases Library.ok_inj loopback
+    rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
+    subst loopback
     change stack.ip.host.address_limits = _
     unfold Stack.new at stacked
     pop stacked; pop stacked

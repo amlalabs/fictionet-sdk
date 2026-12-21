@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedPoll
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedDuration
 import IpLayer.Effect.New
 import IpLayer.Effect.HostNew
+import StackProofs.Effect.SetLoopback
 
 /-! # The reassembly timeout over a whole history
 
@@ -185,21 +186,24 @@ theorem StackTimeoutReached.call {changes : List ReassemblyTimeoutChange} {befor
     StackTimeoutReached changes after := ⟨reached.times.step timed.run, timed.clock⟩
 
 theorem StackTimeoutReached.set {changes : List ReassemblyTimeoutChange} {before after : Stack R MB}
-    {ms : U64} (reached : StackTimeoutReached changes before)
-    (ran : Stack.set_reassembly_timeout_ms before ms = ok after) :
-    StackTimeoutReached (changes ++ [⟨before.ip.host.now, ms⟩]) after := by
-  cases Library.ok_inj ran
-  exact ⟨reached.times.set ms, ⟨reached.clock.ip, reached.clock.bound⟩⟩
+    {timeout : time.Duration} {answer : Bool} (reached : StackTimeoutReached changes before)
+    (ran : Stack.set_reassembly_timeout before timeout = ok (answer, after)) :
+    StackTimeoutReached
+      (changes ++ if answer then [⟨before.ip.host.now, StackEffect.millis timeout⟩] else []) after := by
+  rcases StackEffect.set_reassembly_timeout_cases ran with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩
+  · exact ⟨reached.times.set (StackEffect.millis timeout), ⟨reached.clock.ip, reached.clock.bound⟩⟩
+  · simpa using reached
 
-/-- A history: the setter with milliseconds a duration gives, or any call that is `PublicTimed`. The
-list is the settings made, with IP's clock at each. -/
+/-- A history: the setter with a duration, or any call that is `PublicTimed`. The list is the
+settings made, each the duration's whole milliseconds with IP's clock; a refused setting is not
+one. -/
 inductive TimeoutHistory (start : Stack R MB) : List ReassemblyTimeoutChange → Stack R MB → Prop
   | nil : TimeoutHistory start [] start
-  | set {made : List ReassemblyTimeoutChange} {before after : Stack R MB} {ms : U64}
+  | set {made : List ReassemblyTimeoutChange} {before after : Stack R MB} {answer : Bool}
       (rest : TimeoutHistory start made before) (timeout : time.Duration)
-      (value : ms.val = timeout.micros.val / 1000)
-      (ran : Stack.set_reassembly_timeout_ms before ms = ok after) :
-      TimeoutHistory start (made ++ [⟨before.ip.host.now, ms⟩]) after
+      (ran : Stack.set_reassembly_timeout before timeout = ok (answer, after)) :
+      TimeoutHistory start
+        (made ++ if answer then [⟨before.ip.host.now, StackEffect.millis timeout⟩] else []) after
   | call {made : List ReassemblyTimeoutChange} {before after : Stack R MB}
       (rest : TimeoutHistory start made before)
       (timed : StackClockOk before → PublicTimed before after) : TimeoutHistory start made after
@@ -209,18 +213,20 @@ theorem TimeoutHistory.reached {start last : Stack R MB} {changes made : List Re
     StackTimeoutReached (changes ++ made) last := by
   induction history with
   | nil => simpa using from_
-  | set _ _ _ ran ih => rw [← List.append_assoc]; exact ih.set ran
+  | set _ _ ran ih => rw [← List.append_assoc]; exact ih.set ran
   | call _ timed ih => exact ih.call (timed ih.clock)
 
 theorem TimeoutHistory.fits {start last : Stack R MB} {made : List ReassemblyTimeoutChange}
     (history : TimeoutHistory start made last) : ∀ change ∈ made, TimeoutFits change.ms := by
   induction history with
   | nil => simp
-  | set _ _ value _ ih =>
+  | set _ timeout _ ih =>
     intro change member
     rcases List.mem_append.mp member with old | new
     · exact ih change old
-    · rw [List.mem_singleton.mp new]; exact timeoutFits_of_duration value
+    · split at new
+      · rw [List.mem_singleton.mp new]; exact timeoutFits_of_duration (StackEffect.millis_val timeout)
+      · cases new
   | call _ _ ih => exact ih
 
 /-- A new IP: every slot free, no identification, sixty seconds, clock zero. -/
@@ -278,6 +284,7 @@ theorem interface_new_timeout_reached {D : Type} {driver : device.Device D}
     obtain ⟨_, loopback, ran⟩ := Library.bind_ok_inv ran
     pop ran; pop ran
     cases Option.some.inj (Library.ok_pair_inj ran).1
+    rw [StackEffect.set_loopback_eq] at loopback
     cases Library.ok_inj loopback
     have bound : ms ≤ facade.MAX_INSTANT_MS := by
       unfold iface.instant_to_ms time.Instant.total_micros at instant
@@ -329,9 +336,7 @@ theorem interface_history_timeout {D : Type} {driver : device.Device D}
     StackTimeoutReached (⟨0#u64, 60000#u64⟩ :: made) last.stack ∧
       ∃ read : time.Duration,
         read.micros.val = last.stack.ip.host.config.reassembly_timeout_ms.val * 1000 ∧
-        (do let stack ← iface.InterfaceOf.impl.stack last
-            let ms ← Stack.reassembly_timeout_ms stack
-            time.Duration.from_millis ms) = ok read := by
+        Stack.reassembly_timeout last.stack = ok read := by
   have reached := history.reached (interface_new_timeout_reached constructed)
   refine ⟨reached, reached.times.read_returns ?_⟩
   intro change member

@@ -70,7 +70,7 @@ theorem ip_owes_of_fits
 theorem ip_meets_rfc_prepare
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
-    {ct : Whole.State → Prop} (hH : HostsOf H c₀ e4 g4 g6)
+    {ct : Whole.State → Prop}
     {s l h} (now : U64) (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
     let r := Whole.whole H ipChoices
@@ -100,7 +100,6 @@ theorem ip_meets_rfc_prepare
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               Machines.Calls.QuietEnd true m s' (r.Finished (l ++ es)))) := by
   set r := Whole.whole H ipChoices
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -136,6 +135,7 @@ theorem ip_meets_rfc_prepare
   set E := P.ag ++ P.ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ P.es with hE
   obtain ⟨hrun1C, hrun1CH⟩ := runs_append_steps hrunC hHq hruns1
     (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1)
+    (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
   have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
   have hkept1 := kept_step (xs := []) hrun1 hkept
     (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).1)])
@@ -181,7 +181,7 @@ theorem ip_meets_rfc_prepare
         · exact Or.inl h0
       rw [hnow_cons hde', hclk]
   -- The call ends with the learned estimates aged to the clock (`IpRelPre.close`).
-  obtain ⟨E1, q1, hrelA, hatA, honA, hq1eq⟩ := IpRelPre.close (s := P.s') timed hrun
+  obtain ⟨E1, q1, hrelA, hatA, honA, hq1eq⟩ := IpRelPre.close (s := P.s') hrun
     (fun k r hm _ => hinv.sound k r hm)
     { runs := hrun1C, host := hrun1CH, inv := hinv1, v6_entries := hinv6_1, kept := by simpa using hkept1, now_eq := hnow1 }
     hat1 hmove
@@ -235,7 +235,7 @@ theorem ip_meets_rfc_prepare
         have hqr2 := hem.q_reasm_eq
         have hstep2 := hem.step
         have hinv2 := hem.inv
-        obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig)
+        obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
         have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
         have hkept2 := kept_step (xs := [.down (.unit hd.requested out'.val)]) hrun2 (by simpa using hkept1)
           (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
@@ -252,7 +252,7 @@ theorem ip_meets_rfc_prepare
           simp only [r, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
         have hnow_c : s2.host.now.val = r.latest (l ++ E1 ++ [.out t2 f]) := by
           rw [latest_append, latest_singleton_some _ _ t2 rfl, ← hnow1, hnow2, ht2]; omega
-        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s2) timed hrun1
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s2) hrun1
           (fun k r hm _ => hinv1.sound k r hm)
           { runs := hrun2C, host := hrun2CH, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2,
             now_eq := hnow_c } hat_ev
@@ -268,7 +268,7 @@ theorem ip_meets_rfc_prepare
         have hqr2 := hun.q_reasm_eq
         have hstep2 := hun.step
         have hinv2 := hun.inv
-        obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig)
+        obtain ⟨hrun2C, hrun2CH⟩ := runs_snoc_nr hrun1C hHq1 hstep2 (by not_reconfig) (by not_sets_host)
         have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
         have hkept2 := kept_step (xs := [.down (.request hd.requested), .unsent why]) hrun2 (by simpa using hkept1)
           (by simp [Machines.Calls.tookBelow, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipSendRefusalOf_eq])
@@ -286,7 +286,7 @@ theorem ip_meets_rfc_prepare
         refine ⟨s2, [.outUnsent f (sendRefusalOf why)], hunsent_ok,
           ⟨c, e6, hc, q2, { aged := hagedU, runs := hrun2C, host := hrun2CH, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2, now_eq := ?_ }⟩,
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-          onTime_of_runs mem H timed c e4 e6 g4 g6 P.s' s2 (l ++ E1) _ q1 q2 hrun1 hinv1 (by assumption) hrun2 hinv2 _
+          onTime_of_runs mem H c e4 e6 g4 g6 P.s' s2 (l ++ E1) _ q1 q2 hrun1 hinv1 (by assumption) hrun2 hinv2 _
               (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩
         rw [latest_append, latest_singleton_none _ _ rfl, ← hnow1, hnow2]; omega
       · -- `deferred`
@@ -299,8 +299,8 @@ theorem ip_meets_rfc_prepare
     intro ho_none
     refine ⟨fun hrec => ?_,
       fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
-    · have hrec1 := onTime_of_runs mem H timed c e4 e6 g4 g6 s P.s' l E1 q q1 hrun hinv (by assumption) hrun1 hinv1 (r.clock l now) hatA hrec
-      obtain ⟨hlog1, _⟩ := not_overdue_of_recoverable mem H timed c e4 e6 g4 g6 P.s' (l ++ E1) q1 (by assumption) hrun1 hinv1 _ hrec1
+    · have hrec1 := onTime_of_runs mem H c e4 e6 g4 g6 s P.s' l E1 q q1 hrun hinv (by assumption) hrun1 hinv1 (r.clock l now) hatA hrec
+      obtain ⟨hlog1, _⟩ := not_overdue_of_recoverable mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec1
       refine recoverable_of_not_overdue mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 (by assumption) hrun1 hinv1.toIpInv0 hlog1 _ ?_
       intro hov
       obtain ⟨k0, r0, hov⟩ := hov.fields
@@ -318,7 +318,7 @@ theorem ip_meets_rfc_prepare
     show Machines.Calls.QuietEnd true m P.s' _
     by_cases hq1_nil : q1.owed = []
     · exact Or.inl (finished_of_nil (l ++ E1) q1 hrun1
-        (not_overdue_of_recoverable mem H timed c e4 e6 g4 g6 P.s' (l ++ E1) q1 (by assumption) hrun1 hinv1 _ hrec).1 hq1_nil
+        (not_overdue_of_recoverable mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec).1 hq1_nil
         (hw0_max hq1_nil hw_max).1 hinv1.heldNone)
     · -- Owed after a `none`: the layer below deferred it. With no retry the wake
       -- is then not never; with a retry kept for the layer below, the release

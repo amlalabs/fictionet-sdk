@@ -88,7 +88,7 @@ structure PreparePost
   /-- With a deadline due and the clock in range, a slot is freed. -/
   progress : s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
-        (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+        (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
         activeSlots mem s' < activeSlots mem s
   /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`. -/
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -117,7 +117,7 @@ structure PreparePost
             f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
               (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))
   /-- No reassembly left is due at the call's time. -/
-  not_due : ∀ kr ∈ q'.reasm, max (min now.val (U64.max - 1)) s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ q'.reasm, max (min now.val (U64.max - 1)) s.host.now.val < kr.2.deadline
 
 /-- What `Ip.prepare` answers and leaves, with the facts `PreparePost` states about them. -/
 structure PrepareOut
@@ -201,7 +201,7 @@ theorem ip_prepare_out
     refine IpInvFrame.inv_frame hc [.ident4Wake] [] (by ip_frame_same) (by ip_frame_same) ?_
     ip_frame_rest
     case ident4Deadline =>
-      change idWake.val ≤ h0p.now.val + (hostOf c e4 e6 g4 g6).mdl
+      change idWake.val ≤ h0p.now.val + U64.max / 2
       dsimp only [idWake]
       split_ifs
       · exact Nat.zero_le _

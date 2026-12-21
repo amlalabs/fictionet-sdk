@@ -95,7 +95,7 @@ structure PreFacts (H : Whole.Hosts)
 
 /-- The `pre` events of an arrival leave a related state with the same clock, and are on time. -/
 theorem pre_facts
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev} {h : List IpEv}
     (now : U64) (t : Nat)
@@ -104,7 +104,7 @@ theorem pre_facts
     (hkept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow : s.host.now.val = (Whole.whole H ipChoices).latest l)
     (ht : t = max (min now.val (U64.max - 1)) s.host.now.val)
-    (hrun_pre : IpLayerRuns.Runs H ipChoices (l ++ pre) q0) (hH0 : H.now q0.six = hostOf c e4 e6 g4 g6)
+    (hrun_pre : IpLayerRuns.Runs H ipChoices (l ++ pre) q0) (hH0 : H.now q0 = hostOf c e4 e6 g4 g6)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q0)
     (hio : ∀ e ∈ pre,
       (Whole.whole H ipChoices).below e = [] ∧
@@ -132,7 +132,7 @@ theorem pre_facts
     simpa using this
   · unfold Machines.Rfc.clock Machines.callTime; rw [← hn1, ← hnow]
     rcases hnow1 with ⟨_, hn⟩ | ⟨_, hn⟩ <;> (first | (rw [hn]; omega) | rw [hn])
-  · exact onTime_of_runs mem H timed c e4 e6 g4 g6 s s1 l pre q q0 hrun hinv hH0 hrun_pre hinv1 _ hat
+  · exact onTime_of_runs mem H c e4 e6 g4 g6 s s1 l pre q q0 hrun hinv hH0 hrun_pre hinv1 _ hat
 
 /-- The events an arrival logs when it settles the owed queue first (`IpLayerFrontFitting.SettlePre`):
 `outTooBig` at `t`, taking and giving nothing, leaving the clock at `t` when any is made. -/
@@ -141,10 +141,10 @@ private theorem pre_of_settle
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
-    {H : Whole.Hosts} (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    {H : Whole.Hosts} (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : Machines.Rfc.Runs init (Whole.HostStep H ipChoices) l q) :
     Machines.Rfc.Runs init (Whole.HostStep H ipChoices) (l ++ pre) q0 ∧
-    H.now q0.six = hostOf c e4 e6 g4 g6 ∧
+    H.now q0 = hostOf c e4 e6 g4 g6 ∧
     (∀ e ∈ pre,
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -175,6 +175,11 @@ private theorem pre_of_settle
       rcases List.mem_append.mp he with h | h
       · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h; exact hr
       · exact Whole.not_reconfig_of_below_nil (hag e h).1 hr)
+    (fun e he hs => by
+      rw [hpre_eq] at he
+      rcases List.mem_append.mp he with h | h
+      · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h; exact hs
+      · exact Whole.not_setsHost_of_above_nil (hag e h).2.1 hs)
   refine ⟨hrun', hH', hio, ?_, by rw [hq0],
     IpLayerRuns.runs_aged_at hruns (fun e he => Or.inr (hio e he).2.2.2.2)⟩
   by_cases hp : pre = []
@@ -189,10 +194,10 @@ theorem pre_of_arrival4
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
-    {H : Whole.Hosts} (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    {H : Whole.Hosts} (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : Machines.Rfc.Runs init (Whole.HostStep H ipChoices) l q) :
     Machines.Rfc.Runs init (Whole.HostStep H ipChoices) (l ++ pre) q0 ∧
-    H.now q0.six = hostOf c e4 e6 g4 g6 ∧
+    H.now q0 = hostOf c e4 e6 g4 g6 ∧
     (∀ e ∈ pre,
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -211,7 +216,7 @@ theorem pre_of_arrival4
       have hr : ¬ ev0.Reconfig := fun hr => by
         rw [Whole.time_reconfig (H := .fixed (hostOf c e4 e6 g4 g6)) hr] at htm; cases htm
       exact ⟨Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff hr).2 (by rw [hH]; exact hst)),
-        by rw [Whole.step_six hst]; exact hH, fun e he => by
+        by rw [Whole.step_now hst (Whole.not_setsHost_of_above_nil ha)]; exact hH, fun e he => by
         simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩,
         IpLayerRuns.step_aged_at hst (Or.inr htm)⟩
   · obtain ⟨h1, h1', h2, h3, _, h5⟩ := pre_of_settle hpre hH hrun
@@ -248,10 +253,10 @@ theorem pre_of_arrival6
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (heff : eff.val = t)
-    {H : Whole.Hosts} (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    {H : Whole.Hosts} (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : Machines.Rfc.Runs init (Whole.HostStep H ipChoices) l q) :
     Machines.Rfc.Runs init (Whole.HostStep H ipChoices) (l ++ pre) q0 ∧
-    H.now q0.six = hostOf c e4 e6 g4 g6 ∧
+    H.now q0 = hostOf c e4 e6 g4 g6 ∧
     (∀ e ∈ pre,
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
       (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
@@ -266,7 +271,7 @@ theorem pre_of_arrival6
     · have hr : ¬ ev0.Reconfig := fun hr => by
         rw [Whole.time_reconfig (H := .fixed (hostOf c e4 e6 g4 g6)) hr] at htm; cases htm
       exact ⟨Machines.Rfc.Runs.snoc hrun ((Whole.hostStep_iff hr).2 (by rw [hH]; exact hst)),
-        by rw [Whole.step_six hst]; exact hH, fun e he => by
+        by rw [Whole.step_now hst (Whole.not_setsHost_of_above_nil ha)]; exact hH, fun e he => by
         simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, by rw [htm, heff]⟩,
         Or.inr ⟨by simp, by rw [hnow1, heff]⟩, IpLayerRuns.step_aged_at hst (Or.inr (by rw [htm, heff]))⟩
   · obtain ⟨h1, h1', h2, h3, _, h5⟩ := pre_of_settle hpre hH hrun

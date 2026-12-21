@@ -45,10 +45,9 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -61,7 +60,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
     (r_ent : Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp : r_ent.deadline ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (plain4 : c.any_ip = false ∨ r4 = []) :
@@ -71,10 +70,6 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
   let k := keyOf sl.key
   let qr' := q.reasm.filter (fun p => decide (p.1 ≠ k))
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by unfold k keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hev_to : evolvedTimeout c₀ k = timeout (hostOf c e4 e6 g4 g6) k := by
-    obtain ⟨sv, dv, pv, iv, hk⟩ := hk_v4
-    rw [hk]; simp [evolvedTimeout, timeout, hostOf, RfcFormIpReading.ipHostOf, htimeout0]
-  have hexp_ev : r_ent.first + evolvedTimeout c₀ k ≤ eff.val := by rw [hev_to]; exact hexp
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl
   rw [hsl_slot_eq] at hslot_ok
@@ -111,7 +106,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
     have hgath : sl.phase = .Gathering := by cases hp : sl.phase <;> simp [b1, hp] at hb1_t ⊢
     obtain ⟨h1, owe, hto_post⟩ := native_v4_timed_out_ordered (plain4 := plain4) hinv_eff hmtu0 (by simpa [redirOf] using hns)
       hreasm atIdx eff hat ss bs hss hbs hvl hgath (by scalar_tac) hv4 k r_ent hmatch
-    have hinv1 := hto_post.inv.with_reasm_filter4 hto hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
+    have hinv1 := hto_post.inv.with_reasm_filter4 hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
     have hrun_end : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 } := by
       have hto_run : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_post.run
       have hv4' : sl.key.version = .V4 := hv4
@@ -128,7 +123,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
         silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
         step := fun st hhc _ _ hq => by
           subst hq
-          refine ⟨{ st.q with owed := st.q.owed ++ [], reasm := qr' },
+          refine ⟨id, { st.q with owed := st.q.owed ++ [], reasm := qr' },
             (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q (.expireReasm4 eff.val k []) _
           rw [hhc]
@@ -150,10 +145,9 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
         step := fun st hhc hr4 hr6 hq => by
           subst hq hr4 hr6
           show ∃ r0, (k, r0) ∈ st.q.reasm ∧ (∃ sv dv pv iv, k = .v4 sv dv pv iv) ∧
-            r0.first + evolvedTimeout (st.settings c₀) k ≤ eff.val ∧
+            r0.deadline ≤ eff.val ∧
               (¬ ∃ n z, Finished r0 n z) ∧ _ ∧ _
-          have expired : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
-            rwa [← st.timeout_eq, hhc, ← hev_to]
+          have expired : r_ent.deadline ≤ eff.val := hexp
           refine ⟨r_ent, hmem, hk_v4, expired, hunf, ?_, by dsimp only [qr']; rw [hheld_eq]⟩
           rw [hhc]
           rcases hto_post.reply with ⟨rfl, hsil⟩ | hrep
@@ -182,7 +176,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
     have hinv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { q with owed := q.owed ++ [], reasm := qr' } := by
       simpa only [List.append_nil] using
-        hinv_eff.with_reasm_filter4 hto hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
+        hinv_eff.with_reasm_filter4 hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
     have hno_reply : r_ent.zero = none ∨ r_ent.abandoned = true := by
       rcases hmatch.phaseMatch with ⟨hgath, _⟩ | ⟨hab, hrab⟩
       · have hhd0 : sl.head.val = 0 := by
@@ -202,8 +196,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
       silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
       step := fun st hhc hr4 hr6 hq => by
         subst hq hr4 hr6
-        have expired : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
-          rwa [← st.timeout_eq, hhc, ← hev_to]
+        have expired : r_ent.deadline ≤ eff.val := hexp
         exact ⟨r_ent, hmem, hk_v4, expired, hunf, Or.inl ⟨rfl, hno_reply.imp id Or.inl⟩,
           by dsimp only [qr']; rw [hheld_eq]⟩
       inv := hinv1, count := hfree_post.count_eq, data_max := hfree_post.data_max_eq
@@ -221,10 +214,9 @@ theorem ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hClean : IpNativeStaticRoutes4CacheClean r4 s q.paths)
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -237,12 +229,12 @@ theorem ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean
     (r_ent : Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp : r_ent.deadline ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h1 r1 owe ev, NativeOrderedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe ev :=
-  ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv hmtu0 htimeout0 hClean.noStaleRoute4 hto hreasm atIdx eff
+  ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv hmtu0 hClean.noStaleRoute4 hreasm atIdx eff
     heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
 
 /-- Shared ordered postcondition of `Ip.expire_key` on a `.V4` key across all
@@ -273,7 +265,7 @@ structure NativeOrderedExpireKey4Post
   sent4 : q0.sent4 = q.sent4
   paths_eq : q0.paths = q.paths
   redir_eq : redirOf s1.host = redirOf s.host
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
 
 /-- Site 3 (Low-MTU / full-range `Ip.expire_key`) ordered theorem with zero
@@ -285,14 +277,14 @@ theorem expire_key4_native_ordered
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s1 q0 pre, NativeOrderedExpireKey4Post c₀ c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   let mem := ipMem R MB
-  obtain ⟨rCfg, hto, hreasm⟩ := hinv.reasm
+  obtain ⟨rCfg, hreasm⟩ := hinv.reasm
   obtain ⟨ss, bs, idx, hfind⟩ := reasm_find_spec mem rCfg s.reasm q.reasm key hreasm hcanon
   by_cases hlt : idx.val < s.reasm.count.val
   · obtain ⟨hvl, r_ent, hact, hkey, hmemq, hmatch⟩ := hfind.found hlt
@@ -315,7 +307,7 @@ theorem expire_key4_native_ordered
         limit_last := rfl, sent4 := rfl, paths_eq := rfl, redir_eq := rfl
         unexpired := fun r hr => by
           have hq_eq : r = r_ent := pairwise_unique_val hreasm.pairwise hr hmemq; subst hq_eq
-          have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq; rw [hto (keyOf key)] at h2
+          have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq
           have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
             fun h => hnot ⟨hact, h⟩
           omega
@@ -325,9 +317,9 @@ theorem expire_key4_native_ordered
       have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey]; exact hv4
       have hmatch' : SlotMatches rCfg s.reasm.data_max.val bs idx.val (ss.val[idx.val]'hvl')
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by simpa [hkey] using hmatch
-      have hexp_r : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[idx.val]'hvl').key) ≤ eff.val := by
-        have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; rw [hto] at h2; omega
-      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv hmtu0 htimeout0 hns hto hreasm idx eff
+      have hexp_r : r_ent.deadline ≤ eff.val := by
+        have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; omega
+      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv hmtu0 hns hreasm idx eff
         heff_ge heff_lt hlt ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent
         (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hmatch'
       let qr' := q.reasm.filter (fun p => decide (p.1 ≠ keyOf key))
@@ -389,10 +381,9 @@ theorem end_slot4_evolved_ordered
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -405,7 +396,7 @@ theorem end_slot4_evolved_ordered
     (r_ent : Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp : r_ent.deadline ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (plain4 : c.any_ip = false ∨ r4 = []) :
@@ -413,8 +404,8 @@ theorem end_slot4_evolved_ordered
       (keyOf (ss.val[atIdx.val]'hvl).key) h1 r1 owe ev := by
   have h576 : 576 ≤ c.mtu.val := by have hge := hinv.cfgOk.mtu_ge; split at hge <;> omega
   have h96 : 96 ≤ c₀.mtu.val := by rw [← hmtu0]; omega
-  obtain ⟨h1, r1, owe, ev, p⟩ := ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv.toNative hmtu0 htimeout0 hns
-    hto hreasm atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
+  obtain ⟨h1, r1, owe, ev, p⟩ := ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv.toNative hmtu0 hns
+    hreasm atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   exact ⟨h1, r1, owe, ev, {
     run := p.run, ev_kind := p.ev_kind
     step := fun st hhc hr4 hr6 hq =>
@@ -451,7 +442,7 @@ structure EvolvedOrderedExpireKey4Post
   sent4 : q0.sent4 = q.sent4
   paths_eq : q0.paths = q.paths
   redir_eq : redirOf s1.host = redirOf s.host
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
 
 /-- Site 2 (`≥ 576` evolved) `Ip.expire_key` ordered theorem derived directly
@@ -463,7 +454,7 @@ theorem expire_key4_evolved_ordered
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -471,7 +462,7 @@ theorem expire_key4_evolved_ordered
     ∃ s1 q0 pre, EvolvedOrderedExpireKey4Post c₀ c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   have h576 : 576 ≤ c.mtu.val := by have hge := hinv.cfgOk.mtu_ge; split at hge <;> omega
   have h96 : 96 ≤ c₀.mtu.val := by rw [← hmtu0]; omega
-  obtain ⟨s1, q0, pre, p⟩ := expire_key4_native_ordered (plain4 := plain4) hinv.toNative hinv6 hunf hmtu0 htimeout0 hns
+  obtain ⟨s1, q0, pre, p⟩ := expire_key4_native_ordered (plain4 := plain4) hinv.toNative hinv6 hunf hmtu0 hns
     key hcanon hv4 eff heff_ge heff_lt
   refine ⟨s1, q0, pre, {
     run := p.run, inv := p.inv.toEvolved (Or.inl h576), v6_entries := p.v6_entries

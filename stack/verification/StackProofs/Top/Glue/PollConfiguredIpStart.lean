@@ -32,14 +32,16 @@ theorem ipEvolvedRel_of_stack_ip_build
   let hosts := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback [] [] [] []
   have hostsOf : HostsOf hosts config [] g4 g6 := by
-    intro held router
+    intro held router loopback timeout
     exact (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ native.groups4_any native.groups6_any held router).symm
-  obtain ⟨q, initial⟩ := ip_built_rel native (fun _ _ _ => trivial) hostsOf rfl
+  obtain ⟨q, initial⟩ := ip_built_rel native (fun _ _ _ => trivial) hostsOf rfl rfl rfl
   have start : IpRelHosts (ipMem R MB) hosts config [] g4 g6 (fun _ => True)
       { built with host := { built.host with six := { built.host.six with changes := 1#u64 } } }
       [] [] :=
     ⟨config, [], rfl, q, { initial with inv := ipInv_with_changes initial.inv 1#u64 }⟩
-  exact ⟨g4, g6, IpEvolvedRel.of_ipRelHosts hostsOf start⟩
+  refine ⟨g4, g6, IpEvolvedRel.of_ipRelHosts hostsOf rfl rfl ?_ ?_ start (fun _ no => by cases no)⟩
+  · exact congrArg Config.loopback initial.inv.cfgEq
+  · exact congrArg Config.reassembly_timeout_ms initial.inv.cfgEq
 
 /-- The public acquisition call carries the effective IPv4 acquisition bit
 into the evolved model and its boundary history. -/

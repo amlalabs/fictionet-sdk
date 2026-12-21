@@ -51,11 +51,11 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
   obtain ⟨s1, q1, pre, prelude⟩ := atSt.v6_arrival_prelude now admitted
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv.six
+    exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
@@ -157,16 +157,17 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       runs_native_normal_to_routed (configAt prelude.inv) dropsRun (by
         intro event member
         obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
-        simp [Whole.Ev.Reconfig])
+        simp [Whole.Ev.Reconfig]) (by
+        intro event member
+        obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
+        simp [Whole.Ev.SetsHost])
         (by intro event member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; rfl)
     have appendDrops := runs_append_list prelude.run dropped
     have sameTime : ipEvolvedTime c₀ (.normal rejectEvent) = some (callNow now).val :=
       congrArg some (callNow_val now).symm
     have rejected : IpNativeRoutedStep c₀ st2 ev st3 := by
       have hcfg : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-        unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [atSt.addrs4Eq, show q2.six = q1.six by rw [q2Eq]]
-        exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+        exact (IpEvolvedState.hostConfig_of_now (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq])).trans (configAt prelude.inv)
       have takingAt d (same : named = some d) : st2.takes6 (callNow now) d = true ∧
           (hostOf c e4 e6 st.groups4 st.groups6).own6 (natBytes 16 d.val) = false := by
         have hit := taking d same
@@ -184,7 +185,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     have runs : Machines.Rfc.Runs (· = stSh)
         (IpNativeRoutedStep c₀) es { st with q := qa } := by
       rw [show es = ((pre ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
-      refine .snoc (.snoc appendDrops rejected) ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+      refine .snoc (.snoc appendDrops rejected) ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st3.hostConfig c₀) ipChoices q3 _ qa
       rw [configAt inv']
       exact ageStep

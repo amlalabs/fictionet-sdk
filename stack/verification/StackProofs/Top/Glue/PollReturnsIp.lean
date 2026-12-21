@@ -36,7 +36,7 @@ theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ 
   have whole := at_.inv.toRoutedInv
   obtain ⟨entries4, view4, _⟩ := whole.pmtu4
   obtain ⟨entries6, view6, _⟩ := whole.pmtu
-  exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.stored]; exact whole.pmax.payload4,
+  exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,
     ⟨entries4, view4⟩, ⟨entries6, view6⟩⟩
 
 theorem stack_set_any_ip_returns {s : Stack R MB} (reads : IpTablesRead s.ip) (on : Bool) :

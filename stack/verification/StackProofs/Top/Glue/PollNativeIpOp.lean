@@ -1,3 +1,4 @@
+import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Lemmas.HeadlineBridges
@@ -47,7 +48,7 @@ inductive IpOp where
       (routing : fictionet_layer_ip.given.Routing) (accepted : Bool)
   | setAnyIp (on : Bool)
   | setLoopback (on : Bool)
-  | setReassembly (time : U64)
+  | setReassembly (time : U64) (accepted : Bool)
   | join4 (group : U32) (joined : Bool)
   | leave4 (group : U32) (left : Bool)
   | join6 (group : U128) (joined : Bool)
@@ -113,9 +114,9 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp R MB → StackEffe
       IpNativeCall (.setAnyIp on) before.last_now before.ip after.ip
   | setLoopback {before after : Stack R MB} {on} (run : Stack.set_loopback before on = ok after) :
       IpNativeCall (.setLoopback on) before.last_now before.ip after.ip
-  | setReassembly {before after : Stack R MB} {time}
-      (run : Stack.set_reassembly_timeout_ms before time = ok after) :
-      IpNativeCall (.setReassembly time) before.last_now before.ip after.ip
+  | setReassembly {before after : Stack R MB} {timeout accepted}
+      (run : Stack.set_reassembly_timeout before timeout = ok (accepted, after)) :
+      IpNativeCall (.setReassembly (StackEffect.millis timeout) accepted) before.last_now before.ip after.ip
   | join4 {before after : Stack R MB} {group joined} (run : Stack.join_group4 before group = ok (joined, after)) :
       IpNativeCall (.join4 group joined) before.last_now before.ip after.ip
   | leave4 {before after : Stack R MB} {group left} (run : Stack.leave_group4 before group = ok (left, after)) :

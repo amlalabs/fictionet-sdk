@@ -28,11 +28,11 @@ variable {R MB : Usize}
 /-- Static-route black-box wrapper for `v6.send` on `IpEvolvedInv` (or any host
 with live `routes6`), returning `sg6 := selectRoute6 r6 to_ host.now` and the
 exact `V6SendPost` against `{ c with gateway6 := sg6.getD c.gateway6 }`. -/
-theorem v6_send_evolved_3 {times : IpTimes}
+theorem v6_send_evolved_3
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (he6_ne : e6 ≠ [])
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (he6_ne : e6 ≠ [])
     (to_ from_ : U128) (msg : fictionet_proto_ip.icmp.Message) (x : Icmp6Message)
     (d0 d1 d2 : Slice U8) (room : Usize) (hroom : room.val + 48 ≤ c.mtu.val)
     (hmsg_ok : match msg with
@@ -76,9 +76,9 @@ theorem v6_send_evolved_3 {times : IpTimes}
       simpa only [Array.val_to_slice, liveRoutes6] using hinv.routes6Take
     have h0t : h_sh.routes6.to_slice.val.take h_sh.routes6_len.val = [] := rfl
     change Host.next_hop6_at mem s.host to_ s.host.now = Host.next_hop6_at mem h_sh to_ h_sh.now
-    rw [h1, h2, hr6t, h0t, selectRoute6_nil, Option.getD_none, hinv.stored]
+    rw [h1, h2, hr6t, h0t, selectRoute6_nil, Option.getD_none, hinv.cfgEq]
   have hrun := v6_send_shadow_eq mem s.host h_sh h2' to_ from_ msg (Array.make 3#usize [d0, d1, d2]) room
-    hnh rfl (by rw [hinv.stored]) post.send_ok
+    hnh rfl (by rw [hinv.cfgEq]) post.send_ok
   have hroute : ∀ gw, sg6 = some gw → gw ≠ 0#u128 ∧
       LongestPrefixRoute6 (r6.map toSpecRoute6) to_.bv s.host.now.val (some gw.bv) := by
     intro gw hgw
@@ -98,12 +98,12 @@ theorem v6_send_evolved_3 {times : IpTimes}
   | some f => exact { post.outcome with owed_ok := post.outcome.owed_ok }
 
 /-- Static-route black-box wrapper for 3-piece `v6.report` on `IpEvolvedInv`. -/
-theorem v6_report_evolved_3 {times : IpTimes}
+theorem v6_report_evolved_3
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hmono : s.host.limit.last.val / 100 ≤ now.val / 100)
     (inv0 inv1 inv2 : Slice U8) (h40 : 40 ≤ inv0.length) (hv6 : v6Version (wire inv0.val) = 6)
     (hdst_nl : v6Dst (wire inv0.val) ≠ 1)
@@ -187,9 +187,9 @@ theorem v6_report_evolved_3 {times : IpTimes}
       simpa only [Array.val_to_slice, liveRoutes6] using hinv.routes6Take
     change Host.next_hop6_at mem s.host srcU s.host.now = Host.next_hop6_at mem h_sh srcU h_sh.now
     rw [h1, h2, hr6t, show h_sh.routes6.to_slice.val.take h_sh.routes6_len.val = [] from rfl,
-      selectRoute6_nil, Option.getD_none, hinv.stored]
+      selectRoute6_nil, Option.getD_none, hinv.cfgEq]
   have hrun := v6_report_shadow_eq mem s.host h_sh h2' now cast inv0 inv1 inv2 rep
-    rfl rfl rfl rfl (by rw [hinv.stored]) hnh hrep2
+    rfl rfl rfl rfl (by rw [hinv.cfgEq]) hnh hrep2
   have hroute : ∀ gw, sg6 = some gw → gw ≠ 0#u128 ∧
       LongestPrefixRoute6 (r6.map toSpecRoute6) srcU.bv s.host.now.val (some gw.bv) := by
     intro gw hgw
@@ -224,12 +224,12 @@ theorem v6_report_evolved_3 {times : IpTimes}
     exact ⟨h1, h2, h3, h4, h5, hlen1280, howok.1, htos, htc, hdst, howok, hsrca, pk, x, hpk⟩
 
 /-- Single-slice corollary of `v6_report_evolved_3`. -/
-theorem v6_report_evolved {times : IpTimes}
+theorem v6_report_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hmono : s.host.limit.last.val / 100 ≤ now.val / 100)
     (inv0 : Slice U8) (h40 : 40 ≤ inv0.length) (hv6 : v6Version (wire inv0.val) = 6)
     (hdst_nl : v6Dst (wire inv0.val) ≠ 1)

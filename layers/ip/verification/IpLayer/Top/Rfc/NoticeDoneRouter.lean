@@ -87,7 +87,7 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
     have hb : (host2.six.router != p_.router) = true := by simpa using hne
     simp only [hb, ↓reduceIte]
     exact post.run
-  have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q.six).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
+  have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
     rw [hrq.host]; exact hstep.symm
   have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by
     rw [← hq'six, hinv1.six.router]

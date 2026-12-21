@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.time_Duration
+public import FictionetStack.Groups.time_Duration_total_millis
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_OptionsError
@@ -12,7 +13,6 @@ public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
 public import FictionetStack.Groups.sockets_tcp_Settings_NEW
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-public import FictionetStack.Groups.time_Duration_total_millis
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -74,7 +74,7 @@ abbrev IpAt (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
 (`Done`), keeps its clock and its IPv6 table, the RFC host takes exactly the
 notice's event, and IP is related to the RFC state with the notice's owed
 messages dropped and its IPv6 link MTU. -/
-theorem queued_notice_exact {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c : Config}
+theorem queued_notice_exact {H : Whole.Hosts} {c : Config}
     {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {ip : StackIp R MB} {log : List Whole.Ev} {calls : List IpLayerTop.IpEv} {q : Whole.State}
     (hrq : IpAt H c e4 e6 g4 g6 ct ip log calls q) (now : U64) (item : fictionet_layer_link.OwedUp)
@@ -102,7 +102,7 @@ theorem queued_notice_exact {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c :
   | Parameters p =>
     have hsame : p.router = ip.host.six.router := keeps
     obtain ⟨ip', d, shape, -, -⟩ :=
-      IpLayerTop.notice_parameters_same_done (StackEffect.stackMem R MB) H timed hrq now p hsame
+      IpLayerTop.notice_parameters_same_done (StackEffect.stackMem R MB) H hrq now p hsame
     have hq : ({ q with
         owed := q.owed.filter (keepQueuedNotice (.Parameters p))
         linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 (.Parameters p) } : Whole.State) =
@@ -113,13 +113,13 @@ theorem queued_notice_exact {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c :
     exact d.rel
   | Unreachable hop token =>
     obtain ⟨ip', d, shape⟩ :=
-      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H timed hrq now
+      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution := token, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
     refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, ?_⟩
     exact d.rel
   | Unreachable4 hop =>
     obtain ⟨ip', d, shape⟩ :=
-      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H timed hrq now
+      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V4 (core.num.U32.to_be_bytes hop), resolution := 0#u64, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
     refine ⟨ip', _, deliver _ ip' d.arrive, by rw [shape], by rw [shape], rfl, d.at_, d.onTime, ?_⟩
     exact d.rel
@@ -166,7 +166,7 @@ notices and whose IPv6 link MTU is the notices' (`afterNotices`). -/
 theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop} :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
       (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (q : Whole.State),
@@ -230,7 +230,7 @@ theorem drain_link_up_rel_exact {U : Type} (UpperInst : Upper U)
       rw [← drainRetry_step hlen hcap hnd huntold, ← List.append_assoc, hring, List.cons_append]
     rw [hlist] at hkeeps ⊢
     obtain ⟨delivered, ev, del, clock1, six1, hev, at_, onTime, hrel1⟩ :=
-      queued_notice_exact timed hrel now item (hkeeps item List.mem_cons_self)
+      queued_notice_exact hrel now item (hkeeps item List.mem_cons_self)
     let ip1 := { delivered with failed_v6 := 0#u64 }
     let failure := if delivered.failed_v6 = 0#u64 then none else some delivered.failed_v6
     let observed : List IpLayerTop.IpEv := failure.toList.map fun token => Machines.Calls.Ev.failedUp token.val
@@ -271,7 +271,7 @@ invariant bounds the ordinary notice limit (`upward_notices_le_of_inv`). -/
 theorem drain_link_up_rel_exact_of_inv {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u')
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {H : Whole.Hosts} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
     (log : List Whole.Ev) (calls : List IpLayerTop.IpEv) (q : Whole.State)
@@ -291,7 +291,7 @@ theorem drain_link_up_rel_exact_of_inv {U : Type} (UpperInst : Upper U)
       IpAt H c e4 e6 g4 g6 ct ip' (log ++ es) (calls ++ hs)
         (afterNotices c.mtu.val q
           (LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n)) :=
-  drain_link_up_rel_exact UpperInst hupper hfailed timed n l ip upper now log calls q hrel hlen hstart hlnow hnow harp
+  drain_link_up_rel_exact UpperInst hupper hfailed n l ip upper now log calls q hrel hlen hstart hlnow hnow harp
     (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink) hkeeps
 
 end StackDifftest

@@ -15,11 +15,11 @@ variable {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
 variable {ct : Whole.State → Prop} {s held : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 variable {l events : List Whole.Ev} {h : List IpEvWithCompletion}
 
-private theorem readRefusal_ne_acquiring (prior : List IpEv)
+private theorem readRefusal_not_setter (prior : List IpEv)
     (why : fictionet_core.layer.PairRefusal IpLayerUp
       (fictionet_interface_datagrams.PortUnreachable
-        (fictionet_interface_datagrams.Datagram (Slice U8)))) (enabled : Bool) :
-    Whole.FromTransport.setAcquiring4 enabled ≠ ipReading.above (ups prior) (.refusal why) := by
+        (fictionet_interface_datagrams.Datagram (Slice U8)))) :
+    ¬ SetterInput (ipReading.above (ups prior) (.refusal why)) := by
   cases why with
   | Neither up =>
     cases up with
@@ -65,9 +65,10 @@ private theorem replay_held
       obtain ⟨k, ranRefusal, next', extra', ran', reached', atTime', onTime'⟩ := refuse why back
       rw [List.append_assoc, List.append_assoc] at reached'
       have replay' := ipRelWithCompletion_replay live reached' (by
-        intro enabled
-        simp only [List.cons_append, List.nil_append, tookAbove, List.mem_singleton]
-        exact readRefusal_ne_acquiring _ why enabled)
+        intro x member
+        simp only [List.cons_append, List.nil_append, tookAbove, List.mem_singleton] at member
+        subst member
+        exact readRefusal_not_setter _ why)
       refine ⟨k, ranRefusal, next', extra', ran', ?_, ?_, ?_⟩
       · rw [List.append_assoc, List.append_assoc]
         exact replay'
@@ -78,7 +79,6 @@ private theorem replay_held
 
 theorem ipRelWithCompletion_arrive
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct s l h) :
     let m := ipCompletionNativeLayer mem
@@ -98,7 +98,7 @@ theorem ipRelWithCompletion_arrive
         ∃ es, Rel next (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))) := by
   obtain ⟨a, next, ran, hands, result⟩ :=
-    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured timeout).arrive now b live.1
+    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured).arrive now b live.1
   refine ⟨a, next, ran, hands, ?_⟩
   rcases result with ⟨es, related, atTime, onTime, hold, refuse⟩ |
     ⟨done, owes, control, es, related, atTime, onTime⟩
@@ -119,9 +119,10 @@ theorem ipRelWithCompletion_arrive
           (h.filterMap forgetIpUnitEvent ++ [.below b, .up (.record x), .above (.refusal why)]) := by
         simpa only [isUp, answer, List.cons_append, List.nil_append, List.append_assoc] using reached
       have extended := ipRelWithCompletion_replay live reached' (by
-        intro enabled
-        simp only [tookAbove, List.append_nil, List.nil_append, List.mem_singleton]
-        exact readRefusal_ne_acquiring _ why enabled)
+        intro x member
+        simp only [tookAbove, List.append_nil, List.nil_append, List.mem_singleton] at member
+        subst member
+        exact readRefusal_not_setter _ why)
       change IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct after (l ++ (es ++ es'))
         (h ++ [.below b, .up (.record x), .above (.refusal why)]) at extended
       refine ⟨after, es', ranRefusal, ?_, ?_, ?_⟩

@@ -285,6 +285,11 @@ structure HostConfig where
   emtu6 : Nat
   /-- The IPv4 reassembly timeout in milliseconds (RFC 1122 3.3.2). -/
   timeout4 : Nat
+  /-- The IPv4 reassembly timeouts in milliseconds the host takes when a call
+  sets one (`Whole.Ev.setReassemblyTimeout`); it keeps its timeout for any
+  other. RFC 1122 3.3.2: "There MUST be a reassembly timeout", so without a
+  narrower range every positive value. -/
+  timeoutOk : Nat → Bool := fun ms => decide (0 < ms)
   /-- The maximum datagram lifetime (MDL) in milliseconds (RFC 6864 1, 4.3). -/
   mdl : Nat
   /-- TTL and Hop Limit used when a send names none (RFC 1122 3.2.1.7). -/
@@ -1802,12 +1807,15 @@ RFC 791 3.2:
 RFC 815 3:
   We  start  the algorithm when the earliest fragment of the datagram
 -/
-/-- One datagram in reassembly. `first` is when its first fragment arrived; the
-deadline is `first + timeout`. `abandoned` marks an IPv6 packet given up after an
+/-- One datagram in reassembly. `first` is when its first fragment arrived;
+`deadline` is when its timeout runs out, set when it starts from the timeout
+configured then (`first + timeout`), so a timeout set later applies only to
+reassemblies that start after it. `abandoned` marks an IPv6 packet given up after an
 overlap: RFC 5722 4 discards "the entire datagram (and any constituent
 fragments, including those not yet received)". -/
 structure Reassembly where
   first : Nat
+  deadline : Nat
   fragments : List Fragment
   last : Option Nat
   zero : Option Zero
@@ -3948,40 +3956,6 @@ def linkMtuAfter (configured : Nat) (current : Option Nat)
 configured one). -/
 def HostConfig.withLinkMtu6 (cfg : HostConfig) (m : Option Nat) : HostConfig :=
   { cfg with mtu6 := m.getD cfg.mtu6 }
-
-/-! ## Port Unreachable for a datagram a transport hands back (RFC 1122 4.1.3.1)
-
-RFC 1122 4.1.3.1, verbatim:
-
-            If a datagram arrives addressed to a UDP port for which
-            there is no pending LISTEN call, UDP SHOULD send an ICMP
-            Port Unreachable message.
-
-RFC 792, Destination Unreachable Message, verbatim:
-
-        3 = port unreachable;
-
-RFC 4443 3.1, verbatim:
-
-      Code           0 - No route to destination
-                     1 - Communication with destination
-                         administratively prohibited
-                     2 - Beyond scope of source address
-                     3 - Address unreachable
-                     4 - Port unreachable
--/
-
-/-- The report IP makes when a transport hands back
-(`StackBoundary.PortUnreachable`) the datagram IP passed up from the received
-packet `p`, `reportable` saying whether IP may answer that packet with an ICMP
-error at all (RFC 1122 3.2.2; RFC 4443 2.4 (e)): a Destination Unreachable with
-code Port Unreachable, 3 for IPv4 (RFC 792) and 4 for IPv6 (RFC 4443 3.1),
-quoting `p`. IP builds the message from it (`errorMessage`). A packet IP may
-not answer gets no report. -/
-def portUnreachableReport (ipv6 : Bool) (p : List UInt8) (reportable : Bool) : Option Report :=
-  if reportable then
-    some ⟨ipv6, if ipv6 then 1 else 3, if ipv6 then 4 else 3, 0, p⟩
-  else none
 
 end FictionetSpec.Ip.Host
 

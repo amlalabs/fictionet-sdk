@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
@@ -91,7 +92,10 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     rw [Std.bind_ok] at ran
     cases Library.ok_inj ran
     exact .untouched ⟨rfl, rfl, rfl⟩
-  | setReassemblyTimeout _ _ ran => refine ⟨_, ?_, rfl⟩; cases Library.ok_inj ran; exact .untouched (.refl _)
+  | setReassemblyTimeout _ _ _ ran =>
+    refine ⟨_, ?_, rfl⟩
+    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
+      exact .untouched (.refl _)
   | setHardwareAddr _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     obtain ⟨_, rfl⟩ := stack_set_hardware_addr_frame ran

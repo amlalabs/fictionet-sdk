@@ -39,7 +39,7 @@ theorem SendSource6.held_of_nil {src : U128} (may : SendSource6 c e6 [] clock rq
   may.imp id fun ⟨set, from_⟩ => ⟨set, from_.resolve_right (by simp [takenSender6_nil])⟩
 
 /-- What the host only takes in and sends from, read off its own answers. -/
-theorem IpNativeEvolvedInv.takenSender6_run {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (src : U128) :
+theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U128) :
     ∃ takes holds, v6.Host.any_ip_ours6 (ipMem R MB) s.host src = ok takes ∧
       Host.holds6 (ipMem R MB) s.host src = ok holds ∧
       holds = e6.any (fun cidr => cidr.address == src) ∧
@@ -49,7 +49,7 @@ theorem IpNativeEvolvedInv.takenSender6_run {times : IpTimes} (inv : IpNativeEvo
   obtain ⟨addrs6, read6, fits6, taken⟩ := inv.addr6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   have reads := ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6)
-  have config : (ipAdmissionView s.host).config = { c with reassembly_timeout_ms := times.stored } := inv.stored
+  have config : (ipAdmissionView s.host).config = c := inv.cfgEq
   have held : (ipAdmissionView s.host).addresses6 = e6 := by simpa [ipAdmissionView] using taken
   have rows : (ipAdmissionView s.host).routes6 = r6 := inv.routes6Take
   have holds : (ipAdmissionView s.host).holds6 =
@@ -63,7 +63,7 @@ theorem IpNativeEvolvedInv.takenSender6_run {times : IpTimes} (inv : IpNativeEvo
     rfl
 
 /-- A route for a send comes from such a source: the last-route cache names held sources only. -/
-theorem IpNativeEvolvedInv.sendSource6_of_pick {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.sendSource6_of_pick (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {src : U128}
     {hop : Option addresses.Address}
     (pick : IpEffect.Pick6 (ipMem R MB) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop)) :
@@ -96,7 +96,7 @@ theorem IpNativeEvolvedInv.sendSource6_of_pick {times : IpTimes} (inv : IpNative
       exact .inr is
 
 /-- From such a source `route6_for` answers the cached hop or that of the route table. -/
-theorem IpNativeEvolvedInv.pick6_of_sendSource {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.pick6_of_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {src : U128}
     (may : SendSource6 c e6 r6 s.host.now rq src) {hop : Option addresses.Address}
     (route : Host.next_hop6 (ipMem R MB) s.host (core.num.U128.from_be_bytes da) = ok hop)
@@ -119,7 +119,7 @@ theorem IpNativeEvolvedInv.pick6_of_sendSource {times : IpTimes} (inv : IpNative
       | false => cases is
 
 /-- From any other source the header waits: a notice of the link may still bring the address. -/
-theorem IpNativeEvolvedInv.later6_of_not_sendSource {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {src dst : U128} (set : src ≠ 0#u128) (not : ¬ SendSource6 c e6 r6 s.host.now rq src) :
     IpEffect.Pick6 (ipMem R MB) s.host rq src dst (.Err .Later) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src

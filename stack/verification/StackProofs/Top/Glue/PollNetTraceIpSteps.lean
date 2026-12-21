@@ -31,7 +31,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
       fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs = ok routing ∧
       steps = own (.configure v4 n4 v6 n6 routing answer)
   | .setAnyIp on .. => steps = own (.setAnyIp on)
-  | .setReassemblyTimeout ms .. => steps = own (.setReassembly ms)
+  | .setReassemblyTimeout timeout answer .. => steps = own (.setReassembly (StackEffect.millis timeout) answer)
   | .joinGroup4 group answer .. => steps = own (.join4 group answer)
   | .joinGroup6 group answer .. => steps = own (.join6 group answer)
   | .leaveGroup4 group answer .. => steps = own (.leave4 group answer)

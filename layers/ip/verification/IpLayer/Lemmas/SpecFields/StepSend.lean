@@ -20,7 +20,7 @@ namespace FictionetSpec.Ip.Host.Whole
 open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
   Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
   Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  icmp4Meaning Ipv4IdentificationUniqueEach Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
 /-- The facts of a `send4` step (RFC 791 3.2, RFC 1122 3.3, RFC 6864), by name. -/
@@ -33,13 +33,13 @@ structure StepSend4Facts (cfg : HostConfig) (q : State) (now clockMs : Nat) (req
   result_up : SendResultUp4 cfg q.paths clockMs req r u
   ident_unique :
     let added := match (generalizing := false) r with
-      | .sent _ (d0 :: _) => [(now, d0)]
+      | .sent _ (d0 :: _) => [(now, cfg.mdl, d0)]
       | _ => []
     let sent4' := q.sent4 ++ added
-    Ipv4IdentificationUnique cfg.mdl sent4'
+    Ipv4IdentificationUniqueEach sent4'
   state_eq :
     let added := match (generalizing := false) r with
-      | .sent _ (d0 :: _) => [(now, d0)]
+      | .sent _ (d0 :: _) => [(now, cfg.mdl, d0)]
       | _ => []
     let sent4' := q.sent4 ++ added
     q' = { q with paths := paths, sent4 := sent4' }
@@ -101,7 +101,7 @@ structure StepSend4RefusedFacts (cfg : HostConfig) (q : State) (now clockMs : Na
     let req := req.send payload
     SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req .refused q.paths ∧
     SendResultUp4 cfg q.paths clockMs req .refused (.refused why)
-  ident_unique : Ipv4IdentificationUnique cfg.mdl q.sent4
+  ident_unique : Ipv4IdentificationUniqueEach q.sent4
   state_eq : q' = q
 
 /-- `Step` on `.send4Refused`, read by name. -/
@@ -259,9 +259,9 @@ structure StepOutFacts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)
                     sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
     else
       ∃ d, ipv4Meaning f.bytes false ch.timestampOption = some d ∧
-        let added := if d.header.fragmentOffset.toNat = 0 then [(now, d)] else []
+        let added := if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []
         let sent4' := q.sent4 ++ added
-        Ipv4IdentificationUnique cfg.mdl sent4' ∧
+        Ipv4IdentificationUniqueEach sent4' ∧
         q' = { q with owed := rest, paths := paths, sent4 := sent4' }
 
 /-- `Step` on `.out`, read by name. -/

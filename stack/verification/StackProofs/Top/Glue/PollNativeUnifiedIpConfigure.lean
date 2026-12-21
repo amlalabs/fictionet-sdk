@@ -59,7 +59,7 @@ theorem IpNativeUnifiedAt.commit_step
       routes4 := change.routes4, routes6 := change.routes6
       q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.commit change)]) after := .snoc atSt.runs ⟨⟨fits, rfl⟩, rfl⟩
+      (l ++ [.evolved (.commit change)]) after := .snoc atSt.runs ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.commit change)]) after :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs

@@ -43,9 +43,9 @@ theorem IpNativeUnifiedAt.wrap_v4
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q = _
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
     rwa [host_header_for_sixLim]
@@ -59,7 +59,7 @@ theorem IpNativeUnifiedAt.wrap_v4
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let q₁ : Whole.State := { shadow.q with
     paths := persistentPathsAfterWrap4 shadow.q.paths (redirOf s.host) (redirOf sSh'.host)
-    sent4 := shadow.q.sent4 ++ [(sSh'.host.now.val, dg)] }
+    sent4 := shadow.q.sent4 ++ [(sSh'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
   let afterWrap : IpEvolvedState := { st with q := q₁ }
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap4
@@ -74,7 +74,7 @@ theorem IpNativeUnifiedAt.wrap_v4
   let ageEv : IpNativeRoutedEv := .evolved (.normal (.age sSh'.host.now.val k4 k6))
   let es : List IpNativeRoutedEv := [ev, ageEv]
   have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
-    refine ⟨⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+    refine ⟨⟨id, q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (shadow.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [shadowConfig]
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by

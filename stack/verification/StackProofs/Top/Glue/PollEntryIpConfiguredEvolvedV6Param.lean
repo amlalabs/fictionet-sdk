@@ -28,13 +28,13 @@ variable {R MB : Usize}
 
 /-- `v6.parameter` on `IpEvolvedInv` for a packet that the host `wide` accepts. The report goes from
 an address held, whatever more `wide` counts as its own. -/
-theorem v6_parameter_from {times : IpTimes}
+theorem v6_parameter_from
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hnow_eq : now.val = s.host.now.val)
     (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
     {wide : HostConfig} (haddr : Addressed6 wide (wire p.val))
@@ -51,7 +51,7 @@ theorem v6_parameter_from {times : IpTimes}
             LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
           TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
             (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-          IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
         (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
   let mem := StackEffect.Tx.ipMem R MB
   let a : Ipv6Arrival := ⟨wire p.val, IpLayerV4.castOf cast != .unicast, false, false⟩
@@ -195,7 +195,7 @@ theorem v6_parameter_from {times : IpTimes}
               (∀ gw, sg6' = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
               TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6') ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-              IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h'_ } q') ∨
+              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h'_ } q') ∨
             (h'_ = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro h' sg6 hroute hpar hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim' hwhy
       have herr' : Ipv6HasError (protocolConfig6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6)) (wire p.val) err := herr
@@ -226,7 +226,7 @@ theorem v6_parameter_from {times : IpTimes}
               (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
               TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
-              IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+              IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
             (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro hncar hpar_eq
       obtain ⟨h', owe, hrep_ok, hcore', hr4', hr6', hl6u', hlast, howes', hcnt', hsz', hlim', hroute, hpost⟩ :=

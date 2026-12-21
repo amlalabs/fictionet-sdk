@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import IpLayer.Top.Given.Total
@@ -20,15 +21,17 @@ theorem PublicAsk.setReceiveLimit_returns (limit : Usize) :
   simp only [Std.bind_ok]
   exact ⟨_, rfl⟩
 
-theorem PublicAsk.setReassemblyTimeout_returns (ms : U64) :
-    (PublicAsk.setReassemblyTimeout ms : PublicAsk p).Returns before := ⟨_, rfl⟩
+theorem PublicAsk.setReassemblyTimeout_returns (timeout : time.Duration) :
+    (PublicAsk.setReassemblyTimeout timeout : PublicAsk p).Returns before :=
+  StackEffect.set_reassembly_timeout_returns _ _
 
 theorem PublicAsk.readMedium_returns : (PublicAsk.readMedium : PublicAsk p).Returns before := ⟨_, rfl⟩
 
 theorem PublicAsk.readReceiveLimit_returns : (PublicAsk.readReceiveLimit : PublicAsk p).Returns before := ⟨_, rfl⟩
 
 theorem PublicAsk.readReassemblyTimeout_returns : (PublicAsk.readReassemblyTimeout : PublicAsk p).Returns before :=
-  ⟨_, rfl⟩
+  let ⟨read, run, _⟩ := StackEffect.reassembly_timeout_eq before.ifaceState.stack
+  ⟨read, run⟩
 
 theorem PublicAsk.readAnyIp_returns : (PublicAsk.readAnyIp : PublicAsk p).Returns before := ⟨_, rfl⟩
 

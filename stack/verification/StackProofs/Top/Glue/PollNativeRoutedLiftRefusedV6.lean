@@ -66,12 +66,12 @@ theorem v6_refused_clearV4
 
 /-- The actual IPv6 datagram refusal preserves the routed path table and
 retains an exact native optional ICMPv6 error frame. -/
-theorem native_v6_refused_routed_taking {times : IpTimes}
+theorem native_v6_refused_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (reason : Refused)
     (accepted : ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) pr pos)
@@ -85,13 +85,13 @@ theorem native_v6_refused_routed_taking {times : IpTimes}
       TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
   intro handback
   by_cases normalMtu : 576 ≤ c.mtu.val
   · let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
     let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-    have origV6 : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
+    have origV6 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
       inv.toEvolvedV6Only.toEvolved (Or.inl normalMtu)
     obtain ⟨native, owe, sg6, qV6', post⟩ :=
       v6_refused_taking sV6 qV6 now fits cast p reason origV6 clock accepted limit
@@ -120,35 +120,19 @@ theorem native_v6_refused_routed_taking {times : IpTimes}
           exact noHop ⟨hop, (firstHop_v6_filter_iff (st := q.paths) (by rfl)).mpr found⟩
     have checked := post.inv
     rw [qV6Eq] at checked
-    have kept : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
-      memLaws := checked.memLaws, within := checked.within, stored := checked.stored, cfgOk := inv.cfgOk
-      pmax := checked.pmax.frame rfl rfl rfl, addr4 := checked.addr4, addr6 := checked.addr6
-      groups4Len := checked.groups4Len, groups4Take := checked.groups4Take
-      groups6Len := checked.groups6Len, groups6Take := checked.groups6Take
-      last4 := inv.last4, last4Redir := inv.last4Redir
+    have kept : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next := { checked with
+      cfgOk := inv.cfgOk
+      pmax := checked.pmax.frame rfl rfl rfl
+      last4 := inv.last4
+      last4Redir := inv.last4Redir
       redirGateway := fun hset => by
         change s.host.redirect4_set = true at hset
         change bcastHop4 e4 native.redirect4_gw = false
         rw [core.redirect4_gw]; exact inv.redirGateway hset
       routeCache := {
-        last4_empty := inv.routeCache.last4_empty
-        last6_valid := checked.routeCache.last6_valid }
-      slots := checked.slots, owed := checked.owed
-      icmpCountHalf := checked.icmpCountHalf, icmpSizeMtu := checked.icmpSizeMtu, icmpSizeMax := checked.icmpSizeMax
-      owedWire := checked.owedWire, limit := checked.limit, limit4 := checked.limit4
-      limitLeNow := checked.limitLeNow, nowBelowMax := checked.nowBelowMax
-      paths := by rw [redir]; simpa [next, Whole.State.owe] using inv.paths
-      ident4Valid := checked.ident4Valid, ident4Clock := checked.ident4Clock
-      ident4Deadline := checked.ident4Deadline, sent4Ids := checked.sent4Ids
-      heldNone := checked.heldNone
-      routes4Len := checked.routes4Len, routes4Take := checked.routes4Take
-      routes6Len := checked.routes6Len, routes6Take := checked.routes6Take
-      expiry6Min := checked.expiry6Min, expiry4Min := checked.expiry4Min, agedLe := checked.agedLe
-      slotsFrozen := checked.slotsFrozen, ringFrozen := checked.ringFrozen
-      dataRoom := checked.dataRoom, reassemblyData4 := checked.reassemblyData4
-      sound := checked.sound, v4Live := checked.v4Live
-      pmtu := checked.pmtu, pmtu4 := checked.pmtu4, acquiring4 := checked.acquiring4
-      sixLen := checked.sixLen, six := checked.six, sixValid := checked.sixValid, holdNone := checked.holdNone }
+      last4_empty := inv.routeCache.last4_empty
+      last6_valid := checked.routeCache.last6_valid }
+      paths := by rw [redir]; simpa [next, Whole.State.owe] using inv.paths }
     refine ⟨host', owe, sg6, v6_refused_clearV4 s.host native now cast p reason post.refused_ok, ?_, step, kept, core.now, redir⟩
     intro gw selected
     simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
@@ -189,11 +173,11 @@ theorem native_v6_refused_routed_taking {times : IpTimes}
     exact inv
 
 /-- The same with nothing taken in. -/
-theorem native_v6_refused_routed_readbacks {times : IpTimes}
+theorem native_v6_refused_routed_readbacks
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (reason : Refused)
     (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos)
@@ -206,7 +190,7 @@ theorem native_v6_refused_routed_readbacks {times : IpTimes}
       let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
       Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
   have law := native_v6_refused_routed_taking (TakenAddress.fits6_none e6) inv now clock cast p reason
     (by rw [hostConfigTaking_none]; exact accepted) limit
@@ -214,11 +198,11 @@ theorem native_v6_refused_routed_readbacks {times : IpTimes}
 
 /-- The actual IPv6 datagram refusal preserves the routed path table and
 retains an exact native optional ICMPv6 error frame. -/
-theorem native_v6_refused_routed {times : IpTimes}
+theorem native_v6_refused_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (reason : Refused)
     (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos)
@@ -231,7 +215,7 @@ theorem native_v6_refused_routed {times : IpTimes}
       let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
       Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now := by
   obtain ⟨host', owe, sg6, call, route, step, inv', clock', _⟩ :=
     native_v6_refused_routed_readbacks inv now clock cast p reason accepted limit
@@ -301,8 +285,8 @@ theorem ipNativeRoutedAt_refused_v6_datagram
   have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [evr]) st0 := by
     refine atSt.runs.snoc ?_
-    refine ⟨?_, rfl⟩
-    refine ⟨by simp [wholeEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible), ?_, q0, ?_, rfl⟩
+    refine ⟨?_, IpEvolvedEv.noEnd4 rfl⟩
+    refine ⟨by simp [wholeEv, Whole.Ev.SetsHost], by simp [wholeEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible), ?_, q0, ?_, rfl⟩
     · intro gw selected
       rw [atSt.routes6Eq]
       exact route gw selected
@@ -311,13 +295,13 @@ theorem ipNativeRoutedAt_refused_v6_datagram
   have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv'.six
+    exact hostsOfConfig_now atSt.cfgBase inv'.six inv'.loopback inv'.timeout4
   have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [evr, eva]) { st with q := qa } := by
     rw [show l ++ [evr, eva] = (l ++ [evr]) ++ [eva] by simp]
-    exact .snoc hRunsR ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsR ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA), rfl⟩, rfl⟩
+      rw [hHost0]; exact hStepA), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have hRunInitR : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evr, eva]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [evr, eva]) (h ++ [.above (.refusal why)]) :=

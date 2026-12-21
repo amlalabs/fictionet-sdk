@@ -27,9 +27,9 @@ theorem frag6_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
     (qr0 : List (Key × Reassembly)) (q_base : Reassembly)
     (hmem0 : (Key.v6 (source6 p) (destination6 p) (fragId p position), q_base) ∈ qr0)
     (hq_nab : q_base.abandoned = false)
-    (hcases : SlotTable4 q (Key.v6 (source6 p) (destination6 p) (fragId p position)) t cnt qr0)
+    (hcases : SlotTable4 cfg q (Key.v6 (source6 p) (destination6 p) (fragId p position)) t cnt qr0)
     (hlive : ∀ qx, (Key.v6 (source6 p) (destination6 p) (fragId p position), qx) ∈ q.reasm →
-      t < qx.first + timeout cfg (Key.v6 (source6 p) (destination6 p) (fragId p position))) :
+      t < qx.deadline) :
     let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
     let g := piece6 p (limit6 p) position
     let z0 := zeroIf6 cfg p (limit6 p) position field group g
@@ -44,7 +44,7 @@ theorem frag6_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
       (∀ e ∈ q.reasm.filter (fun e => decide (e.1 ≠ kr)), e.1 ≠ k) ∧
       (∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ q.reasm.filter (fun e => decide (e.1 ≠ kr)))) ∧
       ((k, q_base) ∈ q.reasm ∨
-        q_base = { first := t, fragments := [], last := none, zero := none, abandoned := false }) ∧
+        q_base = { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false }) ∧
       ((∃ qx, (k, qx) ∈ q.reasm) → ev0 = .frag6 t p group position field ∧ kr = k ∧ qr0 = q.reasm) ∧
       ((¬ ∃ n z, Finished r_next n z) →
         Step cfg ch q ev0 { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_next)] }) ∧
@@ -59,7 +59,7 @@ theorem frag6_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
   rcases hcases with ⟨rfl, _, _, _⟩ | ⟨hfresh, rfl⟩ | ⟨hfresh, hle, kv, rv, hkv, hmin, rfl⟩
   · -- The datagram's reassembly is kept.
     have hbase : (k, q_base) ∈ q.reasm := hmem0
-    have hentry : (∃ r, (k, r) ∈ q.reasm ∧ t < r.first + timeout cfg k ∧
+    have hentry : (∃ r, (k, r) ∈ q.reasm ∧ t < r.deadline ∧
         let bad := r.abandoned = true ∨
           ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
         (bad ∧ r_next = { r with abandoned := true }) ∨
@@ -85,13 +85,13 @@ theorem frag6_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
     · exact ⟨hheld, hwf, haddr, hwalk, hqueue, r_next, Or.inr hentry, Or.inl ⟨hun, rfl⟩⟩
     · exact ⟨hheld, hwf, haddr, hwalk, hqueue, r_next, Or.inr hentry, Or.inr ⟨hfin, rfl⟩⟩
   · -- A new reassembly, in a free slot.
-    have hq_base : q_base = { first := t, fragments := [], last := none, zero := none, abandoned := false } := by
+    have hq_base : q_base = { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false } := by
       rcases List.mem_append.mp hmem0 with hm | hm
       · exact absurd hm (hfresh q_base)
       · simpa using hm
     subst hq_base
     have hno_ov : ¬ hasOv := by rintro ⟨_, hm, _⟩; cases hm
-    have hentry : r_next = { first := t, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
+    have hentry : r_next = { first := t, deadline := t + timeout cfg k, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
       simp only [r_next, hno_ov, ↓reduceIte, r_new, List.nil_append]
     refine ⟨.frag6 t p group position field, k, Or.inl rfl, hne_self, ?_, Or.inr rfl,
       fun ⟨qx, hqx⟩ => absurd hqx (hfresh qx), fun hun => ?_, fun hfin => ?_⟩
@@ -105,13 +105,13 @@ theorem frag6_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
     · exact ⟨hheld, hwf, haddr, hwalk, hqueue, r_next, Or.inl ⟨hfresh, hentry⟩, Or.inl ⟨hun, rfl⟩⟩
     · exact ⟨hheld, hwf, haddr, hwalk, hqueue, r_next, Or.inl ⟨hfresh, hentry⟩, Or.inr ⟨hfin, rfl⟩⟩
   · -- A new reassembly, in the slot of `kv`, begun earliest.
-    have hq_base : q_base = { first := t, fragments := [], last := none, zero := none, abandoned := false } := by
+    have hq_base : q_base = { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false } := by
       rcases List.mem_append.mp hmem0 with hm | hm
       · exact absurd (List.mem_filter.mp hm).1 (hfresh q_base)
       · simpa using hm
     subst hq_base
     have hno_ov : ¬ hasOv := by rintro ⟨_, hm, _⟩; cases hm
-    have hentry : r_next = { first := t, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
+    have hentry : r_next = { first := t, deadline := t + timeout cfg k, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
       simp only [r_next, hno_ov, ↓reduceIte, r_new, List.nil_append]
     have hcond : EvictCond q k kv :=
       ⟨hfresh, by rw [hslots]; exact hle, ⟨rv, hkv, hunf _ hkv, fun e he _ => hmin e he⟩⟩

@@ -20,12 +20,12 @@ variable {R MB : Usize}
 
 /-- An IPv4 header refused for its route or its size is one routed refusal under
 the row the host selected, at any event clock. -/
-theorem ipNativeRoutedInv_header_never4_selected {times : IpTimes}
+theorem ipNativeRoutedInv_header_never4_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
@@ -82,12 +82,12 @@ theorem ipNativeRoutedInv_header_never4_selected {times : IpTimes}
 /-- Every IPv4 header the host refuses before a frame is one untimed refused
 event on the same state: the request from above and the native refusal up. Only
 `Arguments`, `NoRoute` and `TooLarge` occur. -/
-theorem ipNativeRoutedInv_header_never4_event {times : IpTimes}
+theorem ipNativeRoutedInv_header_never4_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
@@ -111,7 +111,7 @@ theorem ipNativeRoutedInv_header_never4_event {times : IpTimes}
           ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length ⟨dg, sendable.1⟩⟩,
             Or.inl ⟨rfl, invalid pay length⟩⟩, inv.sent4Ids.unique, rfl⟩
       exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [host]; exact step), rfl⟩,
         by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩

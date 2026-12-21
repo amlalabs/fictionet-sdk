@@ -37,7 +37,7 @@ structure ExpireKey4RoutedPost
       (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
         ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val) ∧
       s1.host.now = eff)
-  inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 s1 q0
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
   count : s1.reasm.count = s.reasm.count
   data_max : s1.reasm.data_max = s.reasm.data_max
@@ -49,7 +49,7 @@ structure ExpireKey4RoutedPost
   aged_eq : q0.aged = st.q.aged
   paths_eq : q0.paths = st.q.paths
   redir_eq : redirOf s1.host = redirOf s.host
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + st.lifetime (keyOf key) r.first
+  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ st.q.reasm
 
 /-- Native `Ip.expire_key` on any `.V4` key in `IpNativeRoutedInv` across all
@@ -61,7 +61,7 @@ theorem expire_key4_routed
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hmtu0 : c.mtu = c₀.mtu)
@@ -70,7 +70,7 @@ theorem expire_key4_routed
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q0 pre, ExpireKey4RoutedPost c₀ c e4 e6 r4 r6 g4 g6 s st key eff s1 q0 pre := by
   let mem := ipMem R MB
-  obtain ⟨rCfg, life, hto, hreasm⟩ := hinv.slots
+  obtain ⟨rCfg, hreasm⟩ := hinv.reasm
   obtain ⟨ss, bs, idx, hfind⟩ := reasm_find_spec mem rCfg s.reasm st.q.reasm key hreasm hcanon
   by_cases hlt : idx.val < s.reasm.count.val
   · obtain ⟨hvl, r_ent, hact, hkey, hmemq, hmatch⟩ := hfind.found hlt
@@ -93,7 +93,7 @@ theorem expire_key4_routed
         limit_last := rfl, sent4 := rfl, aged_eq := rfl, paths_eq := rfl, redir_eq := rfl
         unexpired := fun r hr => by
           have hq_eq : r = r_ent := pairwise_unique_val hreasm.pairwise hr hmemq; subst hq_eq
-          have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq; rw [hto _ _ hmemq] at h2; change _ = st.lifetime _ _ at h2
+          have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq
           have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
             fun h => hnot ⟨hact, h⟩
           omega
@@ -101,14 +101,13 @@ theorem expire_key4_routed
     | true =>
       obtain ⟨hsl_act, hdead_le⟩ := hexp.expired_iff.mp rfl
       have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey]; exact hv4
-      have hmatch' : SlotMatches (life := life) rCfg s.reasm.data_max.val bs idx.val (ss.val[idx.val]'hvl')
+      have hmatch' : SlotMatches rCfg s.reasm.data_max.val bs idx.val (ss.val[idx.val]'hvl')
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by simpa [hkey] using hmatch
-      have hexp_r : r_ent.first + st.lifetime (keyOf (ss.val[idx.val]'hvl').key) r_ent.first ≤ eff.val := by
-        have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; rw [hto _ r_ent (by rw [hkey]; exact hmemq)] at h2
-        change _ = st.lifetime _ _ at h2; omega
+      have hexp_r : r_ent.deadline ≤ eff.val := by
+        have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; omega
       obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hmtu0 hAny hA4 hR4Eq hR6Eq hinv hns idx eff heff_ge heff_lt
         hlt ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent
-        (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hto hreasm hmatch'
+        (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hreasm hmatch'
       let qr' := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf key))
       have hqr'_eq : st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[idx.val]'hvl').key)) = qr' := by rw [hkey]
       refine ⟨{ s with host := h1, reasm := r1 }, { st.q with owed := st.q.owed ++ owe, reasm := qr' },

@@ -37,7 +37,9 @@ theorem IpNativeUnifiedAt.v6_control_waits
   refine ⟨_, fun d named => ⟨s1.host.now, prelude.clock, (taken.takes d named).1⟩, ?_⟩
   rw [ipNativeRoutedRuns_hostConfig_det runs after,
     show ({ st with q := { q1 with six := st.q.six } } : IpEvolvedState).hostConfig c₀ = st.hostConfig c₀
-      from rfl, atSt.hostConfig_eq]
+      from IpEvolvedState.hostConfig_of_now (q := st.q) rfl
+        (prelude.inv.loopback.trans atSt.inv.shadowRouted.loopback.symm)
+        (prelude.inv.timeout4.trans atSt.inv.shadowRouted.timeout4.symm), atSt.hostConfig_eq]
   exact control
 
 #print axioms IpNativeUnifiedAt.v6_control_waits

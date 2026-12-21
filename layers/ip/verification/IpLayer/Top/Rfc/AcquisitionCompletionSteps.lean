@@ -98,18 +98,30 @@ private theorem liftIpEvent_tookAbove (history : List IpEvWithCompletion) (event
       forget_liftIpEvent, List.filterMap_nil]
     cases event <;> rfl
 
-private theorem ipRfcWithCompletion_up_without_acquisition {hosts : Whole.Hosts}
-    (events : List Whole.Ev) (noAcquisition : ∀ enabled, .setAcquiring4 enabled ∉ events) :
+/-- The inputs from above that set the host: acquisition, loopback and the
+IPv4 reassembly timeout. IP answers them with unit (or a refusal). -/
+@[simp] def SetterInput : Whole.FromTransport → Prop
+  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ => True
+  | _ => False
+
+/-- The events that take a setter input. -/
+@[simp] def SetterEvent : Whole.Ev → Prop
+  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ _ => True
+  | _ => False
+
+private theorem ipRfcWithCompletion_up_without_setters {hosts : Whole.Hosts}
+    (events : List Whole.Ev) (noSetter : ∀ e ∈ events, ¬ SetterEvent e) :
     events.flatMap (ipRfcWithCompletion hosts ipChoices).up =
       (events.flatMap (Whole.whole hosts ipChoices).up).map Sum.inl := by
   induction events with
   | nil => rfl
   | cons event rest ih =>
-    have restNo : ∀ enabled, .setAcquiring4 enabled ∉ rest :=
-      fun enabled member => noAcquisition enabled (List.mem_cons_of_mem _ member)
+    have restNo : ∀ e ∈ rest, ¬ SetterEvent e :=
+      fun e member => noSetter e (List.mem_cons_of_mem _ member)
     simp only [List.flatMap_cons, List.map_append, ih restNo]
     cases event with
-    | setAcquiring4 enabled => exact (noAcquisition enabled List.mem_cons_self).elim
+    | setAcquiring4 _ | setLoopback _ | setReassemblyTimeout _ _ =>
+      exact (noSetter _ List.mem_cons_self trivial).elim
     | _ => rfl
 
 private theorem liftIpTold_matches
@@ -132,7 +144,7 @@ private theorem appendReads {α β : Type} {reads : α → β → Prop}
   | nil => exact last
   | cons related _ ih => exact .cons related ih
 
-/-- Replay a native suffix that logs no acquisition completion. The old law
+/-- Replay a native suffix that logs no setter call. The old law
 determines every input and ordinary output of the suffix. The extended prefix
 can already contain any number of genuine unit acknowledgments. -/
 theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
@@ -142,7 +154,7 @@ theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
       (history.filterMap forgetIpUnitEvent))
     (after : Kept (Whole.whole hosts ipChoices) ipReading (log ++ events)
       (history.filterMap forgetIpUnitEvent ++ step))
-    (noAcquisition : ∀ enabled, .setAcquiring4 enabled ∉ events) :
+    (noSetter : ∀ e ∈ events, ¬ SetterEvent e) :
     Kept (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion (log ++ events)
       (history ++ step.map liftIpEvent) := by
   obtain ⟨below, above, up, down⟩ := before.step after
@@ -152,7 +164,7 @@ theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
   · rw [List.flatMap_append, extended.above, tookAbove_append, List.nil_append, liftIpEvent_tookAbove]
     exact congrArg _ above
   · rw [ups_append, Rfc.madeUp, List.flatMap_append, liftIpEvent_ups,
-        ipRfcWithCompletion_up_without_acquisition events noAcquisition]
+        ipRfcWithCompletion_up_without_setters events noSetter]
     exact appendReads extended.up (liftIpTold_matches up)
   · rw [downs_append, Rfc.madeDown, List.flatMap_append, liftIpEvent_downs]
     exact appendReads extended.down down
@@ -179,7 +191,7 @@ theorem ipRfcWithCompletion_clock (hosts : Whole.Hosts) (log : List Whole.Ev) (n
       (Whole.whole hosts ipChoices).clock log now := by
   simp only [Rfc.clock, ipRfcWithCompletion_latest]
 
-/-- Exact extension when the suffix takes no upper acquisition command.
+/-- Exact extension when the suffix takes no upper setter command.
 The native readback rules out those events without an extra premise about its log. -/
 theorem ipRelWithCompletion_replay
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
@@ -189,18 +201,24 @@ theorem ipRelWithCompletion_replay
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls)
     (reached : IpRelHosts mem hosts c₀ e4 g4 g6 ct written (log ++ events)
       (calls.filterMap forgetIpUnitEvent ++ step))
-    (ordinary : ∀ enabled, .setAcquiring4 enabled ∉
-      tookAbove ipReading (calls.filterMap forgetIpUnitEvent) step) :
+    (ordinary : ∀ x ∈ tookAbove ipReading (calls.filterMap forgetIpUnitEvent) step,
+      ¬ SetterInput x) :
     IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events)
       (calls ++ step.map liftIpEvent) := by
   have before := ipRelHosts_kept live.1
   have after := ipRelHosts_kept reached
-  have noAcquisition : ∀ enabled, .setAcquiring4 enabled ∉ events := by
-    intro enabled member
-    apply ordinary enabled
-    rw [← (before.step after).2.1]
-    exact List.mem_flatMap.mpr ⟨.setAcquiring4 enabled, member, by simp [Whole.whole, Rfc.ofSteps]⟩
-  refine ⟨?_, kept_ipCompletion_lift_step live.2 before after noAcquisition⟩
+  have noSetter : ∀ e ∈ events, ¬ SetterEvent e := by
+    intro e member setter
+    rw [← (before.step after).2.1] at ordinary
+    cases e with
+    | setAcquiring4 enabled =>
+      exact ordinary (.setAcquiring4 enabled : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+    | setLoopback b =>
+      exact ordinary (.setLoopback b : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+    | setReassemblyTimeout ms ok =>
+      exact ordinary (.setReassemblyTimeout ms : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+    | _ => exact setter
+  refine ⟨?_, kept_ipCompletion_lift_step live.2 before after noSetter⟩
   rw [forgetIpUnitEvent_append_lift]
   exact reached
 

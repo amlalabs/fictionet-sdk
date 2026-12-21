@@ -27,7 +27,7 @@ private theorem handedBind {α β : Type} {x : Result α} {a : α} {f : α → R
 
 /-- A whole datagram for an upper layer other than ICMPv6, to an address held, joined or taken in,
 goes up and leaves the host as it is. It is one receipt of the wider host. -/
-theorem native_v6_arrive_handed_up {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_handed_up (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool) (header : fictionet_proto_ip.ipv6.Packet) (pr : U8) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))

@@ -20,15 +20,15 @@ section Engine
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
-private theorem max_deadline_ge (cfg : HostConfig)
+private theorem max_deadline_ge
     (entries : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (t : Nat) :
-    let t' := entries.foldl (fun acc e => max acc (e.2.first + timeout cfg e.1)) t
-    t ≤ t' ∧ ∀ e ∈ entries, e.2.first + timeout cfg e.1 ≤ t' := by
+    let t' := entries.foldl (fun acc e => max acc (e.2.deadline)) t
+    t ≤ t' ∧ ∀ e ∈ entries, e.2.deadline ≤ t' := by
   induction entries generalizing t with
   | nil => simp
   | cons a rest ih =>
     simp only [List.foldl_cons, List.mem_cons]
-    obtain ⟨h1, h2⟩ := ih (max t (a.2.first + timeout cfg a.1))
+    obtain ⟨h1, h2⟩ := ih (max t (a.2.deadline))
     refine ⟨Nat.le_trans (Nat.le_max_left _ _) h1, ?_⟩
     intro e he
     rcases he with rfl | hmem
@@ -36,9 +36,9 @@ private theorem max_deadline_ge (cfg : HostConfig)
     · exact h2 e hmem
 
 /-- Some entry of a nonempty table has the earliest deadline. -/
-private theorem exists_min_deadline (cfg : HostConfig)
+private theorem exists_min_deadline
     (l : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (h : l ≠ []) :
-    ∃ x ∈ l, ∀ y ∈ l, x.2.first + timeout cfg x.1 ≤ y.2.first + timeout cfg y.1 := by
+    ∃ x ∈ l, ∀ y ∈ l, x.2.deadline ≤ y.2.deadline := by
   induction l with
   | nil => exact absurd rfl h
   | cons a rest ih =>
@@ -46,7 +46,7 @@ private theorem exists_min_deadline (cfg : HostConfig)
     · subst hr
       exact ⟨a, List.mem_cons_self, by simp⟩
     · obtain ⟨x, hx, hmin⟩ := ih hr
-      by_cases hle : a.2.first + timeout cfg a.1 ≤ x.2.first + timeout cfg x.1
+      by_cases hle : a.2.deadline ≤ x.2.deadline
       · refine ⟨a, List.mem_cons_self, ?_⟩
         intro y hy
         rcases List.mem_cons.mp hy with rfl | hy
@@ -96,7 +96,7 @@ private structure ExpiryStep (cfg : HostConfig) (ch : Whole.Choices) (P : StackB
   above_nil : (Whole.whole (.fixed cfg) ch).above ev = []
   up_nil : (Whole.whole (.fixed cfg) ch).up ev = []
   down_nil : (Whole.whole (.fixed cfg) ch).down ev = []
-  time_eq : (Whole.whole (.fixed cfg) ch).time ev = some (r.first + timeout cfg k)
+  time_eq : (Whole.whole (.fixed cfg) ch).time ev = some (r.deadline)
   owe_ok : ∀ f ∈ owe, P f
   next_eq : q1 = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
 
@@ -107,11 +107,11 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
     (P : StackBoundary.Frame → Prop) (t0 T : Nat) :
     ∀ (n : Nat) (l : List Whole.Ev) (q : Whole.State),
       q.reasm.length ≤ n →
-      q.held = none → H.now q.six = cfg →
+      q.held = none → H.now q = cfg →
       IpLayerRuns.Runs H ch l q →
       Whole.OnTimeLog H ch (Whole.whole H ch).time l →
       (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
-      (∀ e ∈ q.reasm, t0 ≤ e.2.first + timeout cfg e.1 ∧ e.2.first + timeout cfg e.1 ≤ T) →
+      (∀ e ∈ q.reasm, t0 ≤ e.2.deadline ∧ e.2.deadline ≤ T) →
       (∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) →
       ∃ (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State),
         DrainedPost H cfg ch P t0 T l q ext added q' := by
@@ -151,7 +151,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
           sent6Frag_eq := rfl
           six_eq := rfl
           held_none := hheld }⟩
-    obtain ⟨⟨k, r⟩, hmem, hmin⟩ := exists_min_deadline cfg q.reasm hne
+    obtain ⟨⟨k, r⟩, hmem, hmin⟩ := exists_min_deadline q.reasm hne
     have hunf_r : ¬ ∃ n z, Finished r n z := hunf (k, r) hmem
     obtain ⟨hdl_lo, hdl_hi⟩ := hdl (k, r) hmem
     have hfilt_len : (q.reasm.filter (fun p => decide (p.1 ≠ k))).length ≤ n := by
@@ -165,7 +165,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
       | v4 s d p i =>
         subst hk
         rcases hv4 (.v4 s d p i) r hmem ⟨s, d, p, i, rfl⟩ with hsil | hreply
-        · refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) [], [], _,
+        · refine ⟨.expireReasm4 (r.deadline) (.v4 s d p i) [], [], _,
             { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
               time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
           refine Whole.StepExpireReasm4Facts.step (r := r)
@@ -177,7 +177,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
             · exact Or.inr (Or.inr (Or.inr h))
           · cases q; simp_all
         · obtain ⟨hrep⟩ := hreply
-          refine ⟨.expireReasm4 (r.first + timeout cfg (.v4 s d p i)) (.v4 s d p i) hrep.owe, hrep.owe, _,
+          refine ⟨.expireReasm4 (r.deadline) (.v4 s d p i) hrep.owe, hrep.owe, _,
             { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
               time_eq := rfl, owe_ok := hrep.owe_ok, next_eq := rfl }⟩
           refine Whole.StepExpireReasm4Facts.step (r := r)
@@ -190,7 +190,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
           cases q; simp_all
       | v6 s d i =>
         subst hk
-        refine ⟨.expireReasm6 (r.first + timeout cfg (.v6 s d i)) (.v6 s d i) none, [], _,
+        refine ⟨.expireReasm6 (r.deadline) (.v6 s d i) none, [], _,
           { step := ?_, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
             time_eq := rfl, owe_ok := (fun _ h => nomatch h), next_eq := rfl }⟩
         refine Whole.StepExpireReasm6Facts.step (r := r)
@@ -210,7 +210,6 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
     have hlog1 : Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ [ev]) := by
       refine IpLayerRuns.onTimeLog_snoc hlog hrun ?_
       intro t ht hov
-      rw [hH] at hov
       obtain ⟨k', r', hov⟩ := hov.fields
       have hlt := hov.past_deadline
       rw [show (Whole.whole H ch).time ev = _ from htm, Option.some.injEq] at ht
@@ -220,7 +219,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
     have hunf1 : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z := by
       intro e he; rw [hq1] at he
       exact hunf e (List.mem_of_mem_filter he)
-    have hdl1 : ∀ e ∈ q1.reasm, t0 ≤ e.2.first + timeout cfg e.1 ∧ e.2.first + timeout cfg e.1 ≤ T := by
+    have hdl1 : ∀ e ∈ q1.reasm, t0 ≤ e.2.deadline ∧ e.2.deadline ≤ T := by
       intro e he; rw [hq1] at he
       exact hdl e (List.mem_of_mem_filter he)
     have hv4_1 : ∀ k' r', (k', r') ∈ q1.reasm → (∃ s d p i, k' = .v4 s d p i) →
@@ -229,7 +228,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
       rw [hq1] at hmem' ⊢
       exact hv4 k' r' (List.mem_of_mem_filter hmem') hk'
     obtain ⟨ext, added, q', hrest⟩ :=
-      ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) (by rw [hq1]; exact hheld) (by rw [hsix1]; exact hH)
+      ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) (by rw [hq1]; exact hheld) (by rw [hq1]; exact hH)
         hrun1 hlog1 hunf1 hdl1 hv4_1
     refine ⟨ev :: ext, owe ++ added, q',
       { runs := ?_
@@ -290,21 +289,21 @@ structure Drained (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices) (P :
   post : DrainPost H cfg ch P l q t T ext added q'
 
 /-- General reassembly drain: a run's state `q` with `q.held = none`, every slot unfinished and not past
-its deadline at `t` (`t ≤ first + timeout`), and IPv4 slots expirable with `P`-frames: expiring the
+its deadline at `t` (`t ≤ deadline`), and IPv4 slots expirable with `P`-frames: expiring the
 slots in order of deadline, each at its own deadline, empties `q.reasm`, keeps the log on time, and
 appends only `P`-satisfying frames to `q.owed`. Every event is timed at some `te` with `t ≤ te ≤ T`. -/
 theorem reasm_drain_recoverable_with_owe (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole.Choices)
     (P : StackBoundary.Frame → Prop) (l : List Whole.Ev) (q : Whole.State) (t : Nat)
-    (hheld : q.held = none) (hH : H.now q.six = cfg)
+    (hheld : q.held = none) (hH : H.now q = cfg)
     (hrun : IpLayerRuns.Runs H ch l q)
     (hlog : Whole.OnTimeLog H ch (Whole.whole H ch).time l)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hdl : ∀ e ∈ q.reasm, t ≤ e.2.first + timeout cfg e.1)
+    (hdl : ∀ e ∈ q.reasm, t ≤ e.2.deadline)
     (hv4 : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) :
     Nonempty (Drained H cfg ch P l q t) := by
-  obtain ⟨ht_le, hbound⟩ := max_deadline_ge cfg q.reasm t
+  obtain ⟨ht_le, hbound⟩ := max_deadline_ge q.reasm t
   obtain ⟨ext, added, q', hdrain_post⟩ :=
-    drain_reasm_aux H cfg ch P t (q.reasm.foldl (fun acc e => max acc (e.2.first + timeout cfg e.1)) t)
+    drain_reasm_aux H cfg ch P t (q.reasm.foldl (fun acc e => max acc (e.2.deadline)) t)
       q.reasm.length l q (Nat.le_refl _) hheld hH hrun hlog hunf
       (fun e he => ⟨hdl e he, hbound e he⟩) hv4
   exact ⟨{ T := _, ext := ext, added := added, q' := q', post := { hdrain_post with t_le := ht_le } }⟩

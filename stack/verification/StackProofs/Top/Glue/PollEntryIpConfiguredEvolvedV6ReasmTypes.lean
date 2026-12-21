@@ -78,10 +78,8 @@ structure V6HeldEvolved
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c)  where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)  where
   rCfg : HostConfig
-  life : Key → Nat
   idx : Usize
   k : Key
   r : Reassembly
@@ -94,7 +92,7 @@ structure V6HeldEvolved
   u : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))
-  heldInv : ReasmHeldInv (life := life) (StackEffect.Tx.ipMem R MB) rCfg s.reasm
+  heldInv : ReasmHeldInv (StackEffect.Tx.ipMem R MB) rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ k))) idx k
   idxLt : idx.val < s.reasm.count.val
   holdingEq : s.reasm.holding = idx
@@ -128,9 +126,9 @@ structure V6HeldEvolved
           (.toUpperLayer pr x) [] sent6Frag st true q0.pmtu6Slots) ∧
       Icmp6Reads (wire unit.val) pos x)
   inv_on_free : ∀ r_f : IpReasmV6R R MB,
-    ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
+    ReasmInv (StackEffect.Tx.ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
     r_f.count = s.reasm.count → r_f.data_max = s.reasm.data_max → r_f.holding = r_f.count →
-    IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
+    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
@@ -147,8 +145,7 @@ structure SilentStep6Evolved
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (s' : StackDriven.IpState R MB) (q : Whole.State)
     (q1 : Whole.State) (ev : Whole.Ev) (sg6 : Option U128) (q2 : Whole.State)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   not_reconfig : ¬ ev.Reconfig
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 t (some gw.bv)
@@ -161,16 +158,16 @@ structure SilentStep6Evolved
   time : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
   time_if_routed : sg6 ≠ none → (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q2
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   sent4_eq : q2.sent4 = q.sent4
   reasm6_end : ReasmEnd6 ev := by trivial
 
 /-- With nothing taken in, the step is one of the configured host. -/
-theorem SilentStep6Evolved.step {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem SilentStep6Evolved.step {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {t : Nat}
     {s' : StackDriven.IpState R MB} {q q1 : Whole.State} {ev : Whole.Ev} {sg6 : Option U128}
-    {q2 : Whole.State} (silent : SilentStep6Evolved (times := times) c e4 e6 r4 r6 g4 g6 t s' q q1 ev sg6 q2) :
+    {q2 : Whole.State} (silent : SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q q1 ev sg6 q2) :
     Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q1 ev q2 :=
   takenStep_self.1 silent.takes
 
@@ -185,16 +182,15 @@ structure V6ReassembledEvolvedPost
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
     (s' : StackDriven.IpState R MB)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   reassembled_ok : v6.reassembled (StackEffect.Tx.ipMem R MB) s now atIdx = ok (a, s')
   core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   routes4 : s'.host.routes4 = s.host.routes4
   routes6 : s'.host.routes6 = s.host.routes6
   last6_until : s'.host.last6_until = s.host.last6_until
-  outcome : ((a = .Held ∧ Nonempty (V6HeldEvolved (times := times) c e4 e6 r4 r6 g4 g6 s' { q with held := some k } wide)) ∨
+  outcome : ((a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q with held := some k } wide)) ∨
        (a = .Done ∧ ∃ ag qa ev sg6 q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
-         SilentStep6Evolved (times := times) c e4 e6 r4 r6 g4 g6 now.val s' q qa ev sg6 q' wide))
+         SilentStep6Evolved c e4 e6 r4 r6 g4 g6 now.val s' q qa ev sg6 q' wide))
 
 end V6ReassembledEvolvedTypes
 

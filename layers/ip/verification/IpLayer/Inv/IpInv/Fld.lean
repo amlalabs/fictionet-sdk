@@ -29,7 +29,7 @@ inductive Fld where
   | groups6Take | last4 | last4Redir | redirGateway | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
-  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | sixLen | six | sixFit
+  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -80,6 +80,9 @@ def Fld.reads : Fld → List Part
   | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6, .config]
   | .pmtu4 => [.pmtu4, .pathMtuEntries, .hasPmtu4, .config]
   | .acquiring4 => [.acquiring4]
+  | .loopback => []
+  | .timeout4 => []
+  | .timeoutHalf => []
   | .sixLen => [.six]
   | .six => [.six]
   | .sixFit => [.six, .addressLimits, .v6, .config]
@@ -130,6 +133,9 @@ def Fld.specReads : Fld → List SpecPart
   | .pmtu => [.paths, .pmtu6Slots, .aged]
   | .pmtu4 => [.pmtu4, .aged]
   | .acquiring4 => [.acquiring4]
+  | .loopback => [.loopback]
+  | .timeout4 => [.timeout4]
+  | .timeoutHalf => []
   | .sixLen => []
   | .six => [.six]
   | .sixFit => []
@@ -181,10 +187,9 @@ def Fld.holds (f : Fld)
   | .nowBelowMax => s.host.now.val < U64.max
   | .paths => PathsInv c (redirOf s.host) q.paths
   | .ident4Valid => IpLayerId4.Valid s.host.ident4
-  | .ident4Clock => IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  | .ident4Deadline => s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-  | .sent4Ids => Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
-      (IpLayerId4.windows s.host.ident4) q.sent4
+  | .ident4Clock => IpLayerId4.TableAt s.host.ident4 s.host.now.val
+  | .ident4Deadline => s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
+  | .sent4Ids => Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   | .heldNone => q.held = none
   | .anyIpOff => c.any_ip = false
   | .routes4Empty => s.host.routes4_len = 0#usize
@@ -201,6 +206,9 @@ def Fld.holds (f : Fld)
   | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
   | .pmtu4 => Pmtu4Related mem s.host q.aged q.pmtu4
   | .acquiring4 => q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
+  | .loopback => q.loopback = c.loopback
+  | .timeout4 => q.timeout4 = c.reassembly_timeout_ms.val
+  | .timeoutHalf => c.reassembly_timeout_ms.val ≤ U64.max / 2
   | .sixLen => s.host.six.len.val ≤ 8
   | .six => SixRel s.host.six e6 c.gateway6 q.six
   | .sixFit => SixFit mem s.host
@@ -259,6 +267,9 @@ theorem Fld.ofInv
   | pmtu => exact h.pmtu
   | pmtu4 => exact h.pmtu4
   | acquiring4 => exact h.acquiring4
+  | loopback => exact h.loopback
+  | timeout4 => exact h.timeout4
+  | timeoutHalf => exact h.timeoutHalf
   | sixLen => exact h.sixLen
   | six => exact h.six
   | sixFit => exact h.sixFit
@@ -536,6 +547,18 @@ theorem Fld.frame (f : Fld)
     have g0 : q'.acquiring4 = q.acquiring4 := hq .acquiring4 (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0, g0]
+    exact h
+  | loopback =>
+    have g0 : q'.loopback = q.loopback := hq .loopback (by decide)
+    simp only [Fld.holds] at h ⊢
+    rw [g0]
+    exact h
+  | timeout4 =>
+    have g0 : q'.timeout4 = q.timeout4 := hq .timeout4 (by decide)
+    simp only [Fld.holds] at h ⊢
+    rw [g0]
+    exact h
+  | timeoutHalf =>
     exact h
   | sixLen =>
     have e0 : s'.host.six = s.host.six := ha .six (by decide)

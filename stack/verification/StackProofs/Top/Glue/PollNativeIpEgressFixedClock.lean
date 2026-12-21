@@ -146,7 +146,7 @@ theorem IpEgressClockReadyAt.of_transport_call
     obtain ⟨_, updated, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     exact h.of_path_too_big bounded updated
-  | acquiring _ =>
+  | acquiring _ | loopback _ | reassemblyTimeout _ =>
     simp [ipApi, IpLayerTop.ipTransportApi] at ran
 
 theorem IpEgressClockReadyAt.of_pull {tick : U64} {s next : StackDriven.IpState R MB}

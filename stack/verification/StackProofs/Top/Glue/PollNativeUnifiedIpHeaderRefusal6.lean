@@ -18,9 +18,9 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem firstHop6_of_routed_header {times : IpTimes}
+private theorem firstHop6_of_routed_header
     {c e4 e6 r4 r6 g4 g6 s q selected src dst hop tos}
-    (inv : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (clean : IpNativeStaticRoutes6Clean r6 q.paths)
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (selected.map UScalar.bv))
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
@@ -84,7 +84,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
       (sendRefusalOf f) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
     (clock := s.host.now) (address := senderOf c e4 e6 r4 r6 s.host.now rq) (sg4 := none) (sg6 := selected)
   have step : IpNativeRoutedStep c₀ shadow ev shadow :=
-    ⟨refused6 (r.clock l now) (sendRefusalOf f), IpEvolvedEv.byTimeout4_of_above (readAbove.trans rfl)⟩
+    ⟨refused6 (r.clock l now) (sendRefusalOf f), IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (readAbove.trans rfl))⟩
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
     exact .snoc initial step

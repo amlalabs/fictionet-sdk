@@ -1239,3 +1239,28 @@ fn a_reassembled_echo_of_any_code_is_answered() {
         }
     }
 }
+
+/// A new reassembly timeout applies to reassemblies that start after it:
+/// one under way keeps the deadline it got when its first fragment came,
+/// and one started after the change gets the new timeout.
+#[test]
+fn a_new_reassembly_timeout_leaves_a_reassembly_under_way_its_deadline() {
+    let mut l = ip();
+    let data = counting(24);
+    assert!(done(
+        l.arrive(0, v4in(&frag4(17, 7, 0, true, 0, &data[..16])))
+    ));
+    assert!(l.set_reassembly_timeout_ms(10_000));
+    assert_eq!(l.reassembly_timeout_ms(), 10_000);
+    // Past 0 + 10 s, inside 0 + 60 s: the first reassembly still completes.
+    held(l.arrive(20_000, v4in(&frag4(17, 7, 2, false, 0, &data[16..]))));
+    l.release(20_000, None);
+    // A reassembly started after the change ends at its start + 10 s.
+    assert!(done(
+        l.arrive(30_000, v4in(&frag4(17, 8, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(41_000, v4in(&frag4(17, 8, 2, false, 0, &data[16..])))
+    ));
+    assert!(l.held().is_none(), "the second reassembly timed out");
+}

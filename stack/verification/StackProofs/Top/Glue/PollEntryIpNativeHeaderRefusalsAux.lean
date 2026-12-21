@@ -62,9 +62,10 @@ theorem IpNativeEvolvedAt.step_routed
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv))
     (hLpm6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv))
-    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q') :
+    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeEvolvedStep c₀ st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
-  refine ⟨hNr, Or.inl rfl, ?_, ?_, q', ?_, rfl⟩
+  refine ⟨quiet, hNr, Or.inl rfl, ?_, ?_, q', ?_, rfl⟩
   · intro gw hgw
     rw [atSt.routes4Eq, atSt.aged]
     exact hLpm4 gw hgw
@@ -140,12 +141,12 @@ theorem ipNativeEvolvedRel_never_clause_of_step
 /-- Only `.Arguments`, `.NoRoute`, and `.TooLarge` can be returned as
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and
 `.AddressUnreachable6` are unreachable from `Host.header_for`. -/
-theorem ipNative_header_never_variant_cases {times : IpTimes}
+theorem ipNative_header_never_variant_cases
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {f : fictionet_interface_datagrams.SendRefusal}
-    (post : IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq (.Never f)) :
+    (post : IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq (.Never f)) :
     (f = .Arguments ∨ f = .NoRoute ∨ ∃ most, f = .TooLarge most) ∧
       f ≠ .LocalNetwork ∧ f ≠ .AddressUnreachable6 := by
   have refused := post.never f rfl
@@ -219,7 +220,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.stored]
+      rw [hinv.cfgEq]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inl ⟨hs0, hi, by rw [hp]; unfold UDP; rfl, by rw [hsz]; rfl, by rw [hdm]; rfl⟩,
       hd0, hdlb⟩
@@ -247,7 +248,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.stored]
+      rw [hinv.cfgEq]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inr ⟨hsne0, .inl hany⟩, hd0, hdlb⟩
   | anyIp hde hse httl hst htopne hholds hours hheader =>
@@ -263,7 +264,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.stored]
+      rw [hinv.cfgEq]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inr ⟨fun h => htopne (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inr is⟩, hd0, hdlb⟩
   | v6 hde _ _ => rw [hdst_eq] at hde; cases hde

@@ -138,7 +138,7 @@ def IpNativeEvolvedStep (c₀ : Config)
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               Expire4NativeSilence c₀ z ∨
@@ -160,7 +160,7 @@ def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) 
     (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t
+    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue t
 
 /-- Native-MTU evolved IP host RFC over `RfcFormIpReading.ipReading`, reusing
 the exact `IpEvolvedState`, `IpEvolvedEv`, initial state, and boundary readings
@@ -340,9 +340,10 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
       let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
-      let q₀ := initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀
+        (some s.stack.ip.reasm.data_max.val) six₀ with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       (576 ≤ s.cx.device_ip_mtu.val →
         IpEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] []) := by
@@ -351,17 +352,19 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     ip_native_evolved_inv_of_iface_new driver address linkSources ports dev dev' now s hNew
   let cfg := initStackIpConfig mtu loopback
   let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
-  let q₀ := initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+  let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
     s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-    (some s.stack.ip.reasm.data_max.val) six₀
-  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, [], cfg.reassembly_timeout_ms, cfg.reassembly_timeout_ms,
-    cfg.gateway4, [], [], [], q₀⟩
+    (some s.stack.ip.reasm.data_max.val) six₀ with
+    loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], [], q₀⟩
   have hInitQ : Whole.State.Initial q₀ :=
-    initialWholeState_initial hSlotsPos hIcmpPos
+    initialWholeState_initial (pmtu4 := s.stack.ip.host.path_mtu_entries.1.val)
+      (pmtu6 := s.stack.ip.host.path_mtu_entries.2.val) (arenaData4 := some s.stack.ip.reasm.data_max.val)
+      (six := six₀) hSlotsPos hIcmpPos
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, rfl, rfl⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl⟩, rfl⟩
   have hStartTrue : ipEvolvedStart cfg [] [] [] six₀ (fun _ => True) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, rfl, trivial⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl⟩, trivial⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl

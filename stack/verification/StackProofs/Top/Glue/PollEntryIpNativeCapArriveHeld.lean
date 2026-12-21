@@ -103,7 +103,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
         rw [hCapEq, hSixRel]; exact hSixCap }
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
-      hcfgBase hinv_relSh.six
+      hcfgBase hinv_relSh.six hinv_relSh.loopback hinv_relSh.timeout4
     have hHeld : st.q.six.held = (shadowQSixOf e6 sRel.host.six).held := hinv_relCap.six.held
     have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 sRel.host.six).defaultRouter := by
       unfold Whole.Six.defaultRouter shadowQSixOf; rw [hinv_relCap.six.gateway, hinv_relCap.six.router]
@@ -148,7 +148,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have hrun_comp : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    .snoc hruns ⟨qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
+    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
       (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp), rfl⟩
   have hrunInit_comp : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev_comp]) { st with q := qRel } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_comp
@@ -160,7 +160,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
   constructor
   · let evD : IpEvolvedEv := .normal (.releaseHeld s.host.now.val hd.k (some (wire hd.unit.val, castOf hd.cast)))
     have hrunD : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ [evD]) { st with q := qRel } :=
-      .snoc hruns ⟨qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2
+      .snoc hruns ⟨id, qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2
         (by change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qRel; rw [hhc]; exact hstep_drop), rfl⟩
     have hrunInitD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evD]) { st with q := qRel } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunD
@@ -240,7 +240,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
         let evH : IpEvolvedEv := .normal wEv
         have hrun2a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
             ((l ++ [.normal ev_comp]) ++ [evH]) { st with q := q2 } :=
-          .snoc hrun_comp ⟨q2, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+          .snoc hrun_comp ⟨id, q2, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
             change Whole.Step (st.hostConfig c₀) ipChoices qRel _ _; rw [hhc]; exact hstep2), rfl⟩
         have hrun2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
             (l ++ [.normal ev_comp, evH]) { st with q := q2 } := by simpa [List.append_assoc] using hrun2a
@@ -294,7 +294,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
             let evE : IpEvolvedEv := .normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e))
             have hrun2a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
                 ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=
-              .snoc hrun_comp ⟨qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2 rfl, rfl⟩
+              .snoc hrun_comp ⟨id, qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2 rfl, rfl⟩
             have hrun2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
                 (l ++ [.normal ev_comp, evE]) { st with q := qRel } := by simpa [List.append_assoc] using hrun2a
             have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=
@@ -364,7 +364,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
     { shadowInv := hinv_relSh.toNative, sixLen := hSixLen, sixValid := hSixValid, six := hSixCap }
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
-      hcfgBase hinv_relSh.six
+      hcfgBase hinv_relSh.six hinv_relSh.loopback hinv_relSh.timeout4
     have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := hSixCap.held
     have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
       unfold Whole.Six.defaultRouter shadowQSixOf; rw [hSixCap.gateway, hSixCap.router]
@@ -439,7 +439,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have hrun_comp : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    .snoc hruns ⟨qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
+    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
       (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp), rfl⟩
   have hrunInit_comp : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev_comp]) { st with q := qRel } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_comp
@@ -451,7 +451,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
   constructor
   · let evD : IpEvolvedEv := .normal (.releaseHeld s.host.now.val hd.k)
     have hrunD : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ [evD]) { st with q := qRel } :=
-      .snoc hruns ⟨qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2
+      .snoc hruns ⟨id, qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2
         (by change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qRel; rw [hhc]; exact hstep_drop), rfl⟩
     have hrunInitD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evD]) { st with q := qRel } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunD
@@ -532,7 +532,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
         obtain ⟨hq2Six, hstep⟩ := wholeStep_lift_six hstepSh st.q.six
         let q2 : Whole.State := { q2Sh with six := st.q.six }
         have hstep_ev : IpNativeEvolvedStep c₀ { st with q := qRel } evH { st with q := q2 } := by
-          refine ⟨by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q2, ?_, rfl⟩
+          refine ⟨by simp [wEv, Whole.Ev.SetsHost], by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q2, ?_, rfl⟩
           · intro gw hgw; rw [hclk_eq, ← heff_val, hroutes6]; exact href.route_ok gw hgw
           · have hhc' : ({ st with q := qRel } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := hhc
             rw [hhc']; exact hstep
@@ -575,7 +575,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
             let evE : IpEvolvedEv := .normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e))
             have hrun2a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
                 ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=
-              .snoc hrun_comp ⟨qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2 rfl, rfl⟩
+              .snoc hrun_comp ⟨id, qRel, (Whole.hostStep_iff (by intro hr; cases hr)).2 rfl, rfl⟩
             have hrun2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
                 (l ++ [.normal ev_comp, evE]) { st with q := qRel } := by simpa [List.append_assoc] using hrun2a
             have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=

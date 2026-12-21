@@ -57,7 +57,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
       let after := { st.q with
         paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+        sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧
       (wire out'.val).length = hd.requested.bytes.val ∧
@@ -94,7 +94,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with
     paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-    sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+    sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
   have hRedirBound : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
       st.q.paths.route (redirectPathKey rs rd rt) =
         some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ :=
@@ -138,7 +138,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
           · rw [changed]; exact hcache.2.1
           · rw [changed]; exact hcache.2.2.1
           · intro entry mem; rw [changed] at mem; exact Or.inl (hsub entry mem)
-        have afterEq : after = { st.q with paths := after.paths, sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] } := by
+        have afterEq : after = { st.q with paths := after.paths, sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] } := by
           rw [changed, hres, pathsEq, facts.state_eq]
         exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
           ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
@@ -208,7 +208,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
       let after := { st.q with
         paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+        sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       (wire out'.val).length = hd.requested.bytes.val ∧
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
@@ -234,7 +234,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with
     paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-    sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+    sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
   have hDirCfg : direct cfg req.ipv6 req.source req.destination = false := by
     have hEq : direct cfg req.ipv6 req.source req.destination =
         direct (sendHost c e4 e6 st.groups4 st.groups6 r4 r6 s.host.now rq) req.ipv6 req.source req.destination := rfl
@@ -261,7 +261,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     · refine ⟨selected, s', out', dg, true, wrap, bytes, payload, clock, longest,
         hNoRouted, ?_, hAfterNone, inv', clean',
         Or.inr ⟨rfl, rs, rd, rt, rg, hRedWas, hRedGone, hPathsEv, hGoneKey⟩⟩
-      simpa [hRedWas] using stepEv
+      rw [hRedWas] at stepEv ⊢; exact stepEv
 
 end NativeRoute4OperativeWrap
 

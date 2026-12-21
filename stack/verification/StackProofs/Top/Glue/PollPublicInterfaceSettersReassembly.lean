@@ -4,13 +4,11 @@ import CallTime
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.PollNativeIpCompletes
 import StackProofs.Lemmas.StackMemory
-import StackProofs.Lemmas.TimeConstructors
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.ResCap.Helpers
 
-/-! The public reassembly timeout: whole milliseconds of the given duration, rounded down, stored
-for IPv4 alone. Datagrams already gathering, the reassembly wake and the IPv4 identification
-reservations keep their deadlines. -/
+/-! The IPv4 reassembly timeout an interface holds. Datagrams already gathering, the reassembly
+wake and the IPv4 identification reservations keep their deadlines when it changes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -25,31 +23,6 @@ variable {R MB : Usize}
 abbrev withReassemblyTimeout (i : iface.InterfaceOf R MB) (ms : U64) : iface.InterfaceOf R MB :=
   { i with stack := { i.stack with ip := { i.stack.ip with host := { i.stack.ip.host with
       config := { i.stack.ip.host.config with reassembly_timeout_ms := ms } } } } }
-
-/-- The public call stores the duration's whole milliseconds, for every duration. -/
-theorem interface_set_reassembly_timeout (i : iface.InterfaceOf R MB) (timeout : time.Duration) :
-    ∃ ms : U64, ms.val = timeout.micros.val / 1000 ∧
-      (do let ms ← time.Duration.total_millis timeout
-          let (stack, back) ← iface.InterfaceOf.stack_mut i
-          let stack' ← Stack.set_reassembly_timeout_ms stack ms
-          ok (back stack')) = ok (withReassemblyTimeout i ms) := by
-  obtain ⟨ms, divided, value⟩ := Library.ok_of_spec
-    (U64.div_spec (x := timeout.micros) (y := 1000#u64) (by decide))
-  refine ⟨ms, by simpa using value, ?_⟩
-  simp only [time.Duration.total_millis, divided, iface.InterfaceOf.stack_mut,
-    Stack.set_reassembly_timeout_ms, bind_ok, Std.uncurry_apply_pair]
-
-/-- The public observer answers the stored milliseconds as a duration, so a timeout set by the
-public call is read back with its part below a millisecond gone. -/
-theorem interface_reassembly_timeout (i : iface.InterfaceOf R MB) (timeout : time.Duration)
-    {ms : U64} (stored : ms.val = timeout.micros.val / 1000) :
-    ∃ read : time.Duration, read.micros.val = timeout.micros.val / 1000 * 1000 ∧
-      (do let stack ← iface.InterfaceOf.impl.stack (withReassemblyTimeout i ms)
-          let ms ← Stack.reassembly_timeout_ms stack
-          time.Duration.from_millis ms) = ok read := by
-  obtain ⟨read, run, value⟩ := StackTime.duration_from_millis_whole (millis := ms) (by scalar_tac)
-  refine ⟨read, by rw [value, stored], ?_⟩
-  simp only [iface.InterfaceOf.impl.stack, Stack.reassembly_timeout_ms, bind_ok, run]
 
 private theorem wake_deferred_keeps (ip : StackEffect.StackIp R MB) (ms : U64)
     (retry : Option layer.Retry) :

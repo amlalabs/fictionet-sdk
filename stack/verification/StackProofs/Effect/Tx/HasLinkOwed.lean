@@ -12,7 +12,7 @@ import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.New
-import StackProofs.Lemmas.IpInvCfgFrame
+import IpLayer.Top.Inv.CfgFrame
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Step.DropTo

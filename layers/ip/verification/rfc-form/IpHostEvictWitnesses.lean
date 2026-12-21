@@ -36,10 +36,10 @@ open FictionetSpec.Ip.Host.Whole.ClassWitnesses
 def qFull : State := { qIcmp4a with slots := 1 }
 
 /-- `r4a`, opened at 5. -/
-def r4a5 : Reassembly := { r4a with first := 5 }
+def r4a5 : Reassembly := { r4a with first := 5, deadline := 60005 }
 
 /-- `r4ab`, opened at 5. -/
-def r4ab5 : Reassembly := { r4ab with first := 5 }
+def r4ab5 : Reassembly := { r4ab with first := 5, deadline := 60005 }
 
 /-- After `frag4a` took the ICMP datagram's slot. -/
 def qEvicted : State := { qFull with reasm := [(Host.key4 frag4a, r4a5)] }
@@ -107,7 +107,7 @@ theorem seed_run_accepted :
     · refine ⟨rIcmp4a, by simp [qFull, qIcmp4a], rIcmp4a_open, fun e he _ => ?_⟩
       simp only [qFull, qIcmp4a, List.mem_singleton] at he
       subst he; exact le_refl _
-    · simp [qEvicted, qFull, qIcmp4a, r4a5, r4a, frag4a_more]
+    · simp [qEvicted, qFull, qIcmp4a, r4a5, r4a, frag4a_more, timeout, testCfg]; split <;> rfl
   · refine ⟨rfl, hin2.1, ⟨hin2.2.1, trivial⟩, hin2.2.2.1, hin2.2.2.2, frag4b_aligned, r4ab5,
       Or.inr ⟨r4a5, ?_, ?_, by simp [testCh], ?_⟩,
       Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, finished_r4ab5⟩, ?_⟩⟩
@@ -152,7 +152,7 @@ theorem oldest_evicted :
     Step testCfg testCh qTwo (.evictReasm4 5 frag4c .unicast (Host.key4 icmp4Frag0))
       { qTwo with reasm := [(Host.key4 frag4a, { r4a with first := 3 }),
           (Host.key4 frag4c,
-            { first := 5, fragments := [piece4 frag4c], last := none,
+            { first := 5, deadline := 60005, fragments := [piece4 frag4c], last := none,
               zero := zeroIf4 testCfg frag4c .unicast (piece4 frag4c), abandoned := false })] } := by
   have hin := frag4c_input
   have hmore : (piece4 frag4c).more = true := by
@@ -170,7 +170,7 @@ theorem oldest_evicted :
     rcases he with rfl | rfl
     · exact le_refl _
     · simp [rIcmp4a]
-  · simp [qTwo, hmore, key4_frag4a_ne_icmp]
+  · simp [qTwo, hmore, key4_frag4a_ne_icmp, timeout, testCfg]; split <;> rfl
 
 #print axioms seed_run_accepted
 #print axioms full_table_fragment_not_dropped

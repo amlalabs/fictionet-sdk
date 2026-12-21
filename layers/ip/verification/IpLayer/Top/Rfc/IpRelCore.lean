@@ -32,7 +32,7 @@ structure IpRelPre
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q
   /-- The configuration of the addresses and router `q` holds is `c`'s with the addresses `e6`. -/
-  host : H.now q.six = hostOf c e4 e6 g4 g6
+  host : H.now q = hostOf c e4 e6 g4 g6
   inv : IpInv mem c e4 e6 g4 g6 s q
   v6_entries : ReasmV6Entries zeroOk q.reasm
   kept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h
@@ -70,12 +70,16 @@ abbrev IpRelCore
   IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
 
 /-- `c` is the configuration `c₀` with an IPv6 gateway of its own (the configured one, else the one
-the link named). -/
-def GatewayOf (c₀ c : Config) : Prop := c = { c₀ with gateway6 := c.gateway6 }
+the link named), and the loopback setting and IPv4 reassembly timeout last set by calls. -/
+def GatewayOf (c₀ c : Config) : Prop :=
+  c = { c₀ with
+    gateway6 := c.gateway6
+    loopback := c.loopback
+    reassembly_timeout_ms := c.reassembly_timeout_ms }
 
 /-- The relation of the IP layer to the hosts `H` of the configuration `c₀`: related for the
 configuration that differs from `c₀` only in its IPv6 gateway (the configured one, else the one
-the link named), with the IPv6 addresses IP holds. -/
+the link named), loopback setting and IPv4 reassembly timeout, with the IPv6 addresses IP holds. -/
 def IpRelHosts
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -105,10 +109,12 @@ theorem _root_.Machines.Calls.HeldThen.mono {S Bl Ab Rf Ur Rq Rd N K E B U W D Q
 /-- What the RFC host may leave untaken after a log, read under the configuration
 the host has after it. -/
 theorem controlOnly_of_now {H : Whole.Hosts} {l : List Whole.Ev} {q : Whole.State} {cfg : HostConfig}
-    {b : Whole.Below} (hrun : IpLayerRuns.Runs H ipChoices l q) (hH : H.now q.six = cfg)
+    {b : Whole.Below} (hrun : IpLayerRuns.Runs H ipChoices l q) (hH : H.now q = cfg)
     (h : Whole.controlOnly cfg l b) : (Whole.whole H ipChoices).controlOnly l b := by
   intro q' hq'
-  rw [(IpLayerRuns.runs_det hq' hrun).2.2, hH]
+  obtain ⟨_, _, h6, hlb, ht⟩ := IpLayerRuns.runs_det hq' hrun
+  have hnow : H.now q' = H.now q := by simp only [Whole.Hosts.now, h6, hlb, ht]
+  rw [hnow, hH]
   exact h
 
 /-- **At most eight IPv6 addresses are configured** (`CONFIGURED6`) in every state the IP
@@ -140,44 +146,47 @@ theorem IpRelPre.runsInit
   runs_start_imp (fun _ h => h.1) r.runs
 
 /-- One more event of the configuration the host has now, not one that may
-reconfigure it, extends the run, and the host keeps its configuration. -/
+reconfigure it or set the loopback setting or reassembly timeout, extends the run, and the host keeps its configuration. -/
 theorem IpRelPre.snoc
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
     {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
-    (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig) :
+    (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
+    (hs : ¬ e.SetsHost) :
     Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧
-      H.now q'.six = hostOf c e4 e6 g4 g6 :=
+      H.now q' = hostOf c e4 e6 g4 g6 :=
   ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host]; exact st)),
-    by rw [Whole.step_six st]; exact r.host⟩
+    by rw [Whole.step_now st hs]; exact r.host⟩
 
 /-- One more event of the configuration the host has now, not one that may
-reconfigure it, extends a run, and the host keeps its configuration. -/
+reconfigure it or set the loopback setting or reassembly timeout, extends a run, and the host keeps its configuration. -/
 theorem runs_snoc_nr {H : Whole.Hosts} {cfg : HostConfig} {P : Whole.State → Prop}
     {l : List Whole.Ev} {q q' : Whole.State} {e : Whole.Ev}
-    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q.six = cfg)
-    (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) :
-    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧ H.now q'.six = cfg :=
-  ⟨.snoc h1 ((Whole.hostStep_iff hr).2 (by rw [hH]; exact st)), by rw [Whole.step_six st]; exact hH⟩
+    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q = cfg)
+    (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) (hs : ¬ e.SetsHost) :
+    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧ H.now q' = cfg :=
+  ⟨.snoc h1 ((Whole.hostStep_iff hr).2 (by rw [hH]; exact st)), by rw [Whole.step_now st hs]; exact hH⟩
 
 /-- A run of events of one configuration, none of which may reconfigure the
-host, from the state a run reached extends that run, and the host keeps its
+host or set its loopback setting or reassembly timeout, from the state a run reached extends that run, and the host keeps its
 configuration. -/
 theorem runs_append_steps {H : Whole.Hosts} {cfg : HostConfig} {P : Whole.State → Prop}
     {l es : List Whole.Ev} {q q' : Whole.State}
-    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q.six = cfg)
+    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q = cfg)
     (h2 : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q')
-    (hr : ∀ e ∈ es, ¬ e.Reconfig) :
-    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ es) q' ∧ H.now q'.six = cfg := by
+    (hr : ∀ e ∈ es, ¬ e.Reconfig) (hs : ∀ e ∈ es, ¬ e.SetsHost) :
+    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ es) q' ∧ H.now q' = cfg := by
   induction h2 with
   | nil heq => subst heq; simpa using And.intro h1 hH
   | @snoc es0 q0 q1 e _ hstep ih =>
     obtain ⟨r0, h0⟩ := ih (fun e' he' => hr e' (List.mem_append_left _ he'))
+      (fun e' he' => hs e' (List.mem_append_left _ he'))
     have hre := hr e (List.mem_append_right _ (List.mem_singleton_self e))
+    have hse := hs e (List.mem_append_right _ (List.mem_singleton_self e))
     rw [← List.append_assoc]
     exact ⟨.snoc r0 ((Whole.hostStep_iff hre).2 (by rw [h0]; exact hstep)),
-      by rw [Whole.step_six hstep]; exact h0⟩
+      by rw [Whole.step_now hstep hse]; exact h0⟩
 
 end IpLayerTop

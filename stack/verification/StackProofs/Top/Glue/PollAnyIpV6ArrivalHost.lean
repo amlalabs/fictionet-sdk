@@ -52,7 +52,7 @@ variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : 
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
 /-- The native answer for a packet's destination, at either setting of `any_ip`. -/
-theorem for_us6_hostTaking6 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
+theorem for_us6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
     {destination : U128} (same : destination.val = v6Dst p) :
     v6.Host.for_us6 (ipMem R MB) s.host destination =
       ok ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (natBytes 16 destination.val) ||
@@ -91,7 +91,7 @@ theorem for_us6_hostTaking6 {times : IpTimes} (inv : IpNativeEvolvedInv (times :
 
 /-- The wider host accepts the packet exactly if the source may send and the answer for the
 destination is yes. -/
-theorem addressed6_hostTaking6 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
+theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
     Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host p) p ↔
       (multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false) ∧
       ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (destination6 p) ||
@@ -118,7 +118,7 @@ theorem addressed6_hostTaking6 {times : IpTimes} (inv : IpNativeEvolvedInv (time
     cases (hostOf c e4 e6 g4 g6).groups6 (destination6 p) <;> simp
 
 /-- The two checks of `v6.arrive` on a packet's ends say whether the wider host accepts it. -/
-theorem v6_ends_hostTaking6 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
+theorem v6_ends_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
     (long : 40 ≤ p.length) {source destination : U128}
     (from_ : source.val = v6Src p) (to_ : destination.val = v6Dst p) :
     ∃ good ours, v6.source_ok source = ok good ∧

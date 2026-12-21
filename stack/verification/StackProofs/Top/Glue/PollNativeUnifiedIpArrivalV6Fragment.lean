@@ -52,7 +52,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
   have host1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold st1 IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+    exact hostsOfConfig_now atSt.cfgBase prelude.inv.six prelude.inv.loopback prelude.inv.timeout4
   have unfinished : ∀ entry ∈ q1.reasm, ¬ ∃ n z, Finished entry.2 n z := by
     rintro ⟨k, entry⟩ mem ⟨n, z, finished⟩
     rw [prelude.reasm] at mem
@@ -168,10 +168,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     have runsNow : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) realHeld :=
       runs_append_list atSt.runsInit (by simpa only [stSh, reached, realHeld, withShadowQSix] using lifted)
     have hostNow : reached.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold reached IpEvolvedState.hostConfig IpEvolvedState.hosts
-      change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 q2.six).now q2.six = _
-      rw [atSt.addrs4Eq, show q2.six = q1.six from receipt.run.six]
-      exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+      exact (IpEvolvedState.hostConfig_of_now receipt.run.six receipt.run.loopback receipt.run.timeout4).trans host1
     have sameClock : next.host.now = callNow now := UScalar.eq_of_val_eq time
     have takenHeld : TakenAt6 reached (hostOf c e4 e6 st.groups4 st.groups6) e6 next.host.now address := by
       rw [sameClock]
@@ -238,7 +235,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
         intro e member stamp when
         exact (List.mem_append.mp member).elim
           (fun old => timed e old stamp when) (fun new => (atTime e new stamp when).trans heldNow)
-      have finalInv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix last e6) qF := by rwa [lastShadow]
+      have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix last e6) qF := by rwa [lastShadow]
       have latestFinal : r.latest (l ++ (receivedLog ++ tail)) ≤ last.host.now.val := by
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩

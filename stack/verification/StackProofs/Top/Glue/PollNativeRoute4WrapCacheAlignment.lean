@@ -46,7 +46,7 @@ private theorem send4_step_iff_cache_after_restoring_routes
       · intro entry member
         rw [changed] at member
         exact Or.inl (subset entry member)
-    have afterEq : after = { q with paths := after.paths, sent4 := q.sent4 ++ [(now, dg)] } := by
+    have afterEq : after = { q with paths := after.paths, sent4 := q.sent4 ++ [(now, cfg.mdl, dg)] } := by
       rw [changed, restore, pathsEq, facts.state_eq]
     exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
       ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
@@ -74,7 +74,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
       let after := { st.q with
         paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+        sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       (wire out'.val).length = hd.requested.bytes.val ∧
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
@@ -91,7 +91,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with
     paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-    sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+    sent4 := st.q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
   have view := clean.pathView_eq installed
   have restored : ∃ transient routes, Whole.Step cfg ipChoices st.q send transient ∧
       after = { transient with paths := { transient.paths with routes := routes } } ∧

@@ -59,8 +59,7 @@ structure IpNativeHeaderPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
-    (times : IpTimes := .steady c) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   layer_header_eq : (ipLayer R MB).header s rq = ok (o, s)
   now : ∀ hd, o = .Now hd →
@@ -95,8 +94,8 @@ structure IpNativeHeaderPost
              Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
              Ipv4Encodes dg (wire out'.val) ∧
              dg.header.totalLength.toNat = out'.length ∧
-             Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q'.sent4 ∧
-             q'.sent4 = q.sent4 ++ [(s'.host.now.val, dg)]
+             Ipv4IdentificationUniqueEach q'.sent4 ∧
+             q'.sent4 = q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]
          | .V6 da =>
            ∃ sa, rq.source = .V6 sa ∧
              Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) (sendOf rq (wire (out.val.drop 40)))
@@ -106,7 +105,7 @@ structure IpNativeHeaderPost
                  ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩) ∧
              Last6Fresh r6 s' ∧
              q'.sent6 = q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))]) ∧
-        IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool),
       ∃ g, Machines.Calls.headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
         sendRefusalOf g = sendRefusalOf f)
@@ -128,8 +127,7 @@ structure IpNativeHeaderRfcPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
-    (times : IpTimes := .steady c) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   now : ∀ hd, o = .Now hd →
     hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
@@ -150,7 +148,7 @@ structure IpNativeHeaderRfcPost
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
         s'.host.now.val = t ∧
         q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
-        IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧

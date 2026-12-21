@@ -42,23 +42,28 @@ private theorem cap_runs_normal
     {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
-    (hNr : ∀ e ∈ es, ¬ e.Reconfig) :
+    (hNr : ∀ e ∈ es, ¬ e.Reconfig) (hNs : ∀ e ∈ es, ¬ e.SetsHost) :
     Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (es.map .normal) { st with q := q' } := by
   induction hRuns with
   | nil hi => subst hi; exact .nil rfl
   | @snoc pre q0 q1 e hpre hs ih =>
     have hnr_pre : ∀ x ∈ pre, ¬ x.Reconfig := fun x hx => hNr x (List.mem_append_left _ hx)
+    have hns_pre : ∀ x ∈ pre, ¬ x.SetsHost := fun x hx => hNs x (List.mem_append_left _ hx)
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (by simp))
-    have hsix : q0.six = st.q.six := by
-      clear ih hs hnr_e hNr
+    have hsix : q0.six = st.q.six ∧ (st.hosts c₀).now q0 = (st.hosts c₀).now st.q := by
+      clear ih hs hnr_e hNr hNs hnr_pre
       induction hpre with
-      | nil hi => subst hi; rfl
-      | snoc _ hs0 ih0 =>
-        rw [Whole.step_six hs0]; exact ih0 (fun x hx => hnr_pre x (List.mem_append_left _ hx))
+      | nil hi => subst hi; exact ⟨rfl, rfl⟩
+      | @snoc _ _ _ e' _ hs0 ih0 =>
+        obtain ⟨six, now⟩ := ih0 (fun x hx => hns_pre x (List.mem_append_left _ hx))
+        exact ⟨(Whole.step_six hs0).trans six, (Whole.step_now hs0
+          (hns_pre e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
     have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hsix]; exact hHost
+      have same : ({ st with q := q0 } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
+        simp only [IpEvolvedState.hosts, hsix.1]
+      rw [IpEvolvedState.hostConfig, same, hsix.2]; exact hHost
     rw [List.map_append, List.map_singleton]
-    exact (ih hnr_pre).snoc ⟨q1, (Whole.hostStep_iff hnr_e).2 (by
+    exact (ih hnr_pre hns_pre).snoc ⟨(hNs e (List.mem_append_right _ (List.mem_singleton_self _))), q1, (Whole.hostStep_iff hnr_e).2 (by
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
       rw [hHost0]; exact hs), rfl⟩
 
@@ -93,7 +98,7 @@ structure CapEmptyPrepareStagesPost
   inv6_2 : ReasmV6Inv (hostOf c e4 e6 st2.groups4 st2.groups6) st2.q.reasm
   now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
   moves_now : E ≠ [] → s3.host.now = callNow now
-  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st2.groups4 st2.groups6) kr.1
+  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.deadline
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
   owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
   some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
@@ -179,7 +184,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
       pmax := hc.pmax.frame rfl rfl rfl
       routeCache := ⟨hc.routeCache.last4_empty, hc.routeCache.last6_valid⟩
       ident4Deadline := by
-        show idWake.val ≤ h0p.now.val + (hostOf c e4 e6 g4 g6).mdl
+        show idWake.val ≤ _
         dsimp only [idWake]; split_ifs
         · exact Nat.zero_le _
         · exact hc.ident4Deadline }
@@ -212,7 +217,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
       obtain ⟨k4, k6, qa, hStepA, hInvA, hqaEq⟩ :=
         hinv_c.age_step (callNow now).val (Nat.le_trans hinv.agedLe (by omega)) le_rfl
       have hStepNat : IpNativeEvolvedStep c₀ stSh (.normal (.age (callNow now).val k4 k6)) { stSh with q := qa } :=
-        ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (stSh.hostConfig c₀) ipChoices stSh.q _ qa; rw [hHost]; exact hStepA), rfl⟩
       have hqa_aged_val : qa.aged = (callNow now).val := by rw [hqaEq]
       refine ⟨{ h0p with now := callNow now }, { stSh with q := qa }, [.normal (.age (callNow now).val k4 k6)],
@@ -301,7 +306,8 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         · rw [P.none_dropped hd]
         · rw [P.now_eq hd, hmin]; exact Nat.le_max_right _ _
       have hrun_nat := cap_runs_normal hHost_a P.settled.runs (by
-        intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.Reconfig])
+        intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.Reconfig]) (by
+        intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.SetsHost])
       have hpf : IpHeadFitsAt (ipMem R MB) P.ring P.active h0c.payload_max.2 (callNow now) h0c.config.path_mtu_expiry_ms.2 := by
         have h := P.headFits; rw [hmax_c] at h; exact h
       refine ⟨{ h0c with icmp := P.ring, now := P.clock }, { st_a with q := P.state },
@@ -353,9 +359,9 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         s2Sh.host.config = h1.config ∧ s2Sh.deferred_at = sSh.deferred_at ∧ s2Sh.retry = sSh.retry ∧
         (s2Sh.host.now = sSh.host.now ∨ s2Sh.host.now = callNow now) ∧ h1.now.val ≤ s2Sh.host.now.val ∧
         (es_exp ≠ [] → s2Sh.host.now = callNow now) ∧
-        (∀ kr ∈ st2Sh.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st.groups4 st.groups6) kr.1) ∧
+        (∀ kr ∈ st2Sh.q.reasm, (callNow now).val < kr.2.deadline) ∧
         (∃ extra, st2Sh.q.owed = st1Sh.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280) := by
-    obtain ⟨rcfg1, _, hreasm1⟩ := hinv1.reasm
+    obtain ⟨rcfg1, hreasm1⟩ := hinv1.reasm
     obtain ⟨hwake_r, hiff_r, _⟩ := reasm_wake_spec (ipMem R MB) rcfg1 sSh.reasm st1Sh.q.reasm hreasm1
     have hsix1 : st1Sh.q.six = stSh.q.six := by rw [hst1_meta.2.2.2.2, hqa_shape.2.2.2.2]
     have haged1 : st1Sh.q.aged = st_a.q.aged := by rw [hst1_meta.2.2.2.2]
@@ -394,7 +400,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
           hp.pmtu6_eq, hp.has_pmtu6_eq, hp.path_mtu_entries_eq, hp.payload_max_eq, hp.config_eq,
           hp.deferred_eq, hp.retry_eq, h2_or', h2_ge', hp.now_eq, hp.not_due, hp.owed_grows⟩
       · have hgt_eff : (callNow now).val < sSh.reasm.earliest.val := Nat.lt_of_not_ge hdue
-        have hndue : ∀ kr ∈ st1Sh.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st.groups4 st.groups6) kr.1 := by
+        have hndue : ∀ kr ∈ st1Sh.q.reasm, (callNow now).val < kr.2.deadline := by
           intro kr hkr
           obtain ⟨hle, _⟩ := ipNativeEvolvedInv_earliest_le_first_timeout hinv1 kr hkr
           exact lt_of_lt_of_le hgt_eff hle
@@ -541,8 +547,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     atSt.inv.of_shadowStep hSix3 hLim3 hSt2ShSix (hShEq3.symm ▸ hinv3Sh)
   have same2Sh := (ipNativeEvolvedRuns_same hrun_e fun e he => ⟨_, (hsil_e e he).2.2.2.2⟩).trans same1
   have same2 : st2.SameSettings st :=
-    ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.kept4, same2Sh.leastTimeout4,
-      same2Sh.greatestTimeout4⟩
+    ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.loopback, same2Sh.qTimeout4⟩
   have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have h2sh : st2Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
       (same2Sh.hostConfig hst2_meta.1 hst2_meta.2.1 hst2_meta.2.2.2.2.1).trans hHost
@@ -593,7 +598,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     inv6_2 := by rw [same2.groups4, same2.groups6]; exact hinv6_2
     now_or := by rw [hs3_host_fields.1]; exact h2_or
     moves_now := fun hne => by rw [hs3_host_fields.1]; exact hE_moves_now hne
-    not_due := by rw [same2.groups4, same2.groups6]; exact h2_ndue
+    not_due := h2_ndue
     o_nil_if_owed_nil := fun hq0 => ho_empty (hnil_o hq0)
     owed_of_left := h1_owed_of_left
     some_of_owed := by

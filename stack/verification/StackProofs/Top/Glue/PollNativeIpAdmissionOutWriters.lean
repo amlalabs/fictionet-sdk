@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionOut
 import StackProofs.Top.Glue.PollNativeIpAdmissionArrive4
 import StackProofs.Top.Glue.PollNativeIpAdmissionReply6
 import StackProofs.Top.Glue.PollNativeIpAdmissionGroup
+import StackProofs.Effect.SetLoopback
+import StackProofs.Effect.SetReassemblyTimeout
 
 /-! The book over the calls outside an arrival that can make a message: a datagram the layer
 above refused, at once or on release, and a group joined or left. And over the two settings no
@@ -166,12 +168,16 @@ private theorem IpOwedKept.config (host : StackDifftest.StackHost R MB) {config 
 theorem IpOwedKept.loopback {on : Bool} (plain : call.op.Plain) (mine : before.ip.host = call.before.host)
     (ends : next.ip.host = call.after.host) (run : Stack.set_loopback before on = ok next) :
     IpOwedKept call before.ip.host next.ip.host := by
+  rw [StackEffect.set_loopback_eq] at run
   cases Library.ok_inj run; exact .config _ plain mine ends rfl rfl rfl
 
-theorem IpOwedKept.reassembly_timeout {time : U64} (plain : call.op.Plain)
-    (mine : before.ip.host = call.before.host) (ends : next.ip.host = call.after.host) (run : Stack.set_reassembly_timeout_ms before time = ok next) :
+theorem IpOwedKept.reassembly_timeout {timeout : time.Duration} {accepted : Bool} (plain : call.op.Plain)
+    (mine : before.ip.host = call.before.host) (ends : next.ip.host = call.after.host)
+    (run : Stack.set_reassembly_timeout before timeout = ok (accepted, next)) :
     IpOwedKept call before.ip.host next.ip.host := by
-  cases Library.ok_inj run; exact .config _ plain mine ends rfl rfl rfl
+  rcases StackEffect.set_reassembly_timeout_cases run with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+  · exact .config _ plain mine ends rfl rfl rfl
+  · exact .config (config := next.ip.host.config) _ plain mine ends rfl rfl rfl
 
 end Stack
 

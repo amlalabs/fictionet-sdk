@@ -153,12 +153,12 @@ public import FictionetStack.Groups.STANDARD_MESSAGES
 public import FictionetStack.Groups.Stack_medium
 public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_path_mtu
-public import FictionetStack.Groups.Stack_reassembly_timeout_ms
+public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.Stack_any_ip
 public import FictionetStack.Groups.Stack_set_any_ip
 public import FictionetStack.Groups.Stack_receive_limit
 public import FictionetStack.Groups.Stack_set_receive_limit
-public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
+public import FictionetStack.Groups.time_Duration_total_millis
 public import FictionetStack.Groups.Stack_set_hardware_addr
 public import FictionetStack.Groups.Stack_hardware_addr
 public import FictionetStack.Groups.Stack_learn_neighbour4
@@ -197,7 +197,6 @@ public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefa
 public import FictionetStack.Groups.sockets_tcp_state_of
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_Endpoint
-public import FictionetStack.Groups.time_Duration_total_millis
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_millis_or_far
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
@@ -279,7 +278,7 @@ public import FictionetStack.Groups.sockets_tcp_OptionsError_Insts_CoreMarkerStr
 public import FictionetStack.Groups.sockets_tcp_OptionsError_Insts_CoreCmpPartialEqOptionsError_eq
 public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT
 public import FictionetStack.Groups.sockets_tcp_Settings_Insts_CoreCloneClone_clone
-public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.sockets_tcp_duration_or_none
 public import FictionetStack.Groups.sockets_tcp_next_ephemeral
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 public import FictionetStack.Groups.sockets_tcp_calls_copy_prefix

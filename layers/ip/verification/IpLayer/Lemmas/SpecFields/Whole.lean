@@ -13,7 +13,7 @@ namespace FictionetSpec.Ip.Host.Whole
 
 /-- The facts of `(whole H ch).Finished log` about the state `q` the log runs to, by name. -/
 structure WholeFinished (H : Hosts) (ch : Choices) (log : List Ev) (q : State) : Prop where
-  runs : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = H.six₀) (HostStep H ch) log q
+  runs : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ H.Start q₀) (HostStep H ch) log q
   owed_nil : q.owed = []
   reasm_nil : q.reasm = []
   held_none : q.held = none

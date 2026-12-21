@@ -260,43 +260,25 @@ theorem v6_timed_out_eq_host_of_v6_len_zero
 /-- Update `s.reasm` and `q.reasm` inside `IpNativeEvolvedInv` when `count`,
 `data_max`, and `holding` are preserved and every surviving entry keeps `sound`
 and `v4Live`. -/
-theorem IpNativeEvolvedInv.with_reasm_eq {times : IpTimes}
+theorem IpNativeEvolvedInv.with_reasm_eq
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    {rCfg : HostConfig} {life : Key → Nat}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    {rCfg : HostConfig}
     (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly))
-    (hto : ∀ k r, (k, r) ∈ qr1 → life k = times.life k r.first)
-    (hrinv : ReasmInv (life := life) (ipMem R MB) rCfg r1 qr1)
+    (hrinv : ReasmInv (ipMem R MB) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
     (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
-    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } where
-  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6
-  groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway
-  routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-  slots := ⟨rCfg, life, hto, hrinv⟩
-  owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
-  icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire; limit := hinv.limit; limit4 := hinv.limit4
-  limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
-  paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
-  ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
-  routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
-  expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
-  slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-  ringFrozen := hinv.ringFrozen
-  dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
-  reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
-  sound := hsound; v4Live := hv4; pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4
-  acquiring4 := hinv.acquiring4; sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid
-  holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
+    reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
+    sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 
 /-- Lift a `Whole.Step` run over non-reconfiguring events into `IpNativeEvolvedStep`
 via `.normal`. -/
@@ -305,27 +287,17 @@ theorem runs_normal_of_whole_native
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig)
+    (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
     Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
-  induction hRuns with
-  | nil h0 => subst h0; exact .nil rfl
-  | snoc hpre hstep ih =>
-    rename_i es q1 q2 e
-    have hnr_pre : ∀ ev ∈ es, ¬ ev.Reconfig := fun ev hm => hNr ev (List.mem_append_left _ hm)
-    have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
-    rw [List.map_append, List.map_singleton]
-    refine .snoc (ih hnr_pre) ⟨q2, (Whole.hostStep_iff hnr_e).2 ?_, rfl⟩
-    have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have h6 : q1.six = st.q.six := by
-        clear hNr ih hstep hnr_e hnr_pre
-        induction hpre with
-        | nil h0 => subst h0; rfl
-        | snoc _ hst' ih' => exact (Whole.step_six hst').trans ih'
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at hHostCfg ⊢
-      simpa only [h6] using hHostCfg
-    change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 e q2
-    rw [hhc]; exact hstep
+  suffices native : ∀ {es : List IpEvolvedEv} {st' : IpEvolvedState},
+      Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st' →
+      Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st' from
+    native (runs_normal_of_whole hHostCfg hNr hNs hRuns)
+  intro es st' run
+  induction run with
+  | nil hi => exact .nil hi
+  | snoc _ step ih => exact .snoc ih (ipEvolvedStep_imp_native step)
 
 /-- Append a relative `IpNativeEvolvedStep` run onto a rooted run. -/
 theorem ipNativeEvolved_runs_append
@@ -377,12 +349,12 @@ theorem ipNativeEvolved_close_le
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt, rfl, rfl⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
     have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six hinv'.loopback hinv'.timeout4
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep), rfl⟩
     have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=

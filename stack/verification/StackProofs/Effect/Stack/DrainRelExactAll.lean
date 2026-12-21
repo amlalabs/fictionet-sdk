@@ -147,7 +147,6 @@ that gateway changes. -/
 theorem gatewayOf_with {c₀ c : Config} (hc : IpLayerTop.GatewayOf c₀ c) (g : U128) :
     IpLayerTop.GatewayOf c₀ { c with gateway6 := g } := by
   unfold IpLayerTop.GatewayOf at hc ⊢
-  show { c with gateway6 := g } = { c₀ with gateway6 := g }
   rw [hc]
 
 /-- A notice keeps IP's clock. -/
@@ -200,22 +199,21 @@ theorem queued_notice_exact_all {H : Whole.Hosts} {c₀ : Config} {e4 : List Cid
         ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
       IpLayerTop.GatewayOf c₀ c' ∧
       IpAt H c' e4 e6' g4 g6 ct ip' (log ++ [ev]) (calls ++ noticeCalls item) q' := by
-  have timed : IpLayerRuns.Timed H := IpLayerTop.hostsOf_timed hH
   cases item with
   | Unreachable hop token =>
     obtain ⟨ip', d, shape⟩ :=
-      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H timed hrq now
+      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V6 (core.num.U128.to_be_bytes hop), resolution := token, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
     exact ⟨ip', _, c, e6, _, deliver_of_done d.arrive, rfl, ⟨rfl, rfl, rfl, shape⟩, d.at_, d.onTime, hc, d.rel⟩
   | Unreachable4 hop =>
     obtain ⟨ip', d, shape⟩ :=
-      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H timed hrq now
+      IpLayerTop.notice_unreachable_done (StackEffect.stackMem R MB) H hrq now
         { next_hop := .V4 (core.num.U32.to_be_bytes hop), resolution := 0#u64, packet := fictionet_layer_link.EMPTY_PACKET.to_slice }
     exact ⟨ip', _, c, e6, _, deliver_of_done d.arrive, rfl, ⟨rfl, rfl, rfl, shape⟩, d.at_, d.onTime, hc, d.rel⟩
   | Parameters p =>
     by_cases hsame : p.router = ip.host.six.router
     · obtain ⟨ip', d, shape, hi, lo⟩ :=
-        IpLayerTop.notice_parameters_same_done (StackEffect.stackMem R MB) H timed hrq now p hsame
+        IpLayerTop.notice_parameters_same_done (StackEffect.stackMem R MB) H hrq now p hsame
       refine ⟨ip', _, c, e6, _, deliver_of_done d.arrive, rfl, ?_, d.at_, d.onTime, hc, d.rel⟩
       dsimp only [NoticeSpec]
       rw [ite_eq_left hsame]

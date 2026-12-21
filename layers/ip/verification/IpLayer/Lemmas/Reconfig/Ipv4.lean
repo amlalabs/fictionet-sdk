@@ -1,4 +1,5 @@
 import IpLayer.Step.DropTo
+import IpLayer.Inv.Reasm.SlotMatches
 
 /-! # What IP's IPv4 state keeps when its IPv6 addresses or default router change
 
@@ -76,23 +77,17 @@ theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : 
     exact listed
 
 /-- A reassembly matched to its slot under one host configuration is matched under any with the
-same IPv4 addresses and timeouts: `SlotMatches` reads only `timeout` and `destined4`. -/
+same IPv4 addresses: `SlotMatches` reads the host only through `destined4`. -/
 theorem slotMatches_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
     (g4 : List U32) (g6 : List U128) {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : Key} {q : Reassembly} (h : SlotMatches (hostOf c e4 e6 g4 g6) dataMax bs i sl k q) :
     SlotMatches (hostOf { c with gateway6 := gw } e4 e6' g4 g6) dataMax bs i sl k q := by
-  have ht : timeout (hostOf { c with gateway6 := gw } e4 e6' g4 g6) k = timeout (hostOf c e4 e6 g4 g6) k := by
-    cases k <;> rfl
   have hd : destined4 (hostOf { c with gateway6 := gw } e4 e6' g4 g6) = destined4 (hostOf c e4 e6 g4 g6) := rfl
-  exact
-    { keyEq := h.keyEq
-      keyCanon := h.keyCanon
-      phaseMatch := h.phaseMatch
-      deadlineEq := by rw [ht]; exact h.deadlineEq
-      firstEq := h.firstEq
-      timeoutEq := by rw [ht]; exact h.timeoutEq
-      lastWitness := h.lastWitness
-      gathering := by rw [hd]; exact h.gathering }
+  refine (SlotMatchesFrame.matches_iff _ _ _ _ _ _ _).2 fun f => ?_
+  have hf := (SlotMatchesFrame.matches_iff _ _ _ _ _ _ _).1 h f
+  cases f
+  case gathering => show _ → _; rw [hd]; exact hf
+  all_goals exact hf
 
 /-- The reassembly table's invariant holds under the reconfigured host. -/
 theorem reasmInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

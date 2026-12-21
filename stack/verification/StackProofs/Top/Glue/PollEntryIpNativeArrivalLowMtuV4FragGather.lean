@@ -35,11 +35,10 @@ theorem IpNativeEvolvedInv.reasm_merged
         FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
       (∀ a, destined4 (hostOf c e4 e6 g4 g6) a = true → destined4 mCfg a = true) ∧
       ReasmInv (ipMem R MB) mCfg s.reasm q.reasm := by
-  obtain ⟨rCfg, hTo, hR⟩ := hinv.reasm
+  obtain ⟨rCfg, hR⟩ := hinv.reasm
   let mCfg := mergeReasmCfg rCfg (hostOf c e4 e6 g4 g6)
   refine ⟨mCfg, mergeReasmCfg_timeout rCfg _, destined4_mergeReasmCfg_right rCfg _, ?_⟩
   exact reasmInv_weaken_cfg
-    (fun k => (hTo k).trans (mergeReasmCfg_timeout rCfg _ k).symm)
     (destined4_mergeReasmCfg_left rCfg _) hR
 
 /-- Postcondition of `v4.fragment` on `IpNativeEvolvedInv` across all `68..65535`
@@ -189,7 +188,7 @@ theorem v4_fragment_native
   have heff_val : eff.val = t := by dsimp only [eff]; rw [ht]; split_ifs with hgt <;> scalar_tac
   have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val, ht]; omega
   have heff_lt : eff.val < U64.max := by rw [heff_val]; exact ht_lt
-  obtain ⟨_, _, hrinv_init⟩ := hinv.reasm
+  obtain ⟨_, hrinv_init⟩ := hinv.reasm
   have hdm_b := hrinv_init.wf.dataMaxBound
   obtain ⟨endU, hend_op, hend_eq⟩ := ok_of_spec
     (UScalar.add_spec (x := startU) (y := Slice.len data) (by rw [UScalar.max_USize_eq]; show startU.val + data.length ≤ _; omega))
@@ -263,7 +262,8 @@ theorem v4_fragment_native
   have hdm_pos : 0 < s.reasm.data_max.val := by
     have := hinv.data_max_ge_556; omega
   obtain ⟨atIdx, r0, hslot_post⟩ := v4_slot_for_spec mem mCfg s.reasm q.reasm key eff
-    s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos hto_m_key
+    s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos
+    (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
   by_cases hat_eq : atIdx = r0.count
   · obtain ⟨hr0_eq, hfull_case⟩ := hslot_post.no_slot (by rw [hat_eq, hslot_post.count])
     have hfd : FragDrop4 (hostOf c e4 e6 g4 g6) q (wire p.val) := by
@@ -305,15 +305,18 @@ theorem v4_fragment_native
         zero := match q_base.zero with | some z' => some z' | none => z0 }
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] }
     have hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := fun e he => hunf e (hexp.reasm_subset e he)
-    have hcases : Whole.SlotTable4 q k t s.reasm.count.val qr0 := by
-      have hc := hqr0_cases; rw [hkey_eq, heff_val] at hc; exact hc
+    have hcases : Whole.SlotTable4 (hostOf c e4 e6 g4 g6) q k t s.reasm.count.val qr0 := by
+      have hc := hqr0_cases; rw [hkey_eq, heff_val] at hc
+      have ht : timeout (hostOf c e4 e6 g4 g6) k = s.host.config.reassembly_timeout_ms.val := by
+        show timeout _ (Host.key4 (wire p.val)) = _; rw [← hkey_eq, hto_eq_o, hinv_o.cfgEq, hinv.cfgEq]
+      unfold Whole.SlotTable4; rw [ht]; exact hc
     have hmem0' : (k, q_base) ∈ qr0 := by show (Host.key4 (wire p.val), q_base) ∈ qr0; rw [← hkey_eq]; exact hmem0
     obtain ⟨ev0, hev0, hstep1_un, hstep1_fin, discard_overlap, hrest_sub, hrest_ne⟩ :=
       Whole.frag4_event (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
         hinv.heldNone hwf hclean allowed haddr hnwh haligned hunfq hinv.slotsFrozen qr0 q_base hmem0' hcases
         (fun qx hm => by
           have hfr := hexp.unexpired qx (by rw [hkey_eq]; exact hm)
-          rw [hkey_eq, heff_val] at hfr; exact hfr)
+          rw [heff_val] at hfr; exact hfr)
     have hstep1_drop : ¬ g.PartialOverlap q_base.fragments → ∃ ev1 q1x,
         Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
@@ -407,7 +410,7 @@ theorem v4_fragment_native
     have hG0 := hmatch0.gathering hgath0
     cases b1 with
     | false =>
-      obtain ⟨r2, hfree2, hbody2⟩ := v4_frag_past_last_native hinv hinv6 hto_m eff t heff_val hexp.now_le heff_lt
+      obtain ⟨r2, hfree2, hbody2⟩ := v4_frag_past_last_native hinv hinv6 eff t heff_val hexp.now_le heff_lt
         link p h endU atIdx r0 r1 hslot_post.count hslot_post.data_max hslot_post.holding hat_lt0
         qr0 qrRest key hrinv0 ss0 ss1 bs0 hsl0.slots_ref hsl0.memory_ref hvl0 q_base hgath0 hkey0 hkey_eq hmatch0
         hrest_sub hrest_ne hmem_rest_iff hpw_rest hg_finish hg_more
@@ -455,7 +458,7 @@ theorem v4_fragment_native
         exact ⟨hss2_len.trans hss1_len, fun i hi hne => by simp only [hss2_set, hss1_set, List.getElem_set_ne (Ne.symm hne)]⟩
       cases b2 with
       | false =>
-        obtain ⟨r3, hfree3, hinv3⟩ := reasm_free_drop_native hinv hto_m eff hexp.now_le heff_lt
+        obtain ⟨r3, hfree3, hinv3⟩ := reasm_free_drop_native hinv eff hexp.now_le heff_lt
           atIdx r0 r2 qr0 qrRest key k ss0 bs0 hat_lt0 hslot_post.count hslot_post.data_max hslot_post.holding
           hrinv0 hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hrest_sub hrest_ne hmem_rest_iff hpw_rest
           hmark.wf (hmark.count_eq.trans hends.count_eq) (hmark.data_max_eq.trans hends.data_max_eq)
@@ -525,7 +528,7 @@ theorem v4_fragment_native
         · have hbr := hplace.branch; rw [rejected] at hbr
           obtain ⟨hover, same⟩ := fragment_placement_overlap hbr (hmark.data_max_eq.trans hends.data_max_eq) hend_eq
             hg_start hg_finish hfit0 hrinv0.wf.dataMaxAligned hstart8 hwithin hG0 hsl2.slots_ref hsl2.memory_ref
-          obtain ⟨r4, hfree4, hinv4⟩ := reasm_free_drop_native hinv hto_m eff hexp.now_le heff_lt
+          obtain ⟨r4, hfree4, hinv4⟩ := reasm_free_drop_native hinv eff hexp.now_le heff_lt
             atIdx r0 r2 qr0 qrRest key k ss0 bs0 hat_lt0 hslot_post.count hslot_post.data_max hslot_post.holding
             hrinv0 hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hrest_sub hrest_ne hmem_rest_iff hpw_rest
             hmark.wf (hmark.count_eq.trans hends.count_eq) (hmark.data_max_eq.trans hends.data_max_eq)
@@ -606,7 +609,7 @@ theorem v4_fragment_native
             exact ⟨by rw [← hmf]; exact Bool.eq_false_iff.mpr hmf_f,
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
           obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf allowed haddr
-            hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq
+            hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl k hkey_eq
             r_new hrnew_z g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
             (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
             hmf_t atIdx r0 r3 ss0 bs0 ss3 bs3 hrinv0.wf.dataMaxAligned hvl0 hgath0 hkey0 hhd0_u hwf3
@@ -615,18 +618,25 @@ theorem v4_fragment_native
             (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) (hhold3.trans (hmark.holding_eq.trans hends.holding_eq))
             hsl3.slots_ref hsl3.memory_ref hss3_len hbs3l newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp)
             hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
-            (by rcases hmatch0.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩; exact hab; rw [hgath0] at hab; cases hab)
-            (by rw [hmatch0.deadlineEq, hto_m, hkey_eq]) hmatch0.firstEq (by rw [hmatch0.timeoutEq, hto_m, hkey_eq])
+            q_base
+            (by
+              have hm : SlotMatches mCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base := by
+                simpa only [hkey0] using hmatch0
+              exact { hm with
+                gathering := fun hg => { hm.gathering hg with
+                  zero_kept := fun z hz => by rw [hqbase_znone] at hz; cases hz } })
+            (by intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+                rcases hp with rfl | rfl | rfl <;> rfl)
           have hmatch5_m : ∀ (h5 : atIdx.val < ss5.val.length),
               SlotMatches mCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
-            slotMatches_weaken_cfg (hto_m k).symm (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
+            slotMatches_weaken_cfg (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
           have hrinv5 : ReasmInv mem mCfg r5 (qrRest ++ [(k, r_new)]) :=
             reasm_inv_update_at mCfg atIdx r0 r5 qr0 qrRest key k r_new ss0 ss5 bs0 bs4 hat_lt0 hrinv0
               hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hmem_rest_iff hrest_ne hqr1_pw
               hkeep.wf hkeep.count hkeep.data_max hkeep.earliest hkeep.slots_ref hkeep.memory_ref
               hkeep.slots_len hkeep.memory_len (hkeep.others_kept hkeep.slots_len)
               (fun h5 => ⟨(hkeep.slot h5).1, (hkeep.slot h5).2.1, (hkeep.slot h5).2.2, hmatch5_m h5⟩) hkeep.other_bytes
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native (plain4 := plain4) hinv hinv6 hns_s hredir4_s hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native (plain4 := plain4) hinv hinv6 hns_s hredir4_s
             eff t heff_val hexp.now_le heff_lt link p key rfl k ⟨_, _, _, _, rfl⟩ r_new atIdx r5
             (by rw [hkeep.count]; exact hat_lt0) (hkeep.count.trans hslot_post.count)
             (hkeep.data_max.trans hslot_post.data_max) (hkeep.holding.trans hslot_post.holding)
@@ -658,7 +668,7 @@ theorem v4_fragment_native
               (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) hsl3.slots_ref hsl3.memory_ref
               hss3_len hbs3l (fun i hi hne => by simp only [hss3_set, List.getElem_set_ne (Ne.symm hne)])
               (fun h3 => ⟨by simp [hss3_set, hgath0], by simp [hss3_set], by simp [hss3_set, hkey0], hmatch3 h3⟩) hbs3_ot
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native (plain4 := plain4) hinv hinv6 hns_s hredir4_s hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native (plain4 := plain4) hinv hinv6 hns_s hredir4_s
             eff t heff_val hexp.now_le heff_lt link p key rfl k ⟨_, _, _, _, rfl⟩ r_new atIdx r3
             (by rw [hcnt3, hmark.count_eq, hends.count_eq]; exact hat_lt0)
             (hcnt3.trans (hmark.count_eq.trans (hends.count_eq.trans hslot_post.count)))

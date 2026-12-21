@@ -38,7 +38,7 @@ def IpOrderedEvolvedStep (c₀ : Config)
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
@@ -60,7 +60,7 @@ def IpNativeOrderedEvolvedStep (c₀ : Config)
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               Expire4NativeSilence c₀ z ∨

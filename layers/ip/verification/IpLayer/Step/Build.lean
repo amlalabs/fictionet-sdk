@@ -33,8 +33,12 @@ configuration and choices. -/
 theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
     (Whole.whole H ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    Whole.WholeFinished.finished (q := initialWholeState 1 1 (six := H.six₀))
-      { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial le_rfl le_rfl, rfl⟩, owed_nil := rfl,
+    Whole.WholeFinished.finished
+      (q := { initialWholeState 1 1 (six := H.six₀) with
+              loopback := H.loopback₀, timeout4 := H.timeout4₀ })
+      { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial (slots := 1) (ring := 1) (pmtu4 := 61) (pmtu6 := 61)
+          (arenaData4 := none) (six := H.six₀) le_rfl le_rfl, rfl, rfl, rfl⟩,
+        owed_nil := rfl,
         reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
 /-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
@@ -53,16 +57,19 @@ structure IpBuilt
       (addrs6.val.map fun e => (e.address, e.«prefix»))
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
-    (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
-      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
-      (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))))
+    { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
+        s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
+        (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
+      loopback := config.loopback, timeout4 := config.reassembly_timeout_ms.val }
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
   icmp_pos : 0 < s₀.host.icmp.count.val
   slots_pos : 0 < s₀.reasm.count.val
   hold_none : s₀.reasm.holding = s₀.reasm.count
-  timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
+  /-- The reassembly timeout is one the IP layer takes (`RfcFormIpReading.reassemblyTimeoutOk`),
+  the same range a call setting it is read against. -/
+  timeout_ok : RfcFormIpReading.reassemblyTimeoutOk config.reassembly_timeout_ms.val = true
   ident4_empty : s₀.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
   groups4_any : ∀ x, g4'.any (fun g => decide (g = x)) = groups4.val.any (fun g => decide (g = x))
   groups6_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x))
@@ -426,7 +433,7 @@ theorem ip_build_spec
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      timeout_half := hto_half, ident4_empty := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
+      timeout_ok := decide_eq_true ⟨hto_pos, hto_half⟩, ident4_empty := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
   exact
     { memLaws := hlaws
       cfgEq := hcfg4
@@ -482,13 +489,13 @@ theorem ip_build_spec
         exact IpLayerId4.valid_new
       ident4Clock := by
         rw [ids]
-        exact IpLayerId4.TableAt.new _ _
+        exact IpLayerId4.TableAt.new _
       ident4Deadline := by
         have wake := post3.ident4_wake_eq.trans (post2.ident4_wake_eq.trans
           (post1.ident4_wake_eq.trans post0.ident4_wake_eq))
         rw [wake, hostEq, rH.outEq]
         exact Nat.zero_le _
-      sent4Ids := Ipv4IdHistory.empty (by simp [hostOf, RfcFormIpReading.ipHostOf])
+      sent4Ids := Ipv4IdHistory.empty
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
@@ -550,6 +557,9 @@ theorem ip_build_spec
         · refine IpLayerPmtu.times4_of_unlearned (fun row present => ?_)
           rw [empty4, List.mem_replicate] at present
           simp [present.2, NO_PMTU4]
+      loopback := rfl
+      timeout4 := rfl
+      timeoutHalf := hto_half
       acquiring4 := by
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)
         simp only [hacquiring_eq, initialWholeState]

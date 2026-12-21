@@ -1,0 +1,140 @@
+import RfcFormIpHost
+
+/-! # What an event does to the host's settings
+
+Facts of the specification's own steps (`Step`, `HostStep`), with nothing of the
+native code in them: which events may reconfigure the host (`Ev.Reconfig`), which
+set its loopback setting or IPv4 reassembly timeout (`Ev.SetsHost`), what the two
+settings are after an event (`HostStep.loopback_timeout4`), and that every other
+event keeps the host's configuration (`step_now`). The stack reads them here. -/
+
+set_option autoImplicit false
+
+namespace FictionetSpec.Ip.Host.Whole
+
+/-- The link's parameters and address reports: the events that may change the
+host's IPv6 addresses or default router. -/
+def Ev.Reconfig : Ev → Prop
+  | .linkMtu _ | .linkAddress _ => True
+  | _ => False
+
+/-- Any other event is a `Step` under the configuration the host has now. -/
+theorem hostStep_iff {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (he : ¬ e.Reconfig) :
+    HostStep H ch q e q' ↔ Step (H.now q) ch q e q' := by
+  cases e <;> first | exact absurd trivial he | exact Iff.rfl
+
+/-- A `Step` keeps the IPv6 addresses and router the host holds. -/
+theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') : q'.six = q.six := by
+  cases e
+  all_goals
+    simp only [Step, State.owe, Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+/-- The two calls that set the host's loopback setting and IPv4 reassembly
+timeout. -/
+def Ev.SetsHost : Ev → Prop
+  | .setLoopback _ | .setReassemblyTimeout _ _ => True
+  | _ => False
+
+/-- The loopback setting after an event: the one it sets, or the one before. -/
+def Ev.loopbackAfter : Ev → Bool → Bool
+  | .setLoopback b, _ => b
+  | _, b => b
+
+/-- The IPv4 reassembly timeout after an event: the one it sets, or the one
+before. -/
+def Ev.timeout4After : Ev → Nat → Nat
+  | .setReassemblyTimeout ms true, _ => ms
+  | _, t => t
+
+/-- A `Step` sets the loopback setting only by `setLoopback`. -/
+theorem step_loopback {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') : q'.loopback = e.loopbackAfter q.loopback := by
+  cases e
+  all_goals
+    simp only [Step, State.owe, Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2]; rfl)
+
+/-- A `Step` sets the IPv4 reassembly timeout only by `setReassemblyTimeout`. -/
+theorem step_timeout4 {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') : q'.timeout4 = e.timeout4After q.timeout4 := by
+  cases e
+  case setReassemblyTimeout ms ok =>
+    obtain ⟨rfl, ⟨taken, rfl⟩ | ⟨refused, rfl⟩⟩ := step
+    · simp [Ev.timeout4After, taken]
+    · simp [Ev.timeout4After, refused]
+  all_goals
+    simp only [Step, State.owe, Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2]; rfl)
+
+/-- A reassembly timeout call changes at most the timeout: to `ms` when the
+host takes it, and not at all when it refuses it. -/
+theorem step_setReassemblyTimeout {cfg : HostConfig} {ch : Choices} {q q' : State} {ms : Nat}
+    {ok : Bool} (step : Step cfg ch q (.setReassemblyTimeout ms ok) q') :
+    q' = { q with timeout4 := (Ev.setReassemblyTimeout ms ok).timeout4After q.timeout4 } := by
+  obtain ⟨rfl, ⟨taken, rfl⟩ | ⟨refused, rfl⟩⟩ := step
+  · simp [Ev.timeout4After, taken]
+  · simp [Ev.timeout4After, refused]
+
+/-- A `Step` by any event but the two setters keeps the host's configuration. -/
+theorem step_now {H : Hosts} {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') (he : ¬ e.SetsHost) : H.now q' = H.now q := by
+  simp only [Hosts.now, step_six step, step_loopback step, step_timeout4 step]
+  cases e <;> first | rfl | exact absurd trivial he
+
+/-- The state after `Reconfigured`. -/
+theorem reconfigured_eq {H : Hosts} {q q' : State} {v : Six} (h : Reconfigured H q v q') :
+    ∃ owed', q' =
+      { q with
+        six := { v with held := v.assigned }
+        paths := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
+        owed := owed' } := by
+  obtain ⟨owed', -, rfl⟩ := h
+  exact ⟨owed', rfl⟩
+
+/-- Any event sets the loopback setting and IPv4 reassembly timeout as a
+`Step` does; the reconfiguring events keep them. -/
+theorem HostStep.loopback_timeout4 {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
+    (step : HostStep H ch q e q') :
+    q'.loopback = e.loopbackAfter q.loopback ∧ q'.timeout4 = e.timeout4After q.timeout4 := by
+  by_cases he : e.Reconfig
+  · cases e with
+    | linkMtu l =>
+      rcases step with ⟨_, rfl⟩ | ⟨_, h⟩
+      · exact ⟨rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := reconfigured_eq h
+        exact ⟨rfl, rfl⟩
+    | linkAddress r =>
+      rcases step with ⟨_, rfl⟩ | ⟨_, h⟩
+      · exact ⟨rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := reconfigured_eq h
+        exact ⟨rfl, rfl⟩
+    | _ => exact absurd he id
+  · have s := (hostStep_iff he).1 step
+    exact ⟨step_loopback s, step_timeout4 s⟩
+
+/-- An event that takes nothing from above sets neither the loopback setting
+nor the IPv4 reassembly timeout. -/
+theorem not_setsHost_of_above_nil {H : Hosts} {ch : Choices} {e : Ev}
+    (h : (whole H ch).above e = []) : ¬ e.SetsHost := by
+  cases e with
+  | setLoopback b => exact fun _ => List.cons_ne_nil _ _ h
+  | setReassemblyTimeout ms _ => exact fun _ => List.cons_ne_nil _ _ h
+  | _ => exact id
+
+/-- Close `¬ e.SetsHost` for an event that is not one of the two setters. -/
+macro "not_sets_host" : tactic =>
+  `(tactic| first
+    | exact id
+    | (intro hs; cases hs)
+    | exact FictionetSpec.Ip.Host.Whole.not_setsHost_of_above_nil (by assumption)
+    | (intro hs; simp_all [FictionetSpec.Ip.Host.Whole.Ev.SetsHost]))
+
+end FictionetSpec.Ip.Host.Whole

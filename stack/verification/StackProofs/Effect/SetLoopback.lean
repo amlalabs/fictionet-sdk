@@ -15,7 +15,6 @@ variable {R MB : Usize}
 theorem set_loopback_eq (stack : Stack R MB) (loopback : Bool) :
     Stack.set_loopback stack loopback =
       ok { stack with ip := IpLayerBuild.withLoopback stack.ip loopback } := by
-  unfold Stack.set_loopback IpLayerBuild.withLoopback
-  rfl
+  simp only [Stack.set_loopback, fictionet_layer_ip.Ip.set_loopback, IpLayerBuild.withLoopback, bind_ok]
 
 end StackEffect

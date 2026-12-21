@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbourKeep
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollRankLowerIp
 import FictionetStack
+import StackProofs.Effect.SetLoopback
 
 /-! # A configuration and the clock keep the ARP table ready
 
@@ -166,7 +167,8 @@ theorem iface_new_neighbour {D : Type} {driver : device.Device D} {address sourc
     obtain ⟨looped, loopback, ran⟩ := Library.bind_ok_inv ran
     pop ran; pop ran
     cases (Library.ok_pair_inj ran).1
-    cases Library.ok_inj loopback
+    rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
+    subst loopback
     change NeighbourTableReady stack.link
     unfold Stack.new at stacked
     pop stacked; pop stacked

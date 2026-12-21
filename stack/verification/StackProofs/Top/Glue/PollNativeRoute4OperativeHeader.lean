@@ -85,7 +85,7 @@ theorem ipNativeEvolvedAt_header_v4_now
       have hs'Clock : s'.host.now.val = r.clock l now := by rw [hs'Now, ht_eq]
       let q1 : Whole.State := { st.q with
         paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+        sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 st.groups4 st.groups6).mdl, dg)] }
       have hle_t : q1.aged ≤ r.clock l now := by
         show st.q.aged ≤ r.clock l now
         rw [atSt.aged, ht_eq]; exact Nat.le_max_right _ _
@@ -99,11 +99,11 @@ theorem ipNativeEvolvedAt_header_v4_now
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
           hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
+        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six hInv1.loopback hInv1.timeout4
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
           (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩

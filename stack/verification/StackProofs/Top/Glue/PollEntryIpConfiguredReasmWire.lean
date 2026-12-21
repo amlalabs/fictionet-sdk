@@ -386,43 +386,34 @@ theorem slotGathering_weaken_destined {d₁ d₂ : List UInt8 → Bool}
       obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h4
       exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, himp _ a14, a15, a16⟩
 
-/-- Weakening `cfg` in `SlotMatches` when timeouts match and `destined4` widens. -/
-theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig} {life₁ life₂ : Key → Nat}
+/-- Weakening `cfg` in `SlotMatches` when `destined4` widens. -/
+theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig}
     {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : Key} {qr : FictionetSpec.Ip.Host.Reassembly}
-    (hTo : life₁ k = life₂ k)
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
-    (h : SlotMatches (life := life₁) cfg₁ dataMax bs i sl k qr) :
-    SlotMatches (life := life₂) cfg₂ dataMax bs i sl k qr where
-  keyEq := h.keyEq
-  keyCanon := h.keyCanon
-  phaseMatch := h.phaseMatch
-  deadlineEq := by rw [← hTo]; exact h.deadlineEq
-  firstEq := h.firstEq
-  timeoutEq := by rw [← hTo]; exact h.timeoutEq
-  lastWitness := h.lastWitness
-  gathering := fun hg => slotGathering_weaken_destined hDest (h.gathering hg)
+    (h : SlotMatches cfg₁ dataMax bs i sl k qr) :
+    SlotMatches cfg₂ dataMax bs i sl k qr :=
+  { h with gathering := fun hg => slotGathering_weaken_destined hDest (h.gathering hg) }
 
 /-- Weakening `cfg` across an entire `ReasmInv` table preserves all legacy and live slots. -/
-theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig} {life₁ life₂ : Key → Nat}
+theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
     {r : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {qr : List (Key × FictionetSpec.Ip.Host.Reassembly)}
-    (hTo : ∀ k, life₁ k = life₂ k)
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
-    (h : ReasmInv (life := life₁) (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
-    ReasmInv (life := life₂) (StackEffect.Tx.ipMem R MB) cfg₂ r qr where
+    (h : ReasmInv (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
+    ReasmInv (StackEffect.Tx.ipMem R MB) cfg₂ r qr where
   wf := h.wf
   pairwise := h.pairwise
   matchSlices := fun ss bs hss hbs => by
     obtain ⟨he, hact, hmem⟩ := h.matchSlices ss bs hss hbs
     refine ⟨he, fun i hi hl ha => ?_, fun k r' hk => ?_⟩
     · obtain ⟨r', hm, hsm⟩ := hact i hi hl ha
-      exact ⟨r', hm, slotMatches_weaken_cfg (hTo _) hDest hsm⟩
+      exact ⟨r', hm, slotMatches_weaken_cfg hDest hsm⟩
     · obtain ⟨i, hi⟩ := hmem k r' hk
-      exact ⟨i, { hi with slot_matches := slotMatches_weaken_cfg (hTo _) hDest hi.slot_matches }⟩
+      exact ⟨i, { hi with slot_matches := slotMatches_weaken_cfg hDest hi.slot_matches }⟩
 
 /-- From any `IpConfiguredInv`, obtain a single merged `reasmCfg` that agrees on
 all timeouts, contains all current `hostOf c e4 e6 g4 g6` destinations, and
@@ -437,11 +428,10 @@ theorem IpConfiguredInv.reasm_merged
         FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
       (∀ a, destined4 (hostOf c e4 e6 g4 g6) a = true → destined4 reasmCfg a = true) ∧
       ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg s.reasm q.reasm := by
-  obtain ⟨rCfg, hTo, hR⟩ := hinv.reasm
+  obtain ⟨rCfg, hR⟩ := hinv.reasm
   let mCfg := mergeReasmCfg rCfg (hostOf c e4 e6 g4 g6)
   refine ⟨mCfg, mergeReasmCfg_timeout rCfg _, destined4_mergeReasmCfg_right rCfg _, ?_⟩
   exact reasmInv_weaken_cfg
-    (fun k => (hTo k).trans (mergeReasmCfg_timeout rCfg _ k).symm)
     (destined4_mergeReasmCfg_left rCfg _) hR
 
 end ReasmCoexistence

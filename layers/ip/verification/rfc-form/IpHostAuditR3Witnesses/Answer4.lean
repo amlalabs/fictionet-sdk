@@ -1,4 +1,5 @@
 import IpHostAuditR3Witnesses.Shared
+import Ip.Facts.IdentificationUnique
 
 /-! # `Answer4` outbound reply key and reduced-PMTU echo reply witnesses -/
 
@@ -110,7 +111,7 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         { pmtu576State with owed := [echoRepFrame576] } ∧
       Step testCfg testCh { pmtu576State with owed := [echoRepFrame576] }
         (.out 11 echoRepFrame576)
-        { pmtu576State with sent4 := [(11, dRep)] } := by
+        { pmtu576State with sent4 := [(11, testCfg.mdl, dRep)] } := by
   have hlimIn : pmtu576Paths.sendLimit testCfg ⟨false, peerIp4, hostIp4, 0⟩ = 1500 := by
     unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
@@ -495,21 +496,8 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       refine ⟨dRep, hrepMean false testCh.timestampOption, ?_,
         by simp only [pmtu576State, initState, dRep, BitVec.toNat_ofNat, Nat.reducePow,
           Nat.zero_mod, ↓reduceIte, List.nil_append]⟩
-      refine ⟨by unfold testCfg; decide, fun i j t1 t2 d1 d2 hij hi hj => ?_⟩
-      exfalso
-      cases i with
-      | zero =>
-        cases j with
-        | zero => exact hij rfl
-        | succ j' =>
-          simp only [pmtu576State, initState, dRep, BitVec.toNat_ofNat, Nat.reducePow,
-            Nat.zero_mod, ↓reduceIte, List.nil_append, List.getElem?_cons_succ,
-            List.getElem?_nil] at hj
-          cases hj
-      | succ i' =>
-        simp only [pmtu576State, initState, dRep, BitVec.toNat_ofNat, Nat.reducePow,
-          Nat.zero_mod, ↓reduceIte, List.nil_append, List.getElem?_cons_succ,
-          List.getElem?_nil] at hi
-        cases hi
+      simp only [pmtu576State, initState, dRep, BitVec.toNat_ofNat, Nat.reducePow,
+        Nat.zero_mod, ↓reduceIte, List.nil_append]
+      exact Ipv4IdentificationUniqueEach.single (by unfold testCfg; decide)
 
 end FictionetSpec.Ip.Host.Whole.AuditR3Witnesses

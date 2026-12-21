@@ -25,12 +25,11 @@ open scoped Classical
 /-- A frame the link could not send (`IpInput::Failure`). -/
 theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
-    (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
     {h : List IpEv} (now : U64) (f : fictionet_interface_packets.LinkFailure)
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Packet (.Failure f)) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   have hrun := hrq.runsInit
   have hinv := hrq.inv
   have hinv6 := hrq.v6_entries
@@ -45,7 +44,7 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       nextHop := RfcFormIpReading.ipAddrOf f.next_hop }
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure f') q :=
     ⟨q.paths, Or.inl rfl, rfl⟩
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig)
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   have hkept' := kept_step (xs := .below (.Packet (.Failure f)) :: Machines.Calls.answer .Done) hrun' hkept
     (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, f']; rfl)
@@ -58,7 +57,7 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
     rw [call_time_eq, bind_ok]), trivial, Or.inl ⟨[.linkFailure f'],
     fun _ => ⟨c, e6, hc, q, { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_, aged := hrq.aged }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-    (onTime_of_runs mem H timed c e4 e6 g4 g6 s s l _ q q hrun hinv (by assumption) hrun' hinv _
+    (onTime_of_runs mem H c e4 e6 g4 g6 s s l _ q q hrun hinv (by assumption) hrun' hinv _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
@@ -66,12 +65,11 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
 /-- A next hop the link could not resolve (`ToIp::Unreachable`). -/
 theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
-    (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
     {h : List IpEv} (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Unreachable u_) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hrun := hrq.runsInit
   have hinv := hrq.inv
@@ -91,7 +89,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } := by
     show _ = _
     exact congrArg (fun o => ({ q with owed := o } : Whole.State)) hfil
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig)
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   have harr : m.arrive s now (.Unreachable u_) = ok (.Done, s') := by
     show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
@@ -105,7 +103,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)],
     fun _ => ⟨c, e6, hc, _, { aged := by show q.aged = s'.host.now.val; rw [hnow']; exact hrq.aged, runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-    (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q _ hrun hinv (by assumption) hrun' hinv' _
+    (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv (by assumption) hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   · exact kept_step hrun' hkept
@@ -123,7 +121,6 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Parameters p_) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hHq := hrq.host
   have hrunC := hrq.runs
@@ -153,7 +150,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     have hstepH : Whole.HostStep H ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) q' :=
       Or.inl ⟨hrouter, by rw [hHq]; exact hstep⟩
     have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
-    have hrun'CH : H.now q'.six = hostOf c e4 e6 g4 g6 := by rw [hq'six]; exact hHq
+    have hrun'CH : H.now q' = hostOf c e4 e6 g4 g6 := by rw [Whole.step_now hstep (by not_sets_host)]; exact hHq
     have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
     have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
     have harr : m.arrive s now (.Parameters p_) = ok (.Done, s') := by
@@ -173,7 +170,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)],
       fun _ => ⟨c, e6, hc, q', { aged := hagedP', runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := by rw [hqr]; exact hinv6, kept := ?_, now_eq := ?_ }⟩,
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-      (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _
+      (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact kept_step hrun' hkept
@@ -194,7 +191,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       have hb : (host.six.router != p_.router) = true := by simpa using hne
       simp only [hb, ↓reduceIte]
       exact post.run
-    have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q.six).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
+    have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
       rw [hHq]; exact hstep.symm
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by
       rw [← hq'six, hinv1.six.router]

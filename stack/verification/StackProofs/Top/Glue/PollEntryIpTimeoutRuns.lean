@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpTakenRuns
-import StackProofs.Top.Glue.PollEntryIpTimedEvents
+import StackProofs.Top.Glue.PollEntryIpTaken
 
 /-! Where an open reassembly comes from, whatever its timeout: after a step of the RFC host
 it was there before with the same first clock, or this step opened it at its own time. -/
@@ -103,37 +103,9 @@ theorem takenStep_untimed_keeps {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r
     (hinv : IpLayerRuns.SpecInv q) (hs : TakenStep wide cfg ch q e q') (hmem : (k, r) ∈ q.reasm)
     (hun : ¬ ∃ n z, Finished r n z) (hsound : IpLayerRuns.Sound r)
     (untimed : (Whole.whole (.fixed wide) ch).time e = none) : (k, r) ∈ q'.reasm :=
-  takenStep_keeps_entry (t := r.first + FictionetSpec.Ip.Host.timeout wide k + 1) hinv hs hmem hun hsound
+  takenStep_keeps_entry (t := r.deadline + 1) hinv hs hmem hun hsound
     (Nat.lt_succ_self _) (fun _ some' => by rw [untimed] at some'; cases some')
     (fun _ some' => by rw [untimed] at some'; cases some')
-
-/-- An event about an IPv4 reassembly changes no path and no IPv6 state. -/
-theorem takenStep_timed_paths {q q' : Whole.State} {e : Whole.Ev} {k : Key} (about : timedKey4 e = some k)
-    (hs : TakenStep wide cfg ch q e q') : q'.paths = q.paths := by
-  cases e with
-  | frag4 _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hs <;> rfl
-  | discardOverlap4 _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := hs; rfl
-  | expireReasm4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
-  | _ => cases about
-
-/-- After it each open reassembly was open before, unchanged, or is an IPv4 one. -/
-theorem takenStep_timed_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} (about : timedKey4 e = some k)
-    (hs : TakenStep wide cfg ch q e q') : ∀ entry ∈ q'.reasm,
-      entry ∈ q.reasm ∨ ∃ a b pr i, entry.1 = .v4 a b pr i := by
-  have added {k0 : Key} {r : Reassembly} (v4 : ∃ a b pr i, k0 = .v4 a b pr i) :
-      ∀ entry ∈ q.reasm.filter (fun e => decide (e.1 ≠ k0)) ++ [(k0, r)],
-        entry ∈ q.reasm ∨ ∃ a b pr i, entry.1 = .v4 a b pr i := fun entry held => by
-    rcases List.mem_append.mp held with was | new
-    · exact .inl (List.mem_filter.mp was).1
-    · rw [List.mem_singleton.mp new]; exact .inr v4
-  cases e with
-  | frag4 _ p _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hs <;> exact added ⟨_, _, _, _, rfl⟩
-  | discardOverlap4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact fun _ held => .inl (List.mem_filter.mp held).1
-  | expireReasm4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact fun _ held => .inl (List.mem_filter.mp held).1
-  | _ => cases about
 
 #print axioms step_opened
 #print axioms takenStep_opened

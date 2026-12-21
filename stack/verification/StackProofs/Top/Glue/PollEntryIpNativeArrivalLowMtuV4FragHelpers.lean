@@ -33,7 +33,6 @@ theorem ipNativeEvolvedInv_with_reasm_update
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k0, timeout reasmCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     {r_cur : IpReasmF4 R MB} {rest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {k : FictionetSpec.Ip.Host.Key} {r_new : FictionetSpec.Ip.Host.Reassembly}
     (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
@@ -42,7 +41,7 @@ theorem ipNativeEvolvedInv_with_reasm_update
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } :=
-  hinv.with_reasm_eq r_cur (rest ++ [(k, r_new)]) (fun k _ _ => hto k) hr_cur hcnt hdm
+  hinv.with_reasm_eq r_cur (rest ++ [(k, r_new)]) hr_cur hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
     (fun k0 r0 hm => by
       simp only [List.mem_append, List.mem_singleton] at hm
@@ -62,7 +61,7 @@ theorem reasm_free_drop_native
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (atIdx : Usize) (r0 r_x : IpReasmF4 R MB)
     (qr0 qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
@@ -124,7 +123,7 @@ theorem reasm_free_drop_native
         exact ⟨i, by rw [hcnt_x]; exact hi, hix, hne, by rw [hssx_ne i hix hne]; exact hact,
           by rw [hdm_x, hssx_ne i hix hne]; exact hmt0⟩⟩
   have hinv_eff := hinv.with_now (now' := eff) heff_ge heff_lt
-  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq r_f qrRest (fun k _ _ => hto k) hfree.inv
+  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq r_f qrRest hfree.inv
     (hfree.count_eq.trans (hcnt_x.trans hcnt0))
     (hfree.data_max_eq.trans (hdm_x.trans hdm0))
     (hfree.holding_eq.trans (hhold_x.trans hhold0))
@@ -195,7 +194,7 @@ theorem v4_frag_finish_native
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (key : reasm.Key) (hkv4 : key.version = .V4) (k : Key) (hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i)
@@ -236,7 +235,7 @@ theorem v4_frag_finish_native
     · rw [hgath_c] at hab; cases hab
   have hinv_q1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_cur }
       { q with reasm := rest ++ [(k, r_new)] } :=
-    ipNativeEvolvedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hto hrest_sub hrinv_c hcnt_c hdm_c
+    ipNativeEvolvedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hrest_sub hrinv_c hcnt_c hdm_c
       (by rw [hhold_c, hcnt_c]; exact hinv.holdNone) hsound_new hnab_new
   have hinv6_q1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) (rest ++ [(k, r_new)]) :=
     reasmV6Inv_append_v4 hinv6 hrest_sub hk_v4
@@ -271,7 +270,7 @@ theorem v4_frag_finish_native
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
     obtain ⟨a', s', hreas⟩ := v4_reassembled_native (plain4 := plain4) hinv_q1 (by simpa [host_eff, redirOf] using hns)
       (hredir4.imp id (fun hr => Or.inr hr))
-      hto hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
+      hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
       hmatch_c htot_ne_c hfin_c hreasm_c
     have hrun' : (do
@@ -307,7 +306,7 @@ theorem v4_frag_past_last_native
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
     (endU : Usize) (atIdx : Usize) (r0 r1 : IpReasmF4 R MB)
@@ -373,7 +372,7 @@ theorem v4_frag_past_last_native
     have hv : ss1.val = ss0.val := by
       cases hm : h.more_fragments with | true => exact (hm1_iff hm).2 | false => exact (hm0_iff hm).2.1 rfl
     exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
-  obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_native hinv hto eff heff_ge heff_lt
+  obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_native hinv eff heff_ge heff_lt
     atIdx r0 r1 qr0 qrRest key k ss0 bs0 hat_lt0 hcnt0 hdm0 hhold0 hrinv0 hss0 hbs0 hvl0 hgath0 hkey0 hkey_eq
     hrest_sub hrest_ne hmem_rest_iff hpw_rest hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_ne
   have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest := fun k0 r0 hm hk0 => hinv6 k0 r0 (hrest_sub _ hm) hk0

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpTimedEvents
+import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import IpLayer.Lemmas.Host.TakenSource4
 
@@ -25,8 +25,8 @@ def IpEvolvedState.holds4 (st : IpEvolvedState) (address : U32) : Bool :=
 /-- What the host takes in at `at_` for the IPv4 datagram `p`: the destination, when its routes
 give it to the host, the host does not hold it, it is no broadcast address of the host's
 networks, and the source is none of the host's own unless the host talks to itself. -/
-def IpEvolvedState.takenFor4 (c₀ : Config) (st : IpEvolvedState) (at_ : U64) (p : List UInt8) : TakenAddress :=
-  if !bcastHop4 st.addrs4 (wireDestination4 p) && (c₀.loopback || !st.holds4 (wireSource4 p)) then
+def IpEvolvedState.takenFor4 (st : IpEvolvedState) (at_ : U64) (p : List UInt8) : TakenAddress :=
+  if !bcastHop4 st.addrs4 (wireDestination4 p) && (st.q.loopback || !st.holds4 (wireSource4 p)) then
     if st.takes4 at_ (wireDestination4 p) && !st.holds4 (wireDestination4 p) then
       { v4 := some (wireDestination4 p)
         connected := takenDirect4 st.addrs4 (wireDestination4 p) (wireSource4 p) }
@@ -53,10 +53,10 @@ def IpEvolvedState.QuietEnd4 (c₀ : Config) (st : IpEvolvedState) (now : Nat) (
   let cfg := st.hostConfig c₀
   Expire4NativeSilence c₀ z ∨
   (cfg.rejectOwnSource4 = true ∧ cfg.local4 (source4 z.invoking) = true) ∨
-  (∃ at_ : U64, at_.val = now ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true ∧
-    ¬ ∃ fs, TakenExpire4ReplyOk c₀ cfg st.q.paths (st.takenFor4 c₀ at_ z.invoking)
+  (∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true ∧
+    ¬ ∃ fs, TakenExpire4ReplyOk c₀ cfg st.q.paths (st.takenFor4 at_ z.invoking)
       (selectRoute4 st.routes4 (wireSource4 z.invoking) at_) z fs) ∨
-  ((∀ at_ : U64, at_.val = now → (st.takenFor4 c₀ at_ z.invoking).v4 = none) ∧
+  ((∀ at_ : U64, at_.val = now → (st.takenFor4 at_ z.invoking).v4 = none) ∧
     (cfg.local4 (destination4 z.header) = false ∨
       ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))
 
@@ -68,7 +68,7 @@ def IpEvolvedState.NamesEnd4 (c₀ : Config) (st : IpEvolvedState) (ev : Whole.E
   match ev with
   | .expireReasm4 now k owe =>
       lookup.val = now ∧ ∃ r z, (k, r) ∈ st.q.reasm ∧ r.zero = some z ∧
-        address = st.takenFor4 c₀ lookup z.invoking ∧ address.v4.isSome = true ∧
+        address = st.takenFor4 lookup z.invoking ∧ address.v4.isSome = true ∧
         router = selectRoute4 st.routes4 (wireSource4 z.invoking) lookup ∧
         TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths address router z owe
   | _ => True
@@ -79,7 +79,7 @@ theorem IpEvolvedState.QuietEnd4.of_suppressed {now : Nat} {z : Zero}
     (suppressed : Icmp4ErrorSuppressed false (fun a => (st.hostConfig c₀).broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 (st.hostConfig c₀) (destination4 z.header)⟩) : st.QuietEnd4 c₀ now z := by
-  by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true
+  by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
   · obtain ⟨at_, isNow, taken⟩ := taken
     exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, _, _, _, response, _⟩ =>
       response.fields.not_suppressed suppressed⟩))
@@ -89,7 +89,7 @@ theorem IpEvolvedState.QuietEnd4.of_suppressed {now : Nat} {z : Zero}
 /-- About an ICMP message Linux sends no error about, the host owes none, whatever it takes in. -/
 theorem IpEvolvedState.QuietEnd4.of_noErrorAbout {now : Nat} {z : Zero} (none_ : zeroNoErrorAbout4 z) :
     st.QuietEnd4 c₀ now z := by
-  by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true
+  by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
   · obtain ⟨at_, isNow, taken⟩ := taken
     exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, owed, _⟩ => owed none_⟩))
   · exact .inr (.inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
@@ -107,16 +107,18 @@ theorem IpEvolvedState.quietEnd4_congr {s1 s2 : IpEvolvedState} (cfg : s1.hostCo
     (anyIp : s1.anyIp = s2.anyIp) (addrs : s1.addrs4 = s2.addrs4) (rows4 : s1.routes4 = s2.routes4)
     (rows6 : s1.routes6 = s2.routes6) (paths : s1.q.paths = s2.q.paths) (now : Nat) (z : Zero) :
     s1.QuietEnd4 c₀ now z ↔ s2.QuietEnd4 c₀ now z := by
+  have loop : s1.q.loopback = s2.q.loopback := Bool.not_inj (congrArg HostConfig.rejectOwnSource4 cfg)
   unfold IpEvolvedState.QuietEnd4 IpEvolvedState.takenFor4 IpEvolvedState.takes4 IpEvolvedState.holds4
-  rw [cfg, anyIp, addrs, rows4, rows6, paths]
+  rw [cfg, loop, anyIp, addrs, rows4, rows6, paths]
 
 theorem IpEvolvedState.namesEnd4_congr {s1 s2 : IpEvolvedState} (cfg : s1.hostConfig c₀ = s2.hostConfig c₀)
     (anyIp : s1.anyIp = s2.anyIp) (addrs : s1.addrs4 = s2.addrs4) (rows4 : s1.routes4 = s2.routes4)
     (reasm : s1.q.reasm = s2.q.reasm) (paths : s1.q.paths = s2.q.paths)
     (ev : Whole.Ev) (lookup : U64) (address : TakenAddress) (router : Option U32) :
     s1.NamesEnd4 c₀ ev lookup address router ↔ s2.NamesEnd4 c₀ ev lookup address router := by
+  have loop : s1.q.loopback = s2.q.loopback := Bool.not_inj (congrArg HostConfig.rejectOwnSource4 cfg)
   unfold IpEvolvedState.NamesEnd4 IpEvolvedState.takenFor4 IpEvolvedState.takes4 IpEvolvedState.holds4
-  rw [cfg, anyIp, addrs, rows4, reasm, paths]
+  rw [cfg, loop, anyIp, addrs, rows4, reasm, paths]
 
 theorem IpEvolvedState.hostConfig_local4 (c₀ : Config) (st : IpEvolvedState) (address : U32) :
     (st.hostConfig c₀).local4 (natBytes 4 address.val) = st.holds4 address := by
@@ -132,7 +134,7 @@ theorem IpEvolvedState.hostConfig_local4 (c₀ : Config) (st : IpEvolvedState) (
 
 /-- The state may count as its own what it takes in for a datagram it already has. -/
 theorem IpEvolvedState.takenFor4_taking (at_ : U64) (p : List UInt8) :
-    st.Taking c₀ at_ (st.takenFor4 c₀ at_ p) none := by
+    st.Taking c₀ at_ (st.takenFor4 at_ p) none := by
   refine ⟨fun d named => ?_, fun d named => ?_, fun _ _ no => by cases no⟩
   · unfold IpEvolvedState.takenFor4 at named
     split at named

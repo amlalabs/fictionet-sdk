@@ -52,11 +52,11 @@ theorem IpNativeEvolvedInv.with_want_wake
     routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
 /-- Bitwise-or test `(routes4_len ||| routes6_len) = 0` iff both static route tables are empty. -/
-theorem IpNativeEvolvedInv.routes_or_eq_zero_iff {times : IpTimes}
+theorem IpNativeEvolvedInv.routes_or_eq_zero_iff
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     (s.host.routes4_len ||| s.host.routes6_len) = 0#usize ↔ r4 = [] ∧ r6 = [] := by
   constructor
   · intro hor
@@ -70,11 +70,11 @@ theorem IpNativeEvolvedInv.routes_or_eq_zero_iff {times : IpTimes}
 
 /-- Exact PMTU6 limit read by `Host.settle_owed` at a clock `T` matching `q.aged`
 on `IpNativeEvolvedInv` across the full `68..65535` MTU range. -/
-theorem IpNativeEvolvedInv.owed_limit_at {times : IpTimes}
+theorem IpNativeEvolvedInv.owed_limit_at
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (entries : Slice Pmtu6) (view : Pmtu6View (ipMem R MB) s.host entries)
     (active : Slice Pmtu6)
     (read : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
@@ -101,13 +101,12 @@ structure NativeSettled
       (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
       (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
-    (q' : Whole.State) (drops : List StackBoundary.Frame)
-    (times : IpTimes := .steady c) : Prop where
+    (q' : Whole.State) (drops : List StackBoundary.Frame) : Prop where
   owedEq : q.owed = drops ++ q'.owed
   stateEq : q' = { q with owed := q'.owed }
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
     (drops.map (Whole.Ev.outTooBig t)) q'
-  inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := i' } } q'
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := i' } } q'
   count : i'.count = s.host.icmp.count
   len : i'.len.val + drops.length = s.host.icmp.len.val
   same : drops = [] → i' = s.host.icmp
@@ -117,8 +116,7 @@ private structure NativeFrontFittingLoopPost
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (t : Nat)
     (s : StackDriven.IpState R MB) (q : Whole.State) (active : Slice Pmtu6)
-    (nowArg expiryArg : U64)
-    (times : IpTimes := .steady c)  where
+    (nowArg expiryArg : U64)  where
   head : Option (layer.Header (Frame U32))
   ring : icmp.Icmp (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
     (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
@@ -128,21 +126,21 @@ private structure NativeFrontFittingLoopPost
   drops : List StackBoundary.Frame
   run : icmp.Icmp.front_fitting_loop (ipMem R MB) s.host.icmp active s.host.payload_max.2 nowArg expiryArg =
     ok (head, ring.queue, ring.bytes, ring.count, ring.size, ring.start, ring.len)
-  settled : NativeSettled (times := times) c e4 e6 r4 r6 g4 g6 s q t ring state drops
+  settled : NativeSettled c e4 e6 r4 r6 g4 g6 s q t ring state drops
   headFits : IpHeadFitsAt (ipMem R MB) ring active s.host.payload_max.2 nowArg expiryArg
 
-private theorem native_front_fitting_loop {times : IpTimes}
+private theorem native_front_fitting_loop
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128) (t : Nat)
     (active : Slice Pmtu6) (nowArg expiryArg : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : StackDriven.IpState R MB) (q : Whole.State),
-      q.owed = fs → IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q →
+      q.owed = fs → IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
       (∀ (d : U128) (src : List UInt8) (tos : Nat), ∃ r : U32,
         path_payload6 active s.host.payload_max.2 d nowArg expiryArg = ok r ∧
         r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
           (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩))) →
-      Nonempty (NativeFrontFittingLoopPost (times := times) c e4 e6 r4 r6 g4 g6 t s q active nowArg expiryArg) := by
+      Nonempty (NativeFrontFittingLoopPost c e4 e6 r4 r6 g4 g6 t s q active nowArg expiryArg) := by
   intro fs
   induction fs with
   | nil =>
@@ -236,7 +234,7 @@ private theorem native_front_fitting_loop {times : IpTimes}
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
           StepOutTooBigFacts.step (rest := rest)
             { owed_head := hq, is_ipv6 := his6, too_big := hgt, state_eq := rfl }
-        have hinv1 : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 q1 := {
+        have hinv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1 := {
           hinv with
           pmax := hinv.pmax.frame rfl rfl rfl
           routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
@@ -301,8 +299,7 @@ structure NativeSettleOwedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)
-    (times : IpTimes := .steady c)  where
+    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)  where
   ring : icmp.Icmp (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
     (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
     (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
@@ -320,19 +317,19 @@ structure NativeSettleOwedPost
     (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (head, ring)
   headFits : IpHeadFitsAt (ipMem R MB) ring active s.host.payload_max.2
     (core.cmp.impls.OrdU64.max now s.host.now) s.host.config.path_mtu_expiry_ms.2
-  settled : NativeSettled (times := times) c e4 e6 r4 r6 g4 g6 s q t ring state drops
+  settled : NativeSettled c e4 e6 r4 r6 g4 g6 s q t ring state drops
   none_dropped : drops = [] → clock = s.host.now
   now_eq : drops ≠ [] → clock.val = max (min now.val (U64.max - 1)) s.host.now.val
-  inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, now := clock } } state
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, now := clock } } state
 
 /-- Exact `Host.settle_owed` specification on `IpNativeEvolvedInv` across all `68..65535` MTUs. -/
-theorem ipNativeEvolvedInv_settle_owed {times : IpTimes}
+theorem ipNativeEvolvedInv_settle_owed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} (now : U64) (t : Nat)
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : s.host.has_pmtu6 = true → q.aged = max now.val s.host.now.val) :
-    Nonempty (NativeSettleOwedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now t) := by
+    Nonempty (NativeSettleOwedPost c e4 e6 r4 r6 g4 g6 s q now t) := by
   obtain ⟨entries, view, _, _, _⟩ := hinv.pmtu
   obtain ⟨active, read, _, _⟩ := owed_cache6_spec (ipMem R MB) s.host entries view
   let nowArg := core.cmp.impls.OrdU64.max now s.host.now
@@ -380,7 +377,7 @@ theorem ipNativeEvolvedInv_wake_native
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ w : U64, WakePost (ipMem R MB) s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨rcfg, life, _, hreasm⟩ := hinv.slots
+  obtain ⟨rcfg, hreasm⟩ := hinv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (ipMem R MB) rcfg s.reasm q.reasm hreasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

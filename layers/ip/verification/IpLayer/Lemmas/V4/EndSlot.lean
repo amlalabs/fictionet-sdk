@@ -106,7 +106,7 @@ theorem end_slot4_spec
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val) :
+    (hexp_rfc : r_ent.deadline ≤ eff.val) :
     ∃ h1 r1 owe, EndSlot4Post mem c e4 e6 g4 g6 s q atIdx eff ss hvl h1 r1 owe := by
   let sl := ss.val[atIdx.val]'hvl
   let k := keyOf sl.key
@@ -293,7 +293,7 @@ structure ExpireKey4Post
   sent4 : q0.sent4 = q.sent4
   errors6 : q0.errors6 = q.errors6
   /-- No reassembly of `key` is left past its deadline. -/
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
   /-- The reassemblies left are some of those there were. -/
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
 

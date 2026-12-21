@@ -99,7 +99,7 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | leaveGroup4 _ _ _ ran => exact PublicCall.leaveGroup4_steps reached ran
   | leaveGroup6 _ _ _ ran => exact PublicCall.leaveGroup6_steps reached ran
   | setReceiveLimit _ _ ran => exact PublicCall.setReceiveLimit_steps reached ran
-  | setReassemblyTimeout _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
+  | setReassemblyTimeout _ _ _ ran => exact PublicCall.setReassemblyTimeout_steps reached ran
   | setHardwareAddr _ _ _ ran => exact PublicCall.setHardwareAddr_steps reached ran
   | learnNeighbour4 _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
   | drawPort _ _ ran => exact PublicCall.drawPort_steps reached ran

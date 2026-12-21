@@ -252,7 +252,7 @@ theorem v4_reassembled_configured
         have hq0 : ({ q with reasm := qrRest, held := none } : Whole.State) = { q with reasm := qrRest } := by
           have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]
         rw [hq0]
-        exact hinv.with_reasm_filter hto hr' (hc'.trans (hhold_post.count_eq.trans hcnt_m))
+        exact hinv.with_reasm_filter hr' (hc'.trans (hhold_post.count_eq.trans hcnt_m))
           (hd'.trans (hhold_post.data_max_eq.trans hdm_m)) hh' }⟩⟩⟩
   | none =>
     obtain ⟨ss', bs'0, hsl'⟩ := hwf_m.memSlices
@@ -269,7 +269,7 @@ theorem v4_reassembled_configured
     have hd1 : r1.data_max = s.reasm.data_max := hfree_post.data_max_eq.trans hdm_m
     have hh1 : r1.holding = r1.count := by rw [hfree_post.holding_eq, hhold_m, hc1]; exact hinv.holdNone
     have hinv_drop : IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } :=
-      hinv.with_reasm_filter hto hfree_post.inv hc1 hd1 hh1
+      hinv.with_reasm_filter hfree_post.inv hc1 hd1 hh1
     have hdone : ∀ (h' : IpHostC4 R MB) (q' : Whole.State),
         v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) →
         h'.limit.last = s.host.limit.last → h'.now = s.host.now →

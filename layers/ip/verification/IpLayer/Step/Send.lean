@@ -288,10 +288,11 @@ theorem emit_spec
     obtain ⟨dg, hdgOwed⟩ := owed_ipv4 (hfv4 his6_f).1
     have hdg := hdgOwed.meaning; have hfo := hdgOwed.offset_zero
     have hdg_at : Ipv4Atomic dg := ⟨hdgOwed.df, hdgOwed.mf, hfo⟩
-    have huniq' : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
-      hinv.sent4Ids.unique.append_atomic t hdg_at
+    have alive : 0 < (hostOf c e4 e6 g4 g6).mdl := by simp [hostOf, RfcFormIpReading.ipHostOf]
+    have huniq' : Ipv4IdentificationUniqueEach (q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)]) :=
+      hinv.sent4Ids.unique.append_atomic t alive hdg_at
     let q' : Whole.State :=
-      { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
+      { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q' := by
       refine Whole.StepOutFacts.step (rest := rest) (paths := paths')
         { owed_head := howed, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
@@ -315,7 +316,7 @@ theorem emit_spec
             case paths => exact hpaths'
             case ident4Clock => exact hinv.ident4Clock.advance heff_ge
             case ident4Deadline => exact hinv.ident4Deadline.trans (Nat.add_le_add_right heff_ge _)
-            case sent4Ids => exact (hinv.sent4Ids.advance heff_ge).append_atomic t hdg_at
+            case sent4Ids => exact (hinv.sent4Ids.advance heff_ge).append_atomic t alive hdg_at
             case pmtu => exact hinv.pmtu.withPaths hcache.2.2.1)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
@@ -425,34 +426,32 @@ theorem max_sizes4_spec
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
 the table is past its deadline at `t`. -/
 theorem not_overdue_of_recoverable
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
     (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
     (hrec : (Whole.whole H ipChoices).Recoverable l t) :
-    LogOnTime H l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t := by
-  rw [← hH]
-  exact not_overdue_of_recoverable_sound H timed l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
+    LogOnTime H l ∧ ¬ q.Overdue t := by
+  exact not_overdue_of_recoverable_sound H l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
     {c0 : Config} {e60 : List Cidr6}
     (hrun0 : IpLayerRuns.Runs H ipChoices l q0)
     (hinv0 : IpInv mem c0 e4 e60 g4 g6 s0 q0)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hrun : IpLayerRuns.Runs H ipChoices (l ++ es) q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
     (hat : (Whole.whole H ipChoices).At t es) :
     Machines.Calls.OnTime (Whole.whole H ipChoices) l es t t :=
-  onTime_of_runs_sound mem H timed c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hH hrun
+  onTime_of_runs_sound mem H c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hH hrun
     hinv.toIpInv0 t hat
 
 /-- The reassemblies of a held state that are not finished are those of the state without the held one. -/
@@ -589,7 +588,7 @@ theorem want_spec
   | Later =>
     let state (ww deadline : U64) := { s with host :=
       { s.host with want_wake := ww, ident4_wake := deadline } }
-    let onTime (d : U64) := d.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
+    let onTime (d : U64) := d.val ≤ s.host.now.val + U64.max / 2
     suffices ∃ ww deadline, onTime deadline ∧
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq =
           ok (state ww deadline) by
@@ -656,14 +655,9 @@ theorem want_spec
           exact finishOk s.host.ident4_wake hinv.ident4Deadline
         | some wake =>
           obtain ⟨entries, cache, _⟩ := hinv.pmtu4
-          obtain ⟨life, _, lifeVal⟩ := identification_lifetime_spec mem s.host
-          rw [hinv.cfgEq] at lifeVal
-          change life.val = (hostOf c e4 e6 g4 g6).mdl at lifeVal
-          have wakeBound : onTime wake := by
-            unfold onTime
-            rw [← lifeVal]
-            exact IpLayerId4.wait_bound _ _ _ life (by simpa [U64.max_eq] using hinv.nowBelowMax)
-              (by rw [lifeVal]; exact hinv.ident4Clock) wait
+          have wakeBound : onTime wake :=
+            IpLayerId4.wait_bound _ _ _ (by simpa [U64.max_eq] using hinv.nowBelowMax)
+              hinv.ident4Clock wait
           let choose (candidate : U64) :=
             if s.host.ident4_wake = 0#u64 then candidate
             else if candidate < s.host.ident4_wake then candidate else s.host.ident4_wake

@@ -61,12 +61,12 @@ private theorem header4_never_readback
 
 /-- An IPv4 header refused for its route or its size has legal arguments, and
 its refusal is the one the selected row gives. -/
-theorem ipNativeRouted_header4_never_selected {times : IpTimes}
+theorem ipNativeRouted_header4_never_selected
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) :
@@ -86,7 +86,7 @@ theorem ipNativeRouted_header4_never_selected {times : IpTimes}
     intro zero
     apply nonzero
     unfold IpEffect.ttl4
-    rw [inv.stored]
+    rw [inv.cfgEq]
     exact UScalar.eq_of_val_eq (by rw [zero]; rfl)
   have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
         takenSender4 c e4 r4 s.host.now src = true)
@@ -147,11 +147,11 @@ theorem ipNativeRouted_header4_never_selected {times : IpTimes}
 
 /-- The datagram of a legal IPv4 request that fits 65535 octets, with its exact
 total length. -/
-theorem ipNativeRouted_datagram4 {times : IpTimes}
+theorem ipNativeRouted_datagram4
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ttl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
     (sourceOk : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
@@ -173,12 +173,12 @@ theorem ipNativeRouted_datagram4 {times : IpTimes}
 
 /-- On the reached cache, which holds no IPv4 route but the active Redirect, the
 first hops of an IPv4 request are exactly the native hop of the selected row. -/
-theorem ipNativeRouted_firstHop4_selected {times : IpTimes}
+theorem ipNativeRouted_firstHop4_selected
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {selected : Option U32} {clock : U64}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ordered : OrderedRoute4Match r4 (core.num.U32.from_be_bytes da).bv clock.val selected)
@@ -216,10 +216,11 @@ theorem ipNativeEvolvedStep_routed4_of_selected
     (steady : ¬ ev.Reconfig) (plain : sendsError6 ev = false) (datagram : arrivingDatagram ev = none)
     (aged : clock.val = st.q.aged) (ordered : OrderedRoute4Match r4 dst clock.val selected)
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev st.q) :
+      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev st.q)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeEvolvedStep c₀ st
       (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) selected none) st := by
-  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step)
+  refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step) quiet
   · rw [senderOf_v4 source destination]
     exact senderAddress4_taking anyIp addressed rows host
   · rintro gateway rfl

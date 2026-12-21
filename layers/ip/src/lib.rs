@@ -2093,6 +2093,38 @@ impl<M: Memory> Ip<M> {
         ok
     }
 
+    /// The IPv4 reassembly timeout in milliseconds.
+    #[must_use]
+    pub const fn reassembly_timeout_ms(&self) -> u64 {
+        self.host.config.reassembly_timeout_ms
+    }
+
+    /// Sets the IPv4 reassembly timeout for reassemblies that start from
+    /// now on; a reassembly under way keeps its deadline, and IPv4
+    /// identification reservations keep theirs. Refuses what
+    /// [`Ip::build`] refuses: zero, and above `u64::MAX / 2` milliseconds.
+    #[must_use]
+    pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) -> bool {
+        if (timeout_ms == 0) | (timeout_ms > u64::MAX / 2) {
+            return false;
+        }
+        self.host.config.reassembly_timeout_ms = timeout_ms;
+        true
+    }
+
+    /// Whether the link loops the host's own transmissions back to it.
+    #[must_use]
+    pub const fn loopback(&self) -> bool {
+        self.host.config.loopback
+    }
+
+    /// Sets whether the link loops the host's own transmissions back: with
+    /// it on, one of the host's IPv4 addresses may be the source of an
+    /// arriving datagram.
+    pub const fn set_loopback(&mut self, loopback: bool) {
+        self.host.config.loopback = loopback;
+    }
+
     /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial
     /// IPv4/IPv6 addresses, and initial multicast groups; returns `None` if
     /// any arena does not fit, any configuration parameter breaks RFC host

@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollEntryIpEvolvedState
 import StackProofs.Top.Glue.PollPublicMulticastApplicationState
 
-/-! The calls that change a setting of a running IP host: `any_ip`, and the multicast groups
-it has joined. Each is one silent event of the RFC model. -/
+/-! The calls that change a setting of a running IP host: `any_ip`, the multicast groups it
+has joined, and the IPv4 reassembly timeout. Each is one event of the RFC model; the first two
+are silent, the timeout is IP's own setter call (`Whole.Ev.setReassemblyTimeout`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -109,6 +110,8 @@ def IpGroupCall.state (change : IpGroupCall) (st : IpEvolvedState) : IpEvolvedSt
 inductive IpSettingEv where
   | anyIp (on : Bool) (reading : IpAnyIpReading)
   | group (change : IpGroupCall)
+  /-- `Stack::set_reassembly_timeout` of `ms` milliseconds, answered `ok`: true when IP took the timeout. -/
+  | timeout (ms : U64) (ok : Bool)
 
 /-- The message a group call leaves owed in the state it finds. -/
 def IpGroupCall.bornIn (change : IpGroupCall) (st : IpEvolvedState) : Option StackBoundary.Frame :=
@@ -127,12 +130,33 @@ def IpSettingStep (c₀ : Config) (st : IpEvolvedState) : IpSettingEv → IpEvol
       change.call.Tables st.groups4 st.groups6 change.answer change.groups4 change.groups6 ∧
       st.q.six.held = change.addrs6.map cidr6Of ∧ change.born = change.bornIn st ∧
       st' = change.state st
+  | .timeout ms ok, st' =>
+      ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q (.setReassemblyTimeout ms.val ok) q' ∧
+        st' = { st with timeout4 := if ok then ms else st.timeout4, q := q' }
 
-/-- What no such call touches: addresses, routes, the reassemblies, and the timeouts. -/
+/-- The timeout call: IP answers whether `reassemblyTimeoutOk` takes the timeout, and only a
+timeout it takes is stored, in the model's setting and in the RFC state. -/
+theorem IpSettingStep.timeout_iff {c₀ : Config} {st st' : IpEvolvedState} {ms : U64} {ok : Bool} :
+    IpSettingStep c₀ st (.timeout ms ok) st' ↔
+      ok = RfcFormIpReading.reassemblyTimeoutOk ms.val ∧
+        st' = if ok then { st with timeout4 := ms, q := { st.q with timeout4 := ms.val } } else st := by
+  constructor
+  · rintro ⟨q', ⟨answer, ⟨taken, rfl⟩ | ⟨refused, rfl⟩⟩, rfl⟩
+    · have yes : ok = true := answer.trans taken
+      subst yes
+      exact ⟨answer, rfl⟩
+    · have no : ok = false := answer.trans refused
+      subst no
+      exact ⟨answer, rfl⟩
+  · rintro ⟨answer, rfl⟩
+    subst answer
+    cases taken : RfcFormIpReading.reassemblyTimeoutOk ms.val
+    · exact ⟨st.q, ⟨taken.symm, .inr ⟨taken, rfl⟩⟩, rfl⟩
+    · exact ⟨_, ⟨taken.symm, .inl ⟨taken, rfl⟩⟩, rfl⟩
+
+/-- What no such call touches: addresses, routes, the reassemblies, the IPv6 table and the
+loopback setting. -/
 structure IpSettingKept (st st' : IpEvolvedState) : Prop where
-  timeout4 : st'.timeout4 = st.timeout4
-  kept4 : st'.kept4 = st.kept4
-  leastTimeout4 : st'.leastTimeout4 = st.leastTimeout4
   gateway4 : st'.gateway4 = st.gateway4
   addrs4 : st'.addrs4 = st.addrs4
   routes4 : st'.routes4 = st.routes4
@@ -140,13 +164,29 @@ structure IpSettingKept (st st' : IpEvolvedState) : Prop where
   reasm : st'.q.reasm = st.q.reasm
   heldKey : st'.q.held = st.q.held
   six : st'.q.six = st.q.six
+  loopback : st'.q.loopback = st.q.loopback
 
 theorem IpSettingStep.kept {c₀ : Config} {st st' : IpEvolvedState} {ev : IpSettingEv}
     (step : IpSettingStep c₀ st ev st') : IpSettingKept st st' := by
   cases ev with
   | anyIp => obtain ⟨_, rfl⟩ := step; constructor <;> rfl
   | group => obtain ⟨_, _, _, rfl⟩ := step; constructor <;> rfl
+  | timeout =>
+    obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp step
+    split <;> constructor <;> rfl
 
+/-- The calls other than the timeout keep the timeout, in the model's setting and in the RFC
+state. -/
+theorem IpSettingStep.timeout_kept {c₀ : Config} {st st' : IpEvolvedState} {ev : IpSettingEv}
+    (step : IpSettingStep c₀ st ev st') (other : ∀ ms ok, ev ≠ .timeout ms ok) :
+    st'.timeout4 = st.timeout4 ∧ st'.q.timeout4 = st.q.timeout4 := by
+  cases ev with
+  | anyIp => obtain ⟨_, rfl⟩ := step; exact ⟨rfl, rfl⟩
+  | group => obtain ⟨_, _, _, rfl⟩ := step; exact ⟨rfl, rfl⟩
+  | timeout ms ok => exact absurd rfl (other ms ok)
+
+#print axioms IpSettingStep.timeout_iff
 #print axioms IpSettingStep.kept
+#print axioms IpSettingStep.timeout_kept
 
 end StackGlue.Poll

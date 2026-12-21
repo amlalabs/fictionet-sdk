@@ -33,44 +33,43 @@ structure V6RefusedEvolvedPost
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (h' : IpHostV6 R MB) (owe : Option StackBoundary.Frame) (sg6 : Option U128) (q' : Whole.State)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   refused_ok : v6.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h'
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)
   takes : TakenStep (hostConfigWithStatic wide none sg6) (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
     (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
       (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe) q'
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q'
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q'
   core : HostSameCore s.host h'
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
 
 /-- With nothing taken in, the step is one of the configured host. -/
-theorem V6RefusedEvolvedPost.step {times : IpTimes}
+theorem V6RefusedEvolvedPost.step
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {now : U64}
     {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
     {h' : IpHostV6 R MB} {owe : Option StackBoundary.Frame} {sg6 : Option U128} {q' : Whole.State}
-    (post : V6RefusedEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q') :
+    (post : V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q') :
     Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
       (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
         (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe) q' :=
   takenStep_self.1 post.takes
 
 /-- Unconditional `v6.refused` directly on `IpEvolvedInv` with live `r4`/`r6`. -/
-theorem v6_refused_taking {times : IpTimes}
+theorem v6_refused_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     {taken : TakenAddress} (fits : taken.Fits6 e6)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hnow_eq : now.val = s.host.now.val)
     (hacc0 : ∃ pr0 pos0, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr0 pos0)
     (hlim32 : limit6 (wire p.val) ≤ U32.max) :
-    ∃ h' owe sg6 q', V6RefusedEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q'
+    ∃ h' owe sg6 q', V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q'
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨pr0, pos0, hacc0⟩ := hacc0
@@ -88,7 +87,7 @@ theorem v6_refused_taking {times : IpTimes}
       (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count)
       (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6),
-      ∃ h'_ owe sg6 q', V6RefusedEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h'_ owe sg6 q'
+      ∃ h'_ owe sg6 q', V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h'_ owe sg6 q'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
     intro h' hrf hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim'
     have hhb : HandBack6From (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (hostOf c e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val)
@@ -335,16 +334,16 @@ theorem v6_refused_taking {times : IpTimes}
               inv := hinv', core := hcore', reasm_eq := rfl, aged_eq := rfl }⟩
 
 /-- The same with nothing taken in. -/
-theorem v6_refused_evolved {times : IpTimes}
+theorem v6_refused_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hnow_eq : now.val = s.host.now.val)
     (hacc0 : ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr0 pos0)
     (hlim32 : limit6 (wire p.val) ≤ U32.max) :
-    ∃ h' owe sg6 q', V6RefusedEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q' := by
+    ∃ h' owe sg6 q', V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe sg6 q' := by
   have law := v6_refused_taking s q now (TakenAddress.fits6_none e6) cast p why hinv hnow_eq
     (by rw [hostConfigTaking_none]; exact hacc0) hlim32
   rwa [hostConfigTaking_none] at law

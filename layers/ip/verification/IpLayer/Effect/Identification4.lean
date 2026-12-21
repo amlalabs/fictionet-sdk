@@ -16,10 +16,11 @@ def key (tuple : id4.Tuple) : Nat × Nat × Nat :=
 private def matchesKey (k : Nat × Nat × Nat) (row : id4.Entry) : Bool :=
   decide (row.issued.val ≠ 0 ∧ key row.tuple = k)
 
-/-- The occupied tuple's last send time and number of issued identifications. -/
+/-- The occupied tuple's hold time (its last send time plus how long it is held) and
+number of issued identifications. -/
 def windows (table : id4.Identifications) : (Nat × Nat × Nat) → Option (Nat × Nat) :=
   fun k => (table.entries.val.find? (matchesKey k)).map fun row =>
-    (row.last_at.val, row.issued.val)
+    (row.last_at.val + row.hold_for.val, row.issued.val)
 
 /-- No occupied tuple occurs twice, and each sequence fits into sixteen bits
 with zero accounting for the last issued identification. -/
@@ -28,37 +29,22 @@ structure Valid (table : id4.Identifications) : Prop where
   unique : ∀ (i j : Nat) (a b : id4.Entry), table.entries.val[i]? = some a → table.entries.val[j]? = some b →
     a.issued.val ≠ 0 → b.issued.val ≠ 0 → key a.tuple = key b.tuple → i = j
 
-/-- Occupied rows were issued at or before the clock and are held for at least `mdl`
-and at most `most`. With one configured lifetime the two are equal; after changes of
-the reassembly timeout they are the least and the greatest lifetime so far. -/
-structure TableAt (table : id4.Identifications) (clock mdl : Nat) (most : Nat := mdl) : Prop where
-  ordered : mdl ≤ most
+/-- Occupied rows were issued at or before the clock, each held for at most half the
+clock range: every lifetime is (`Ip::build` and `Ip::set_reassembly_timeout_ms` refuse a
+longer timeout), and a row is held for its last lifetime or what remained of its hold. -/
+structure TableAt (table : id4.Identifications) (clock : Nat) : Prop where
   rows : ∀ row ∈ table.entries.val, row.issued.val ≠ 0 →
-    row.last_at.val ≤ clock ∧ mdl ≤ row.hold_for.val ∧ row.hold_for.val ≤ most
+    row.last_at.val ≤ clock ∧ row.hold_for.val ≤ U64.max / 2
 
-/-- The default of `most` names `mdl`, so `simp` rewrites the two only together. -/
-@[congr] theorem TableAt.congr {table table' : id4.Identifications} {clock clock' mdl mdl' most most' : Nat}
-    (sameTable : table = table') (sameClock : clock = clock') (sameMdl : mdl = mdl') (sameMost : most = most') :
-    TableAt table clock mdl most = TableAt table' clock' mdl' most' := by
-  subst sameTable sameClock sameMdl sameMost; rfl
-
-theorem TableAt.advance {table : id4.Identifications} {clock next mdl most : Nat}
-    (h : TableAt table clock mdl most) (le : clock ≤ next) : TableAt table next mdl most := by
-  refine ⟨h.ordered, ?_⟩
+theorem TableAt.advance {table : id4.Identifications} {clock next : Nat}
+    (h : TableAt table clock) (le : clock ≤ next) : TableAt table next := by
+  refine ⟨?_⟩
   intro row member occupied
-  obtain ⟨last, life⟩ := h.rows row member occupied
-  exact ⟨Nat.le_trans last le, life⟩
+  obtain ⟨last, held⟩ := h.rows row member occupied
+  exact ⟨Nat.le_trans last le, held⟩
 
-/-- A change of the lifetime widens the bounds; the rows stay. -/
-theorem TableAt.widen {table : id4.Identifications} {clock mdl most less more : Nat}
-    (h : TableAt table clock mdl most) (least : less ≤ mdl) (greatest : most ≤ more) :
-    TableAt table clock less more := by
-  refine ⟨least.trans (h.ordered.trans greatest), fun row member occupied => ?_⟩
-  obtain ⟨last, low, high⟩ := h.rows row member occupied
-  exact ⟨last, least.trans low, high.trans greatest⟩
-
-theorem TableAt.new (clock mdl : Nat) : TableAt ⟨Array.repeat 64#usize id4.EMPTY⟩ clock mdl := by
-  refine ⟨Nat.le_refl _, ?_⟩
+theorem TableAt.new (clock : Nat) : TableAt ⟨Array.repeat 64#usize id4.EMPTY⟩ clock := by
+  refine ⟨?_⟩
   intro row member occupied
   simp only [Array.repeat_val, List.mem_replicate] at member
   exact False.elim (occupied (by rw [member.2]; simp [id4.EMPTY]))
@@ -82,7 +68,7 @@ theorem valid_new :
 theorem window_at {table : id4.Identifications} (valid : Valid table)
     {i : Nat} {row : id4.Entry} (atSlot : table.entries.val[i]? = some row)
     (occupied : row.issued.val ≠ 0) :
-    windows table (key row.tuple) = some (row.last_at.val, row.issued.val) := by
+    windows table (key row.tuple) = some (row.last_at.val + row.hold_for.val, row.issued.val) := by
   unfold windows
   cases found : table.entries.val.find? (matchesKey (key row.tuple)) with
   | none =>
@@ -101,10 +87,10 @@ theorem window_at {table : id4.Identifications} (valid : Valid table)
     rfl
 
 /-- An abstract occupied window comes from a concrete slot. -/
-theorem slot_of_window {table : id4.Identifications} {k : Nat × Nat × Nat} {last count : Nat}
-    (read : windows table k = some (last, count)) :
+theorem slot_of_window {table : id4.Identifications} {k : Nat × Nat × Nat} {held count : Nat}
+    (read : windows table k = some (held, count)) :
     ∃ (i : Nat) (row : id4.Entry), table.entries.val[i]? = some row ∧ row.issued.val ≠ 0 ∧
-      key row.tuple = k ∧ row.last_at.val = last ∧ row.issued.val = count := by
+      key row.tuple = k ∧ row.last_at.val + row.hold_for.val = held ∧ row.issued.val = count := by
   unfold windows at read
   cases found : table.entries.val.find? (matchesKey k) with
   | none => simp [found] at read
@@ -182,41 +168,46 @@ structure Selected (table : id4.Identifications) (tuple : id4.Tuple)
 
 /-- A successful non-atomic reservation refines the abstract history rule.
 The model distinguishes time expiry from an unchanged live generation, and
-requires live windows for every other tuple to be preserved. A window is live for
-`lifetime`, which no row is held less than; `most` bounds how long one is held. -/
+requires live windows for every other tuple to be preserved. The tuple's window is
+held for at least `lifetime` from `now`, and at least as long as before. -/
 structure Issue (before after : id4.Identifications) (tuple : id4.Tuple)
-    (now lifetime : U64) (id : U16) (issued : Nat) (most : Nat := lifetime.val) : Prop where
+    (now lifetime : U64) (id : U16) (issued : Nat) : Prop where
   valid : Valid after
   positive : 0 < issued
   bounded : issued ≤ 65536
   identification : id.bv = BitVec.ofNat 16 issued
-  written : windows after (key tuple) = some (now.val, issued)
-  increment : ∀ last count, windows before (key tuple) = some (last, count) →
-    now.val < last + lifetime.val → issued = count + 1
-  other : ∀ k last count, k ≠ key tuple → windows before k = some (last, count) →
-    now.val < last + lifetime.val → windows after k = some (last, count)
-  tableAt : TableAt before now.val lifetime.val most → TableAt after now.val lifetime.val most
+  written : ∃ held, windows after (key tuple) = some (held, issued) ∧
+    now.val + lifetime.val ≤ held ∧
+    ∀ was count, windows before (key tuple) = some (was, count) → now.val < was →
+      min was U64.max ≤ held
+  increment : ∀ held count, windows before (key tuple) = some (held, count) →
+    now.val < held → issued = count + 1
+  other : ∀ k held count, k ≠ key tuple → windows before k = some (held, count) →
+    now.val < held → windows after k = some (held, count)
+  tableAt : TableAt before now.val → TableAt after now.val
 
 /-- The concrete one-slot write satisfies the RFC history update. The new row is held for
-`hold`, which may be longer than `lifetime`. -/
+`hold`: at least `lifetime`, and to at least the end of the row's own hold when it
+continues a live generation. -/
 theorem issue_of_selected {table : id4.Identifications} (valid : Valid table)
-    {tuple : id4.Tuple} {now lifetime hold : U64} {most : Nat} {index : Usize} {old : id4.Entry}
+    {tuple : id4.Tuple} {now lifetime hold : U64} {index : Usize} {old : id4.Entry}
     (slot : Selected table tuple now index old)
-    (timed : TableAt table now.val lifetime.val most)
-    (least : lifetime.val ≤ hold.val) (greatest : hold.val ≤ most)
+    (timed : TableAt table now.val)
+    (least : lifetime.val ≤ hold.val) (half : hold.val ≤ U64.max / 2)
+    (keeps : old.issued.val ≠ 0 → key old.tuple = key tuple →
+      now.val < old.last_at.val + old.hold_for.val →
+      min (old.last_at.val + old.hold_for.val) U64.max ≤ now.val + hold.val)
     (count : U32) (id : U16)
     (count_eq : count.val = if key old.tuple = key tuple ∧ now.val < old.last_at.val + old.hold_for.val
       then old.issued.val + 1 else 1)
     (id_eq : id.bv = BitVec.ofNat 16 count.val) :
     Issue table { table with entries := table.entries.set index ⟨now, hold, tuple, count⟩ }
-      tuple now lifetime id count.val most := by
+      tuple now lifetime id count.val := by
   let newRow : id4.Entry := ⟨now, hold, tuple, count⟩
   let next := { table with entries := table.entries.set index newRow }
   have positive : 0 < count.val := by
     rw [count_eq]
     split <;> omega
-  have held : old.issued.val ≠ 0 → lifetime.val ≤ old.hold_for.val :=
-    fun occupied => (timed.rows old (List.mem_of_getElem? slot.read) occupied).2.1
   have bounded : count.val ≤ 65536 := by
     rw [count_eq]
     split
@@ -230,34 +221,43 @@ theorem issue_of_selected {table : id4.Identifications} (valid : Valid table)
   have inside : index.val < table.entries.val.length := (List.getElem?_eq_some_iff.mp slot.read).choose
   have newIn : next.entries.val[index.val]? = some newRow := by
     simp only [next, Array.set_val_eq, List.getElem?_set_self inside]
-  have nextTimed : TableAt next now.val lifetime.val most := by
-    refine ⟨timed.ordered, ?_⟩
+  have nextTimed : TableAt next now.val := by
+    refine ⟨?_⟩
     intro row member occupied
     obtain ⟨i, hi, item⟩ := List.mem_iff_getElem.mp member
     have atRow : next.entries.val[i]? = some row := List.getElem?_eq_some_iff.mpr ⟨hi, item⟩
     by_cases sameIndex : i = index.val
     · rw [sameIndex, newIn] at atRow
       obtain rfl := Option.some.inj atRow
-      exact ⟨Nat.le_refl _, least, greatest⟩
+      exact ⟨Nat.le_refl _, half⟩
     · have beforeRow : table.entries.val[i]? = some row := by
         change (table.entries.set index newRow).val[i]? = some row at atRow
         rwa [set_other table newRow sameIndex] at atRow
       exact timed.rows row (List.mem_of_getElem? beforeRow) occupied
-  refine ⟨nv, positive, bounded, id_eq, window_at nv newIn (Nat.ne_of_gt positive),
-    ?_, ?_, fun _ => nextTimed⟩
-  · intro last previous found live
-    obtain ⟨i, row, atRow, occupied, sameKey, timeEq, countEq⟩ := slot_of_window found
+  -- A live window of the tuple is the selected row.
+  have selectedRow {held previous : Nat} (found : windows table (key tuple) = some (held, previous)) :
+      old.issued.val ≠ 0 ∧ key old.tuple = key tuple ∧
+        old.last_at.val + old.hold_for.val = held ∧ old.issued.val = previous := by
+    obtain ⟨i, row, atRow, occupied, sameKey, heldEq, countEq⟩ := slot_of_window found
     have sameIndex : i = index.val := by
       by_contra distinct
       exact slot.other i row distinct atRow occupied sameKey
     rw [sameIndex, slot.read] at atRow
     obtain rfl := Option.some.inj atRow
-    have young : now.val < old.last_at.val + old.hold_for.val := by
-      have := held occupied
-      omega
+    exact ⟨occupied, sameKey, heldEq, countEq⟩
+  refine ⟨nv, positive, bounded, id_eq,
+    ⟨now.val + hold.val, window_at nv newIn (Nat.ne_of_gt positive), by omega, ?_⟩,
+    ?_, ?_, fun _ => nextTimed⟩
+  · intro was previous found live
+    obtain ⟨occupied, sameKey, heldEq, _⟩ := selectedRow found
+    rw [← heldEq]
+    exact keeps occupied sameKey (by omega)
+  · intro held previous found live
+    obtain ⟨_, sameKey, heldEq, countEq⟩ := selectedRow found
+    have young : now.val < old.last_at.val + old.hold_for.val := by omega
     simp [count_eq, sameKey, countEq, young]
-  · intro k last previous different found live
-    obtain ⟨i, row, atRow, occupied, atKey, timeEq, countEq⟩ := slot_of_window found
+  · intro k held previous different found live
+    obtain ⟨i, row, atRow, occupied, atKey, heldEq, countEq⟩ := slot_of_window found
     have otherIndex : i ≠ index.val := by
       intro sameIndex
       rw [sameIndex, slot.read] at atRow
@@ -265,14 +265,13 @@ theorem issue_of_selected {table : id4.Identifications} (valid : Valid table)
       rcases slot.available with ⟨_, sameKey, _⟩ | empty | aged
       · exact different (atKey.symm.trans sameKey)
       · exact occupied empty
-      · have sameLifetime := held occupied
-        omega
+      · omega
     have afterRow : next.entries.val[i]? = some row := by
       rw [show next.entries = table.entries.set index newRow from rfl,
         set_other table newRow otherIndex]
       exact atRow
     rw [← atKey]
-    simpa [timeEq, countEq] using window_at nv afterRow occupied
+    simpa [heldEq, countEq] using window_at nv afterRow occupied
 
 private def visited (start probe : Nat) : Nat := (start + probe) % 64
 
@@ -649,18 +648,18 @@ theorem wait_new (tuple : id4.Tuple) :
       have read : OnProbe table start.val 0 row := List.getElem?_eq_some_iff.mpr ⟨index, rfl⟩
       exact False.elim (none 0 (by decide) row read (.inl (empty read)))
 
-/-- A deferred request wakes no later than the longest hold after the current host
-time; with one configured lifetime that is the lifetime. -/
+/-- A deferred request wakes no later than half the clock range after the current host
+time, the longest any row is held. -/
 theorem wait_bound (table : id4.Identifications) (tuple : id4.Tuple)
-    (now lifetime : U64) {most : Nat} (safe : now.val < UScalar.max .U64)
-    (timed : TableAt table now.val lifetime.val most) {deadline : U64}
+    (now : U64) (safe : now.val < UScalar.max .U64)
+    (timed : TableAt table now.val) {deadline : U64}
     (blocked : id4.Identifications.wait table tuple now = ok (some deadline)) :
-    deadline.val ≤ now.val + most := by
+    deadline.val ≤ now.val + U64.max / 2 := by
   obtain ⟨start, call, startLt⟩ := bucket tuple
   obtain ⟨r, run, scan⟩ := scan_at table tuple now safe call startLt
   have rowBound {row : id4.Entry} (member : row ∈ table.entries.val)
-      (occupied : row.issued.val ≠ 0) : (rowDeadline row).val ≤ now.val + most := by
-    obtain ⟨ordered, _, high⟩ := timed.rows row member occupied
+      (occupied : row.issued.val ≠ 0) : (rowDeadline row).val ≤ now.val + U64.max / 2 := by
+    obtain ⟨ordered, high⟩ := timed.rows row member occupied
     unfold rowDeadline
     rw [core.num.U64.saturating_add_val_eq]
     omega
@@ -813,16 +812,15 @@ theorem take_of_wait (table : id4.Identifications) (tuple : id4.Tuple)
     obtain ⟨count, _, _, _, run⟩ := issued_at (lifetime := lifetime) atIndex (.inr free) call
     exact ⟨UScalar.cast .U16 count, _, run⟩
 
-/-- The native reservation satisfies the history update for an admitted send. The send has
-`lifetime`; earlier sends may have had another, none of them below `mdl` or above `most`. -/
-theorem take_issued_within (table : id4.Identifications) (tuple : id4.Tuple)
-    (old now mdl lifetime : U64) {most : Nat} (oldSafe : old.val < UScalar.max .U64)
+/-- The native reservation satisfies the history update for an admitted send, whatever
+lifetimes earlier sends had. -/
+theorem take_issued (table : id4.Identifications) (tuple : id4.Tuple)
+    (old now lifetime : U64) (oldSafe : old.val < UScalar.max .U64)
     (safe : now.val < UScalar.max .U64) (monotone : old.val ≤ now.val)
     (ready : id4.Identifications.wait table tuple old = ok none) (valid : Valid table)
-    (least : mdl.val ≤ lifetime.val) (greatest : lifetime.val ≤ most)
-    (timed : TableAt table old.val mdl.val most) :
+    (half : lifetime.val ≤ U64.max / 2) (timed : TableAt table old.val) :
     ∃ id after issued, id4.Identifications.take table tuple now lifetime = ok (some id, after) ∧
-      Issue table after tuple now mdl id issued most := by
+      Issue table after tuple now lifetime id issued := by
   obtain ⟨_, index, startLt, call, chosen⟩ := take_ready table tuple old now oldSafe safe monotone ready
   obtain ⟨row, rowChosen⟩ := scan_selected valid startLt chosen
   obtain ⟨count, hold, countEq, holdEq, run⟩ :=
@@ -833,44 +831,47 @@ theorem take_issued_within (table : id4.Identifications) (tuple : id4.Tuple)
   have idEq : id.bv = BitVec.ofNat 16 count.val := by
     rw [UScalar.cast_bv_eq]
     rfl
-  have holdLeast : mdl.val ≤ hold.val := by
+  have remainingLe (occupied : row.issued.val ≠ 0) : remainingAt now row ≤ row.hold_for.val := by
+    obtain ⟨ordered, _⟩ := rowAt occupied
+    unfold remainingAt
+    rw [core.num.U64.saturating_add_val_eq]
+    omega
+  have live : row.issued.val ≠ 0 →
+      (remainingAt now row ≠ 0 ↔ now.val < row.last_at.val + row.hold_for.val) := by
+    intro _
+    have expired : (core.num.U64.saturating_add row.last_at row.hold_for).val ≤ now.val ↔
+        row.last_at.val + row.hold_for.val ≤ now.val := deadline_le safe
+    unfold remainingAt
+    simp only [ne_eq, Nat.sub_eq_zero_iff_le, expired, Nat.not_le]
+  have holdLeast : lifetime.val ≤ hold.val := by
     rw [holdEq]
     split
-    · exact least.trans (le_max_left _ _)
-    · exact least
-  have holdGreatest : hold.val ≤ most := by
+    · exact le_max_left _ _
+    · exact Nat.le_refl _
+  have holdHalf : hold.val ≤ U64.max / 2 := by
     rw [holdEq]
     split
-    · rename_i live
-      obtain ⟨ordered, _, high⟩ := rowAt live.1
-      refine max_le greatest ?_
-      unfold remainingAt
-      rw [core.num.U64.saturating_add_val_eq]
-      omega
-    · exact greatest
+    · rename_i continues
+      exact max_le half ((remainingLe continues.1).trans (rowAt continues.1).2)
+    · exact half
+  have keeps : row.issued.val ≠ 0 → key row.tuple = key tuple →
+      now.val < row.last_at.val + row.hold_for.val →
+      min (row.last_at.val + row.hold_for.val) U64.max ≤ now.val + hold.val := by
+    intro occupied sameKey young
+    have continues : Continues now tuple row := ⟨occupied, sameKey, (live occupied).mpr young⟩
+    have atLeast : remainingAt now row ≤ hold.val := by
+      rw [holdEq]
+      split
+      · exact le_max_right _ _
+      · contradiction
+    unfold remainingAt at atLeast
+    rw [core.num.U64.saturating_add_val_eq, UScalar.max_UScalarTy_U64_eq] at atLeast
+    omega
   have countExact : count.val = (if key row.tuple = key tuple ∧ now.val < row.last_at.val + row.hold_for.val
       then row.issued.val + 1 else 1) := by
     by_cases empty : row.issued.val = 0
     · rw [countEq]
       simp [Continues, empty]
-    · have live : remainingAt now row ≠ 0 ↔ now.val < row.last_at.val + row.hold_for.val := by
-        have expired : (core.num.U64.saturating_add row.last_at row.hold_for).val ≤ now.val ↔
-            row.last_at.val + row.hold_for.val ≤ now.val := deadline_le safe
-        unfold remainingAt
-        simp only [ne_eq, Nat.sub_eq_zero_iff_le, expired, Nat.not_le]
-      simpa [Continues, empty, live] using countEq
-  exact ⟨id, _, count.val, run, issue_of_selected valid rowChosen timedNow holdLeast holdGreatest
-    count id countExact idEq⟩
-
-/-- The native reservation satisfies the history update for an admitted send. -/
-theorem take_issued (table : id4.Identifications) (tuple : id4.Tuple)
-    (old now lifetime : U64) (oldSafe : old.val < UScalar.max .U64)
-    (safe : now.val < UScalar.max .U64) (monotone : old.val ≤ now.val)
-    (ready : id4.Identifications.wait table tuple old = ok none) (valid : Valid table)
-    (timed : TableAt table old.val lifetime.val) :
-    ∃ id after issued, id4.Identifications.take table tuple now lifetime = ok (some id, after) ∧
-      Issue table after tuple now lifetime id issued :=
-  take_issued_within table tuple old now lifetime lifetime oldSafe safe monotone ready valid
-    (Nat.le_refl _) (Nat.le_refl _) timed
-
-end IpLayerId4
+    · simpa [Continues, empty, live empty] using countEq
+  exact ⟨id, _, count.val, run, issue_of_selected valid rowChosen timedNow holdLeast holdHalf
+    keeps count id countExact idEq⟩

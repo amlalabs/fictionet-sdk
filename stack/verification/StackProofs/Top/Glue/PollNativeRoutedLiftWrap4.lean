@@ -65,11 +65,11 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
       (mtu < datagram.header.totalLength.toNat ∧ Ipv4Fragmentation mtu datagram wire))
     (first : FirstHop cfg (staticRoutePathView q.paths redirBefore false) (sendKey req) hop)
     (hands : HandsLink4 cfg (.sent hop wire) frames)
-    (unique : Ipv4IdentificationUnique cfg.mdl (q.sent4 ++ wire.head?.toList.map (now, ·))) :
+    (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
     let ev := Whole.Ev.send4 now clock req (.sent hop wire) frames .sent
     let after := { q with
       paths := persistentPathsAfterWrap4 q.paths redirBefore redirAfter
-      sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+      sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     ConfiguredPaths c redirAfter after.paths ∧
       ((redirAfter = redirBefore ∧ after.paths = q.paths ∧
           StaticRouteSendReplay cfg q redirBefore false ev after) ∨
@@ -80,7 +80,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
   let view := staticRoutePathView q.paths redirBefore false
   let key := sendKey req
   let transientPaths : HostPaths := { view with routes := ⟨key, hop⟩ :: view.routes }
-  let transient : Whole.State := { q with paths := transientPaths, sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+  let transient : Whole.State := { q with paths := transientPaths, sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
   have cache : CacheAfterSend cfg view key hop transientPaths :=
     ⟨rfl, rfl, rfl, fun _ m => (List.mem_cons.mp m).symm, fun _ => by simp [transientPaths, HostPaths.route]⟩
   have replay : Whole.Step cfg ipChoices { q with paths := view }
@@ -99,7 +99,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
 
 /-- Direct parametric `IpNativeRoutedInv` rebuild across both the
 unchanged-Redirect and cleared-Redirect outcomes of `ipNativeEvolvedInv_wrap4_core`. -/
-theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch {times : IpTimes}
+theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {host_new : StackHost R MB}
@@ -110,12 +110,12 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch {times : IpTimes}
         redirOf host_new = none ∧ q.owed = [] ∧ ¬ (rs = src32 ∧ rd = dst32 ∧ rt = tos))
     (hmkInv : ∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin →
       paths_fin.paths = q.paths.paths →
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new }
-        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }) :
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
+        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) :
     let paths_fin := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
     ConfiguredPaths c (redirOf host_new) paths_fin ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new }
-        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] } ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
+        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] } ∧
       ((redirOf host_new = redirOf s.host ∧ paths_fin = q.paths) ∨
         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
           redirOf host_new = none ∧ q.owed = [] ∧ ¬ (rs = src32 ∧ rd = dst32 ∧ rt = tos) ∧
@@ -142,13 +142,13 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch {times : IpTimes}
 /-- End-to-end IPv4 `wrap4` provisional static-route replay and
 `IpNativeRoutedInv` rebuild across both the unchanged-Redirect and
 cleared-Redirect branches. -/
-theorem ipNativeRoutedInv_wrap4_static_replay_rebuild {times : IpTimes}
+theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {most4 : U32}
     {sg4 : Option U32} {hop : List UInt8}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
     (httl_nz : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
     (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
@@ -174,8 +174,8 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild {times : IpTimes}
       out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       q' = { q with paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new),
-                    sent4 := q.sent4 ++ [(host_new.now.val, dg)] } ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' ∧
+                    sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] } ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' ∧
       ((redirOf host_new = redirOf s.host ∧ q'.paths = q.paths ∧
           StaticRouteSendReplay cfg q (redirOf s.host) false ev q') ∨
         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
@@ -249,7 +249,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild {times : IpTimes}
   obtain ⟨_, hInv', hreb_branch⟩ := ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch hinv.paths hredir_n hmkInv
   let q' : Whole.State := { q with
     paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
-    sent4 := q.sent4 ++ [(host_new.now.val, dg)] }
+    sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] }
   refine ⟨host_new, out', dg, q', hwrap, hlen, hdrop, hnow_new, rfl, hInv', ?_⟩
   rcases hreb_branch with ⟨hsame, hpf⟩ | ⟨rs, rd, rt, rg, hwas, hnow, howed, hne, hpf, hl_evict, hl_send⟩
   · rcases hrep_branch with ⟨_, _, hrep⟩ | ⟨_, _, _, _, hwas', hnow', _, _⟩

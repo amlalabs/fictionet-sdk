@@ -35,9 +35,9 @@ structure StepFrag6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     let g := piece6 p (limit6 p) position
     let z := zeroIf6 cfg p (limit6 p) position field group g
     (((∀ r, (k, r) ∉ q.reasm) ∧
-      r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+      r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
-     (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+     (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
       let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
       (bad ∧ r' = { r with abandoned := true }) ∨
       (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
@@ -401,7 +401,7 @@ structure StepExpireReasm6Facts (cfg : HostConfig) (ch : Choices) (q : State) (n
     (k : Key) (owe : Option StackBoundary.Frame) (q' : State) (r : Reassembly) : Prop where
   mem : (k, r) ∈ q.reasm
   key_v6 : (∃ s d i, k = .v6 s d i)
-  timed_out : r.first + timeout cfg k ≤ now
+  timed_out : r.deadline ≤ now
   unfinished : (¬ ∃ n z, Finished r n z)
   reply : (match owe with
             | none => True

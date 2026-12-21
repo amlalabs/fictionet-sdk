@@ -24,12 +24,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 structure SlotFor4Gathering (cfg : HostConfig) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr' : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8)
-    (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
   phase_gathering : (ss.val[idx.val]'h).phase = .Gathering
   key_eq : (ss.val[idx.val]'h).key = key
   mem : (keyOf key, q) ∈ qr'
-  slot_matches : SlotMatches (life := life) cfg r'.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
+  slot_matches : SlotMatches cfg r'.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
 
 /-- What `v4.slot_for` finds for `key` at `now`: the slot `idx` (`r.count` when there is none)
 and the reassembly `r'` after it. -/
@@ -38,8 +37,7 @@ structure SlotFor4Post
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.slot_for mem r key now timeout_ms = ok (idx, r')
   idx_le : idx.val ≤ r.count.val
   count : r'.count = r.count
@@ -53,41 +51,41 @@ structure SlotFor4Post
   /-- A slot: the reassembly of `key`, kept or new, is gathered there; a new one may take the
   place of the reassembly `kv` begun earliest, when every slot was in use. -/
   slot : idx.val < r.count.val →
-      ∃ qr', ReasmInv (life := life) mem cfg r' qr' ∧
+      ∃ qr', ReasmInv mem cfg r' qr' ∧
         ((qr' = qr ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = false) ∨
          ((∀ q, (keyOf key, q) ∉ qr) ∧
           qr' = qr ++ [(keyOf key,
-            { first := now.val, fragments := [], last := none, zero := none, abandoned := false })]) ∨
+            { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false })]) ∨
          ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length ∧
           ∃ kv rv, (kv, rv) ∈ qr ∧ (∀ e ∈ qr, rv.first ≤ e.2.first) ∧
           qr' = qr.filter (fun e => decide (e.1 ≠ kv)) ++ [(keyOf key,
-            { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])) ∧
+            { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false })])) ∧
         ∀ ss bs,
           mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss →
           mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs →
           ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
-            SlotFor4Gathering (life := life) cfg r' qr' key idx ss bs h q
+            SlotFor4Gathering cfg r' qr' key idx ss bs h q
 
 /-- `v4.slot_for` opened slot `idx` of `r` for the fresh `key` (`OpenPost`): `r'` matches `qr` with a
 fresh empty entry for `key`, gathered in slot `idx`. -/
 theorem slot_for_opened
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (hinv : ReasmInv (life := life) mem cfg r qr) (hcanon : KeyCanonical key)
+    (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
     (hfresh : ∀ q, (keyOf key, q) ∉ qr)
     (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hopen_post : OpenPost (life := life) mem cfg r qr key now timeout_ms idx r') (hlt' : idx.val < r.count.val) :
-    ReasmInv (life := life) mem cfg r'
-        (qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })]) ∧
+    (hopen_post : OpenPost mem cfg r qr key now timeout_ms idx r') (hlt' : idx.val < r.count.val) :
+    ReasmInv mem cfg r'
+        (qr ++ [(keyOf key, { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false })]) ∧
       ∀ ss bs,
         mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss →
         mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs →
         ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
-          SlotFor4Gathering (life := life) cfg r'
-            (qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])
+          SlotFor4Gathering cfg r'
+            (qr ++ [(keyOf key, { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false })])
             key idx ss bs h q := by
   let dl := core.num.U64.saturating_add now timeout_ms
   have hopen := hopen_post.ok_eq
@@ -97,12 +95,12 @@ theorem slot_for_opened
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
   obtain ⟨_, hinv'⟩ := hopen_inv hlt'
-  let qr' := qr ++ [(keyOf key, { first := now.val, fragments := [], last := none, zero := none, abandoned := false })]
+  let qr' := qr ++ [(keyOf key, { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false })]
   refine ⟨hinv', ?_⟩
   intro ss' bs' hss' hbs'
   obtain ⟨_, hact_qr', hqr_act'⟩ := hinv'.matchSlices ss' bs' hss' hbs'
   obtain ⟨j, hj_lt, hj_vl, hj_act, hj_m⟩ :=
-    hqr_act' (keyOf key) { first := now.val, fragments := [], last := none, zero := none, abandoned := false }
+    hqr_act' (keyOf key) { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false }
       (List.mem_append_right _ List.mem_cons_self)
   have hj_eq : j = idx.val := by
     -- Only `idx` can have key `key` in `r'` because `idx` was opened with `key`!
@@ -177,15 +175,15 @@ theorem slot_for_after_open
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
 theorem v4_slot_for_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
-    (hinv : ReasmInv (life := life) mem cfg r qr) (hcanon : KeyCanonical key)
+    (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
     (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
-    (hto : life (keyOf key) = timeout_ms.val) :
+    (hhalf : timeout_ms.val ≤ U64.max / 2) :
     ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
-      SlotFor4Post (life := life) mem cfg r qr key now timeout_ms idx r' := by
+      SlotFor4Post mem cfg r qr key now timeout_ms idx r' := by
   obtain ⟨ss, bs, found, hfind_post⟩ :=
     reasm_find_spec mem cfg r qr key hinv hcanon
   have hss := hfind_post.slots_ref
@@ -247,7 +245,7 @@ theorem v4_slot_for_spec
     have heq_cnt : found = r.count := UScalar.eq_of_val_eq (by omega)
     have hfresh := hmiss heq_cnt
     obtain ⟨idx, r', hopen_post⟩ :=
-      reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hto.symm
+      reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hhalf
     have hopen := hopen_post.ok_eq
     have hle' := hopen_post.le_count
     have hcnt' := hopen_post.count_eq
@@ -255,7 +253,7 @@ theorem v4_slot_for_spec
     have hhold' := hopen_post.holding_eq
     have hfull := hopen_post.on_full
     let fresh : FictionetSpec.Ip.Host.Reassembly :=
-      { first := now.val, fragments := [], last := none, zero := none, abandoned := false }
+      { first := now.val, deadline := now.val + timeout_ms.val, fragments := [], last := none, zero := none, abandoned := false }
     by_cases hopened : idx.val < r.count.val
     · have hidx_lt : idx < r'.count := by show idx.val < r'.count.val; rw [hcnt']; exact hopened
       obtain ⟨hinv', hgath⟩ := slot_for_opened mem cfg r qr key now timeout_ms hinv hcanon hfresh
@@ -322,7 +320,7 @@ theorem v4_slot_for_spec
         have hhold1 := hfree_post.holding_eq
         let kv := keyOf sl.key
         let qr1 := qr.filter (fun e => decide (e.1 ≠ kv))
-        have hrinv1 : ReasmInv (life := life) mem cfg r1 qr1 := by
+        have hrinv1 : ReasmInv mem cfg r1 qr1 := by
           have h := hfree_post.inv
           have hsl_act : (ss.val[old.val]'hvl_f).phase.isActive = true := hold_act
           simp only [hsl_act, ↓reduceIte] at h
@@ -342,7 +340,7 @@ theorem v4_slot_for_spec
           hfree_wf.slices_after ss bs ss1 bs1 hss1 hbs1 hsl1.slots_ref hsl1.memory_ref
         have hss1_val := hss1_set hold_vl
         obtain ⟨idx2, r2, hopen2_post⟩ :=
-          reasm_open_spec mem cfg r1 qr1 key now timeout_ms hrinv1 hcanon hfresh1 hto.symm
+          reasm_open_spec mem cfg r1 qr1 key now timeout_ms hrinv1 hcanon hfresh1 hhalf
         have hopen2 := hopen2_post.ok_eq
         have hcnt2 := hopen2_post.count_eq
         have hopened2 : idx2.val < r1.count.val := by

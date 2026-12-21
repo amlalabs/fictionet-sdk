@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendFrame
 import StackProofs.Top.Glue.PollEntryIpConfiguredWrap
 import IpLayer.Top.Rfc.PreparedRefusal
+import StackProofs.Top.Glue.PollEntryIpHeader4Ids
 
 /-! Exact configured IPv4 `header` / `wrap` / `headerRefusal` / `Later` / `Never`
 specification on `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`
@@ -100,8 +101,8 @@ structure ConfiguredHeaderPost
              Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
              Ipv4Encodes dg (wire out'.val) ∧
              dg.header.totalLength.toNat = out'.length ∧
-             Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q'.sent4 ∧
-             q'.sent4 = q.sent4 ++ [(s'.host.now.val, dg)]
+             Ipv4IdentificationUniqueEach q'.sent4 ∧
+             q'.sent4 = q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)]
          | .V6 da =>
            ∃ sa, rq.source = .V6 sa ∧
              Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq (wire (out.val.drop 40)))
@@ -140,82 +141,6 @@ theorem layer_header_of_host {s : StackDriven.IpState R MB} {rq : IpSend U32 Uni
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (ipMem R MB) s rq = _
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   rw [h, bind_ok]
-
-private theorem configured_wrapped4_history
-    {before after : id4.Identifications} {clock : U64} {t previous mdl : Nat}
-    {history : List (Nat × Ipv4Datagram)} {d : Ipv4Datagram} {id : U16}
-    {tuple : id4.Tuple} {df : Bool}
-    (valid : IpLayerId4.Valid before)
-    (saved : Ipv4IdHistory mdl previous (IpLayerId4.windows before) history)
-    (time : t = clock.val) (later : previous ≤ t)
-    (atomic : df = true → Ipv4Atomic d)
-    (key : Ipv4IdKey d = IpLayerId4.key tuple)
-    (read : d.header.identification.toNat = id.val)
-    (selected : (df = true ∧ after = before) ∨
-      ∃ (lifetime : U64) (issued : Nat), lifetime.val = mdl ∧
-        IpLayerId4.Issue before after tuple clock lifetime id issued) :
-    IpLayerId4.Valid after ∧ Ipv4IdHistory mdl clock.val (IpLayerId4.windows after)
-      (history ++ [(t, d)]) := by
-  subst t
-  have current := saved.advance later
-  rcases selected with ⟨set, rfl⟩ | ⟨lifetime, issued, rfl, issue⟩
-  · exact ⟨valid, current.append_atomic _ (atomic set)⟩
-  · have equality : d.header.identification = id.bv := BitVec.eq_of_toNat_eq read
-    refine ⟨issue.valid, current.issue issue.positive issue.bounded
-      (equality.trans issue.identification) (by rw [key]; exact issue.written)
-      (by rw [key]; exact issue.increment) (by rw [key]; exact issue.other)⟩
-
-private theorem configured_admit4
-    (h : StackDriven.IpState R MB) (rq : IpSend U32 Unit) (src dst : U32)
-    {address : Option addresses.Address} {most : U32} {hd : layer.Header (Frame U32)}
-    (safe : h.host.now.val < U64.max) (limit : Host.payload_max4 (ipMem R MB) h.host dst = ok most)
-    (header : header_to rq v4.HEADER most address = ok (.Now hd))
-    {df : Bool} (selected : Host.send_df4 (ipMem R MB) h.host rq.df_mode dst = ok (if df then Df.Set else Df.Clear)) :
-    (∃ deadline, Host.header4 (ipMem R MB) h.host rq src dst address = ok .Later ∧
-      Host.send_df4 (ipMem R MB) h.host rq.df_mode dst = ok .Clear ∧
-      id4.Identifications.wait h.host.ident4 ⟨src, dst, rq.protocol⟩ h.host.now = ok (some deadline)) ∨
-    IpEffect.Ready4 (ipMem R MB) h.host rq src dst := by
-  cases df with
-  | true => exact Or.inr (Or.inl selected)
-  | false =>
-    change Host.send_df4 (ipMem R MB) h.host rq.df_mode dst = ok .Clear at selected
-    obtain ⟨result, wait⟩ := IpLayerId4.wait_total h.host.ident4 ⟨src, dst, rq.protocol⟩ h.host.now
-      (by simpa [U64.max_eq] using safe)
-    cases result with
-    | none => exact Or.inr (Or.inr ⟨selected, wait⟩)
-    | some deadline =>
-      refine Or.inl ⟨deadline, ?_, selected, wait⟩
-      unfold fictionet_layer_ip.Host.header4; rw [limit, bind_ok, header, bind_ok]
-      simp [bind_ok, selected, wait, core.option.Option.is_some]
-
-private theorem configured_allocation4
-    (h : StackDriven.IpState R MB) (rq : IpSend U32 Unit) (src dst : U32)
-    (ready : IpEffect.Ready4 (ipMem R MB) h.host rq src dst)
-    (valid : IpLayerId4.Valid h.host.ident4) (oldSafe : h.host.now.val < U64.max)
-    (eff : U64) (safe : eff.val < U64.max) (later : h.host.now.val ≤ eff.val)
-    {df : Bool} (selected : Host.send_df4 (ipMem R MB) { h.host with now := eff } rq.df_mode dst =
-      ok (if df then Df.Set else Df.Clear))
-    {life : U64} (duration : Host.identification_lifetime (ipMem R MB) h.host = ok life)
-    (bounded : life.val = max 120000 (max 1 h.host.config.reassembly_timeout_ms.val))
-    (timed : IpLayerId4.TableAt h.host.ident4 h.host.now.val life.val) :
-    ∃ (id : U16) (after : id4.Identifications),
-      let tuple : id4.Tuple := ⟨src, dst, rq.protocol⟩
-      if df then id = 0#u16 ∧ after = h.host.ident4
-      else ∃ (lifetime : U64) (issued : Nat),
-        Host.identification_lifetime (ipMem R MB) h.host = ok lifetime ∧
-        lifetime.val = max 120000 (max 1 h.host.config.reassembly_timeout_ms.val) ∧
-        id4.Identifications.take h.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue h.host.ident4 after tuple eff lifetime id issued := by
-  cases df with
-  | true => exact ⟨0#u16, h.host.ident4, rfl, rfl⟩
-  | false =>
-    rcases ready with set | ⟨_, wait⟩
-    · exact False.elim (IpEffect.send_df4_not_cleared (ipMem R MB) later set selected)
-    obtain ⟨id, after, issued, take, issue⟩ :=
-      IpLayerId4.take_issued h.host.ident4 ⟨src, dst, rq.protocol⟩ h.host.now eff life
-        (by simpa [U64.max_eq] using oldSafe) (by simpa [U64.max_eq] using safe)
-        later wait valid timed
-    exact ⟨id, after, life, issued, duration, bounded, take, issue⟩
 
 /-- Complete IPv4 `header` / `wrap` / `headerRefusal` / `Later` / `Never`
 specification on `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`. -/
@@ -361,7 +286,7 @@ theorem ipConfiguredSendInv_header_v4
               have hheader : header_to rq v4.HEADER most4 (some (.V4 (core.num.U32.to_be_bytes nh))) = ok (.Now hd) := by
                 rw [hhdr4]; exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hbig hlu hadd)
               obtain ⟨life, duration, bounded⟩ := identification_lifetime_spec (ipMem R MB) s.host
-              rcases configured_admit4 s rq src32 dst32 hinv.nowBelowMax cap hheader
+              rcases header4_admit s rq src32 dst32 hinv.nowBelowMax cap hheader
                   (select_df4 (ipMem R MB) s.host rq entries pmtuView dst32) with
                   ⟨_, postponed, _, _⟩ | ready
               · have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1) postponed)
@@ -391,10 +316,16 @@ theorem ipConfiguredSendInv_header_v4
                   have := hinv.nowBelowMax; rw [heff_val]; unfold Machines.callTime; omega
                 let floorHeld := IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
                   dst32 eff s.host.config.path_mtu_expiry_ms.1
-                obtain ⟨identification, after, allocation⟩ := configured_allocation4 s rq src32 dst32
+                obtain ⟨identification, after, allocation⟩ := header4_allocation s rq src32 dst32
                   ready hinv.ident4Valid hinv.nowBelowMax eff hsafe hlater
                   (select_df4 (ipMem R MB) { s.host with now := eff } rq entries pmtuView dst32)
-                  duration bounded (by rw [bounded, hcfg]; exact hinv.ident4Clock)
+                  duration bounded
+                  (by
+                    rw [bounded, hcfg]
+                    have := hinv.timeoutHalf
+                    have : 120000 ≤ U64.max / 2 := by simp [U64.max_eq]
+                    omega)
+                  hinv.ident4Clock
                 rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
                 obtain ⟨out', dg, hwb⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
@@ -406,9 +337,11 @@ theorem ipConfiguredSendInv_header_v4
                   ipConfiguredSendInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
                     hsrc_ok identification after allocation hwb.write_eq
                 have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
-                obtain ⟨hvalid', hsaved'⟩ := configured_wrapped4_history
+                obtain ⟨hvalid', hsaved'⟩ := header4_wrapped_history
                   (tuple := ⟨src32, dst32, rq.protocol⟩) (df := (sendOf rq []).df4 floorHeld) (id := identification)
-                  hinv.ident4Valid hinv.sent4Ids rfl (by omega) hwb.atomic hwb.key_eq hwb.identification_eq hid_sel
+                  hinv.ident4Valid hinv.sent4Ids rfl (by omega) (by rw [hnow_eff]; exact hsafe)
+                  (Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left _ _))
+                  hwb.atomic hwb.key_eq hwb.identification_eq hid_sel
                 let paths_fin : HostPaths :=
                   if host_new.redirect4_set = s.host.redirect4_set then q.paths
                   else { q.paths with routes := [] }
@@ -435,7 +368,7 @@ theorem ipConfiguredSendInv_header_v4
                   · rw [hqnil] at hf; cases hf
                 have hpmtu_paths_eq : paths_fin.paths = q.paths.paths := by
                   dsimp only [paths_fin]; split_ifs <;> rfl
-                let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }
+                let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }
                 let s' : StackDriven.IpState R MB := { s with host := host_new }
                 have hredirGw : host_new.redirect4_set = true → bcastHop4 e4 host_new.redirect4_gw = false :=
                   fun hset => by
@@ -451,13 +384,12 @@ theorem ipConfiguredSendInv_header_v4
                         exact hR.2.2.2.symm
                       rw [hgw_eq]; exact hinv.redirGateway hset0
                     · rw [hnone] at hR; cases hR
-                have hclock : IpLayerId4.TableAt host_new.ident4 host_new.now.val (hostOf c e4 e6 g4 g6).mdl := by
+                have hclock : IpLayerId4.TableAt host_new.ident4 host_new.now.val := by
                   have htimed := hinv.ident4Clock.advance
                     (by show s.host.now.val ≤ host_new.now.val; rw [hnow_eff]; exact hlater)
-                  rcases hid_sel with ⟨_, hsame⟩ | ⟨life', _, hmdl, hissue⟩
+                  rcases hid_sel with ⟨_, hsame⟩ | ⟨_, _, _, hissue⟩
                   · rw [hsame]; exact htimed
-                  · change life'.val = (hostOf c e4 e6 g4 g6).mdl at hmdl
-                    rw [← hmdl] at htimed ⊢; exact hissue.tableAt htimed
+                  · exact hissue.tableAt htimed
                 have hinv' : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s' q' :=
                   hinv.after_send (host := host_new)
                     ⟨hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n, hr4_n, hr4l_n, hr6_n, hr6l_n, hg4_n, hg4l_n, hg6_n,

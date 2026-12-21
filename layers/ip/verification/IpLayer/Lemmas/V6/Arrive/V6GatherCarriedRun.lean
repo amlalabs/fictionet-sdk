@@ -1,4 +1,5 @@
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Inv.Reasm.SlotMatches
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Reassemble.ReasmFreeWfExc
 import IpLayer.Lemmas.Runs
@@ -27,7 +28,7 @@ theorem v6_gather_abandoned_overlap
       (at_f : Usize) (eff : U64) (key : reasm.Key) (k : Key)
       (key_kind : k = Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val))
       (heff_val : eff.val = t) (heff_lt : eff.val < U64.max)
-      (hcanon : KeyCanonical key) (hkey_eq : keyOf key = k)
+      (hkey_eq : keyOf key = k)
       (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : State) (qrRest : List (Key × Reassembly))
       (hrest : qrRest = q.reasm.filter (fun e => decide (e.1 ≠ k)))
       (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -47,7 +48,7 @@ theorem v6_gather_abandoned_overlap
         (qr0 = q.reasm ∧ ∃ entry, (keyOf key, entry) ∈ q.reasm ∧ entry.abandoned = false) ∨
           (∀ entry : Reassembly, (keyOf key, entry) ∉ q.reasm) ∧
             qr0 = q.reasm ++ [(keyOf key,
-              { first := eff.val, fragments := [], last := none, zero := none, abandoned := false })])
+              { first := eff.val, deadline := eff.val + timeout (hostOf c e4 e6 g4 g6) (keyOf key), fragments := [], last := none, zero := none, abandoned := false })])
       (ss0 : Slice reasm.Slot) (bs0 : Slice U8)
       (hss0 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
       (hbs0 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0) (hvl0 : atIdx.val < ss0.val.length)
@@ -153,15 +154,17 @@ theorem v6_gather_abandoned_overlap
     simp only [hss4_set, List.getElem_set_self]
   have hmatch4 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss4.val[atIdx.val]'hvl4) k r_next := by
     rw [hsl4_eq, hnext_abandoned]
-    exact
-      { keyEq := by show k = keyOf (ss0.val[atIdx.val]'hvl0).key; rw [hkey0, hkey_eq]
-        keyCanon := by show KeyCanonical (ss0.val[atIdx.val]'hvl0).key; rw [hkey0]; exact hcanon
-        phaseMatch := Or.inr ⟨rfl, rfl⟩
-        deadlineEq := by rw [← hkey_eq]; exact hmatch0.deadlineEq
-        firstEq := hmatch0.firstEq
-        timeoutEq := by rw [← hkey_eq]; exact hmatch0.timeoutEq
-        lastWitness := fun hc => by cases hc
-        gathering := fun hc => by cases hc }
+    refine SlotMatches.frame hmatch0 [.slot .phase, .entry .abandoned] (fun p hp => ?_) (fun f hf => ?_)
+    · rcases p with p | p | _ | _
+      · cases p <;> first | (exfalso; revert hp; decide) | exact rfl
+      · cases p <;> first | (exfalso; revert hp; decide) | exact rfl
+      · exact hkey_eq.symm
+      · exact rfl
+    cases f
+    all_goals try (exfalso; revert hf; decide)
+    · exact Or.inr ⟨rfl, rfl⟩
+    · exact fun hc => by cases hc
+    · exact fun hc => by cases hc
   have hrinv4 : ReasmInv mem (hostOf c e4 e6 g4 g6) r4 q1.reasm :=
     hmk_rinv r4 ss4 bs0 hwf4 hcnt4 hdm4 hearl4 hss4 hbs4 hss4_len rfl
       (fun i hi hne => by simp only [hss4_set, List.getElem_set_ne (Ne.symm hne)])

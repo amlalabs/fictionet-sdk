@@ -1,5 +1,6 @@
 import Ip.Facts.EncodeUnique
 import Ip.Facts.Icmp6Report
+import Ip.Facts.IdentificationUnique
 import Ip.Facts.Machines
 import Ip.Facts.Multicast
 import Ip.Facts.Padding

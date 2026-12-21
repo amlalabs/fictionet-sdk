@@ -144,27 +144,29 @@ theorem header_ipv4_ready
 with the generation that advanced, or the output was atomic. -/
 private theorem wrapped4_history
     {before after : id4.Identifications} {clock : U64} {t previous mdl : Nat}
-    {history : List (Nat × Ipv4Datagram)} {d : Ipv4Datagram} {id : U16}
+    {history : List (Nat × Nat × Ipv4Datagram)} {d : Ipv4Datagram} {id : U16}
     {tuple : id4.Tuple} {df : Bool}
     (valid : IpLayerId4.Valid before)
-    (saved : Ipv4IdHistory mdl previous (IpLayerId4.windows before) history)
-    (time : t = clock.val) (later : previous ≤ t)
+    (saved : Ipv4IdHistory U64.max previous (IpLayerId4.windows before) history)
+    (time : t = clock.val) (later : previous ≤ t) (early : clock.val < U64.max) (alive : 0 < mdl)
     (atomic : df = true → Ipv4Atomic d)
     (key : Ipv4IdKey d = IpLayerId4.key tuple)
     (read : d.header.identification.toNat = id.val)
     (selected : (df = true ∧ after = before) ∨
       ∃ (lifetime : U64) (issued : Nat), lifetime.val = mdl ∧
         IpLayerId4.Issue before after tuple clock lifetime id issued) :
-    IpLayerId4.Valid after ∧ Ipv4IdHistory mdl clock.val (IpLayerId4.windows after)
-      (history ++ [(t, d)]) := by
+    IpLayerId4.Valid after ∧ Ipv4IdHistory U64.max clock.val (IpLayerId4.windows after)
+      (history ++ [(t, mdl, d)]) := by
   subst t
   have current := saved.advance later
   rcases selected with ⟨set, rfl⟩ | ⟨lifetime, issued, rfl, issue⟩
-  · exact ⟨valid, current.append_atomic _ (atomic set)⟩
+  · exact ⟨valid, current.append_atomic _ alive (atomic set)⟩
   · have equality : d.header.identification = id.bv := BitVec.eq_of_toNat_eq read
-    refine ⟨issue.valid, current.issue issue.positive issue.bounded
-      (equality.trans issue.identification) ?_ ?_ ?_⟩
-    · rw [key]; exact issue.written
+    obtain ⟨held, written, lasts, keeps⟩ := issue.written
+    refine ⟨issue.valid, current.issue early issue.positive issue.bounded alive
+      (equality.trans issue.identification) (by rw [key]; exact written)
+      (le_trans (min_le_left _ _) lasts) ?_ ?_ ?_⟩
+    · rw [key]; exact keeps
     · rw [key]; exact issue.increment
     · rw [key]; exact issue.other
 
@@ -210,7 +212,7 @@ private theorem allocation4
       ok (if df then Df.Set else Df.Clear))
     {life : U64} (duration : Host.identification_lifetime mem h = ok life)
     (bounded : life.val = max 120000 (max 1 h.config.reassembly_timeout_ms.val))
-    (timed : IpLayerId4.TableAt h.ident4 h.now.val life.val) :
+    (half : life.val ≤ U64.max / 2) (timed : IpLayerId4.TableAt h.ident4 h.now.val) :
     ∃ (id : U16) (after : id4.Identifications),
       let tuple : id4.Tuple := ⟨src, dst, rq.protocol⟩
       if df then id = 0#u16 ∧ after = h.ident4
@@ -227,7 +229,7 @@ private theorem allocation4
     obtain ⟨id, after, issued, take, issue⟩ :=
       IpLayerId4.take_issued h.ident4 ⟨src, dst, rq.protocol⟩ h.now eff life
         (by simpa [U64.max_eq] using oldSafe) (by simpa [U64.max_eq] using safe)
-        later wait valid timed
+        later wait valid half timed
     exact ⟨id, after, life, issued, duration, bounded, take, issue⟩
 
 theorem header_spec_v4
@@ -244,8 +246,7 @@ theorem header_spec_v4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
   have hpmax := hinv.pmax.frame rfl rfl rfl
-  have huniq_cur : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q.sent4 :=
-    hinv.sent4Ids.unique
+  have huniq_cur : Ipv4IdentificationUniqueEach q.sent4 := hinv.sent4Ids.unique
   let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
   have mkNever4Arg : ∀ (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
       ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor))
@@ -541,7 +542,13 @@ theorem header_spec_v4
                 obtain ⟨identification, after, allocation⟩ := allocation4 mem s.host rq src32 dst32
                   ready hinv.ident4Valid hinv.nowBelowMax eff safe (by omega)
                   (select_df4 mem { s.host with now := eff } rq entries pmtuView dst32)
-                  duration bounded (by rw [bounded, hcfg]; exact hinv.ident4Clock)
+                  duration bounded
+                  (by
+                    rw [bounded, hcfg]
+                    have := hinv.timeoutHalf
+                    have : 120000 ≤ U64.max / 2 := by simp [U64.max_eq]
+                    omega)
+                  hinv.ident4Clock
                 rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
                 obtain ⟨out', dg, hwb⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
@@ -603,10 +610,14 @@ theorem header_spec_v4
                 obtain ⟨valid, saved⟩ := wrapped4_history
                   (tuple := ⟨src32, dst32, rq.protocol⟩)
                   (df := (sendOf rq []).df4 floorHeld) (id := identification)
-                  hinv.ident4Valid hinv.sent4Ids time later hwb.atomic hwb.key_eq
+                  (mdl := (hostOf c e4 e6 g4 g6).mdl)
+                  hinv.ident4Valid hinv.sent4Ids time later
+                  (by have := hinv.nowBelowMax; have := hw4.now_val; omega)
+                  (hostOf_mdl_pos c e4 e6 g4 g6) hwb.atomic hwb.key_eq
                   hwb.identification_eq hw4.identification
                 have huniq' := saved.unique
-                let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, dg)] }
+                let q' : Whole.State :=
+                  { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, (hostOf c e4 e6 g4 g6).mdl, dg)] }
                 have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                     (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' := by
                   refine Whole.StepSend4Facts.step (paths := paths_fin)
@@ -652,13 +663,11 @@ theorem header_spec_v4
                         case ident4Valid => exact valid
                         case ident4Clock =>
                           have timed := hinv.ident4Clock.advance (later.trans time.le)
-                          change IpLayerId4.TableAt host_new.ident4 host_new.now.val _
-                          rcases hw4.identification with ⟨_, same⟩ | ⟨life, _, mdl, issue⟩
+                          change IpLayerId4.TableAt host_new.ident4 host_new.now.val
+                          rcases hw4.identification with ⟨_, same⟩ | ⟨_, _, _, issue⟩
                           · rw [same]
                             exact timed
-                          · change life.val = (hostOf c e4 e6 g4 g6).mdl at mdl
-                            rw [← mdl] at timed ⊢
-                            exact issue.tableAt timed
+                          · exact issue.tableAt timed
                         case ident4Deadline =>
                           simp only [s', hw4.ident4_wake]
                           exact hinv.ident4Deadline.trans (Nat.add_le_add_right (later.trans time.le) _)

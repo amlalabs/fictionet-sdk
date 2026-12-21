@@ -173,23 +173,21 @@ theorem ip_driven_meets_rfc
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hto_half := hb.timeout_half
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
     (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
-  have timed := hostsOf_timed hH
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩,
-    ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half,
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl⟩,
+    ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH,
     fun now _ rel run => ?_, fun now rel hle => ?_, fun rel => ?_⟩
   · obtain ⟨c, e6, hc, rel⟩ := rel
-    obtain ⟨es, rel', at', on⟩ := ip_tick_keeps mem H timed c addrs4.val e6 g4' g6' now rel run
+    obtain ⟨es, rel', at', on⟩ := ip_tick_keeps mem H c addrs4.val e6 g4' g6' now rel run
     exact ⟨es, ⟨c, e6, hc, rel'⟩, at', on⟩
   · obtain ⟨c, e6, hc, rel⟩ := rel
     obtain ⟨s', es, run, rel', -, at', on, -⟩ :=
-      ip_expire_keeps mem H timed c addrs4.val e6 g4' g6' now rel hle
+      ip_expire_keeps mem H c addrs4.val e6 g4' g6' now rel hle
     exact ⟨s', es, run, ⟨c, e6, hc, rel'⟩, at', on⟩
   · obtain ⟨c, e6, hc, q, hrq⟩ := rel
     exact ⟨hrq.now_eq, by rw [hrq.inv.cfgEq]; exact hc⟩

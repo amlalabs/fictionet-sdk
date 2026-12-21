@@ -33,6 +33,7 @@ use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
 };
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
+use time::Duration;
 
 pub use tx::{
     EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, LowerStep, TcpEthStep, TcpIpStep, UdpEthStep,
@@ -464,10 +465,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.config_gen
     }
 
-    /// The packet reassembly timeout in milliseconds.
+    /// The packet reassembly timeout, or the longest duration when its
+    /// milliseconds do not fit one.
     #[must_use]
-    pub const fn reassembly_timeout_ms(&self) -> u64 {
-        self.ip.host.config.reassembly_timeout_ms
+    pub const fn reassembly_timeout(&self) -> Duration {
+        Duration::from_millis(self.ip.reassembly_timeout_ms())
     }
 
     /// Whether IP takes datagrams for addresses it does not hold whose
@@ -495,7 +497,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Sets whether this stack receives its own transmissions over the link.
     pub const fn set_loopback(&mut self, loopback: bool) {
-        self.ip.host.config.loopback = loopback;
+        self.ip.set_loopback(loopback);
     }
 
     /// The longest frame the stack takes, link header included and the
@@ -510,10 +512,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.link.set_receive_limit(limit);
     }
 
-    /// Sets the packet reassembly timeout in milliseconds.
-    /// Existing IPv4 identification reservations retain their deadlines.
-    pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
-        self.ip.host.config.reassembly_timeout_ms = timeout_ms;
+    /// Sets the packet reassembly timeout to the whole milliseconds of
+    /// `timeout` ([`Ip::set_reassembly_timeout_ms`]): `false`, and the
+    /// timeout kept, when that is zero.
+    #[must_use]
+    pub const fn set_reassembly_timeout(&mut self, timeout: Duration) -> bool {
+        self.ip.set_reassembly_timeout_ms(timeout.total_millis())
     }
 
     /// Sets the hardware address: on Ethernet one neither all-zero nor a
@@ -1553,7 +1557,7 @@ mod tests {
         let mut config = IpConfig::new(host.config.mtu);
         config.gateway4 = gateway4;
         config.gateway6 = gateway6;
-        config.loopback = host.config.loopback;
+        config.loopback = stack.ip.loopback();
         let limits = IpLimits::new(
             STANDARD_MESSAGES / QUEUE,
             data_in(STANDARD_REASSEMBLY, SLOTS),

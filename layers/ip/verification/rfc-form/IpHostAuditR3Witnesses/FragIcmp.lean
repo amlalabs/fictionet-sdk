@@ -40,6 +40,7 @@ def icmp4ReplyFrame : StackBoundary.Frame := ⟨peerIp4, icmp4ReplyBytes, 0⟩
 
 def rIcmp4a : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 icmp4Frag0]
     last := none
     zero := zeroIf4 testCfg icmp4Frag0 .unicast (piece4 icmp4Frag0)
@@ -49,6 +50,7 @@ def qIcmp4a : State := { initState with reasm := [(Host.key4 icmp4Frag0, rIcmp4a
 
 def rIcmp4ab : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 icmp4Frag0, piece4 icmp4Frag1]
     last := some 16
     zero := zeroIf4 testCfg icmp4Frag0 .unicast (piece4 icmp4Frag0)
@@ -102,7 +104,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
     have hm : (piece4 icmp4Frag0).more = true := by
       unfold piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
     refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
-    simp [rIcmp4a, hm]
+    simp [rIcmp4a, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qIcmp4a (.frag4 5 icmp4Frag1 .unicast) qIcmp4abHeld := by
     have hwf : WellFormed4 icmp4Frag1 := by
       unfold WellFormed4 ChecksumVerifies icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel
@@ -336,6 +338,7 @@ def kIcmp6Echo : Key := Key.v6 peerIp6 hostIp6 9
 
 def rIcmp6a : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece6 icmp6Frag0 (limit6 icmp6Frag0) 40]
     last := none
     zero := zeroIf6 testCfg icmp6Frag0 (limit6 icmp6Frag0) 40 6 false
@@ -346,6 +349,7 @@ def qIcmp6a : State := { initState with reasm := [(kIcmp6Echo, rIcmp6a)] }
 
 def rIcmp6ab : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece6 icmp6Frag0 (limit6 icmp6Frag0) 40,
                   piece6 icmp6Frag1 (limit6 icmp6Frag1) 40]
     last := some 16
@@ -420,7 +424,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
       unfold piece6 icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6; decide +kernel
     refine ⟨rfl, hwf, had, hwalk, hq, rIcmp6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩,
       Or.inl ⟨not_finished_of_last_none rIcmp6a rfl, ?_⟩⟩
-    · simp [rIcmp6a, hm]
+    · simp [rIcmp6a, hm, timeout, testCfg]
     · simp [qIcmp6a, initState, hk0]
   have hstep2 : Step testCfg testCh qIcmp6a (.frag6 5 icmp6Frag1 false 40 6) qIcmp6abHeld := by
     have hwf : WellFormed6 icmp6Frag1 := by
@@ -617,6 +621,7 @@ def ecnFrag1 : List UInt8 := ecnFrag1Hdr ++ udp16Payload.drop 8
 
 def rEcn0 : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 ecnFrag0]
     last := none
     zero := zeroIf4 testCfg ecnFrag0 .unicast (piece4 ecnFrag0)
@@ -626,6 +631,7 @@ def qEcn0 : State := { initState with reasm := [(Host.key4 ecnFrag0, rEcn0)] }
 
 def rEcn01 : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 ecnFrag0, piece4 ecnFrag1]
     last := some 16
     zero := zeroIf4 testCfg ecnFrag0 .unicast (piece4 ecnFrag0)
@@ -684,7 +690,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
     have hm : (piece4 ecnFrag0).more = true := by
       unfold piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
     refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
-    simp [rEcn0, hm]
+    simp [rEcn0, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qEcn0 (.frag4 5 ecnFrag1 .unicast) qEcn01Held := by
     have hwf : WellFormed4 ecnFrag1 := by
       unfold WellFormed4 ChecksumVerifies ecnFrag1 ecnFrag1Hdr udp16Payload; decide +kernel
@@ -751,6 +757,7 @@ def kNd6 : Key := Key.v6 peerIp6 hostIp6 11
 
 def rNd6 : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece6 ndFrag0 (limit6 ndFrag0) 40, piece6 ndFrag1 (limit6 ndFrag1) 40]
     last := some 24
     zero := zeroIf6 testCfg ndFrag0 (limit6 ndFrag0) 40 6 false (piece6 ndFrag0 (limit6 ndFrag0) 40)

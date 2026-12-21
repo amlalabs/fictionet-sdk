@@ -33,7 +33,7 @@ def ipRfcWithCompletion (hosts : Whole.Hosts) (choices : Whole.Choices) :
   let base := Whole.whole hosts choices
   { base with
     up := fun event => match event with
-      | .setAcquiring4 _ => [.inr ()]
+      | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ true => [.inr ()]
       | _ => (base.up event).map Sum.inl }
 
 theorem ipRfcWithCompletion_latest (hosts : Whole.Hosts) (choices : Whole.Choices)

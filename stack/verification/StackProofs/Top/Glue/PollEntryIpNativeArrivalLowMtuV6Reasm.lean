@@ -23,11 +23,11 @@ variable {R MB : Usize}
 /-! ## Section 3: Low-MTU `v6.reassembled` directly on `IpNativeEvolvedInv` -/
 
 /-- Low-MTU (`c.mtu.val < 576`) `v6.reassembled` directly on `IpNativeEvolvedInv`. -/
-theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
+theorem v6_reassembled_native_of_lt_576
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 576)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
@@ -40,10 +40,9 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
     (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (k : Key) (r : Reassembly) (z : Zero)
     (hmem : (k, r) ∈ q.reasm)
-    {rCfg : HostConfig} {life : Key → Nat}
-    (hto_eq : times.Reads life q.reasm)
-    (hrm : ReasmInv (life := life) (ipMem R MB) rCfg s.reasm q.reasm)
-    (hmatch : SlotMatches (life := life) rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
+    {rCfg : HostConfig}
+    (hrm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
+    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
@@ -51,7 +50,7 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
     (current : Bytes) (admitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
     (currentKey : ∀ source destination ident, k = .v6 source destination ident →
       destination6 current = destination) :
-    ∃ a s', V6ReassembledNativePost (times := times) c e4 e6 r4 r6 g4 g6 s q now atIdx k a s' := by
+    ∃ a s', V6ReassembledNativePost c e4 e6 r4 r6 g4 g6 s q now atIdx k a s' := by
   let mem := ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
@@ -108,7 +107,7 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
     intro q0 hm; simp only [qrRest, List.mem_filter, decide_eq_true_eq] at hm; exact hm.2 rfl
   have hfree_after : ∀ (u' : Slice U8), u'.length = unit.length →
       ∃ r1, reasm.Reassembly.free mem (backU u') atIdx = ok r1 ∧
-        ReasmInv (life := life) mem rCfg r1 qrRest ∧ r1.count = s.reasm.count ∧
+        ReasmInv mem rCfg r1 qrRest ∧ r1.count = s.reasm.count ∧
           r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding := by
     intro u' hu'l
     obtain ⟨hwf', hslots', hcnt', hdm', hhold', _, _, bs', hbs', hbs'l, _, hother'⟩ := hbackU u' hu'l
@@ -132,12 +131,12 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
           (∀ (i : Nat), i < (backU u').count.val → ∀ (hilen : i < ss1.val.length), i ≠ atIdx.val →
             (ss1.val[i]'hilen).phase.isActive = true →
               ∃ q0, (keyOf (ss1.val[i]'hilen).key, q0) ∈ qrRest ∧
-                SlotMatches (life := life) rCfg (backU u').data_max.val bs1 i (ss1.val[i]'hilen)
+                SlotMatches rCfg (backU u').data_max.val bs1 i (ss1.val[i]'hilen)
                   (keyOf (ss1.val[i]'hilen).key) q0) ∧
           (∀ k0 q0, (k0, q0) ∈ qrRest →
             ∃ (i : Nat), i < (backU u').count.val ∧ ∃ (hilen : i < ss1.val.length), i ≠ atIdx.val ∧
               (ss1.val[i]'hilen).phase.isActive = true ∧
-              SlotMatches (life := life) rCfg (backU u').data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) := by
+              SlotMatches rCfg (backU u').data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) := by
       refine ⟨ss, bs', by rw [hslots']; exact hss, hbs', hsl'.count_le, hsl'.memory_fit, hsl'.slot_wf,
         fun i hi _ => hsl'.held_iff i hi, hsl'.keys_distinct, ?_, ?_⟩
       · intro i hi hilen hne hact; rw [hcnt'] at hi
@@ -164,10 +163,10 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
       (by rw [hhold']; exact hhold_ne) hpw_rest hslices
     exact ⟨r1, hfp.ok_eq, hfp.inv, hfp.count_eq.trans hcnt', hfp.data_max_eq.trans hdm', hfp.holding_eq.trans hhold'⟩
   have hinv_drop : ∀ (r1 : IpReasmLowV6 R MB),
-      ReasmInv (life := life) mem rCfg r1 qrRest ∧ r1.count = s.reasm.count ∧
+      ReasmInv mem rCfg r1 qrRest ∧ r1.count = s.reasm.count ∧
         r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding →
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 =>
-    hinv.with_reasm_eq r1 qrRest (hto_eq.filter _).own hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 =>
+    hinv.with_reasm_eq r1 qrRest hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2
       (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
       (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
   let hdrRaw := wire (slotHeadBytes bs s.reasm.data_max.val atIdx.val sl.head.val)
@@ -279,12 +278,12 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
           (∀ (i : Nat), i < r_mut.count.val → ∀ (hilen : i < ss1.val.length), i ≠ atIdx.val →
             (ss1.val[i]'hilen).phase.isActive = true →
               ∃ q0, (keyOf (ss1.val[i]'hilen).key, q0) ∈ qrRest ∧
-                SlotMatches (life := life) rCfg r_mut.data_max.val bs1 i (ss1.val[i]'hilen)
+                SlotMatches rCfg r_mut.data_max.val bs1 i (ss1.val[i]'hilen)
                   (keyOf (ss1.val[i]'hilen).key) q0) ∧
           (∀ k0 q0, (k0, q0) ∈ qrRest →
             ∃ (i : Nat), i < r_mut.count.val ∧ ∃ (hilen : i < ss1.val.length), i ≠ atIdx.val ∧
               (ss1.val[i]'hilen).phase.isActive = true ∧
-              SlotMatches (life := life) rCfg r_mut.data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) := by
+              SlotMatches rCfg r_mut.data_max.val bs1 i (ss1.val[i]'hilen) k0 q0) := by
         intro ss1 bs1 hss1 hbs1
         rw [hslots_m, hss, Result.ok.injEq] at hss1; subst hss1
         rw [hbs_m, Result.ok.injEq] at hbs1; subst hbs1
@@ -376,7 +375,7 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
       exact ⟨.Held, { s with reasm := r1 }, {
         reassembled_ok := hrun, host_eq := rfl
         outcome := Or.inl ⟨rfl, ⟨{
-          rCfg := rCfg, life := life
+          rCfg := rCfg
           idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body, code := code.val,
           cast := sl.cast, unit := unit1, u := u,
           heldInv := hheldInv1, idxLt := by rw [hcnt1, hcnt_m]; exact hat,
@@ -413,7 +412,7 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
       have hcomp6_none :
           (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos) →
           v6.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r2 }) →
-          ∃ a s', V6ReassembledNativePost (times := times) c e4 e6 r4 r6 g4 g6 s q now atIdx k a s' := by
+          ∃ a s', V6ReassembledNativePost c e4 e6 r4 r6 g4 g6 s q now atIdx k a s' := by
         intro hno58 hrun
         have hstep_c6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.completeReasm6 k (wire unit1.val) (IpLayerV4.castOf sl.cast != .unicast) .none) { q with reasm := qrRest } :=
@@ -520,9 +519,9 @@ theorem v6_reassembled_native_of_lt_576 {times : IpTimes}
                     (IpLayerAge.age_step_held ⟨keep4, keep6, rfl⟩ (some k) hage_step)
                 silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
                 state_eq := rfl }
-            have hinv_a : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r2 }
+            have hinv_a : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r2 }
                 { q with pmtu4 := p4, paths := { q.paths with paths := pp }, aged := now.val, reasm := qrRest } :=
-              hage_inv.with_reasm_eq r2 qrRest (hto_eq.filter _).own hr2.1 hr2.2.1 hr2.2.2.1 hr2.2.2.2
+              hage_inv.with_reasm_eq r2 qrRest hr2.1 hr2.2.1 hr2.2.2.1 hr2.2.2.2
                 (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
                 (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
             obtain ⟨hew_ok, act, hans, hupw⟩ :=

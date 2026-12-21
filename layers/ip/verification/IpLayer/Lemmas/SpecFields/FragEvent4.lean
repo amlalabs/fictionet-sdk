@@ -20,14 +20,14 @@ theorem filter_append_key {l : List (Key × Reassembly)} {k : Key} {x : Reassemb
 
 /-- What the slot table says of the fragment's datagram after `v4.slot_for`, with `cnt` the
 number of slots: its reassembly kept, newly opened, or opened in the place of `kv`'s. -/
-def SlotTable4 (q : State) (k : Key) (t cnt : Nat) (qr0 : List (Key × Reassembly)) : Prop :=
+def SlotTable4 (cfg : HostConfig) (q : State) (k : Key) (t cnt : Nat) (qr0 : List (Key × Reassembly)) : Prop :=
   (qr0 = q.reasm ∧ ∃ qx, (k, qx) ∈ q.reasm ∧ qx.abandoned = false) ∨
   ((∀ qx, (k, qx) ∉ q.reasm) ∧
-    qr0 = q.reasm ++ [(k, { first := t, fragments := [], last := none, zero := none, abandoned := false })]) ∨
+    qr0 = q.reasm ++ [(k, { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false })]) ∨
   ((∀ qx, (k, qx) ∉ q.reasm) ∧ cnt ≤ q.reasm.length ∧
     ∃ kv rv, (kv, rv) ∈ q.reasm ∧ (∀ e ∈ q.reasm, rv.first ≤ e.2.first) ∧
       qr0 = q.reasm.filter (fun e => decide (e.1 ≠ kv)) ++
-        [(k, { first := t, fragments := [], last := none, zero := none, abandoned := false })])
+        [(k, { first := t, deadline := t + timeout cfg k, fragments := [], last := none, zero := none, abandoned := false })])
 
 /-- The event taking the IPv4 fragment `p` in, and the states it reaches. -/
 theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} {p : List UInt8}
@@ -39,8 +39,8 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hslots : q.slots = cnt)
     (qr0 : List (Key × Reassembly)) (q_base : Reassembly) (hmem0 : (Host.key4 p, q_base) ∈ qr0)
-    (hcases : SlotTable4 q (Host.key4 p) t cnt qr0)
-    (hlive : ∀ qx, (Host.key4 p, qx) ∈ q.reasm → t < qx.first + timeout cfg (Host.key4 p)) :
+    (hcases : SlotTable4 cfg q (Host.key4 p) t cnt qr0)
+    (hlive : ∀ qx, (Host.key4 p, qx) ∈ q.reasm → t < qx.deadline) :
     let g := piece4 p
     let z0 := zeroIf4 cfg p link g
     let r_new : Reassembly :=
@@ -81,13 +81,13 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
         overlaps := overlap
         state_eq := rfl }
   · -- A new reassembly, in a free slot.
-    have hq_base : q_base = { first := t, fragments := [], last := none, zero := none, abandoned := false } := by
+    have hq_base : q_base = { first := t, deadline := t + timeout cfg (Host.key4 p), fragments := [], last := none, zero := none, abandoned := false } := by
       rcases List.mem_append.mp hmem0 with hm | hm
       · exact absurd hm (hfresh q_base)
       · simpa using hm
     subst hq_base
     have hrest : rest = q.reasm.filter (fun e => decide (e.1 ≠ Host.key4 p)) := filter_append_key
-    have hentry : r_new = { first := t, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
+    have hentry : r_new = { first := t, deadline := t + timeout cfg (Host.key4 p), fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
       simp only [r_new, List.nil_append]
     refine ⟨.frag4 t p link, Or.inl rfl, fun _ hun => ?_, fun _ hfin => ?_, fun overlap => ?_,
       fun e he => ?_, hrest_ne⟩
@@ -101,7 +101,7 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
       exact absurd present List.not_mem_nil
     · rw [hrest] at he; exact (List.mem_filter.mp he).1
   · -- A new reassembly, in the slot of `kv`, begun earliest.
-    have hq_base : q_base = { first := t, fragments := [], last := none, zero := none, abandoned := false } := by
+    have hq_base : q_base = { first := t, deadline := t + timeout cfg (Host.key4 p), fragments := [], last := none, zero := none, abandoned := false } := by
       rcases List.mem_append.mp hmem0 with hm | hm
       · exact absurd (List.mem_filter.mp hm).1 (hfresh q_base)
       · simpa using hm
@@ -110,7 +110,7 @@ theorem frag4_event {cfg : HostConfig} {ch : Choices} {q : State} {t cnt : Nat} 
       show (q.reasm.filter (fun e => decide (e.1 ≠ kv)) ++ _).filter _ = _
       rw [filter_append_key]
       exact filter_fresh_self (evict_fresh hfresh)
-    have hentry : r_new = { first := t, fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
+    have hentry : r_new = { first := t, deadline := t + timeout cfg (Host.key4 p), fragments := [g], last := (if g.more then none else some g.finish), zero := z0, abandoned := false } := by
       simp only [r_new, List.nil_append]
     have hcond : EvictCond q (Host.key4 p) kv :=
       ⟨hfresh, by rw [hslots]; exact hle, ⟨rv, hkv, hunf _ hkv, fun e he _ => hmin e he⟩⟩

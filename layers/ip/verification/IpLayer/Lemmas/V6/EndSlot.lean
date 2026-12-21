@@ -104,7 +104,7 @@ theorem end_slot6_static_spec
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val) :
+    (hexp_rfc : r_ent.deadline ≤ eff.val) :
     ∃ h1 r1 owe, EndSlot6Post mem c e4 e6 g4 g6 s q atIdx eff ss hvl h1 r1 owe := by
   let sl := ss.val[atIdx.val]'hvl
   let k := keyOf sl.key
@@ -281,7 +281,7 @@ theorem end_slot6_spec
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val) :
+    (hexp_rfc : r_ent.deadline ≤ eff.val) :
     ∃ h1 r1 owe, EndSlot6Post mem c e4 e6 g4 g6 s q atIdx eff ss hvl h1 r1 owe :=
   end_slot6_static_spec mem c e4 e6 g4 g6 s q hinv (reasmV6Inv_stored hinv6)
     atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv6 r_ent hmem hmatch hunf hexp_rfc
@@ -307,7 +307,7 @@ structure ExpireKey6StaticPost
   pre_nil : (pre = [] → s1 = s ∧ q0 = q)
   reasm_subset : (∀ e ∈ q0.reasm, e ∈ q.reasm)
   /-- Every reassembly of `key` left is before its deadline at `eff`. -/
-  key_unexpired : (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key))
+  key_unexpired : (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline)
 
 /-- What `Ip::expire_key` on an IPv6 key gives, with the carried reassembly invariant. -/
 structure ExpireKey6CarriedPost
@@ -330,7 +330,7 @@ structure ExpireKey6CarriedPost
   pre_nil : (pre = [] → s1 = s ∧ q0 = q)
   reasm_subset : (∀ e ∈ q0.reasm, e ∈ q.reasm)
   /-- Every reassembly of `key` left is before its deadline at `eff`. -/
-  key_unexpired : (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key))
+  key_unexpired : (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline)
 
 /-- `Ip::expire_key` for a key of an IPv6 datagram: the slot of `key`, when its deadline has come, is ended by
 one `expireReasm6`; afterwards no reassembly of `key` is past its deadline at `eff`. -/

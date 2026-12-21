@@ -46,7 +46,8 @@ theorem sendEv_step {st : IpEvolvedState} {q' : Whole.State}
     (lookup6 : ∀ gw, sg6 = some gw → ∃ dst,
       LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst clock.val (some gw.bv))
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
-      ipChoices st.q ev q') :
+      ipChoices st.q ev q')
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) { st with q := q' } := by
   unfold sendEv
   split
@@ -55,8 +56,8 @@ theorem sendEv_step {st : IpEvolvedState} {q' : Whole.State}
         hostConfigWithStatic (st.hostConfig c₀) sg4 sg6 := by
       simp [hostConfigTaking, TakenAddress.names4, TakenAddress.names6, nothing.1, nothing.2]
     rw [same] at step
-    exact ⟨steady, .inl aged, lookup4, lookup6, q', step, rfl⟩
-  · refine ⟨steady, .inl aged, by rw [datagram]; exact taking, lookup4, lookup6, q', ?_, rfl⟩
+    exact ⟨quiet, steady, .inl aged, lookup4, lookup6, q', step, rfl⟩
+  · refine ⟨quiet, steady, .inl aged, by rw [datagram]; exact taking, lookup4, lookup6, q', ?_, rfl⟩
     cases ev <;> first | exact step | cases plain
 
 /-- And the other way: the event is a step of the host with the address among its own. -/
@@ -70,9 +71,9 @@ theorem sendEv_step_inv {st st' : IpEvolvedState} (plain : sendsError6 ev = fals
     have same : hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address =
         hostConfigWithStatic (st.hostConfig c₀) sg4 sg6 := by
       simp [hostConfigTaking, TakenAddress.names4, TakenAddress.names6, nothing.1, nothing.2]
-    obtain ⟨_, _, _, _, q', step, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, q', step, rfl⟩ := step
     exact ⟨q', by rw [same]; exact step, rfl⟩
-  · obtain ⟨_, _, _, _, _, q', step, rfl⟩ := step
+  · obtain ⟨_, _, _, _, _, _, q', step, rfl⟩ := step
     exact ⟨q', takenStep_plain plain step, rfl⟩
 
 /-- On the evolved relation the sender of the request `rq` is an address taken in at the clock. -/
@@ -98,12 +99,13 @@ theorem IpNativeEvolvedAt.step_send {R MB : Usize} {c : Config} {e4₀ e4 : List
     (lookup6 : ∀ gw, sg6 = some gw → ∃ dst,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst s.host.now.val (some gw.bv))
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6)
-      (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices st.q ev q') :
+      (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices st.q ev q')
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeEvolvedStep c₀ st (sendEv ev s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) sg4 sg6)
       { st with q := q' } :=
   sendEv_step steady plain atSt.aged.symm
     atSt.sender_taking datagram (by rw [atSt.routes4Eq]; exact lookup4) (by rw [atSt.routes6Eq]; exact lookup6)
-    (by rw [atSt.hostConfig_eq]; exact step)
+    (by rw [atSt.hostConfig_eq]; exact step) quiet
 
 #print axioms sendEv_reads
 #print axioms sendEv_step_inv

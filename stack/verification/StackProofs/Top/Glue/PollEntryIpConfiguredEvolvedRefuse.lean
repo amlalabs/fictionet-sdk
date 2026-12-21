@@ -64,12 +64,12 @@ theorem ipEvolved_close
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
     have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six hinv'.loopback hinv'.timeout4
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep), rfl⟩
     have hrunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
@@ -354,7 +354,7 @@ theorem ipEvolvedRel_refused_v6
       (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort) owe
     let evE : IpEvolvedEv := .routed wEv (r.clock l now) none sg6
     have hstep_ev : IpEvolvedStep c₀ st evE { st with q := q' } := by
-      refine ⟨by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
+      refine ⟨by simp [wEv, Whole.Ev.SetsHost], by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
       · intro gw hgw; rw [← heff_val]; rw [atSt.routes6Eq]; exact href.route_ok gw hgw
       · rw [atSt.hostConfig_eq]; cases which <;> simpa [wEv, heff_val] using href.step
     have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [evE]) { st with q := q' } :=

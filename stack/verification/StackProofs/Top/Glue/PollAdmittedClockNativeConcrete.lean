@@ -143,9 +143,10 @@ theorem admitted_native_configured_public_poll_sequence
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
   let ipCtor : Whole.State → Prop := fun q =>
-    q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+    q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix
+      (some s.stack.ip.reasm.data_max.val) initialSix with
+      loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEvolvedRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
     (ipOperationsOfStart ipCfg ipCtor ipStart)
   rw [StackHeadlineJoin.ipBackUp_eq_pairBack] at ipSpec

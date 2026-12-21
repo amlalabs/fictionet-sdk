@@ -98,7 +98,7 @@ theorem ipNativeCap_close_le
     let qa : Whole.State := { qaSh with six := st'.q.six }
     have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       have hSh := hostsOfConfig_now (e4 := e4) (g4 := st'.groups4) (g6 := st'.groups6) (six₀ := st'.q.six)
-        hcfgBase hinv'.shadowInv.six
+        hcfgBase hinv'.shadowInv.six hinv'.shadowInv.loopback hinv'.shadowInv.timeout4
       have hHeld : st'.q.six.held = (shadowQSixOf e6 s'.host.six).held := hinv'.six.held
       have hDef : st'.q.six.defaultRouter = (shadowQSixOf e6 s'.host.six).defaultRouter := by
         unfold Whole.Six.defaultRouter shadowQSixOf; rw [hinv'.six.gateway, hinv'.six.router]
@@ -108,7 +108,7 @@ theorem ipNativeCap_close_le
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep), rfl⟩
     have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
@@ -343,7 +343,7 @@ theorem ipNativeCapEvolvedRel_refused_v6
     obtain ⟨hq'Six, hstep⟩ := wholeStep_lift_six hstepSh st.q.six
     let q' : Whole.State := { qSh' with six := st.q.six }
     have hstep_ev : IpNativeEvolvedStep c₀ st evE { st with q := q' } := by
-      refine ⟨by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
+      refine ⟨by simp [wEv, Whole.Ev.SetsHost], by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
       · intro gw hgw; rw [← heff_val, atSt.routes6Eq]; exact href.route_ok gw hgw
       · rw [atSt.hostConfig_eq]; exact hstep
     have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)

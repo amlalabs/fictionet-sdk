@@ -96,7 +96,7 @@ structure ConfiguredPreparePost
     U64.max - 1 ≤ s'.reasm.earliest.val
   progress : s.reasm.earliest.val ≤ max (Machines.callTime now) s.host.now.val →
     max (Machines.callTime now) s.host.now.val < U64.max →
-    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
     activeSlots (ipMem R MB) s' < activeSlots (ipMem R MB) s
   none_left : o = none → ¬ DeferredNow s' now → ¬ LeftOwed (ipMem R MB) s.host (callNow now)
   none_left_deferred : DeferredNow s' now → LeftOwed (ipMem R MB) s.host (callNow now) →
@@ -111,7 +111,7 @@ structure ConfiguredPreparePost
       (decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
         f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
           (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))
-  not_due : ∀ kr ∈ q'.reasm, max (Machines.callTime now) s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ q'.reasm, max (Machines.callTime now) s.host.now.val < kr.2.deadline
 
 /-- Exact native `Ip.prepare` specification on `IpConfiguredSendInv` with
 arbitrary live static routes `r4`/`r6`, confirming exact `Host.set_now` input
@@ -203,7 +203,7 @@ theorem ipConfiguredSendInv_prepare_native
       pmax := ⟨hc.pmax.payload4, hc.pmax.payload6, hc.pmax.mtu6_eq, hc.pmax.mtu6_floor, hc.pmax.mtu6_le⟩
       cache := { last4Cache := hc.cache.last4Cache, last6Cache := hc.cache.last6Cache }
       ident4Deadline := by
-        show idWake.val ≤ h0p.now.val + (hostOf c e4 e6 g4 g6).mdl
+        show idWake.val ≤ h0p.now.val + U64.max / 2
         dsimp only [idWake]; split_ifs
         · exact Nat.zero_le _
         · rw [← h0r_idw]; exact hc.ident4Deadline }
@@ -336,14 +336,14 @@ theorem ipConfiguredSendInv_prepare_native
         (max (callNow now).val s.host.now.val < U64.max - 1 → max (callNow now).val s.host.now.val < s2.reasm.earliest.val) ∧
         (U64.max - 1 ≤ max (callNow now).val s.host.now.val → U64.max - 1 ≤ s2.reasm.earliest.val) ∧
         (s.reasm.earliest.val ≤ max (callNow now).val s.host.now.val → max (callNow now).val s.host.now.val < U64.max →
-          (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+          (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
           activeSlots (ipMem R MB) s2 < activeSlots (ipMem R MB) s) ∧
-        (∀ kr ∈ q2.reasm, max (callNow now).val s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) ∧
+        (∀ kr ∈ q2.reasm, max (callNow now).val s.host.now.val < kr.2.deadline) ∧
         Grows q1 q2 ∧ q2.linkMtu6 = q1.linkMtu6 ∧ q2.pmtu6Slots = q1.pmtu6Slots ∧
         s2.host.now.val ≤ max (callNow now).val s.host.now.val ∧
         h1.now.val ≤ s2.host.now.val ∧ IpSendLast6Fresh r6 s2 := by
     have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-    obtain ⟨rcfg1, hrcfg1_to, hreasm1⟩ := hinv1.reasm
+    obtain ⟨rcfg1, hreasm1⟩ := hinv1.reasm
     obtain ⟨hwake_r, hiff_r, _⟩ := reasm_wake_spec (ipMem R MB) rcfg1 s.reasm q1.reasm hreasm1
     by_cases hearl_max : s.reasm.earliest = core.num.U64.MAX
     · have hq1_nil : q1.reasm = [] := hiff_r.mpr (by rw [hearl_max, hmax64])
@@ -395,7 +395,7 @@ theorem ipConfiguredSendInv_prepare_native
         · dsimp only at hlt; exact Or.inr (by show s2.host.now.val < s2.host.last6_until.val; rw [hsame, hp.last6_until_eq]; exact hlt)
       · have hgt_eff : eff.val < s.reasm.earliest.val := Nat.lt_of_not_ge hdue
         have hnow1_le : h1.now.val ≤ max (callNow now).val s.host.now.val := by rw [← h1_max]; exact Nat.le_max_right _ _
-        have hndue : ∀ kr ∈ q1.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+        have hndue : ∀ kr ∈ q1.reasm, eff.val < kr.2.deadline := by
           intro kr hkr
           obtain ⟨ss0, bs0, hsl0⟩ := hreasm1.wf.memSlices
           obtain ⟨hearl0, _, hqr_act0⟩ := hreasm1.matchSlices ss0 bs0 hsl0.slots_ref hsl0.memory_ref
@@ -412,8 +412,8 @@ theorem ipConfiguredSendInv_prepare_native
             unfold slotWake; split_ifs with h
             · rw [h]; exact Nat.sub_le _ _
             · exact le_rfl
-          have hfirst : (ss0.val[i]'hs.lt_len).deadline.val ≤ kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
-            rw [hdl, hrcfg1_to]; exact Nat.min_le_right _ _
+          have hfirst : (ss0.val[i]'hs.lt_len).deadline.val ≤ kr.2.deadline := by
+            rw [hdl]; exact Nat.min_le_right _ _
           dsimp only at hearl0; rw [hearl0] at hgt_eff
           exact lt_of_lt_of_le hgt_eff (hle_m.trans (hwake.trans hfirst))
         refine ⟨{ s with host := h1 }, q1, 0, by simp only [hne_max, ↓reduceIte, heff_ok, bind_ok, hwake_r, hdue],

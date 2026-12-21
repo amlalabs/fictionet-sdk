@@ -127,20 +127,20 @@ theorem max_sizes4_observed_ge_68 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `Ip.max_sizes4` (`GET_MAXSIZES`) refines `Whole.Step.maxSizes` unconditionally
 on `IpNativeEvolvedInv` over the entire native `68..65535` link MTU range. -/
-theorem ipNativeEvolvedInv_max_sizes4 {times : IpTimes}
+theorem ipNativeEvolvedInv_max_sizes4
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 (ipMem R MB) s now query = ok ans ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩
           ans.1.val ans.2.val) q := by
   obtain ⟨hlo, hhi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  have hcfg := hinv.stored
-  obtain ⟨_, _, _, hReasm⟩ := hinv.slots
+  have hcfg := hinv.cfgEq
+  obtain ⟨_, hReasm⟩ := hinv.reasm
   have hroom := hinv.data_room_576
   have hrecv : ({ hostOf c e4 e6 g4 g6 with
         emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } : HostConfig).emtu4 =
@@ -183,7 +183,7 @@ theorem ipNativeEvolvedInv_path_report_v4
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
   have hrun := path_too_big_v4_unfold (ipMem R MB) s now t d hd hnow
-  have hcfg := hinv.stored
+  have hcfg := hinv.cfgEq
   obtain ⟨hmtuLo, hmtuHi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hexp4 : 600000 ≤ s.host.config.path_mtu_expiry_ms.1.val := by rw [hcfg]; exact hinv.expiry4Min
   have hpay : s.host.payload_max.1.val = s.host.config.mtu.val - 20 := by
@@ -258,7 +258,7 @@ theorem ipNativeEvolvedInv_path_report_v6
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
   have hrun := path_too_big_v6_unfold (ipMem R MB) s now t d hd hnow
-  have hcfg := hinv.stored
+  have hcfg := hinv.cfgEq
   have hmtuLo := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
   have hmtuHi := hinv.cfgOk.mtu_le
   have hexp6 : 0 < s.host.config.path_mtu_expiry_ms.2.val := by

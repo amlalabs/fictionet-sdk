@@ -18,8 +18,8 @@ theorem IpNativeUnifiedRel.reasmNamed6 {c₀ : Config} {e4₀ : List Cidr4} {g4 
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : ReasmNamed6 ip := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := live
   have routed := atSt.inv.shadowRouted
-  obtain ⟨cfg, life, reads, inv⟩ := routed.slots.reads routed.within
-  exact ⟨cfg, life, _, _, reads.six, inv, atSt.v6_entries, routed.holdNone⟩
+  obtain ⟨cfg, inv⟩ := routed.reasm
+  exact ⟨cfg, _, _, inv, atSt.v6_entries, routed.holdNone⟩
 
 #print axioms IpNativeUnifiedRel.reasmNamed6
 

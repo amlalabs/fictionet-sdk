@@ -63,7 +63,7 @@ incompatible with native `Stack.configure`:
 2. `sixValid` holds unconditionally while `SixFitBounds` is factored out;
 3. `owedWire` and `owedOk6` retain live IPv4 and IPv6 owed ICMP frames in `Owes`
    while certifying `OwedFrameOk` for all surviving IPv6 frames;
-4. `reasm` retains live IPv4 and IPv6 reassembly storage and timeout alignment
+4. `reasm` retains live IPv4 and IPv6 reassembly storage, each slot with its own deadline,
    without requiring old IPv4 reassembly destinations to match replaced IPv4 addresses;
 5. `paths` and `redirGateway` do not ask for a default router while a Redirect is in force:
    its path may go by a static route instead;
@@ -76,6 +76,13 @@ structure IpConfiguredInv
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
   memLaws : MemLaws (StackEffect.Tx.ipMem R MB)
   cfgEq : s.host.config = c
+  /-- The RFC state's loopback setting is the configuration's. -/
+  loopback : q.loopback = c.loopback
+  /-- The RFC state's IPv4 reassembly timeout is the configuration's. -/
+  timeout4 : q.timeout4 = c.reassembly_timeout_ms.val
+  /-- The IPv4 reassembly timeout is at most half the clock range (`Ip::build` and
+  `Ip::set_reassembly_timeout_ms` refuse more). -/
+  timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
   addr4 : ∃ s4, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
@@ -94,10 +101,10 @@ structure IpConfiguredInv
   redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
-  reasm : ∃ reasmCfg : HostConfig,
-    (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
-      FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-    ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg s.reasm q.reasm
+  /-- The native slots are the open reassemblies, each with its own deadline and timeout. The
+  host they are read under may be an earlier one: an IPv4 reassembly stays open when its
+  destination is no longer an address of the host. -/
+  reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
@@ -111,10 +118,9 @@ structure IpConfiguredInv
   nowBelowMax : s.host.now.val < U64.max
   paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-  sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
-    (IpLayerId4.windows s.host.ident4) q.sent4
+  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
+  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
+  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
@@ -144,32 +150,20 @@ theorem IpConfiguredInv.of_ipInv
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q) :
-    IpConfiguredInv c e4 e6 [] [] g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6
-  groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := fun hs => (h.redirGateway hs).2; last6 := h.last6
-  reasm := ⟨hostOf c e4 e6 g4 g6, fun _ => rfl, h.reasm⟩
-  owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
-  owedOk6 := fun _ f hf _ => h.owedOk f hf
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := .of_pathsInv h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
-  ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff
-  routes4Len := by rw [h.routes4Empty]; decide
-  routes4Take := by simp [liveRoutes4, h.routes4Empty]
-  routes6Len := by rw [h.routes6Empty]; decide
-  routes6Take := by simp [liveRoutes6, h.routes6Empty]
-  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
-  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
-  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; sixValid := h.sixFit.valid; holdNone := h.holdNone
-  six := .of_sixRel h.six h.sixLen (Nat.le_min.mpr
-    ⟨by simpa [Array.to_slice, Slice.length] using h.sixFit.arena s.host.v6.to_slice rfl, h.sixFit.limit⟩)
+    IpConfiguredInv c e4 e6 [] [] g4 g6 s q :=
+  { h with
+    redirGateway := fun hs => (h.redirGateway hs).2
+    reasm := ⟨_, h.reasm⟩
+    owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
+    owedOk6 := fun _ f hf _ => h.owedOk f hf
+    paths := .of_pathsInv h.paths
+    routes4Len := by rw [h.routes4Empty]; decide
+    routes4Take := by simp [liveRoutes4, h.routes4Empty]
+    routes6Len := by rw [h.routes6Empty]; decide
+    routes6Take := by simp [liveRoutes6, h.routes6Empty]
+    sixValid := h.sixFit.valid
+    six := .of_sixRel h.six h.sixLen (Nat.le_min.mpr
+      ⟨by simpa [Array.to_slice, Slice.length] using h.sixFit.arena s.host.v6.to_slice rfl, h.sixFit.limit⟩) }
 
 /-- Extract `IpLiveBounds` from `IpConfiguredInv`. -/
 theorem IpConfiguredInv.bounds
@@ -331,7 +325,6 @@ theorem build_post_commit_inv
     change { c with gateway4 := liveGateway4 outIp, gateway6 := liveGateway6 outIp } = c'
     rw [hGw6]
   have hMtu : c'.mtu = c.mtu := rfl
-  have hTimeout : c'.reassembly_timeout_ms = c.reassembly_timeout_ms := rfl
   have hPmtuExp : c'.path_mtu_expiry_ms = c.path_mtu_expiry_ms := rfl
   have hMtu6Eq : IpLayerPmtu.hostMtu6 outIp.host = IpLayerPmtu.hostMtu6 baseIp.host :=
     hAux.hostMtu6Eq
@@ -352,8 +345,8 @@ theorem build_post_commit_inv
   have hHeld : liveAddrs6 outIp =
       (IpLayerSix.assignedFrom outIp.host.six 0).take (min 4 outIp.host.address_limits.2.val) := by
     rw [hAddrs6, installedSix, List.filter_eq_self.mpr hInstalled]
-  refine {
-    memLaws := hPrev.memLaws, cfgEq := hCfgEq
+  refine { hPrev with
+    cfgEq := hCfgEq
     cfgOk := {
       mtu_ge := by
         split
@@ -385,9 +378,7 @@ theorem build_post_commit_inv
     last4Redir := fun _ => hLast4
     redirGateway := hRedGw
     last6 := fun _ _ _ h => by simp [hLast6] at h
-    reasm := by
-      obtain ⟨rCfg, hTo, hR⟩ := hPrev.reasm
-      exact ⟨rCfg, fun k => by rw [hTo k]; cases k <;> rfl, by rw [hReasmEq]; exact hR⟩
+    reasm := by rw [hReasmEq]; exact hPrev.reasm
     owed := hOwedOut, icmpCountHalf := hBounds.icmpCountHalf
     icmpSizeMtu := by rw [hAux.icmpSizeEq]; exact hPrev.icmpSizeMtu
     icmpSizeMax := by rw [hAux.icmpSizeEq]; exact hPrev.icmpSizeMax
@@ -399,19 +390,11 @@ theorem build_post_commit_inv
     nowBelowMax := by rw [hNowEq]; exact hPrev.nowBelowMax
     paths := hPrev.paths.configured rfl
     ident4Valid := by rw [hAux.ident4Eq]; exact hPrev.ident4Valid
-    ident4Clock := by
-      rw [hAux.ident4Eq, hNowEq]
-      simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.ident4Clock
-    ident4Deadline := by
-      rw [hAux.ident4WakeEq, hNowEq]
-      simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.ident4Deadline
-    sent4Ids := by
-      rw [hAux.ident4Eq, hNowEq]
-      simpa [configuredState, hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.sent4Ids
-    heldNone := hPrev.heldNone, anyIpOff := hPrev.anyIpOff
+    ident4Clock := by rw [hAux.ident4Eq, hNowEq]; exact hPrev.ident4Clock
+    ident4Deadline := by rw [hAux.ident4WakeEq, hNowEq]; exact hPrev.ident4Deadline
+    sent4Ids := by rw [hAux.ident4Eq, hNowEq]; exact hPrev.sent4Ids
     routes4Len := hBounds.routes4Len, routes4Take := rfl
     routes6Len := hBounds.routes6Len, routes6Take := rfl
-    expiry6Min := hPrev.expiry6Min, expiry4Min := hPrev.expiry4Min
     agedLe := by rw [hNowEq]; exact hPrev.agedLe
     slotsFrozen := by rw [hReasmEq]; exact hPrev.slotsFrozen
     ringFrozen := by rw [hAux.icmpCountEq]; exact hPrev.ringFrozen
@@ -419,7 +402,6 @@ theorem build_post_commit_inv
       rw [hReasmEq]
       simpa [FictionetSpec.Ip.Host.limit4, hostOf, RfcFormIpReading.ipHostOf, hMtu] using hPrev.dataRoom
     reassemblyData4 := by rw [hReasmEq]; exact hPrev.reassemblyData4
-    sound := hPrev.sound, v4Live := hPrev.v4Live
     pmtu := by
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hPrev.pmtu
       exact ⟨e6s, ⟨by rw [hAux.pmtu6Eq]; exact v6.read,
@@ -482,10 +464,10 @@ theorem ipConfiguredInv_of_post_commit
     (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hPrev.owedWire)
   simpa only [post.gateway4Eq] using hBuilt
 
+/-- A slot of an IPv6 reassembly reads no IPv4 address of the host: it matches under any host. -/
 private theorem slotMatches_v6_transfer {cfg₁ cfg₂ : HostConfig}
     {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : FictionetSpec.Ip.Host.Key} {qr : FictionetSpec.Ip.Host.Reassembly}
-    (hTo : FictionetSpec.Ip.Host.timeout cfg₁ k = FictionetSpec.Ip.Host.timeout cfg₂ k)
     (hNotV4 : ¬ ∃ src dst proto id, k = .v4 src dst proto id)
     (h : SlotMatches cfg₁ dataMax bs i sl k qr) :
     SlotMatches cfg₂ dataMax bs i sl k qr := by
@@ -493,19 +475,10 @@ private theorem slotMatches_v6_transfer {cfg₁ cfg₂ : HostConfig}
     cases hv : sl.key.version with
     | V6 => rfl
     | V4 => exfalso; exact hNotV4 ⟨_, _, _, _, by rw [h.keyEq, keyOf, hv]⟩
-  refine {
-    keyEq := h.keyEq, keyCanon := h.keyCanon, phaseMatch := h.phaseMatch
-    deadlineEq := by rw [← hTo]; exact h.deadlineEq
-    firstEq := h.firstEq
-    timeoutEq := by rw [← hTo]; exact h.timeoutEq
-    lastWitness := h.lastWitness
+  exact { h with
     gathering := fun hG => by
       have hg := h.gathering hG
-      refine {
-        total_last := hg.total_last, reach_eq := hg.reach_eq, fragments_ok := hg.fragments_ok
-        blocks_marked := hg.blocks_marked, data_held := hg.data_held
-        ecn_eq := hg.ecn_eq, ecn_no_mix := hg.ecn_no_mix
-        head_zero_iff := hg.head_zero_iff, zero_source_route := hg.zero_source_route
+      exact { hg with
         zero_kept := fun z hz => by have hk := hg.zero_kept z hz; simpa only [hVer6] using hk } }
 
 private theorem reasmInv_v6_transfer {cfg₁ cfg₂ : HostConfig}
@@ -514,17 +487,16 @@ private theorem reasmInv_v6_transfer {cfg₁ cfg₂ : HostConfig}
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
-    (hTo : ∀ k, FictionetSpec.Ip.Host.timeout cfg₁ k = FictionetSpec.Ip.Host.timeout cfg₂ k)
     (hNoV4 : ∀ k r', (k, r') ∈ qr → ¬ ∃ src dst proto id, k = .v4 src dst proto id)
     (h : ReasmInv (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
     ReasmInv (StackEffect.Tx.ipMem R MB) cfg₂ r qr := by
-  refine { wf := h.wf, pairwise := h.pairwise, matchSlices := fun ss bs h1 h2 => ?_ }
+  refine { h with matchSlices := fun ss bs h1 h2 => ?_ }
   obtain ⟨he, hact, hmem⟩ := h.matchSlices ss bs h1 h2
   refine ⟨he, fun i hi hl ha => ?_, fun k r' hk => ?_⟩
   · obtain ⟨r', hm, hsm⟩ := hact i hi hl ha
-    exact ⟨r', hm, slotMatches_v6_transfer (hTo _) (hNoV4 _ _ hm) hsm⟩
+    exact ⟨r', hm, slotMatches_v6_transfer (hNoV4 _ _ hm) hsm⟩
   · obtain ⟨i, hi⟩ := hmem k r' hk
-    exact ⟨i, { hi with slot_matches := slotMatches_v6_transfer (hTo _) (hNoV4 _ _ hk) hi.slot_matches }⟩
+    exact ⟨i, { hi with slot_matches := slotMatches_v6_transfer (hNoV4 _ _ hk) hi.slot_matches }⟩
 
 /-- Exact minimal representability bridge from `IpConfiguredInv` to frozen `IpInv`:
 requires empty installed routes (`r4 = [] ∧ r6 = []`), `SixFitBounds`, a default
@@ -556,39 +528,25 @@ theorem IpConfiguredInv.to_ipInv
       have := h.routes6Len; have := s.host.routes6.property; omega
     simp only [liveRoutes6, List.length_take, Nat.min_eq_left hle] at hl
     exact UScalar.eq_of_val_eq hl
-  obtain ⟨rCfg, hTo, hReasm⟩ := h.reasm
-  exact {
-    memLaws := h.memLaws, cfgEq := h.cfgEq, cfgOk := h.cfgOk, pmax := h.pmax
-    addr4 := h.addr4, addr6 := h.addr6
-    groups4Len := h.groups4Len, groups4Take := h.groups4Take
-    groups6Len := h.groups6Len, groups6Take := h.groups6Take
-    last4 := h.last4, last4Redir := h.last4Redir, redirGateway := fun hs => ⟨(hRouter hs).2, h.redirGateway hs⟩, last6 := h.last6
-    reasm := reasmInv_v6_transfer hTo hNoReasm4 hReasm
+  obtain ⟨rCfg, hReasm⟩ := h.reasm
+  exact { h with
+    redirGateway := fun hs => ⟨(hRouter hs).2, h.redirGateway hs⟩
+    reasm := reasmInv_v6_transfer hNoReasm4 hReasm
     reasmV4Ok := fun k r hm hv4 => absurd hv4 (hNoReasm4 k r hm)
-    owed := h.owed, icmpCountHalf := h.icmpCountHalf
-    icmpSizeMtu := h.icmpSizeMtu, icmpSizeMax := h.icmpSizeMax
     owedOk := fun f hf => h.owedOk6 hR6Empty f hf (hNoOwed4 f hf)
-    limit := h.limit, limit4 := h.limit4, limitLeNow := h.limitLeNow, nowBelowMax := h.nowBelowMax
     paths := ⟨h.paths.failed, h.paths.learned, fun e he => ⟨h.paths.entries6 e he, h.paths.entries4 e he⟩,
       fun rs rd rt rg hr => ⟨(hRouter (by
         cases hs : s.host.redirect4_set
         · simp [redirOf, hs] at hr
         · rfl)).1, h.paths.inForce rs rd rt rg hr⟩⟩
-    ident4Valid := h.ident4Valid, ident4Clock := h.ident4Clock
-    ident4Deadline := h.ident4Deadline, sent4Ids := h.sent4Ids, heldNone := h.heldNone
-    anyIpOff := h.anyIpOff, routes4Empty := hr4Zero, routes6Empty := hr6Zero
-    expiry6Min := h.expiry6Min, expiry4Min := h.expiry4Min, agedLe := h.agedLe
-    slotsFrozen := h.slotsFrozen, ringFrozen := h.ringFrozen, dataRoom := h.dataRoom
-    reassemblyData4 := h.reassemblyData4, sound := h.sound, v4Live := h.v4Live
-    pmtu := h.pmtu, pmtu4 := h.pmtu4, acquiring4 := h.acquiring4
-    sixLen := h.sixLen, six := h.six.to_sixRel h.sixLen (Nat.le_min.mpr ⟨hSixFit.arena, hSixFit.limit⟩)
+    routes4Empty := hr4Zero, routes6Empty := hr6Zero
+    six := h.six.to_sixRel h.sixLen (Nat.le_min.mpr ⟨hSixFit.arena, hSixFit.limit⟩)
     sixFit := {
       valid := h.sixValid, limit := hSixFit.limit
       arena := fun s6 hs6 => by
         have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
         subst this; simpa [Array.to_slice, Slice.length] using hSixFit.arena
-      mtu := hSixFit.mtu }
-    holdNone := h.holdNone }
+      mtu := hSixFit.mtu } }
 
 /-- Direct bridge from `IpConfiguredControlAt` to frozen `IpInv`. -/
 theorem IpConfiguredControlAt.to_ipInv

@@ -24,11 +24,11 @@ namespace IpLayerReassemble
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `ActiveSlotFor` reads only the table's count and data size. -/
-theorem ActiveSlotFor.congr {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
+theorem ActiveSlotFor.congr {cfg : HostConfig}
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ss : Slice reasm.Slot} {bs : Slice U8}
     {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly} {i : Nat}
     (hc : r'.count = r.count) (hd : r'.data_max = r.data_max)
-    (h : ActiveSlotFor (life := life) cfg r ss bs k q i) : ActiveSlotFor (life := life) cfg r' ss bs k q i :=
+    (h : ActiveSlotFor cfg r ss bs k q i) : ActiveSlotFor cfg r' ss bs k q i :=
   { lt_count := by rw [hc]; exact h.lt_count
     lt_len := h.lt_len
     active := h.active
@@ -66,7 +66,7 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `ReasmInv`. -/
-def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat} :
+def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) :
     Fld → reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Table → Prop
   | .wf, r, _ => ReasmWf mem r
   | .pairwise, _, qr => qr.Pairwise (fun a b => a.1 ≠ b.1)
@@ -77,8 +77,8 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostC
     (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length),
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
-          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor (life := life) cfg r ss bs k q i)
+          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 /-- What each `ReasmInv` field reads. -/
 def Fld.reads : Fld → List InvRead
@@ -90,9 +90,9 @@ def Fld.reads : Fld → List InvRead
 def Fld.Touched (f : Fld) (changed : List InvRead) : Bool := touches f.reads changed
 
 
-theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qr : Table) :
-    ReasmInv (life := life) mem cfg r qr ↔ ∀ f : Fld, f.holds (life := life) mem cfg r qr := by
+    ReasmInv mem cfg r qr ↔ ∀ f : Fld, f.holds mem cfg r qr := by
   constructor
   · intro h f
     cases f
@@ -104,7 +104,7 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : Hos
 
 section FieldFrame
 
-variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr qr' : Table}
 
 /-- `ReasmWf` holds after a step that keeps every part it reads. -/
@@ -116,7 +116,7 @@ private theorem wf_frame (ha : ∀ p ∈ wfReads, p.Same r qr r' qr')
 
 /-- A `ReasmInv` field holds after a step that keeps everything it reads. -/
 theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same r qr r' qr')
-    (h : f.holds (life := life) mem cfg r qr) : f.holds (life := life) mem cfg r' qr' := by
+    (h : f.holds mem cfg r qr) : f.holds mem cfg r' qr' := by
   cases f with
   | wf => exact wf_frame ha h
   | pairwise =>
@@ -145,12 +145,12 @@ open InvFrame
 
 /-- Frame theorem for `ReasmInv`: a step that changes only what is in `changed`
 keeps every field that reads none of it. -/
-theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
+theorem ReasmInv.frame {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
     {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qr qr' : Table}
-    (h : ReasmInv (life := life) mem cfg r qr) (changed : List InvRead)
+    (h : ReasmInv mem cfg r qr) (changed : List InvRead)
     (same : ∀ p, p ∉ changed → p.Same r qr r' qr')
-    (rest : ∀ f : Fld, f.Touched changed = true → f.holds (life := life) mem cfg r' qr') :
-    ReasmInv (life := life) mem cfg r' qr' := by
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holds mem cfg r' qr') :
+    ReasmInv mem cfg r' qr' := by
   refine (inv_iff mem cfg r' qr').2 fun f => ?_
   cases ht : f.Touched changed with
   | true => exact rest f ht

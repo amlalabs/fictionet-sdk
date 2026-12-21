@@ -82,7 +82,7 @@ theorem r4a_open : ¬ ∃ n z, Finished r4a n z := not_finished_of_last_none r4a
 
 /-- The first fragment reaches its slot at time 0, so the slot of `q4aInit` is
 due at 60000 ms (`timeout4`). -/
-theorem timeout_r4a : r4a.first + timeout testCfg (Host.key4 frag4a) = 60000 := by
+theorem timeout_r4a : r4a.deadline = 60000 := by
   decide +kernel
 
 /-- What `frag4 now frag4b` does to the slot of `q4aInit`, whatever `now`: it
@@ -96,8 +96,8 @@ theorem frag4b_inv {now : Nat} {q' : State}
   · have hr : r = r4a := by simpa [q4aInit, key4_frag4b] using hmem
     subst hr
     have hb : now < 60000 := by
-      have h1 : r4a.first + timeout testCfg (Host.key4 frag4b) = 60000 := by
-        rw [key4_frag4b]; exact timeout_r4a
+      have h1 : r4a.deadline = 60000 := by
+        exact timeout_r4a
       omega
     have hr'' : r' = r4ab := by
       rw [hr']
@@ -232,7 +232,7 @@ theorem r4_3_positive_fragment_before_deadline_joins :
 
 /-- The slot a fragment opens at 120000 ms. -/
 def rFresh4b : Reassembly :=
-  { first := 120000, fragments := [piece4 frag4b], last := some 16, zero := none,
+  { first := 120000, deadline := 180000, fragments := [piece4 frag4b], last := some 16, zero := none,
     abandoned := false }
 
 /-- Positive: once the slot expired, the same late fragment opens a fresh
@@ -252,7 +252,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
     frag4b_aligned, rFresh4b, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [qExp4, initState] at hr
-  · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]
+  · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
   · simp [qExp4, initState]
 
 
@@ -305,7 +305,7 @@ theorem icmp6_no_bad_join :
 
 theorem r_icmp6a_open : ¬ ∃ n z, Finished rIcmp6a n z := not_finished_of_last_none rIcmp6a rfl
 
-theorem timeout_rIcmp6a : rIcmp6a.first + timeout testCfg kIcmp6Echo = 60000 := by
+theorem timeout_rIcmp6a : rIcmp6a.deadline = 60000 := by
   decide +kernel
 
 /-- What `frag6 now icmp6Frag1` does to the slot of `qIcmp6a`, whatever `now`: it
@@ -318,7 +318,6 @@ theorem frag6b_inv {now : Nat} {q' : State}
   · exact absurd (by simp [qIcmp6a, icmp6Frag1_key]) (hnone rIcmp6a)
   · have hr : r = rIcmp6a := by simpa [qIcmp6a, icmp6Frag1_key] using hmem
     subst hr
-    rw [icmp6Frag1_key] at hnow
     have hb : now < 60000 := by
       have h1 := timeout_rIcmp6a
       omega
@@ -367,7 +366,7 @@ theorem r4_3_negative_late_fragment_does_not_join_v6 :
 
 /-- The slot a fragment opens at 120000 ms. -/
 def rFresh6b : Reassembly :=
-  { first := 120000, fragments := [piece6 icmp6Frag1 (limit6 icmp6Frag1) 40], last := some 16,
+  { first := 120000, deadline := 180000, fragments := [piece6 icmp6Frag1 (limit6 icmp6Frag1) 40], last := some 16,
     zero := none, abandoned := false }
 
 /-- Positive IPv6 witness: before the deadline the fragment joins; after the
@@ -390,7 +389,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot_v6 :
     refine ⟨rfl, hwf, had, hwalk, hq, rFresh6b, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
     · intro r hr
       simp [initState] at hr
-    · simp [rFresh6b, icmp6Frag1_more, icmp6Frag1_finish, icmp6Frag1_not_zero]
+    · simp [rFresh6b, icmp6Frag1_more, icmp6Frag1_finish, icmp6Frag1_not_zero]; simp [timeout]
     · simp [icmp6Frag1_key, initState]
 
 /-! ## an abandoned IPv6 slot expires, it is not dropped -/
@@ -656,7 +655,7 @@ theorem expire4_nothing_owed_positive_ring_full :
 /-- The slot a lone last fragment `frag4b` opens at `now`: no fragment zero, so
 the slot can only end by expiring, and quietly. -/
 def rB (now : Nat) : Reassembly :=
-  { first := now, fragments := [piece4 frag4b], last := some 16, zero := none,
+  { first := now, deadline := now + 60000, fragments := [piece4 frag4b], last := some 16, zero := none,
     abandoned := false }
 
 theorem rB_open (now : Nat) : ¬ ∃ n z, Finished (rB now) n z := by
@@ -664,7 +663,7 @@ theorem rB_open (now : Nat) : ¬ ∃ n z, Finished (rB now) n z := by
   cases hz
 
 theorem timeout_rB (now : Nat) :
-    (rB now).first + timeout testCfg (Host.key4 frag4b) = now + 60000 := rfl
+    (rB now).deadline = now + 60000 := rfl
 
 theorem rB_ecn : ReassemblyEcn (rB 0).fragments 3 := by
   unfold ReassemblyEcn EcnReassembly rB piece4 frag4b frag4bHdr udp16Payload
@@ -683,7 +682,7 @@ theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0
     frag4b_aligned, rB now, Or.inl ⟨?_, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
   · intro r hr
     simp [hre] at hr
-  · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]
+  · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
   · simp [hre]
 
 /-- What the first step of a run of `frag4b` at 0 leaves. -/
@@ -695,7 +694,7 @@ theorem frag4b_first_inv {q0 q : State} (h0 : q0.Initial)
   rcases hjoin with ⟨_, hr'⟩ | ⟨r, hmem, _⟩
   · have hr'' : r' = rB 0 := by
       rw [hr']
-      simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]
+      simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
     subst hr''
     rcases hq with ⟨_, hq'⟩ | ⟨⟨n, z, hfin⟩, _⟩
     · rw [hq']
@@ -772,7 +771,7 @@ theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
     exfalso
     simp [whole, Machines.Rfc.ofSteps, Machines.Rfc.Own] at hown hu
 
-theorem runs_nil_inv {q : State} (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) [] q) :
+theorem runs_nil_inv {q : State} (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) [] q) :
     q.Initial := by
   generalize hl : ([] : List Ev) = l at h
   cases h with
@@ -780,8 +779,8 @@ theorem runs_nil_inv {q : State} (h : Machines.Rfc.Runs (fun q₀ => State.Initi
   | snoc _ _ => exact absurd hl (by simp)
 
 theorem runs_snoc_inv {log : List Ev} {e : Ev} {q' : State}
-    (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (log ++ [e]) q') :
-    ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) log q ∧ HostStep testHosts testCh q e q' := by
+    (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) (log ++ [e]) q') :
+    ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) log q ∧ HostStep testHosts testCh q e q' := by
   generalize hl : log ++ [e] = l at h
   cases h with
   | nil _ => exact absurd hl (by simp)
@@ -799,25 +798,25 @@ theorem onTime_prefix {c : Hosts} {ch : Choices} {time : Ev → Option Nat} {log
 /-- The log: the last fragment arrives at 0 and opens a slot. -/
 def dl : List Ev := [Ev.frag4 0 frag4b .unicast]
 
-theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) dl q :=
+theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl q :=
   ⟨{ initState with reasm := [(Host.key4 frag4b, rB 0)] },
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
 
 /-- Along any run that goes on from `dl` by events the host owns, at 60001 ms or
 later, and keeps every deadline, the slot is still there. -/
 theorem kept_run (ext : List Ev) :
     (∀ e ∈ ext, (whole testHosts testCh).Own e) → (whole testHosts testCh).From 60001 ext →
     OnTimeLog testHosts testCh (whole testHosts testCh).time (dl ++ ext) →
-    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q := by
+    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q := by
   refine List.reverseRecOn (motive := fun ext =>
     (∀ e ∈ ext, (whole testHosts testCh).Own e) → (whole testHosts testCh).From 60001 ext →
     OnTimeLog testHosts testCh (whole testHosts testCh).time (dl ++ ext) →
-    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q)
+    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q)
     ext ?_ ?_
   · intro _ _ _ q hrun
     rw [List.append_nil] at hrun
-    have h1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) ([] ++ [Ev.frag4 0 frag4b .unicast]) q :=
+    have h1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) ([] ++ [Ev.frag4 0 frag4b .unicast]) q :=
       hrun
     obtain ⟨q0, hr0, hs⟩ := runs_snoc_inv h1
     exact kept_of_reasm (frag4b_first_inv (runs_nil_inv hr0) hs).1
@@ -834,7 +833,6 @@ theorem kept_run (ext : List Ev) :
       have h2 := hon (dl ++ ext') e [] q' t rfl hrun' htm
       refine h2 ⟨Host.key4 frag4b, rB 0, (hk (rB 0)).2 rfl, rB_open 0, ?_⟩
       have h3 := timeout_rB 0
-      simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
       omega
     · exact kept_step hk (hown e (List.mem_append_right _ (List.mem_singleton_self _)))
         (fun t h => ht ⟨t, h⟩) hs
@@ -873,10 +871,10 @@ deadline (at 1000 ms): the host ends the slot by expiring it at 60000 ms, and no
 deadline of the finished log is missed. -/
 theorem deadline_positive_open_slot_recoverable_before_deadline :
     (whole testHosts testCh).Recoverable dl 1000 := by
-  have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) dl
+  have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl
       { initState with reasm := [(Host.key4 frag4b, rB 0)] } :=
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl⟩) (frag4b_opens 0 initState rfl rfl)
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
   refine ⟨extB, ?_, ?_, ?_⟩
   · intro e he
     simp only [extB, List.mem_singleton] at he
@@ -893,7 +891,6 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
       refine ⟨rB 0, by simp, ⟨source4 frag4b, destination4 frag4b, v4Protocol frag4b,
         v4Identification frag4b, rfl⟩, ?_, rB_open 0, Or.inl ⟨rfl, Or.inl rfl⟩, ?_⟩
       · have := timeout_rB 0
-        simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
         omega
       · simp [initState]
     · intro pre e post q t hl hr ht
@@ -914,7 +911,6 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
         simp only [List.mem_singleton, Prod.mk.injEq] at hmem
         obtain ⟨rfl, rfl⟩ := hmem
         have := timeout_rB 0
-        simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
         omega
 
 /-! ## Redirect moves the messages owed on its path (`Rerouted`) -/

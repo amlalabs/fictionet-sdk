@@ -269,6 +269,9 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | send6Unsent _ _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | send6Refused _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | errorBack _ _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | setLoopback _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | setReassemblyTimeout _ _ =>
+    obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | out _ _ => rw [hclean]; exact fun _ hm => Or.inl hm
   | outUnsent _ _ => obtain ⟨_, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | outTooBig _ _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
@@ -363,7 +366,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
   | normal ev =>
-    obtain ⟨q', hst, rfl⟩ := step
+    obtain ⟨_, q', hst, rfl⟩ := step
     by_cases hrc : ev.Reconfig
     · cases ev with
       | linkMtu l =>
@@ -385,14 +388,14 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
             cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
         exact clean.of_subset_routes hsub
   | routed ev _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, q', hstep, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, q', hstep, rfl⟩ := step
     by_cases empty : st.routes6 = []
     · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
     · have hsub := whole_step_routes_subset (by
           cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
       exact clean.of_subset_routes hsub
   | taken ev _ _ sg4 sg6 =>
-    obtain ⟨_, _, _, _, _, q', hstep, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, q', hstep, rfl⟩ := step
     by_cases empty : st.routes6 = []
     · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
     · have hsub := takenStep_routes_subset (by
@@ -402,6 +405,9 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := step; exact clean
     | group => obtain ⟨_, _, _, rfl⟩ := step; exact clean
+    | timeout =>
+      obtain ⟨_, hw, rfl⟩ := step
+      obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := (Whole.hostStep_iff (by intro h; cases h)).1 hw <;> exact clean
   | routedWrap4 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, _, _, rfl⟩
@@ -579,11 +585,11 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
       let eff := if callNow now > s.host.now then callNow now else s.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
-      else ∃ (lifetime held : U64) (issued : Nat),
+      else ∃ (lifetime : U64) (issued : Nat),
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
-        held.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
+        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff held id issued (IpTimes.steady c).longestHold)
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id issued)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,

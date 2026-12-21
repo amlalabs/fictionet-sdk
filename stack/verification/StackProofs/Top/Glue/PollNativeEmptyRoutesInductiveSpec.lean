@@ -106,12 +106,13 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
-      IpNativeEmptyRoutesRel (R := R) (MB := MB) (initStackIpConfig mtu loopback) [] [] []
-        (RfcFormIpReading.ipSixOf 0#u128 [])
-        (fun q => q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
-          s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-          (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []))
-        s.stack.ip [] [] ∧
+      let cfg := initStackIpConfig mtu loopback
+      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+        s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
+        (some s.stack.ip.reasm.data_max.val) six₀ with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
+      IpNativeEmptyRoutesRel (R := R) (MB := MB) cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
@@ -277,7 +278,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipNativeEvolvedRel_call_pathTooBig now report rel.1
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
         ⟨hrel', rel.2.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall)⟩, hAt, hOn⟩
-    | acquiring _ => exact False.elim adm
+    | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
   pull := fun now rel =>
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
       ⟨by simpa [Machines.Calls.pulled] using rel.1, rel.2⟩,

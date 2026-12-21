@@ -1,9 +1,10 @@
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReassembly
 import IpLayer.Effect.Identification4
+import StackProofs.Effect.SetReassemblyTimeout
 
 /-! # The reassembly timeout as a setting that moves
 
-`Stack.set_reassembly_timeout_ms` changes one number. What was timed before keeps its own times:
+`Stack.set_reassembly_timeout` changes one number. What was timed before keeps its own times:
 each reassembly slot holds its first fragment's clock, its timeout and its deadline, and each row
 of the IPv4 identification table its last clock and its hold.
 
@@ -237,27 +238,16 @@ theorem ReassemblyTimeoutReached.v6_slot {changes : List ReassemblyTimeoutChange
   rw [timeout, version]
   exact reassembly_v6_constant
 
-/-- The stack's own setter call. -/
+/-- The stack's setter call: an accepted timeout adds the duration's whole milliseconds as a
+setting made at IP's clock; a refused one adds none. -/
 theorem stack_set_reassembly_timeout_reached {changes : List ReassemblyTimeoutChange}
-    {before after : Stack R MB} {ms : U64}
-    (ran : Stack.set_reassembly_timeout_ms before ms = ok after)
+    {before after : Stack R MB} {timeout : time.Duration} {answer : Bool}
+    (ran : Stack.set_reassembly_timeout before timeout = ok (answer, after))
     (reached : ReassemblyTimeoutReached changes before.ip) :
-    ReassemblyTimeoutReached (changes ++ [⟨before.ip.host.now, ms⟩]) after.ip := by
-  cases Library.ok_inj ran
-  exact reached.set ms
-
-/-- The public setter: it returns, and the setting it adds is the duration's whole milliseconds. -/
-theorem interface_set_reassembly_timeout_reached {changes : List ReassemblyTimeoutChange}
-    (i : iface.InterfaceOf R MB) (timeout : time.Duration)
-    (reached : ReassemblyTimeoutReached changes i.stack.ip) :
-    ∃ ms : U64, ms.val = timeout.micros.val / 1000 ∧
-      (do let ms ← time.Duration.total_millis timeout
-          let (stack, back) ← iface.InterfaceOf.stack_mut i
-          let stack' ← Stack.set_reassembly_timeout_ms stack ms
-          ok (back stack')) = ok (withReassemblyTimeout i ms) ∧
-      ReassemblyTimeoutReached (changes ++ [⟨i.stack.ip.host.now, ms⟩])
-        (withReassemblyTimeout i ms).stack.ip := by
-  obtain ⟨ms, value, ran⟩ := interface_set_reassembly_timeout i timeout
-  exact ⟨ms, value, ran, reached.set ms⟩
+    ReassemblyTimeoutReached
+      (changes ++ if answer then [⟨before.ip.host.now, StackEffect.millis timeout⟩] else []) after.ip := by
+  rcases StackEffect.set_reassembly_timeout_cases ran with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩
+  · exact reached.set (StackEffect.millis timeout)
+  · simpa using reached
 
 end StackGlue.Poll

@@ -21,22 +21,21 @@ private theorem ip_meets_rfc_with_acquisition_aux
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop}
-    (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    (configured : HostsOf hosts c₀ e4 g4 g6) :
     MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
       (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
       (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true := by
-  have old := ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 (ct := ct) configured timeout
+  have old := ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 (ct := ct) configured
   refine {
     kept := fun live => live.2
-    arrive := fun now b => ipRelWithCompletion_arrive configured timeout now b
-    call := fun now q _ => ipRelWithCompletion_call configured timeout now q
-    pull := fun now => ipRelWithCompletion_pull configured timeout now
-    header := fun rq => ipRelWithCompletion_header configured timeout rq
-    want := fun now rq => ipRelWithCompletion_want configured timeout now rq
-    prepare := fun now => ipRelWithCompletion_prepare configured now
-    unblocked := fun live => ipRelWithCompletion_unblocked configured timeout live
+    arrive := fun now b => ipRelWithCompletion_arrive configured now b
+    call := fun now q _ => ipRelWithCompletion_call configured now q
+    pull := fun now => ipRelWithCompletion_pull configured now
+    header := fun rq => ipRelWithCompletion_header configured rq
+    want := fun now rq => ipRelWithCompletion_want configured now rq
+    prepare := fun now => ipRelWithCompletion_prepare now
+    unblocked := fun live => ipRelWithCompletion_unblocked configured live
     wake := ?_
     progress := ?_ }
   · intro s l h live
@@ -106,7 +105,13 @@ theorem ip_meets_rfc_with_acquisition
               ok (.inl .taken, next)
             | .acquiring enabled => do
               let next ← Ip.set_acquiring4 mem state enabled
-              ok (.inr (), next) }
+              ok (.inr (), next)
+            | .loopback on => do
+              let next ← Ip.set_loopback mem state on
+              ok (.inr (), next)
+            | .reassemblyTimeout ms => do
+              let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
+              if accepted then ok (.inr (), next) else ok (.inl .refused, next) }
         (RfcFormIpReading.ipRfcWithCompletion
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
@@ -126,17 +131,16 @@ theorem ip_meets_rfc_with_acquisition
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hto_half := hb.timeout_half
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
     (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
   have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
     ⟨config, addrs6.val, by unfold GatewayOf; rfl,
-      ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩
+      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl⟩
   exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
-    ip_meets_rfc_with_acquisition_aux hH hto_half⟩
+    ip_meets_rfc_with_acquisition_aux hH⟩
 
 end IpLayerTop

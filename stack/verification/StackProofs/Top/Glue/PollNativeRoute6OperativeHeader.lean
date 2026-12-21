@@ -74,7 +74,7 @@ theorem ipNativeEvolvedAt_header_never_v6
           Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
       exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments),
-        ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
@@ -106,7 +106,7 @@ theorem ipNativeEvolvedAt_header_never_v6
           (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
           (fun _ _ _ bad => by cases bad)⟩
       exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute),
-        ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
@@ -182,11 +182,11 @@ theorem ipNativeEvolvedAt_header_v6_now
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
           hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
+        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six hInv1.loopback hInv1.timeout4
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
           (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩

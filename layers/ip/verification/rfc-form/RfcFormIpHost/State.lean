@@ -33,7 +33,7 @@ takes or gives is an input or output of an event the RFC allows:
   `Icmp4ErrorResponse` and `Icmp6ReportFor` allow;
 * a transport's SEND of an IPv4 datagram is sent or refused by `Ipv4Send`,
   its frames by `HandsLink4`, its SEND result by `SendResultUp4`, and its
-  Identification uniqueness by `Ipv4IdentificationUnique` (RFC 6864); of an
+  Identification uniqueness by `Ipv4IdentificationUniqueEach` (RFC 6864); of an
   IPv6 packet, by `Ipv6Built` (`Ipv6Encodes` + `Ipv6NodeMaySend`),
   `HandsLink6`, `SendResultUp6`, `Ipv6DontFragmentHonored`, and
   `Ipv6NdNoFragment` (RFC 6980 5). A SEND whose octets the transport has not
@@ -79,7 +79,7 @@ takes or gives is an input or output of an event the RFC allows:
   configuration gives (`Revalidated6`).
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
-`PmtuRaised`, `PathForgotten`, `Ipv4IdentificationUnique`, reassembly
+`PmtuRaised`, `PathForgotten`, `Ipv4IdentificationUniqueEach`, reassembly
 timeouts). Where `rfc/ip`'s `Icmp6RateLimited` counts origination times in
 seconds, timestamps are converted consistently (`t / 1000`). -/
 
@@ -324,7 +324,8 @@ def Six.Source6 (v : Six) (dst : BitVec 128) (res : Option (BitVec 128)) : Prop 
 * `paths`: routing cache and PMTU state (`HostPaths`),
 * `owed`: ICMP messages decided and not yet sent, in order,
 * `errors6`: origination timestamps of ICMPv6 errors in milliseconds (RFC 4443 2.4 (f)),
-* `sent4`: recent IPv4 datagrams sent with timestamps in milliseconds (RFC 6864),
+* `sent4`: recent IPv4 datagrams sent, each with its time in milliseconds and the
+  maximum datagram lifetime in force when it was sent (RFC 6864),
 * `sent6`: `(source, destination)` pairs of IPv6 packets sent (RFC 8201 4 PTB validation),
 * `sent6Frag`: recent fragmented IPv6 packets sent with timestamps and Identification (RFC 8200 4.5),
 * `reasm`: active reassembly buffers (RFC 1122 3.3.2, RFC 8200 4.5),
@@ -340,7 +341,7 @@ structure State where
   paths : HostPaths
   owed : List StackBoundary.Frame
   errors6 : List Nat
-  sent4 : List (Nat × Ipv4Datagram)
+  sent4 : List (Nat × Nat × Ipv4Datagram)
   sent6 : List (List UInt8 × List UInt8)
   sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   reasm : List (Key × Reassembly)
@@ -367,6 +368,12 @@ structure State where
   aged : Nat := 0
   /-- The IPv6 addresses and default router as the link's reports leave them. -/
   six : Six := ⟨[], [], none, none⟩
+  /-- Whether the link loops the host's own transmissions back to it, as last
+  set (`Ev.setLoopback`). -/
+  loopback : Bool := false
+  /-- The IPv4 reassembly timeout in milliseconds for reassemblies that start
+  now, as last set (`Ev.setReassemblyTimeout`). -/
+  timeout4 : Nat := 0
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -411,6 +418,10 @@ inductive Up where
   | maxSizes (mmsR mmsS : Nat)
   /-- A transport's path report (`FromTransport.pathTooBig`) was taken. -/
   | pathTaken
+  /-- A reassembly timeout the stack set (`FromTransport.setReassemblyTimeout`)
+  is one the host does not take (`HostConfig.timeoutOk`); it keeps the one it
+  had. -/
+  | timeoutRefused
 
 /-- What a transport reports of a path after it took a Fragmentation Needed
 or Packet Too Big as about a datagram it sent (RFC 5927 4.1): the family, the
@@ -472,6 +483,10 @@ inductive FromTransport where
   | probeBack (protocol : Nat) (source destination : List UInt8) (tos mtu : Nat)
   | maxSizes (k : PathKey)
   | setAcquiring4 (acquiring : Bool)
+  /-- The stack sets whether the link loops the host's own transmissions back. -/
+  | setLoopback (loopback : Bool)
+  /-- The stack sets the IPv4 reassembly timeout in milliseconds. -/
+  | setReassemblyTimeout (ms : Nat)
   | releaseHeld
   /-- A transport took an ICMP error as about a datagram it sent, and hands
   its path report back (RFC 5927 4.1; Linux `tcp_v4_mtu_reduced`). -/
@@ -949,6 +964,13 @@ inductive Ev where
   /-- The link reported what became of an IPv6 address (RFC 4862 5.4, 5.4.5). -/
   | linkAddress (r : StackBoundary.AddressReport)
   | setAcquiring4 (acquiring : Bool)
+  /-- The stack set whether the link loops the host's own transmissions back. -/
+  | setLoopback (loopback : Bool)
+  /-- The stack asked to set the IPv4 reassembly timeout to `ms` milliseconds;
+  `ok` is whether the host takes it (`HostConfig.timeoutOk`; RFC 1122 3.3.2:
+  "There MUST be a reassembly timeout"). A refused timeout leaves the host as
+  it was. -/
+  | setReassemblyTimeout (ms : Nat) (ok : Bool)
   /-- At `now`, a transport's validated report `r` of a path (`PathReported`)
   changes that path's estimate. -/
   | pathTooBig (now : Nat) (r : PathReport)

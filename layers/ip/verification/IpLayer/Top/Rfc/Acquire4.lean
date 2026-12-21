@@ -32,7 +32,7 @@ theorem ipRelHosts_set_acquiring4
     have native := post.set_eq
     unfold Ip.set_acquiring4 at native
     split at native <;> rw [← Library.ok_inj native]
-  obtain ⟨runs, host⟩ := live.snoc post.step (by simp [Whole.Ev.Reconfig])
+  obtain ⟨runs, host⟩ := live.snoc post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
   have kept := kept_step
     (xs := [.above (.call (.acquiring enabled))])
     (runs_start_imp (fun _ h => h.1) runs) live.kept

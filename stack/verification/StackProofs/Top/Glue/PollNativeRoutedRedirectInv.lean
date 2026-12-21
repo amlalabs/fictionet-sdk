@@ -56,20 +56,20 @@ abbrev IpNativeRoutedInv
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (times : IpTimes := .steady c) : Prop :=
-  IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q
+    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop :=
+  IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
 
-theorem IpNativeRoutedInv.redirUsable {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+theorem IpNativeRoutedInv.redirUsable {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     RedirUnicast e4 (redirOf s.host) := by
   intro rs rd rt rg hr; unfold redirOf at hr; split_ifs at hr with hs
   have hrg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) (Option.some.inj hr)
   rw [← hrg]; exact h.redirGateway hs
 
-theorem IpNativeRoutedInv.with_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
+theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { h with
     pmax := h.pmax.frame rfl rfl rfl, routeCache := h.routeCache.advance_now hle
     limitLeNow := le_trans h.limitLeNow hle, nowBelowMax := hlt
@@ -77,12 +77,12 @@ theorem IpNativeRoutedInv.with_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
     ident4Deadline := le_trans h.ident4Deadline (Nat.add_le_add_right hle _)
     sent4Ids := h.sent4Ids.advance hle, agedLe := le_trans h.agedLe hle }
 
-theorem IpNativeRoutedInv.age_step {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
+theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s qa ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := t } := by
   obtain ⟨entries4, view4, cache4, floor4, times4⟩ := h.pmtu4
   obtain ⟨entries6, view6, count6, paths6, table6⟩ := h.pmtu
@@ -108,13 +108,13 @@ theorem IpNativeRoutedInv.age_step {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
       rw [IpLayerPmtu.estimates4_keep, cache4]; exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm,
       floor4, IpLayerPmtu.times4_later after times4⟩ }, rfl⟩
 
-theorem IpNativeRoutedInv.with_set_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (hinv : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem IpNativeRoutedInv.with_set_now {c e4 e6 r4 r6 g4 g6 s q}
+    (hinv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (hle : s.host.now.val ≤ (callNow now).val) :
     ∃ h',
       Host.set_now (ipMem R MB) s.host now = ok h' ∧ h'.now = callNow now ∧ h'.limit = s.host.limit ∧
       h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
   have hlt : (callNow now).val < U64.max := by rw [callNow_val]; have := hinv.nowBelowMax; omega
   let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4

@@ -37,9 +37,9 @@ structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
     let g := piece4 p
     let z := zeroIf4 cfg p link g
     (((∀ r, (k, r) ∉ q.reasm) ∧
-      r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+      r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
              zero := z, abandoned := false }) ∨
-     (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+     (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
       (ch.dropPartialOverlap4 = true → ¬ g.PartialOverlap r.fragments) ∧
       r' = { r with fragments := r.fragments ++ [g],
                     last := if g.more then r.last else some g.finish,
@@ -81,7 +81,7 @@ structure StepDiscardOverlap4Facts (cfg : HostConfig) (ch : Choices) (q : State)
   aligned : Aligned (piece4 p)
   reassembly : Reassembly
   mem : (Host.key4 p, reassembly) ∈ q.reasm
-  before_deadline : now < reassembly.first + timeout cfg (Host.key4 p)
+  before_deadline : now < reassembly.deadline
   overlaps : (piece4 p).PartialOverlap reassembly.fragments
   state_eq : q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ Host.key4 p)) }
 
@@ -322,7 +322,7 @@ structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : 
     (owe : List StackBoundary.Frame) (q' : State) (r : Reassembly) : Prop where
   mem : (k, r) ∈ q.reasm
   key_v4 : (∃ s d p i, k = .v4 s d p i)
-  timed_out : r.first + timeout cfg k ≤ now
+  timed_out : r.deadline ≤ now
   unfinished : (¬ ∃ n z, Finished r n z)
   reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
               ∃ z, r.zero = some z ∧

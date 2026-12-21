@@ -36,13 +36,10 @@ it: the configured one, or the one that holds the address the stack takes in. -/
 structure V4HeldRouted
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (times : IpTimes := .steady c) where
+    (s : StackDriven.IpState R MB) (q : Whole.State) where
   rCfg : HostConfig
-  /-- How long each reassembly may stay open: the other ones keep their own time. -/
-  life : Key → Nat
   idx : Usize
   k : Key
-  own : ∀ k0 r0, (k0, r0) ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)) → life k0 = times.life k0 r0.first
   r : Reassembly
   n : Nat
   z : Zero
@@ -53,7 +50,7 @@ structure V4HeldRouted
   u : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))
-  heldInv : ReasmHeldInv (life := life) (ipMem R MB) rCfg s.reasm
+  heldInv : ReasmHeldInv (ipMem R MB) rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ k))) idx k
   idxLt : idx.val < s.reasm.count.val
   holdingEq : s.reasm.holding = idx
@@ -86,17 +83,17 @@ structure V4HeldRouted
   transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   invAfterRelease : ∀ r',
-    ReasmInv (life := life) (ipMem R MB) rCfg r' (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
+    ReasmInv (ipMem R MB) rCfg r' (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
     r'.count = s.reasm.count → r'.data_max = s.reasm.data_max → r'.holding = r'.count →
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r' }
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
 
 /-- Native `Takes.held` on `V4HeldRouted` returns `ok (some hd.u)`. -/
-theorem v4_held_routed_held {times : IpTimes}
+theorem v4_held_routed_held
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hd : V4HeldRouted (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) :
     (ipTakes R MB).held s = ok (some hd.u) := by
   let mem := ipMem R MB
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
@@ -113,16 +110,16 @@ theorem v4_held_routed_held {times : IpTimes}
 
 /-- Native `Holds.release` on `V4HeldRouted`, with the actual native refusal of
 the held datagram when the transport layer hands it back. -/
-theorem v4_held_routed_release {times : IpTimes}
+theorem v4_held_routed_release
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hd : V4HeldRouted (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (refused : Option (Option Refused)) :
     let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
     ∃ s' owe,
       (ipTakes R MB).HoldsInst.release s now refused = ok s' ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' { qRel with owed := qRel.owed ++ owe } ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { qRel with owed := qRel.owed ++ owe } ∧
       s'.host.limit.last = s.host.limit.last ∧ redirOf s'.host = redirOf s.host ∧
       ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = []) ∧
       (∀ which, refused = some (some which) →
@@ -140,7 +137,7 @@ theorem v4_held_routed_release {times : IpTimes}
   have hunit' : reasm.Reassembly.unit mem s.reasm hd.idx = ok hd.unit := hd.unitOk
   obtain ⟨r', hrel_post⟩ := reasm_release_spec mem hd.rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
-  have hinv_rel : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r' } qRel :=
+  have hinv_rel : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' } qRel :=
     hd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
   have hrel_run : ∀ (h_out : StackHost R MB),
       (match refused with
@@ -186,7 +183,7 @@ theorem v4_held_routed_release {times : IpTimes}
       have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact le_max_right _ _
       have hnbm : s.host.now.val < U64.max := hinv_rel.nowBelowMax
       have heff_lt : eff.val < U64.max := by rw [heff_val]; omega
-      have hinv_t : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
+      have hinv_t : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
         hinv_rel.with_now heff_ge heff_lt
       obtain ⟨h', owe, href⟩ := native_v4_refused_routed hinv_t eff hd.cast hd.unit which
       have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast hd.unit which) = ok h' := by

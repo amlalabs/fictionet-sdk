@@ -27,20 +27,28 @@ theorem ip_built_rel
     (hb : IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6')
     (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀)
     (hH : HostsOf H config addrs4.val g4' g6')
-    (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) :
+    (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+    (hlb : H.loopback₀ = config.loopback) (hto : H.timeout4₀ = config.reassembly_timeout_ms.val) :
     IpRelCore mem H config addrs4.val addrs6.val g4' g6' ct s₀ [] [] := by
   have hinv0 := hb.inv
   have hinv6_0 := hb.v6_inv
   have hnow0 := hb.now_zero
   have hicmp_pos := hb.icmp_pos
   have hslots_pos := hb.slots_pos
-  let q₀ := initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val
-    s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
-    (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
-  have hstart : IpLayerRuns.Start H q₀ := ⟨initialWholeState_initial hslots_pos hicmp_pos, hsix.symm⟩
+  let q₀ : Whole.State :=
+    { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val
+        s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
+        (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
+      loopback := config.loopback, timeout4 := config.reassembly_timeout_ms.val }
+  have hstart : IpLayerRuns.Start H q₀ :=
+    ⟨initialWholeState_initial (pmtu4 := s₀.host.path_mtu_entries.1.val)
+        (pmtu6 := s₀.host.path_mtu_entries.2.val) (arenaData4 := some s₀.reasm.data_max.val)
+        (six := RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+        hslots_pos hicmp_pos,
+      hsix.symm, hlb.symm, hto.symm⟩
   refine ⟨q₀,
     { runs := .nil ⟨hstart, hct _ rfl rfl⟩
-      host := hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six
+      host := hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.loopback hinv0.timeout4
       inv := hinv0
       v6_entries := hinv6_0
       kept := ?_

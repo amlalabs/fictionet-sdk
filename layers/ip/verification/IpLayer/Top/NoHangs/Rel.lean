@@ -55,14 +55,14 @@ theorem ipRank_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 `K` and `N`. -/
 theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (K N : Nat)
-    (hH : HostsOf H c₀ e4 g4 g6) (hto_half : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    (hH : HostsOf H c₀ e4 g4 g6) :
     NoHangs
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (K + N + 1) := by
   classical
-  have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH hto_half
+  have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH
   -- The prepare post of a related state.
   have post : ∀ {s l h} {now : U64} {o s'},
       IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →

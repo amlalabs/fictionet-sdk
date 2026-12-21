@@ -19,10 +19,10 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem IpNativeEvolvedInv.with_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
+theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
-    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { h with
     pmax := h.pmax.frame rfl rfl rfl
     routeCache := h.routeCache.advance_now hle
@@ -33,12 +33,12 @@ theorem IpNativeEvolvedInv.with_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
     sent4Ids := h.sent4Ids.advance hle
     agedLe := le_trans h.agedLe hle }
 
-theorem IpNativeEvolvedInv.age_step {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
+theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s qa ∧
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s qa ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
                     aged := t } := by
   obtain ⟨entries4, view4, cache4, floor4, times4⟩ := h.pmtu4
@@ -93,7 +93,7 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
   rw [show state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [related.addrs4Eq]
-    exact hostsOfConfig_now related.cfgBase related.inv.six]
+    exact hostsOfConfig_now related.cfgBase related.inv.six related.inv.loopback related.inv.timeout4]
   exact Nat.le_min.mp fits
 
 /-- With the PMTU table aligned to the written clock, the native head check
@@ -157,7 +157,7 @@ theorem ipNativePreparedFrameFits_of_head_check
     have modelCfg : state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
-      exact hostsOfConfig_now related.cfgBase related.inv.six
+      exact hostsOfConfig_now related.cfgBase related.inv.six related.inv.loopback related.inv.timeout4
     rw [modelCfg]
     have totalSize : total.val = limit.val + 40 := by
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
@@ -234,9 +234,9 @@ theorem ipNativeEvolvedRel_prepared_emit
         hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
-      exact hostsOfConfig_now related.cfgBase inv.six
+      exact hostsOfConfig_now related.cfgBase inv.six inv.loopback inv.timeout4
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
-      refine ⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
       change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
         ipChoices q (.age eff.val keep4 keep6) aged
       rw [sameConfig]

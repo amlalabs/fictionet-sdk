@@ -33,6 +33,7 @@ def qWithOwed : State := { initState with owed := [dummyFrame] }
 
 def r4a : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 frag4a]
     last := none
     zero := zeroIf4 testCfg frag4a .unicast (piece4 frag4a)
@@ -43,6 +44,7 @@ def q4aAfterOwed : State :=
 
 def r6a : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece6 frag6a (limit6 frag6a) 40]
     last := none
     zero := zeroIf6 testCfg frag6a (limit6 frag6a) 40 6 false (piece6 frag6a (limit6 frag6a) 40)
@@ -70,7 +72,7 @@ theorem r3_c1_positive_frag4_first :
   have hm : (piece4 frag4a).more = true := by
     unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
   refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
-  simp [r4a, hm]
+  simp [r4a, hm, timeout, testCfg]; split <;> rfl
 
 /-- Positive witness 2: a valid first IPv6 fragment transitions cleanly via
 `Step.frag6`, storing the new reassembly entry and preserving `q.owed`. -/
@@ -90,7 +92,7 @@ theorem r3_c1_positive_frag6_first :
   have hm : (piece6 frag6a (limit6 frag6a) 40).more = true := by
     unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
   refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
-  simp [r6a, hm]
+  simp [r6a, hm, timeout, testCfg]
 
 /-- Negative witness 1: on the exact same first IPv4 fragment from a state
 with `owed = [dummyFrame]`, wiping `owed := []` or `reasm := []` is REJECTED by
@@ -141,7 +143,7 @@ theorem r3_c2_positive_valid_frag6 :
   have hm : (piece6 frag6a (limit6 frag6a) 40).more = true := by
     unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
   refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
-  simp [r6a, hm]
+  simp [r6a, hm, timeout, testCfg]
 
 /-- The counterexample: an unfragmented IPv6 TCP packet (Next Header = 6)
 with TCP destination port 80 (`0x0050`) at bytes 42–43. -/
@@ -165,6 +167,7 @@ def q4aInit : State :=
 
 def r4ab : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece4 frag4a, piece4 frag4b]
     last := some 16
     zero := zeroIf4 testCfg frag4a .unicast (piece4 frag4a)
@@ -222,7 +225,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
     have hm : (piece4 frag4a).more = true := by
       unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
     refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
-    simp [r4a, hm]
+    simp [r4a, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
     have hwf : WellFormed4 frag4b := by
       unfold WellFormed4 ChecksumVerifies frag4b frag4bHdr udp16Payload; decide +kernel
@@ -343,6 +346,7 @@ def bigFrag1 : Fragment := { start := 65504, bytes := List.replicate 16 0, more 
 
 def rOversize4 : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [bigFrag0, bigFrag1]
     last := some 65520
     zero := some (zero4of cfgHuge frag4a .unicast)

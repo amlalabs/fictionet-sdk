@@ -79,7 +79,6 @@ theorem ipConfiguredSendInv_end_slot6
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
@@ -155,7 +154,7 @@ theorem ipConfiguredSendInv_end_slot6
     exact { hinv_eff with
       pmax := hinv_eff.pmax.frame rfl rfl rfl
       cache := { last4Cache := hinv_eff.cache.last4Cache, last6Cache := hinv_eff.cache.last6Cache }
-      reasm := ⟨rcfg, hrcfg_to, hrinv1⟩
+      reasm := ⟨rcfg, hrinv1⟩
       owed := howes'
       icmpCountHalf := by show ring.count.val + ring.count.val ≤ Usize.max; rw [hcount]; exact hinv_eff.icmpCountHalf
       icmpSizeMtu := by show c.mtu.val ≤ ring.size.val; rw [hsz']; exact hinv_eff.icmpSizeMtu

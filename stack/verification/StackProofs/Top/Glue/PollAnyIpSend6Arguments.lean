@@ -39,7 +39,7 @@ structure SendArguments6 (c : Config) (e6 : List Cidr6) (r6 : List routes.Route6
   from_ : SendSource6 c e6 r6 clock rq (core.num.U128.from_be_bytes sa)
 
 /-- A hop for an IPv6 send says the checks passed, from an address held or only taken in. -/
-theorem IpNativeEvolvedInv.sendArguments6 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.sendArguments6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {hop : Option addresses.Address}
     (route : Host.route6_for (ipMem R MB) s.host rq (core.num.U128.from_be_bytes da) = ok (.Ok hop)) :
     ∃ sa, SendArguments6 c e6 r6 s.host.now rq sa da := by

@@ -303,21 +303,21 @@ theorem orderWitness_bcast_first_steps_iff_elapsed
     (¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) ∧
     (IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
-      r.first + evolvedTimeout (st.settings c₀) k ≤ eff) ∧
+      r.deadline ≤ eff) ∧
     (IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
-      r.first + evolvedTimeout (st.settings c₀) k ≤ eff) ∧
+      r.deadline ≤ eff) ∧
     ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
     ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
   intro st'
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (c₀ := c₀) (c := c) (r6 := st.routes6) (g4 := g4) (g6 := g6) hnow hpaths hsrc_bv
-  have hOrdStep (htime : r.first + evolvedTimeout (st.settings c₀) k ≤ eff) :
+  have hOrdStep (htime : r.deadline ≤ eff) :
       IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
     refine ⟨r, hmem, hk4, htime, hunf, Or.inl ⟨rfl, ?_⟩, by simp [st', hheld]⟩
     rw [hhc, hr4]
     exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
   have due (step : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st') :
-      r.first + evolvedTimeout (st.settings c₀) k ≤ eff := by
+      r.deadline ≤ eff := by
     obtain ⟨r', member, _, time, _, _, _⟩ := step
     rwa [huniq r' member] at time
   have hNotLegacy : ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
@@ -347,8 +347,7 @@ at `96 ≤ c₀.mtu.val` with an expired IPv4 zero-fragment from `192.0.2.1` to
 non-vacuously by any Order B reply via `orderWitness_expire4ReplyOk_swap_orders`),
 `IpNativeOrderedEvolvedStep` and `IpOrderedEvolvedStep` ADMIT the silent native
 expiry `.configuredExpire4 eff k []`, whereas legacy `IpNativeEvolvedStep` and
-`IpEvolvedStep` REFUSE `.configuredExpire4 eff k []`. `life` is the timeout `r` was opened
-under. It is never under the smallest one set so far, which the steps read. -/
+`IpEvolvedStep` REFUSE `.configuredExpire4 eff k []`. -/
 theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     {c₀ c : Config} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
@@ -359,7 +358,7 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     (hmem : (k, r) ∈ st.q.reasm)
     (huniq : ∀ r', (k, r') ∈ st.q.reasm → r' = r)
     (hk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv)
-    {life : Nat} (least : evolvedTimeout (st.settings c₀) k ≤ life) (htime : r.first + life ≤ eff)
+    (htime : r.deadline ≤ eff)
     (hunf : ¬ ∃ n z', Finished r n z')
     (hheld : st.q.held = none)
     (hzero : r.zero = some z)
@@ -383,7 +382,7 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
   intro st'
   obtain ⟨noReply, native, ordered, legacyNative, legacy⟩ := orderWitness_bcast_first_steps_iff_elapsed h96 hhc hr4
     hpaths hmem huniq hk4 hunf hheld hzero hab hring hdst hsrc_bv hnow hexLegacy
-  have elapsed : r.first + evolvedTimeout (st.settings c₀) k ≤ eff := by omega
+  have elapsed : r.deadline ≤ eff := htime
   exact ⟨noReply, native.mpr elapsed, ordered.mpr elapsed, legacyNative, legacy⟩
 
 /-- **Order A (`[rowBcast, rowUnicast]`) native `Ip.end_slot` expiry witness:**
@@ -399,10 +398,9 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 s l h st) (off : c.any_ip = false)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (heff_exp : eff.val < exp.val)
@@ -417,8 +415,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (huniq : ∀ r', (keyOf (ss.val[atIdx.val]'hvl).key, r') ∈ st.q.reasm → r' = r_ent)
     (hunf : ¬ ∃ n z', Finished r_ent n z')
-    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
-      (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp : r_ent.deadline ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hzero : r_ent.zero = some z)
@@ -438,11 +435,11 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] s st.q.paths :=
     ⟨fun _ _ m => by rw [hpaths] at m; cases m⟩
   obtain ⟨h1, r1, owe, ev, post⟩ :=
-    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 htimeout0 hClean hto hreasm
+    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 hClean hreasm
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
+    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
   have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (c₀ := c₀) (c := c) (r6 := r6) (g4 := st.groups4) (g6 := st.groups6) heff_exp hpaths hsrc_bv
@@ -462,7 +459,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
   have hordStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
     refine ⟨r_ent, hmem, hhk4, ?_, hunf, Or.inl ⟨rfl, ?_⟩, by
       simp [st', atSt.inv.heldNone]⟩
-    · rwa [← st.timeout_eq, hHost]
+    · exact hexp
     rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
     exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr (Or.inr hNoOrd)⟩))
   exact ⟨h1, r1, ev, post, hordStep⟩
@@ -482,10 +479,9 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []
       [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 s l h st) (off : c.any_ip = false)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (heff_exp : eff.val < exp.val)
@@ -500,8 +496,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (huniq : ∀ r', (keyOf (ss.val[atIdx.val]'hvl).key, r') ∈ st.q.reasm → r' = r_ent)
     (hunf : ¬ ∃ n z', Finished r_ent n z')
-    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
-      (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp : r_ent.deadline ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hzero : r_ent.zero = some z)
@@ -528,13 +523,13 @@ theorem orderWitness_unicast_first_end_slot4_ordered
       [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] s st.q.paths :=
     ⟨fun _ _ m => by rw [hpaths] at m; cases m⟩
   obtain ⟨h1, r1, owe, ev, post⟩ :=
-    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 htimeout0 hClean hto hreasm
+    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 hClean hreasm
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   refine ⟨h1, r1, owe, ev, post, fun hne => ?_⟩
   rcases post.ev_kind with rfl | ⟨rfl, _⟩
   · have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
+      rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
     have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
     obtain ⟨r', hmem', hk4', htime', hunf', hbody, hq'⟩ := hstStep
     have hr_eq : r' = r_ent := huniq r' hmem'

@@ -89,7 +89,7 @@ theorem ipNative_route4_wrap_of_offered_header
        let ev := Whole.Ev.send4 s'.host.now.val 0 req (.sent fr.nextHop [dg]) [fr] .sent
        let after := { q with
          paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf s'.host)
-         sent4 := q.sent4 ++ [(s'.host.now.val, dg)] }
+         sent4 := q.sent4 ++ [(s'.host.now.val, cfg.mdl, dg)] }
        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
        (IpNativeStaticRoutes4Clean e4 r4 s q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) ∧
        after.paths.route (sendKey req) = q.paths.route (sendKey req) ∧

@@ -21,7 +21,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- **`Host::path_mtu_clock` keeps the host relation**, its log grown by
 events at the call's clock that take nothing, and on time. -/
 theorem ip_tick_keeps
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
     {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -42,7 +42,7 @@ theorem ip_tick_keeps
   · have hs : { s with host := host' } = s := by rw [same]
     rw [hs]
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
-    exact onTime_of_runs mem H timed c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host
+    exact onTime_of_runs mem H c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host
       (by simpa using hrq.runsInit) hrq.inv _ (fun _ hx => by simp at hx)
   · let r := Whole.whole H ipChoices
     have hclk : r.clock l now = host'.now.val := by
@@ -51,7 +51,7 @@ theorem ip_tick_keeps
       unfold Machines.callTime
       omega
     obtain ⟨hrun1C, hH1⟩ := hrq.snoc A.step
-      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil)
+      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
     have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
@@ -72,7 +72,7 @@ theorem ip_tick_keeps
     · change host'.now.val = r.latest (l ++ [ev])
       rw [latest_append, latest_singleton_some _ _ _ (Whole.io_time A.time_eq), ← hrq.now_eq, hval]
       omega
-    · exact onTime_of_runs_sound mem H timed c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
+    · exact onTime_of_runs_sound mem H c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
         (fun k r hm _ => hrq.inv.sound k r hm) hH1 hrun1 A.inv.toIpInv0 _ hat
 
 end IpLayerDriven

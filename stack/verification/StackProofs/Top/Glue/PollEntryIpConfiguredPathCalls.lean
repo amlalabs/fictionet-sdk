@@ -38,7 +38,7 @@ theorem ipEvolvedInv_max_sizes4_spec
           ans.1.val ans.2.val) q := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  obtain ⟨_, _, hReasm⟩ := hinv.reasm
+  obtain ⟨_, hReasm⟩ := hinv.reasm
   have hrecv : ({ hostOf c e4 e6 g4 g6 with
         emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } : HostConfig).emtu4 =
       min (max s.reasm.data_max.val (s.host.config.mtu.val - 20)) 65515 + 20 := by
@@ -396,11 +396,11 @@ theorem ipEvolvedRel_call_pathTooBig
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six
+    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six hInvA.loopback hInvA.timeout4
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA ⟨id, q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP), rfl⟩
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
@@ -468,7 +468,7 @@ theorem ipEvolvedRel_call_spec
     obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipEvolvedRel_call_pathTooBig now report rel
     exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
       hrel', hAt, hOn⟩
-  | acquiring _ => exact False.elim adm
+  | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
 
 end EvolvedPathCalls
 

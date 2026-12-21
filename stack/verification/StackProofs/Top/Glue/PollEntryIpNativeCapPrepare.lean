@@ -184,7 +184,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
       have hStepNat : IpNativeEvolvedStep c₀ st2 ageEv st_fin :=
-        ⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
       have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
@@ -268,8 +268,6 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       refine ipNativeEvolved_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.shadowInv.heldNone
         (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowInv.owedWire f hf) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
-      rw [hAtFin.hostConfig_eq, show timeout (hostOf c e4 e6 st_fin.groups4 st_fin.groups6) k0 =
-        timeout (hostOf c e4 e6 st2.groups4 st2.groups6) k0 by cases k0 <;> rfl] at hlt0
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; rw [hclk] at hlt0; omega
     · obtain ⟨w0, hwk⟩ := ipNativeEvolvedInv_wake_native hAtFin.inv.shadowInv

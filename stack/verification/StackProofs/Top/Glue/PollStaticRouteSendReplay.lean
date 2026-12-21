@@ -43,8 +43,8 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
       (mtu < datagram.header.totalLength.toNat ∧ Ipv4Fragmentation mtu datagram wire))
     (first : FirstHop cfg (staticRoutePathView q.paths redir false) (sendKey req) hop)
     (hands : HandsLink4 cfg (.sent hop wire) frames)
-    (unique : Ipv4IdentificationUnique cfg.mdl (q.sent4 ++ wire.head?.toList.map (now, ·))) :
-    let after := { q with sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+    (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
+    let after := { q with sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     StaticRouteSendReplay cfg q redir false (.send4 now clock req (.sent hop wire) frames .sent) after ∧
       ConfiguredPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir false
@@ -53,7 +53,7 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
   let transientPaths : HostPaths := { view with routes := ⟨key, hop⟩ :: view.routes }
   let transient : Whole.State := { q with
     paths := transientPaths
-    sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+    sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
   have cache := cacheAfterSend_cons cfg view key hop
   have restore : ({ transientPaths with routes := q.paths.routes } : HostPaths) = q.paths :=
     (staticRoutePathView_restore (k := key) valid (by simpa [family] using cache)).2

@@ -75,7 +75,7 @@ theorem IpEvolvedInv.commit
       have some6 : e6 ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
   refine ⟨post, fits, { inv with
-    within := IpTimes.within_steady _, stored := cfg
+    cfgEq := cfg
     cfgOk := { inv.cfgOk with
       mtu_ge := mtu
       addrs4_ok := post.v4Ok
@@ -100,7 +100,7 @@ theorem IpEvolvedInv.commit
     last4Redir := fun _ => post.last4Cleared
     redirGateway := post.redirectGateway
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
-    slots := by rw [aux.stable.1]; exact inv.slots
+    reasm := by rw [aux.stable.1]; exact inv.reasm
     owed := owed
     icmpCountHalf := post.bounds.icmpCountHalf
     icmpSizeMtu := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMtu

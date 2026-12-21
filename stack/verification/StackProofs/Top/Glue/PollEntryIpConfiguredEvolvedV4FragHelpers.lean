@@ -33,7 +33,6 @@ theorem ipEvolvedInv_with_reasm_update
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k0, timeout reasmCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     {r_cur : IpReasmF4 R MB} {rest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {k : FictionetSpec.Ip.Host.Key} {r_new : FictionetSpec.Ip.Host.Reassembly}
     (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
@@ -41,25 +40,12 @@ theorem ipEvolvedInv_with_reasm_update
     (hcnt : r_cur.count = s.reasm.count) (hdm : r_cur.data_max = s.reasm.data_max)
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
-    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } where
-  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6
-  groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway
+    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } :=
+  { hinv with
+  pmax := hinv.pmax.frame rfl rfl rfl
   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-  slots := .ofConfigured ⟨reasmCfg, hto, hr_cur⟩
-  owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
-  icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire
-  limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
-  paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
-  ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
-  routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
-  expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
+  reasm := ⟨reasmCfg, hr_cur⟩
   slotsFrozen := by show q.slots = r_cur.count.val; rw [hcnt]; exact hinv.slotsFrozen
-  ringFrozen := hinv.ringFrozen
   dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r_cur.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
   reassemblyData4 := by show q.reassembly_data4 = some r_cur.data_max.val; rw [hdm]; exact hinv.reassemblyData4
   sound := fun k0 r0 hm => by
@@ -72,8 +58,7 @@ theorem ipEvolvedInv_with_reasm_update
     rcases hm with hm | hpair
     · exact hinv.v4Live s0 d0 p0 i0 r0 (hrest_sub _ hm)
     · rw [(Prod.mk.inj hpair).2]; exact hnab_new
-  pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4; acquiring4 := hinv.acquiring4
-  sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid; holdNone := hhold
+  holdNone := hhold }
 
 /-- Freeing slot `atIdx` from any intermediate `r_x` (whose memory and slots
 other than `atIdx` match `r0`) restores `IpEvolvedInv` on `qrRest`. -/
@@ -82,7 +67,7 @@ theorem reasm_free_drop_evolved
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (atIdx : Usize) (r0 r_x : IpReasmF4 R MB)
     (qr0 qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
@@ -144,31 +129,15 @@ theorem reasm_free_drop_evolved
         exact ⟨i, by rw [hcnt_x]; exact hi, hix, hne, by rw [hssx_ne i hix hne]; exact hact,
           by rw [hdm_x, hssx_ne i hix hne]; exact hmt0⟩⟩
   have hinv_eff := hinv.with_now (now' := eff) heff_ge heff_lt
-  refine ⟨r_f, hfree.ok_eq, {
-    memLaws := hinv_eff.memLaws, within := hinv_eff.within, stored := hinv_eff.stored, cfgOk := hinv_eff.cfgOk, pmax := hinv_eff.pmax.frame rfl rfl rfl,
-    addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
-    groups4Len := hinv_eff.groups4Len, groups4Take := hinv_eff.groups4Take,
-    groups6Len := hinv_eff.groups6Len, groups6Take := hinv_eff.groups6Take,
-    last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir,
-    redirGateway := hinv_eff.redirGateway, routeCache := ⟨hinv_eff.routeCache.last4_empty, hinv_eff.routeCache.last6_valid⟩,
-    slots := .ofConfigured ⟨cfg, hto, hfree.inv⟩, owed := hinv_eff.owed,
-    icmpCountHalf := hinv_eff.icmpCountHalf, icmpSizeMtu := hinv_eff.icmpSizeMtu,
-    icmpSizeMax := hinv_eff.icmpSizeMax, owedWire := hinv_eff.owedWire,
-    limit := hinv_eff.limit, limit4 := hinv_eff.limit4, limitLeNow := hinv_eff.limitLeNow,
-    nowBelowMax := hinv_eff.nowBelowMax, paths := hinv_eff.paths,
-    ident4Valid := hinv_eff.ident4Valid, ident4Clock := hinv_eff.ident4Clock,
-    ident4Deadline := hinv_eff.ident4Deadline, sent4Ids := hinv_eff.sent4Ids, heldNone := hinv_eff.heldNone,
-    routes4Len := hinv_eff.routes4Len, routes4Take := hinv_eff.routes4Take,
-    routes6Len := hinv_eff.routes6Len, routes6Take := hinv_eff.routes6Take,
-    expiry6Min := hinv_eff.expiry6Min, expiry4Min := hinv_eff.expiry4Min, agedLe := hinv_eff.agedLe,
+  refine ⟨r_f, hfree.ok_eq, { hinv_eff with
+    pmax := hinv_eff.pmax.frame rfl rfl rfl
+    routeCache := ⟨hinv_eff.routeCache.last4_empty, hinv_eff.routeCache.last6_valid⟩
+    reasm := ⟨cfg, hfree.inv⟩
     slotsFrozen := by show q.slots = r_f.count.val; rw [hfree.count_eq, hcnt_x, hcnt0]; exact hinv.slotsFrozen,
-    ringFrozen := hinv_eff.ringFrozen,
     dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r_f.data_max.val + 20; rw [hfree.data_max_eq, hdm_x, hdm0]; exact hinv.dataRoom,
     reassemblyData4 := by show q.reassembly_data4 = some r_f.data_max.val; rw [hfree.data_max_eq, hdm_x, hdm0]; exact hinv.reassemblyData4,
     sound := fun k0 r0' hm => hinv.sound k0 r0' (hrest_sub _ hm),
     v4Live := fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm),
-    pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
-    sixLen := hinv_eff.sixLen, six := hinv_eff.six, sixValid := hinv_eff.sixValid,
     holdNone := by rw [hfree.holding_eq, hhold_x, hhold0, hfree.count_eq, hcnt_x, hcnt0]; exact hinv.holdNone }⟩
 
 /-- Silent post-fragment step (`dropReasm4` or `completeReasmIcmp4`, possibly
@@ -249,7 +218,7 @@ theorem v4_frag_finish_evolved
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (key : reasm.Key) (hkv4 : key.version = .V4) (k : Key) (hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i)
@@ -290,7 +259,7 @@ theorem v4_frag_finish_evolved
     · rw [hgath_c] at hab; cases hab
   have hinv_q1 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_cur }
       { q with reasm := rest ++ [(k, r_new)] } :=
-    ipEvolvedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hto hrest_sub hrinv_c hcnt_c hdm_c
+    ipEvolvedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hrest_sub hrinv_c hcnt_c hdm_c
       (by rw [hhold_c, hcnt_c]; exact hinv.holdNone) hsound_new hnab_new
   have hinv6_q1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) (rest ++ [(k, r_new)]) :=
     reasmV6Inv_append_v4 hinv6 hrest_sub hk_v4
@@ -325,7 +294,7 @@ theorem v4_frag_finish_evolved
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
     obtain ⟨a', s', hreas⟩ := v4_reassembled_evolved (plain4 := plain4) hinv_q1 (by simpa [host_eff, redirOf] using hns)
       (hredir4.imp id (fun hr => Or.inr hr))
-      hto hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
+      hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
       hmatch_c htot_ne_c hfin_c hreasm_c
     have hrun' : (do
@@ -361,7 +330,7 @@ theorem v4_frag_past_last_evolved
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {cfg : HostConfig}
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
     (endU : Usize) (atIdx : Usize) (r0 r1 : IpReasmF4 R MB)
@@ -427,7 +396,7 @@ theorem v4_frag_past_last_evolved
     have hv : ss1.val = ss0.val := by
       cases hm : h.more_fragments with | true => exact (hm1_iff hm).2 | false => exact (hm0_iff hm).2.1 rfl
     exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
-  obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_evolved hinv hto eff heff_ge heff_lt
+  obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_evolved hinv eff heff_ge heff_lt
     atIdx r0 r1 qr0 qrRest key k ss0 bs0 hat_lt0 hcnt0 hdm0 hhold0 hrinv0 hss0 hbs0 hvl0 hgath0 hkey0 hkey_eq
     hrest_sub hrest_ne hmem_rest_iff hpw_rest hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_ne
   have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest := fun k0 r0 hm hk0 => hinv6 k0 r0 (hrest_sub _ hm) hk0

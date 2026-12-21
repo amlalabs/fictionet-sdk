@@ -66,7 +66,7 @@ theorem IpEvolvedAt.hostConfig_eq
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
-  exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
+  exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
 
 theorem IpEvolvedAt.runsInit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -96,16 +96,25 @@ theorem IpEvolvedAt.unfinished
 theorem IpEvolvedRel.of_ipRelHosts
     {H : Whole.Hosts} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List Whole.Ev}
-    {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6)
-    (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h) :
+    {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
+    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
+    (hlbc : s.host.config.loopback = c₀.loopback)
+    (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h)
+    (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
   obtain ⟨c, e6, hgw, q, hAt⟩ := rel
-  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
-    cfgBase := hgw, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-    runs := ipEvolved_runs_of_normal hH hAt.runs
+  have base : c = { c₀ with gateway6 := c.gateway6 } := by
+    have lb : c.loopback = c₀.loopback := by rw [← hAt.inv.cfgEq]; exact hlbc
+    have tm : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by
+      rw [← hAt.inv.cfgEq]; exact htoc
+    unfold GatewayOf at hgw; rw [lb, tm] at hgw; exact hgw
+  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
+    cfgBase := base, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    runs := ipEvolved_runs_of_normal hH hlb hto hAt.runs quiet
     inv := IpEvolvedInv.of_ipInv hAt.inv
     v6_entries := hAt.v6_entries
-    kept := ipEvolved_kept_of_normal hH hAt.kept
+    kept := ipEvolved_kept_of_normal hH hlb hto hAt.kept quiet
     now_eq := by rw [ipEvolved_latest_map_normal H]; exact hAt.now_eq
     aged := hAt.aged }⟩
 
@@ -154,10 +163,11 @@ theorem IpEvolvedAt.snoc_normal
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
-    (hNr : ¬ ev.Reconfig) :
+    (hNr : ¬ ev.Reconfig)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs ⟨q', (Whole.hostStep_iff hNr).2 (by
+  .snoc atSt.runs ⟨quiet, q', (Whole.hostStep_iff hNr).2 (by
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [atSt.hostConfig_eq]; exact hStep), rfl⟩
 

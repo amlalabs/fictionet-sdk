@@ -24,7 +24,7 @@ open scoped Classical
 /-- A transport's report of a path it validated, taken at `now` (`Ip::path_too_big`). -/
 theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
-    (hH : HostsOf H c₀ e4 g4 g6) {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev}
     {h : List IpEv} (now : U64) (t : fictionet_interface_datagrams.TooBig)
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     ∃ s' es, Ip.path_too_big mem s now t = ok s' ∧
@@ -33,7 +33,6 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       (Whole.whole H ipChoices).At ((Whole.whole H ipChoices).clock l now) es ∧
       Machines.Calls.OnTime (Whole.whole H ipChoices) l es ((Whole.whole H ipChoices).clock l now)
         ((Whole.whole H ipChoices).clock l now) := by
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   set r := Whole.whole H ipChoices
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
   have hHq := hrq.host
@@ -78,8 +77,8 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   obtain ⟨s', q', hrunT, hnow', hstepP, hinv', hreasm', haged'⟩ := hfam
   let evp : Whole.Ev := .pathTooBig eff.val (RfcFormIpReading.ipReportOf t)
   have hrunA := runs_snoc_nr hrunC hHq A.step
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil)
-  have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+  have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id id
   have hrun'C : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
       (l ++ [eva, evp]) q' := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
@@ -112,6 +111,6 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) q' :=
     { runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hv6P, kept := hkept', now_eq := hnowP, aged := hagedP }
   exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e6, hc, q', hrelP⟩, hat_ev,
-    onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _ hat_ev⟩
+    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _ hat_ev⟩
 
 end IpLayerTop

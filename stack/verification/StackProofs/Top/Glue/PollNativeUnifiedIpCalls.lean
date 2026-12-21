@@ -136,7 +136,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig
       sSh'.host.now = eff ∧
       Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qaSh
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) qSh' ∧
-      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sSh' qSh' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' qSh' ∧
       qSh'.paths.routes = qaSh.paths.routes ∧ qSh'.reasm = qaSh.reasm ∧ qSh'.aged = qaSh.aged ∧
       redirOf sSh'.host = redirOf sSh.host := by
     cases hdest : t.destination with
@@ -161,17 +161,18 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-    atSt.hostConfig_eq
+    have keeps := takenStep_keeps_host (takenStep_self.2 hStepA) (by simp [Whole.Ev.SetsHost])
+    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) rfl keeps.1 keeps.2).trans atSt.hostConfig_eq
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA ⟨⟨id, q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP), rfl⟩, rfl⟩
+      rw [hHostA]; exact hStepP), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
-  have hInvUni' : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     atSt.inv.of_shadowStep hSix' hLim' (hQpSix.trans hQaSix) (hShEq'.symm ▸ hInvSh')
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
     show qSh'.paths.routes = st.q.paths.routes
@@ -242,7 +243,7 @@ theorem ipNativeUnifiedRel_call_spec
     obtain ⟨s', es, hcall, _, hrel', hAt, hOn⟩ := ipNativeUnifiedRel_call_pathTooBig now report rel
     exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
       hrel', hAt, hOn⟩
-  | acquiring _ => exact False.elim adm
+  | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
 
 end UnifiedIpCoreOps
 

@@ -22,8 +22,8 @@ variable {R MB : Usize}
 structure RoutedV4Ready
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (times : IpTimes := .steady c) : Prop where
-  inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q
+    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm
   noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 q.paths
@@ -43,13 +43,6 @@ theorem RoutedV4Base.at_state
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (q : Whole.State) : RoutedV4Base c₀ c e4 r4 r6 { st with q := q } :=
   ⟨base.cfgBase, base.addrs4Eq, base.routes4Eq, base.routes6Eq⟩
 
-/-- The older timeouts that are kept are no part of it. -/
-theorem RoutedV4Base.keep
-    {c₀ c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6} {st : IpEvolvedState}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (kept : List (Key × Nat × U64)) :
-    RoutedV4Base c₀ c e4 r4 r6 { st with kept4 := kept } :=
-  ⟨base.cfgBase, base.addrs4Eq, base.routes4Eq, base.routes6Eq⟩
-
 theorem RoutedV4Base.mtu
     {c₀ c : Config} {e4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) : c.mtu = c₀.mtu := by rw [base.cfgBase]
@@ -59,11 +52,12 @@ theorem RoutedV4Base.config
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q : Whole.State}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six) :
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val) :
     ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [base.addrs4Eq]
-  exact hostsOfConfig_now base.cfgBase six
+  exact hostsOfConfig_now base.cfgBase six loopback timeout
 
 /-- An ordinary specification step is one routed event. -/
 theorem RoutedV4Base.normal
@@ -71,19 +65,20 @@ theorem RoutedV4Base.normal
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val)
     (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
-    (other : timedKey4 ev = none := by rfl) :
+    (other : endsReasm4 ev = false := by rfl)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
-  refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+  refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
   change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
-  rw [base.config six]
+  rw [base.config six loopback timeout]
   exact step
 
 /-- The exact events a call adds after `st`, all at the call clock `t`. -/
 structure RoutedV4Suffix (c₀ : Config)
-    (st : IpEvolvedState) (before t : Nat) (es : List IpNativeRoutedEv) (after : Nat) (q : Whole.State)
-    (kept : List (Key × Nat × U64) := st.kept4) : Prop where
-  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q, kept4 := kept }
+    (st : IpEvolvedState) (before t : Nat) (es : List IpNativeRoutedEv) (after : Nat) (q : Whole.State) : Prop where
+  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q }
   keepsSix : ∀ e ∈ es, e.PreservesSix
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t
   clock : (after = before ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
@@ -101,15 +96,14 @@ section Suffix
 
 variable {c₀ : Config} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {n0 n1 n2 t : Nat}
   {es es' : List IpNativeRoutedEv} {q1 q2 : Whole.State} {ev : IpNativeRoutedEv}
-  {kept kept2 : List (Key × Nat × U64)}
 
 theorem RoutedV4Suffix.nil : RoutedV4Suffix c₀ st n0 t [] n0 st.q :=
   ⟨.nil rfl, fun _ no => absurd no List.not_mem_nil, fun _ no => absurd no List.not_mem_nil,
     Or.inl ⟨rfl, fun _ no => absurd no List.not_mem_nil⟩⟩
 
-theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1 kept)
-    (second : RoutedV4Suffix c₀ { st with q := q1, kept4 := kept } n1 t es' n2 q2 kept2) :
-    RoutedV4Suffix c₀ st n0 t (es ++ es') n2 q2 kept2 where
+theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1)
+    (second : RoutedV4Suffix c₀ { st with q := q1 } n1 t es' n2 q2) :
+    RoutedV4Suffix c₀ st n0 t (es ++ es') n2 q2 where
   runs := runs_append_list first.runs second.runs
   keepsSix := fun e member => (List.mem_append.mp member).elim (first.keepsSix e) (second.keepsSix e)
   timed := fun e member => (List.mem_append.mp member).elim (first.timed e) (second.timed e)
@@ -130,17 +124,6 @@ theorem RoutedV4Suffix.untimed (step : IpNativeRoutedStep c₀ st ev { st with q
   timed := fun e member => by rw [List.mem_singleton.mp member]; exact Or.inl time
   clock := Or.inl ⟨rfl, fun e member => by rw [List.mem_singleton.mp member]; exact time⟩
 
-/-- The older timeout of a reassembly that is no longer open is forgotten. -/
-theorem RoutedV4Suffix.closed {k : Key} (gone : ∀ r, (k, r) ∉ st.q.reasm) :
-    RoutedV4Suffix c₀ st n0 t [.timed (.closed k)] n0 st.q (st.forgetTimeout k).kept4 where
-  runs := by
-    have step : IpNativeRoutedStep c₀ st (.timed (.closed k)) (st.forgetTimeout k) := ⟨gone, rfl⟩
-    have initial : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [] st := .nil rfl
-    exact .snoc initial step
-  keepsSix := fun e member => by rw [List.mem_singleton.mp member]; trivial
-  timed := fun e member => by rw [List.mem_singleton.mp member]; exact Or.inl rfl
-  clock := Or.inl ⟨rfl, fun e member => by rw [List.mem_singleton.mp member]; rfl⟩
-
 /-- One event at the call clock. -/
 theorem RoutedV4Suffix.at_clock (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = some t) :
@@ -157,7 +140,7 @@ theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := 
     RoutedV4Suffix c₀ st t t [ev] t q1 :=
   time.elim (.untimed step six) (.at_clock step six)
 
-theorem RoutedV4Suffix.after_le (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1 kept) (le : n0 ≤ t) : n1 ≤ t := by
+theorem RoutedV4Suffix.after_le (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1) (le : n0 ≤ t) : n1 ≤ t := by
   rcases suffix.clock with ⟨same, _⟩ | ⟨same, _⟩ <;> omega
 
 theorem RoutedV4Obs.append {b b' : List Whole.Below} {a a' : List Whole.FromTransport} {u u' : List Whole.Up}
@@ -189,7 +172,7 @@ theorem RoutedV4Obs.one {b : List Whole.Below} {a : List Whole.FromTransport} {u
 
 /-- The last event time of a log extended by a suffix is the reached clock. -/
 theorem RoutedV4Suffix.latest {e4₀ : List Cidr4} {six₀ : Whole.Six} {l : List IpNativeRoutedEv}
-    (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1 kept)
+    (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1)
     (start : n0 = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) (le : n0 ≤ t) :
     n1 = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -230,25 +213,24 @@ theorem RoutedV4Suffix.close
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {n0 t : Nat} {es : List IpNativeRoutedEv}
-    {kept : List (Key × Nat × U64)} {times : IpTimes}
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (suffix : RoutedV4Suffix c₀ st n0 t es s'.host.now.val q kept)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q)
+    (suffix : RoutedV4Suffix c₀ st n0 t es s'.host.now.val q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q)
     (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q.paths)
     (clean6 : IpNativeStaticRoutes6Clean r6 q.paths)
     (sync : q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
-    ∃ tail q', RoutedV4Suffix c₀ st n0 t (es ++ tail) s'.host.now.val q' kept ∧
-      RoutedV4Obs c₀ tail [] [] [] ∧ RoutedV4Ready (times := times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := by
+    ∃ tail q', RoutedV4Suffix c₀ st n0 t (es ++ tail) s'.host.now.val q' ∧
+      RoutedV4Obs c₀ tail [] [] [] ∧ RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := by
   rcases sync with aged | atClock
   · exact ⟨[], q, by simpa using suffix, .nil, ⟨inv, v6, noStale, clean6, aged⟩⟩
   · obtain ⟨k4, k6, qa, step, agedInv, shape⟩ := inv.age_step s'.host.now.val inv.agedLe (le_refl _)
     have routes : qa.paths.routes = q.paths.routes := by rw [shape]
     refine ⟨[.evolved (.normal (.age s'.host.now.val k4 k6))], qa, suffix.append ?_, .one rfl rfl rfl rfl,
       ⟨agedInv, by rw [shape]; exact v6, noStale.imp id fun fresh => ?_, clean6.of_same_routes routes, by rw [shape]⟩⟩
-    · have native : IpNativeRoutedStep c₀ { st with q := q, kept4 := kept }
-          (.evolved (.normal (.age s'.host.now.val k4 k6))) { st with q := qa, kept4 := kept } :=
-        (base.keep kept).normal inv.six (by simp [Whole.Ev.Reconfig]) step
+    · have native : IpNativeRoutedStep c₀ { st with q := q }
+          (.evolved (.normal (.age s'.host.now.val k4 k6))) { st with q := qa } :=
+        base.normal inv.six inv.loopback inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
       have suffixAge := RoutedV4Suffix.at_clock (n0 := s'.host.now.val) (t := t) native
         (by intro no; cases no) (by rw [← atClock]; rfl)
       rw [← atClock] at suffixAge ⊢

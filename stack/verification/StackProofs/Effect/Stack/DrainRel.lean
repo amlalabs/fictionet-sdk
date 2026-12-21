@@ -177,8 +177,8 @@ theorem queued_notice_arrives {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4
   cases item with
   | Address r => exact IpLayerTop.notice_address _ H c₀ e4 g4 g6 hH now r hrel
   | Parameters p => exact IpLayerTop.notice_parameters _ H c₀ e4 g4 g6 hH now p hrel
-  | Unreachable hop token => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 hH now _ hrel
-  | Unreachable4 hop => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 hH now _ hrel
+  | Unreachable hop token => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 now _ hrel
+  | Unreachable4 hop => exact IpLayerTop.notice_unreachable _ H c₀ e4 g4 g6 now _ hrel
 
 /-- One queued notice: IP takes it, keeps its clock, and stays related to the
 RFC run grown by the notice's events, with the notice's calls. -/

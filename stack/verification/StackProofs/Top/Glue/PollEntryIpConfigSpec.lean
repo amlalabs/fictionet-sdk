@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryIpState
+import IpLayer.Lemmas.Setters.Reconfigured4
 
 /-! Exact static constructor obstructions (`StaticObstructions`) and evolving IP
 direct-configuration RFC / two-mode staging relation (`IpConfigEv`, `ipConfigRfc`,
@@ -96,7 +97,8 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | pathTooBig => simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
+  | advice | maxSizes | setAcquiring4 | setLoopback | setReassemblyTimeout | pathTooBig =>
+    simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | out => simp [Whole.whole, Machines.Rfc.ofSteps] at hDown
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
@@ -137,7 +139,8 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | pathTooBig => simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
+  | advice | maxSizes | setAcquiring4 | setLoopback | setReassemblyTimeout | pathTooBig =>
+    simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
   | completeReasm6 | completeReasmIcmp6 | completeReasmReject6 | dropReasm6 | expireReasm6 =>
@@ -175,7 +178,8 @@ private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
   cases ev with
   | recv4 | recv6 | handBack4 | send4Unsent | send6Unsent | send6Refused | maxSizes => rw [h.2]
   | reject6 | handBack6 => rw [h.2]; rfl
-  | errorBack | linkUnreachable | setAcquiring4 | linkMtu | linkAddress => rw [h]
+  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | linkMtu | linkAddress => rw [h]
+  | setReassemblyTimeout => obtain ⟨_, ⟨_, hq'⟩ | ⟨_, hq'⟩⟩ := h <;> rw [hq']
   | send4Refused => rw [h.2.2]
   | icmp4 | icmp6 | send4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; first | (obtain ⟨_, hq''⟩ := hq'; rw [hq'']) | rw [hq']
   | send6 => obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := h; rw [hq']
@@ -558,80 +562,13 @@ theorem configured_restores_ipInv
     (hOwedNil : q.owed = []) (hReasmNil : q.reasm = []) :
     let q' : Whole.State :=
       { q with paths := { q.paths with routes := [] } }
-    IpInv (StackEffect.Tx.ipMem R MB) ip'.host.config (liveAddrs4 ip') baseE6 g4 g6 ip' q' := by
-  intro q'; obtain ⟨hReasm, _, _, _, hNow, hAcq⟩ := hStable
-  have hMtu : ip'.host.config.mtu = baseC.mtu := by rw [hCfg]
-  have hTimeout : ip'.host.config.reassembly_timeout_ms = baseC.reassembly_timeout_ms := by rw [hCfg]
-  have hPmtuExp : ip'.host.config.path_mtu_expiry_ms = baseC.path_mtu_expiry_ms := by rw [hCfg]
-  have hMtu6Eq : IpLayerPmtu.hostMtu6 ip'.host = IpLayerPmtu.hostMtu6 baseIp.host := by
-    simp only [IpLayerPmtu.hostMtu6, hMtu, hLinkMtu6, hBase.cfgEq]
-  have hCfg6Eq : (q'.cfg6 (hostOf ip'.host.config (liveAddrs4 ip') baseE6 g4 g6)).mtu6 =
-      (q.cfg6 (hostOf baseC baseE4 baseE6 g4 g6)).mtu6 := by
-    dsimp only [q', Whole.State.cfg6, HostConfig.withLinkMtu6]; cases q.linkMtu6 <;> simp [hostOf, RfcFormIpReading.ipHostOf, hMtu]
-  refine {
-    memLaws := hBase.memLaws, cfgEq := rfl
-    cfgOk := {
-      mtu_ge := by rw [hMtu]; exact hBase.cfgOk.mtu_ge, mtu_le := by rw [hMtu]; exact hBase.cfgOk.mtu_le
-      hop_limit_pos := by rw [hCfg]; exact hBase.cfgOk.hop_limit_pos
-      reassembly_timeout_pos := by rw [hTimeout]; exact hBase.cfgOk.reassembly_timeout_pos
-      addrs4_ok := hV4Ok, addrs6_ok := hBase.cfgOk.addrs6_ok
-      groups4_ok := hBase.cfgOk.groups4_ok, groups6_ok := hBase.cfgOk.groups6_ok }
-    pmax := {
-      payload4 := by rw [hMtu]; exact hPay4, payload6 := by rw [hCfg6Eq, hBase.pmax.mtu6_eq]; exact hPay6
-      mtu6_eq := by rw [hCfg6Eq, hMtu6Eq]; exact hBase.pmax.mtu6_eq
-      mtu6_floor := by rw [hCfg6Eq, hMtu]; exact hBase.pmax.mtu6_floor
-      mtu6_le := by rw [hCfg6Eq, hMtu]; exact hBase.pmax.mtu6_le }
-    addr4 := ⟨ip'.host.v4.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hV4Len,
+    IpInv (StackEffect.Tx.ipMem R MB) ip'.host.config (liveAddrs4 ip') baseE6 g4 g6 ip' q' :=
+  IpInvFrame.inv_reconfigured4 hBase hStable.1 hStable.2.1 hStable.2.2.2.2.1 hStable.2.2.2.2.2 hCfg
+    ⟨ip'.host.v4.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hV4Len,
       by simp only [Array.val_to_slice, liveAddrs4]⟩
-    addr6 := by rw [hV6, hV6l]; exact hBase.addr6
-    groups4Len := by rw [hG4l]; exact hBase.groups4Len, groups4Take := by rw [hG4, hG4l]; exact hBase.groups4Take
-    groups6Len := by rw [hG6l]; exact hBase.groups6Len, groups6Take := by rw [hG6, hG6l]; exact hBase.groups6Take
-    last4 := by intro _ _ h; simp [hLast4] at h, last4Redir := by intro h; simp [hRed] at h
-    redirGateway := by intro h; simp [hRed] at h, last6 := by intro _ _ _ h; simp [hLast6] at h
-    reasm := by
-      have hr := hBase.reasm; rw [hReasmNil] at hr
-      change IpLayerReassemble.ReasmInv _ _ _ q.reasm; rw [hReasmNil]
-      refine ⟨by rw [hReasm]; exact hr.wf, List.Pairwise.nil, fun ss bs hss hbs => ?_⟩
-      rw [hReasm] at hss hbs ⊢; obtain ⟨hE, hAct, _⟩ := hr.matchSlices ss bs hss hbs
-      exact ⟨hE, fun i hi hilen hA => by obtain ⟨_, hm, _⟩ := hAct i hi hilen hA; simp at hm,
-        fun _ _ hm => by simp at hm⟩
-    reasmV4Ok := by intro _ _ hm; simp [q', hReasmNil] at hm
-    owed := by rw [hIcmp]; exact hBase.owed, icmpCountHalf := by rw [hIcmp]; exact hBase.icmpCountHalf
-    icmpSizeMtu := by rw [hMtu, hIcmp]; exact hBase.icmpSizeMtu, icmpSizeMax := by rw [hIcmp]; exact hBase.icmpSizeMax
-    owedOk := by intro _ hm; simp [q', hOwedNil] at hm
-    limit := by rw [hLim]; exact hBase.limit, limit4 := by rw [hLim4]; exact hBase.limit4
-    limitLeNow := by rw [hLim, hNow]; exact hBase.limitLeNow, nowBelowMax := by rw [hNow]; exact hBase.nowBelowMax
-    paths := ⟨hBase.paths.1, by rw [hMtu]; exact hBase.paths.2.1,
-      fun _ hm => by simp [q'] at hm, fun _ _ _ _ hr => by simp [redirOf, hRed] at hr⟩
-    ident4Valid := by rw [hId4]; exact hBase.ident4Valid
-    ident4Clock := by rw [hId4, hNow]; simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hBase.ident4Clock
-    ident4Deadline := by rw [hId4w, hNow]; simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hBase.ident4Deadline
-    sent4Ids := by rw [hId4, hNow]; simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hBase.sent4Ids
-    heldNone := hBase.heldNone, anyIpOff := by rw [hCfg]; exact hBase.anyIpOff
-    routes4Empty := hR4, routes6Empty := hR6
-    expiry6Min := by rw [hPmtuExp]; exact hBase.expiry6Min, expiry4Min := by rw [hPmtuExp]; exact hBase.expiry4Min
-    agedLe := by rw [hNow]; exact hBase.agedLe, slotsFrozen := by rw [hReasm]; exact hBase.slotsFrozen
-    ringFrozen := by rw [hIcmp]; exact hBase.ringFrozen
-    dataRoom := by rw [hReasm]; simpa [FictionetSpec.Ip.Host.limit4, hostOf, RfcFormIpReading.ipHostOf, hMtu] using hBase.dataRoom
-    reassemblyData4 := by rw [hReasm]; exact hBase.reassemblyData4
-    sound := by intro _ _ hm; simp [q', hReasmNil] at hm, v4Live := by intro _ _ _ _ _ hm; simp [q', hReasmNil] at hm
-    pmtu := by
-      obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hBase.pmtu
-      exact ⟨e6s, ⟨by rw [hPmtu6]; exact v6.read, by rw [hPmtuE]; exact v6.fits,
-        by rw [hHasP6, hPmtuE]; exact v6.empty⟩, by rw [hPmtuE]; exact hcnt,
-        by rw [hPmtuExp, ← hBase.cfgEq]; exact hpth, by rw [hMtu]; exact hok⟩
-    pmtu4 := by
-      obtain ⟨rows, view, estimates, locked, times⟩ := hBase.pmtu4
-      exact ⟨rows, ⟨by rw [hPmtu4]; exact view.read, by rw [hPmtuE]; exact view.fits,
-        by rw [hHasP4, hPmtuE]; exact view.enabled, by rw [hHasP4, hPmtuE]; exact view.empty⟩,
-        by rw [hPmtuE, hPmtuExp, ← hBase.cfgEq]; exact estimates,
-        by rw [hMtu, ← hBase.cfgEq]; exact locked,
-        by rw [hPmtuE, hPmtuExp, ← hBase.cfgEq]; exact times⟩
-    acquiring4 := by rw [hAcq]; exact hBase.acquiring4, sixLen := by rw [hSix]; exact hBase.sixLen
-    six := by rw [hSix, hCfg]; exact hBase.six
-    sixFit := ⟨by rw [hSix]; exact hBase.sixFit.valid, by rw [hSix, hAddrLim]; exact hBase.sixFit.limit,
-      by rw [hSix, hV6]; exact hBase.sixFit.arena, by rw [hSix, hMtu, ← hBase.cfgEq]; exact hBase.sixFit.mtu⟩
-    holdNone := by rw [hReasm]; exact hBase.holdNone }
+    hV4Ok hR4 hR6 hRed hLast4 hLast6 hHasP4 hPmtu4 hPay4 hPay6 hV6 hV6l
+    hG4 hG4l hG6 hG6l hIcmp hLim hLim4 hId4 hId4w
+    hPmtu6 hPmtuE hHasP6 hLinkMtu6 hSix hAddrLim hOwedNil hReasmNil
 
 end IpConfigRel
 

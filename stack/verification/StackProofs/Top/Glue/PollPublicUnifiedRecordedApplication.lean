@@ -142,9 +142,10 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
   let cfg := initStackIpConfig mtu loopback
   let six := RfcFormIpReading.ipSixOf 0#u128 []
   let ctor : Whole.State → Prop := fun q =>
-    q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+    q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) six
+      (some s.stack.ip.reasm.data_max.val) six with
+      loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
   have cfgMtu : cfg.mtu.val = s.cx.device_ip_mtu.val := mtuEq.symm
   have retained := retainedUdpPackFromNew_of_storage UdpMem udpLaws udpCfg udpHost udpArenas udpState
   refine ⟨cfg, six, ctor, start, ?_⟩
@@ -231,9 +232,10 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
   let cfg := initStackIpConfig mtu loopback
   let six := RfcFormIpReading.ipSixOf 0#u128 []
   let ctor : Whole.State → Prop := fun q =>
-    q = IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+    q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) six
+      (some s.stack.ip.reasm.data_max.val) six with
+      loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
   have cfgMtu : cfg.mtu.val = s.cx.device_ip_mtu.val := mtuEq.symm
   have retained := retainedUdpPackFromNew_of_storage UdpMem udpLaws udpCfg udpHost udpArenas udpState
   refine ⟨cfg, six, ctor, start, ?_⟩

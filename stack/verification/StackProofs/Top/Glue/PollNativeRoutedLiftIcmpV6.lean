@@ -29,8 +29,7 @@ structure RoutedIcmpV6Post
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Type where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
   arrived : RoutedV6IcmpArrival
   host : StackHost R MB
   out : Upward
@@ -48,18 +47,18 @@ structure RoutedIcmpV6Post
     | .Done => out = .none
     | .Up u => ReadUp6 u (.upward out)
     | .Held | .Refused _ => False)
-  inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host }
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
     { q with owed := q.owed ++ owe, sent6Frag := fragments }
   clock : host.now = s.host.now
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
-theorem native_v6_icmp_routed_taking {times : IpTimes}
+theorem native_v6_icmp_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (takes : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
@@ -68,12 +67,12 @@ theorem native_v6_icmp_routed_taking {times : IpTimes}
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
-    Nonempty { post : RoutedIcmpV6Post (times := times) c e4 e6 r4 r6 g4 g6 s q now link p
+    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
       redirOf post.host = redirOf s.host } := by
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-  have orig : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
+  have orig : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
   obtain ⟨wf, limit, endLe, source, destination, jumbo, walk0⟩ := native_v6_decode_ok_readback p header decode
   rw [tail] at walk0
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper 58 offset.val) := walk0
@@ -108,35 +107,19 @@ theorem native_v6_icmp_routed_taking {times : IpTimes}
       rfl
     have checked := post.inv
     rw [shape] at checked
-    have kept : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
-      memLaws := checked.memLaws, within := checked.within, stored := checked.stored, cfgOk := inv.cfgOk
-      pmax := checked.pmax.frame rfl rfl rfl, addr4 := checked.addr4, addr6 := checked.addr6
-      groups4Len := checked.groups4Len, groups4Take := checked.groups4Take
-      groups6Len := checked.groups6Len, groups6Take := checked.groups6Take
-      last4 := inv.last4, last4Redir := inv.last4Redir
+    have kept : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next := { checked with
+      cfgOk := inv.cfgOk
+      pmax := checked.pmax.frame rfl rfl rfl
+      last4 := inv.last4
+      last4Redir := inv.last4Redir
       redirGateway := fun hset => by
         change s.host.redirect4_set = true at hset
         change bcastHop4 e4 post.h'.redirect4_gw = false
         rw [core.redirect4_gw]; exact inv.redirGateway hset
       routeCache := {
-        last4_empty := inv.routeCache.last4_empty
-        last6_valid := checked.routeCache.last6_valid }
-      slots := checked.slots, owed := checked.owed
-      icmpCountHalf := checked.icmpCountHalf, icmpSizeMtu := checked.icmpSizeMtu, icmpSizeMax := checked.icmpSizeMax
-      owedWire := checked.owedWire, limit := checked.limit, limit4 := checked.limit4
-      limitLeNow := checked.limitLeNow, nowBelowMax := checked.nowBelowMax
-      paths := by rw [redir]; exact inv.paths
-      ident4Valid := checked.ident4Valid, ident4Clock := checked.ident4Clock
-      ident4Deadline := checked.ident4Deadline, sent4Ids := checked.sent4Ids
-      heldNone := checked.heldNone
-      routes4Len := checked.routes4Len, routes4Take := checked.routes4Take
-      routes6Len := checked.routes6Len, routes6Take := checked.routes6Take
-      expiry6Min := checked.expiry6Min, expiry4Min := checked.expiry4Min, agedLe := checked.agedLe
-      slotsFrozen := checked.slotsFrozen, ringFrozen := checked.ringFrozen
-      dataRoom := checked.dataRoom, reassemblyData4 := checked.reassemblyData4
-      sound := checked.sound, v4Live := checked.v4Live
-      pmtu := checked.pmtu, pmtu4 := checked.pmtu4, acquiring4 := checked.acquiring4
-      sixLen := checked.sixLen, six := checked.six, sixValid := checked.sixValid, holdNone := checked.holdNone }
+      last4_empty := inv.routeCache.last4_empty
+      last6_valid := checked.routeCache.last6_valid }
+      paths := by rw [redir]; exact inv.paths }
     refine ⟨⟨{
       arrived := post.a, host := host', out := post.out, action := post.act, owe := post.owe
       sg6 := post.sg6, fragments := fragments'

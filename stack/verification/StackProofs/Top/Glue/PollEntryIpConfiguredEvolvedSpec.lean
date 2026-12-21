@@ -19,11 +19,12 @@ Models the live post-`Stack.configure` IP host (`IpEvolvedState`, `IpEvolvedEv`,
 3. `.commit change`: native `Stack.configure ... = ok (true, out)`, as the `IpCommit` it
    makes. The learned path MTUs, the state of the IPv6 addresses that stay, the live
    reassemblies, and a Redirect that still stands are kept; the owed messages are
-   rechecked on the new addresses and routes. `.setting ev`: a call that changes `any_ip` or
-   the joined groups (`IpSettingStep`);
+   rechecked on the new addresses and routes. `.setting ev`: a call that changes `any_ip`,
+   the joined groups or the IPv4 reassembly timeout (`IpSettingStep`);
 4. `.configuredOut` / `.configuredOutUnsent`: native `Ip.emit` / `Ip.unsent` over both
    legacy IPv4 and static-route-queued owed ICMP frames;
-5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies,
+5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies at their
+   own deadlines,
    silently freeing stale entries whose destination is no longer local (`local4 = false`)
    and routing active Time Exceeded replies through live static routes (`FirstHopWithStatic`);
 6. `.configuredReconfig6`: native `Ip.apply6` with live IPv6 static routes
@@ -151,13 +152,15 @@ def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
 def ipEvolvedAbove (c₀ : Config) : IpEvolvedEv → List Whole.FromTransport
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).above ev
-  | .commit .. | .setting .. | .configuredOut .. | .configuredOutUnsent ..
+  | .setting (.timeout ms ok) => (refWhole c₀).above (.setReassemblyTimeout ms.val ok)
+  | .commit .. | .setting (.anyIp ..) | .setting (.group ..) | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedUp (c₀ : Config) : IpEvolvedEv → List Whole.Up
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).up ev
-  | .commit .. | .setting .. | .configuredOut .. | .configuredOutUnsent ..
+  | .setting (.timeout ms ok) => (refWhole c₀).up (.setReassemblyTimeout ms.val ok)
+  | .commit .. | .setting (.anyIp ..) | .setting (.group ..) | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedDown (c₀ : Config) : IpEvolvedEv → List Whole.Down
@@ -174,14 +177,14 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
   | .commit .. | .setting .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
-start. -/
+start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table
+`six₀`, `c₀`'s loopback setting and reassembly timeout). -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
-    st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
-    st.leastTimeout4 = c₀.reassembly_timeout_ms ∧ st.greatestTimeout4 = c₀.reassembly_timeout_ms) ∧
+    st.timeout4 = c₀.reassembly_timeout_ms) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
-  Whole.State.Initial st.q ∧ st.q.six = six₀ ∧ ctor st.q
+  Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀).Start st.q ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
 under live IPv4 static routes `r4` at time `now`. -/
@@ -200,9 +203,9 @@ def Expire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
 /-- Transition relation of `ipEvolvedRfc`, grounded 1-to-1 in native IP operations. -/
 def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .normal ev, st' =>
-      ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q ev q' ∧ st' = { st with q := q' }
+      ¬ ev.SetsHost ∧ ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q ev q' ∧ st' = { st with q := q' }
   | .routed ev lookupNow sg4 sg6, st' =>
-      ¬ ev.Reconfig ∧
+      ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
       (lookupNow = st.q.aged ∨ (refWhole c₀).time ev = some lookupNow) ∧
       (∀ gw, sg4 = some gw → ∃ dst4,
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst4 lookupNow (some gw.bv)) ∧
@@ -211,7 +214,7 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       ∃ q', Whole.Step (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices st.q ev q' ∧
         st' = { st with q := q' }
   | .taken ev lookup address sg4 sg6, st' =>
-      ¬ ev.Reconfig ∧
+      ¬ ev.SetsHost ∧ ¬ ev.Reconfig ∧
       (lookup.val = st.q.aged ∨ (refWhole c₀).time ev = some lookup.val) ∧
       st.Taking c₀ lookup address (arrivingDatagram ev) ∧
       (∀ gw, sg4 = some gw → ∃ dst4,
@@ -283,7 +286,7 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
@@ -316,7 +319,7 @@ def EvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : 
     (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t
+    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue t
 
 /-- The evolved IP host RFC over `RfcFormIpReading.ipReading`. -/
 def ipEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)

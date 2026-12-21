@@ -163,14 +163,14 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
         hInv1.age_step (r.clock l now) (by rw [hq1Aged]; exact hle_t) (by rw [hs'Now])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
-      have hRuns1 := atSt.snoc_normal hStep1 hNr1
+      have hRuns1 := atSt.snoc_normal hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
+        rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six hInv1.loopback hInv1.timeout4
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
@@ -236,7 +236,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       have step : IpNativeEvolvedStep c₀ st (.normal e) st := by
-        refine ⟨st.q, (Whole.hostStep_iff hNr).2 ?_, rfl⟩
+        refine ⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 ?_, rfl⟩
         change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q
         rw [atSt.hostConfig_eq]
         exact hStep
@@ -244,7 +244,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
         step hBel hAbv hDwn hUp hTime now⟩
   · intro f ho now
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
-    have hRuns' := atSt.snoc_normal hStep hNr
+    have hRuns' := atSt.snoc_normal hStep hNr (by cases e <;> first | exact id | cases hAbv)
     have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal e]) st :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
         hRuns'

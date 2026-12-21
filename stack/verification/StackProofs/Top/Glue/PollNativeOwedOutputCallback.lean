@@ -32,10 +32,6 @@ theorem owedSent_sublist_down (c₀ : Config) (ev : IpNativeRoutedEv) :
     cases ev with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact whole ev
     | _ => simp [owedSent, ipNativeRoutedDown, ipEvolvedDown]
-  | timed ev =>
-    cases ev with
-    | own ev => exact whole ev
-    | _ => simp [owedSent]
   | _ => simp [owedSent]
 
 /-- What the layers below can do with the frame `prepare` named: take it, drop

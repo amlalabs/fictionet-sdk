@@ -243,7 +243,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
         ⟨hcap', rel.2.1.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall),
           fun hLt => by rw [hSixEq]; exact rel.2.2 hLt⟩,
         hAt, hOn⟩
-    | acquiring _ => exact False.elim adm
+    | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
   pull := fun {s l h} now rel =>
     ⟨.Nothing, s, [], pull_spec (ipMem R MB) s now,
       (by simpa [Machines.Calls.pulled] using rel), (fun _ hm => by cases hm),

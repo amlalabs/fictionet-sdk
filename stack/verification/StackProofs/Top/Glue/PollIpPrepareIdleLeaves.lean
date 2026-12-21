@@ -384,7 +384,7 @@ theorem reasmSlotsConsistent_of_reasmInv
   have hF := hMatch.firstEq
   have hT := hMatch.timeoutEq
   simp only [Array.to_slice, Slice.from_val] at hD hF hT
-  rw [← hF, ← hT] at hD
+  rw [hT, ← hF] at hD
   exact hD
 
 /-- Under `ReasmSlotsConsistent` and `eff < U64.max - 1`, `Ip.expire` leaves

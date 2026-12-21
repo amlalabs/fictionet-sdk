@@ -119,9 +119,9 @@ theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config}
       | .commit change => change.routes6
       | _ => st.routes6 := by
   cases e with
-  | normal ev => obtain ⟨_, _, rfl⟩ := step; rfl
-  | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
-  | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
+  | normal ev => obtain ⟨_, _, _, rfl⟩ := step; rfl
+  | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
+  | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | setting _ => exact (IpSettingStep.kept step).routes6
   | routedWrap4 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
@@ -507,9 +507,10 @@ theorem ipNativeCleanRel_start_of_iface_new {D : Type}
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
       let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
-      let q₀ := IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀
+        (some s.stack.ip.reasm.data_max.val) six₀ with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeCleanRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       (576 ≤ s.cx.device_ip_mtu.val →
         IpEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] []) := by

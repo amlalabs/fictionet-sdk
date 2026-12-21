@@ -43,13 +43,13 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
       (l ++ [.evolved (.normal (.setAcquiring4 enabled))]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRuns'
-  have hInvSh' : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6)
+  have hInvSh' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6)
       { withShadowQSix st.q s.host.six e6 with acquiring4 := enabled } :=
     { atSt.inv.shadowRouted with
       pmax := atSt.inv.shadowRouted.pmax.frame rfl rfl rfl
       routeCache := ⟨atSt.inv.shadowRouted.routeCache.last4_empty, atSt.inv.shadowRouted.routeCache.last6_valid⟩
       acquiring4 := by cases enabled <;> rfl }
-  have hInv' : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
+  have hInv' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     atSt.inv.of_shadowStep (s' := s') (qSh' := { withShadowQSix st.q s.host.six e6 with acquiring4 := enabled })
       rfl rfl rfl hInvSh'
   let event : IpNativeRoutedEv := .evolved (.normal (.setAcquiring4 enabled))
@@ -146,14 +146,14 @@ theorem ipNativeUnifiedRel_wake_spec
   have hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
     hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hov : st.Overdue t := by
+  have hov : st.q.Overdue t := by
     by_contra hno
     exact hnot (ipNativeRouted_recoverable_of_not_overdue atSt.runsInit hlog
       atSt.inv.shadowRouted.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) t hno)
   obtain ⟨k, r0, hm, _, hlt⟩ := hov
-  obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_life atSt.inv.shadowRouted.toEvolvedCleared (k, r0) hm
-  change s.reasm.earliest.val ≤ r0.first + st.lifetime k r0.first at hle
+  obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv.shadowRouted.toEvolvedCleared (k, r0) hm
+  change s.reasm.earliest.val ≤ r0.deadline at hle
   change s.reasm.earliest.val < U64.max at hlt_max
   have hwe := hrun.le_earliest
   exact ⟨fun h => by omega, by omega⟩

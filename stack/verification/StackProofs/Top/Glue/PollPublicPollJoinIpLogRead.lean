@@ -52,10 +52,6 @@ theorem ipOwedOutputsOf_of_no_send (ev : IpNativeRoutedEv)
     cases ev with
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact owedBy_of_no_send ev _ _ no
     | _ => rfl
-  | timed ev =>
-    cases ev with
-    | own ev => exact owedBy_of_no_send ev _ _ no
-    | _ => rfl
   | _ => rfl
 
 private theorem send_hands {cfg : HostConfig} {ch : Whole.Choices} {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
@@ -98,10 +94,6 @@ theorem ipOwedOutputsOf_of_no_frame (ev : IpNativeRoutedEv)
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases none
     | configuredOut => cases none
     | _ => rfl
-  | timed ev =>
-    cases ev with
-    | own ev => cases ev <;> first | rfl | cases none
-    | _ => rfl
   | _ => rfl
 
 theorem ipOwedOutputs_append (a b : List IpNativeRoutedEv) :
@@ -129,14 +121,14 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨_, step, _⟩ := step
+      obtain ⟨_, _, step, _⟩ := step
       cases ev <;> first | (cases asked; done) |
         (dsimp only [Whole.HostStep] at step; exact send_hands step asked silent)
     | routed ev =>
-      obtain ⟨_, _, _, _, _, step, _⟩ := step
+      obtain ⟨_, _, _, _, _, _, step, _⟩ := step
       exact send_hands step asked silent
     | taken ev =>
-      obtain ⟨_, _, _, _, _, _, step, _⟩ := step
+      obtain ⟨_, _, _, _, _, _, _, step, _⟩ := step
       cases ev <;> first
         | exact send_hands (cfg := hostConfigTaking _ _) (by exact step) asked silent
         | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked)
@@ -147,12 +139,8 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     | routedWrap6 ev =>
       obtain ⟨_, _, _, _, rfl, _⟩ := step
       exact ⟨rfl, List.cons_ne_nil _ _⟩
-    | _ => cases asked
-  | timed ev =>
-    cases ev with
-    | own ev =>
-      obtain ⟨⟨_, about⟩, _⟩ := step
-      cases ev <;> first | (cases asked; done) | cases about
+    | setting ev =>
+      cases ev <;> first | (cases asked; done) | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked)
     | _ => cases asked
   | _ => cases asked
 
@@ -225,14 +213,6 @@ private theorem frames_at {now : Nat} (ev : IpNativeRoutedEv)
         | exact out _ _ (time _ rfl)
         | exact absurd (no _ (List.mem_singleton.mpr rfl)) (by simp [ipSendAbove])
     | configuredOut => exact out _ _ (time _ rfl)
-    | _ => rfl
-  | timed ev =>
-    cases ev with
-    | own ev =>
-      cases ev <;> first
-        | rfl
-        | exact out _ _ (time _ rfl)
-        | exact absurd (no _ (List.mem_singleton.mpr rfl)) (by simp [ipSendAbove])
     | _ => rfl
   | _ => rfl
 

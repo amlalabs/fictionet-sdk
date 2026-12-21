@@ -85,8 +85,7 @@ structure V6IcmpEvolvedOut
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Type where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
   a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -107,20 +106,20 @@ structure V6IcmpEvolvedOut
     | .Done => out = .none
     | .Up u => ReadUp6 u (.upward out)
     | .Held | .Refused _ => False)
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q'
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q'
   core : HostSameCore s.host h'
   limit : h'.limit = s.host.limit
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
 
-theorem v6_icmp_taking {times : IpTimes}
+theorem v6_icmp_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
@@ -132,7 +131,7 @@ theorem v6_icmp_taking {times : IpTimes}
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
     (hlim : h.end.val = limit6 (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
-    Nonempty (V6IcmpEvolvedOut (times := times) c e4 e6 r4 r6 g4 g6 s q now link p
+    Nonempty (V6IcmpEvolvedOut c e4 e6 r4 r6 g4 g6 s q now link p
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) := by
   let mem := StackEffect.Tx.ipMem R MB
   let m := slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)
@@ -174,7 +173,7 @@ theorem v6_icmp_taking {times : IpTimes}
         v6.icmp mem s.host now false p =
           (do let o1 ← v6.quoted h at_ false p
               match o1 with | none => ok (.Done, s.host) | some e => ok (.Up e, s.host)) →
-        Nonempty (V6IcmpEvolvedOut (times := times) c e4 e6 r4 r6 g4 g6 s q now link p
+        Nonempty (V6IcmpEvolvedOut c e4 e6 r4 r6 g4 g6 s q now link p
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) := by
       intro x hx hxq hact hbody_eq
       have hmsg_eq : icmp6Message m = x := icmp6Message_eq_of_meaning m x hx
@@ -538,13 +537,13 @@ theorem v6_icmp_taking {times : IpTimes}
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)
 
 /-- The same with nothing taken in. -/
-theorem v6_icmp_evolved {times : IpTimes}
+theorem v6_icmp_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
@@ -556,8 +555,8 @@ theorem v6_icmp_evolved {times : IpTimes}
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
     (hlim : h.end.val = limit6 (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
-    Nonempty (V6IcmpEvolvedOut (times := times) c e4 e6 r4 r6 g4 g6 s q now link p) := by
-  have law := @v6_icmp_taking R MB times c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
+    Nonempty (V6IcmpEvolvedOut c e4 e6 r4 r6 g4 g6 s q now link p) := by
+  have law := @v6_icmp_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
   simp only [hostConfigTaking_none] at law
   exact law link p h at_ hinv aged hroom hdec htail haddr hacc h40 hv6 h40_at hle hend_le hend32
     hlim hsrc hdst

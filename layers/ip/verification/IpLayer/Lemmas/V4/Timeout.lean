@@ -197,7 +197,7 @@ theorem v4_timed_out_spec
     (hmem : (k, r) ∈ q.reasm) (hunf : ¬ ∃ n z, Finished r n z)
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) k r)
-    (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ t) :
+    (hexp : r.deadline ≤ t) :
     ∃ h' owe, TimedOut4Post mem c e4 e6 g4 g6 s q atIdx now t k h' owe := by
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4

@@ -141,6 +141,12 @@ structure IpConfiguredSendInv
     (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
   memLaws : MemLaws (ipMem R MB)
   cfgEq : s.host.config = c
+  /-- The RFC state's loopback setting is the configuration's. -/
+  loopback : q.loopback = c.loopback
+  /-- The RFC state's IPv4 reassembly timeout is the configuration's. -/
+  timeout4 : q.timeout4 = c.reassembly_timeout_ms.val
+  /-- The IPv4 reassembly timeout is at most half the clock range. -/
+  timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
   addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
@@ -154,10 +160,7 @@ structure IpConfiguredSendInv
   cache : IpSendRouteCache c e4 e6 r4 r6 s
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
   redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
-  reasm : ∃ reasmCfg : HostConfig,
-    (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
-      FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-    ReasmInv (ipMem R MB) reasmCfg s.reasm q.reasm
+  reasm : ∃ cfg : HostConfig, ReasmInv (ipMem R MB) cfg s.reasm q.reasm
   owed : Owes (ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
@@ -171,10 +174,9 @@ structure IpConfiguredSendInv
   nowBelowMax : s.host.now.val < U64.max
   paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-  sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
-    (IpLayerId4.windows s.host.ident4) q.sent4
+  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
+  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
+  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
   anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
@@ -210,34 +212,17 @@ automatically for every `IpInv` and every post-`Stack.configure` state). -/
 theorem of_configured (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (hL4 : r4 ≠ [] → s.host.last4.2 = none)
     (hL6 : r6 ≠ [] → s.host.last6.2.2 = none) :
-    IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6
-  groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  cache := {
-    last4Cache := fun d nh heq => by
-      have hr4 : r4 = [] := by
-        by_contra hne
-        have hnone := hL4 hne; rw [heq] at hnone; cases hnone
-      exact ⟨hr4, h.last4 d nh heq⟩
-    last6Cache := fun src dst nh heq =>
-      ⟨(h.last6 src dst nh heq).1, fun _ => (h.last6 src dst nh heq).2, fun hne => by
-        have hnone := hL6 hne; rw [heq] at hnone; cases hnone⟩ }
-  last4Redir := h.last4Redir; redirGateway := h.redirGateway; reasm := h.reasm
-  owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := h.owedWire; owedOk6 := h.owedOk6
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
-  ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff; routes4Len := h.routes4Len; routes4Take := h.routes4Take
-  routes6Len := h.routes6Len; routes6Take := h.routes6Take
-  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
-  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
-  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+    IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q :=
+  { h with
+    cache := {
+      last4Cache := fun d nh heq => by
+        have hr4 : r4 = [] := by
+          by_contra hne
+          have hnone := hL4 hne; rw [heq] at hnone; cases hnone
+        exact ⟨hr4, h.last4 d nh heq⟩
+      last6Cache := fun src dst nh heq =>
+        ⟨(h.last6 src dst nh heq).1, fun _ => (h.last6 src dst nh heq).2, fun hne => by
+          have hnone := hL6 hne; rw [heq] at hnone; cases hnone⟩ } }
 
 /-- Every frozen `IpInv` embeds unconditionally into `IpConfiguredSendInv`. -/
 theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) :
@@ -263,32 +248,14 @@ theorem of_post_commit
 /-- Project back to `IpConfiguredInv` whenever `r6 = []` or `last6` is empty. -/
 theorem to_ipConfiguredInv (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (hL6 : r6 = [] ∨ s.host.last6.2.2 = none) :
-    IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6
-  groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  last4 := fun d nh heq => (h.cache.last4Cache d nh heq).2
-  last4Redir := h.last4Redir; redirGateway := h.redirGateway
-  last6 := fun src dst nh heq => by
-    obtain ⟨hHeld, hEmpty, _⟩ := h.cache.last6Cache src dst nh heq
-    rcases hL6 with hr6 | hnone
-    · exact ⟨hHeld, hEmpty hr6⟩
-    · rw [heq] at hnone; cases hnone
-  reasm := h.reasm; owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := h.owedWire
-  owedOk6 := h.owedOk6
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
-  ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff; routes4Len := h.routes4Len; routes4Take := h.routes4Take
-  routes6Len := h.routes6Len; routes6Take := h.routes6Take
-  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
-  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
-  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+    IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q :=
+  { h with
+    last4 := fun d nh heq => (h.cache.last4Cache d nh heq).2
+    last6 := fun src dst nh heq => by
+      obtain ⟨hHeld, hEmpty, _⟩ := h.cache.last6Cache src dst nh heq
+      rcases hL6 with hr6 | hnone
+      · exact ⟨hHeld, hEmpty hr6⟩
+      · rw [heq] at hnone; cases hnone }
 
 theorem bounds (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) : IpLiveBounds s := by
   have hv4 : s.host.v4_len.val ≤ 4 := by

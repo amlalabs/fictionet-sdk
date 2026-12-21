@@ -45,10 +45,9 @@ structure FreeOtherPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) (idx : Usize)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.free mem r idx = ok r'
-  inv : ReasmInv (life := life) mem cfg r' qrRest
+  inv : ReasmInv mem cfg r' qrRest
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
   holding_eq : r'.holding = r.holding

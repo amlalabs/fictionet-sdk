@@ -21,18 +21,18 @@ theorem ipNativeEvolvedStep_reasm_entry
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev := by
   cases ev with
   | normal e =>
-    obtain ⟨q, took, rfl⟩ := step
+    obtain ⟨_, q, took, rfl⟩ := step
     have entries := hostStep_reasm_entry took
     exact entries
   | routed e now sg4 sg6 =>
-    obtain ⟨nonConfig, _, _, _, q, took, rfl⟩ := step
+    obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
       (Whole.hostStep_iff nonConfig).2 took
     have entries := hostStep_reasm_entry native
     exact entries
   | taken e lookup address sg4 sg6 =>
-    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
     | true => exact fun _ held => .inl (takenStep_error_reasm error took _ held)
     | false =>
@@ -98,18 +98,18 @@ theorem ipNativeEvolvedStep_v6_transport_origin
     evolvedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
   cases ev with
   | normal e =>
-    obtain ⟨q, took, rfl⟩ := step
+    obtain ⟨_, q, took, rfl⟩ := step
     have origin := hostStep_v6_transport_origin took (pr' := pr) source
     exact origin made
   | routed e now sg4 sg6 =>
-    obtain ⟨nonConfig, _, _, _, q, took, rfl⟩ := step
+    obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
       (Whole.hostStep_iff nonConfig).2 took
     have origin := hostStep_v6_transport_origin native (pr' := pr) source
     exact origin made
   | taken e lookup address sg4 sg6 =>
-    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    obtain ⟨_, nonConfig, _, _, _, _, q, took, rfl⟩ := step
     cases error : sendsError6 e with
     | true => cases e <;> first | (cases error; done) | cases made
     | false =>
@@ -122,6 +122,10 @@ theorem ipNativeEvolvedStep_v6_transport_origin
   | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, rfl, _⟩ := step
     cases made
+  | setting setting =>
+    cases setting with
+    | timeout ms ok => cases ok <;> simp [ipEvolvedUp, Whole.whole, Rfc.ofSteps] at made
+    | anyIp _ _ | group _ => cases made
   | _ => cases made
 
 private theorem runs_v6_transport_origin

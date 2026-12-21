@@ -44,7 +44,6 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
     groups4Len := len4, groups4Take := take4, groups6Len := len6, groups6Take := take6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
@@ -52,13 +51,14 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     owedWire := wire
     ringFrozen := by rw [count]; exact inv.ringFrozen }
 
-/-- One event with nothing sent, delivered or timed extends the relation's history. -/
+/-- One event with nothing sent, delivered or timed extends the relation's history: any
+setting but the reassembly timeout, which IP answers. -/
 theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st st' : IpEvolvedState} {ev : IpSettingEv}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpSettingStep c₀ st ev st') :
+    (step : IpSettingStep c₀ st ev st') (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.setting ev]) st' ∧
     Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ [.setting ev]) h ∧
@@ -69,10 +69,18 @@ theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 :
   have init : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.setting ev]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs
+  have above : ipEvolvedAbove c₀ (.setting ev) = [] := by
+    cases ev with
+    | timeout ms ok => exact absurd rfl (quiet ms ok)
+    | _ => rfl
+  have up : ipEvolvedUp c₀ (.setting ev) = [] := by
+    cases ev with
+    | timeout ms ok => exact absurd rfl (quiet ms ok)
+    | _ => rfl
   refine ⟨runs, ⟨⟨_, init⟩,
       by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedBelow, List.flatMap_append] using atSt.kept.below,
-      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedAbove, List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedUp, List.flatMap_append] using atSt.kept.up,
+      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, above, List.flatMap_append] using atSt.kept.above,
+      by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, up, List.flatMap_append] using atSt.kept.up,
       by simpa [Machines.Rfc.madeDown, ipEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩, ?_⟩
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
@@ -173,6 +181,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [atSt.inv.six.held, ← live6]; rfl,
       groupCallOf_born atSt.inv.multicastReady (live4.trans atSt.addrs4Eq.symm) atSt.inv.ringFrozen, rfl⟩
+    (fun _ _ same => by cases same)
   exact {
     cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := runs, inv := inv
@@ -194,44 +203,26 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
     IpEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
-  exact {
-    memLaws := inv.memLaws
-    within := IpTimes.within_steady _, stored := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]; rfl
+  exact { inv with
+    cfgEq := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]
     cfgOk := {
       mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
       addrs4_ok := inv.cfgOk.addrs4_ok, addrs6_ok := inv.cfgOk.addrs6_ok
       groups4_ok := inv.cfgOk.groups4_ok, groups6_ok := inv.cfgOk.groups6_ok }
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
-    addr4 := inv.addr4, addr6 := inv.addr6
-    groups4Len := inv.groups4Len, groups4Take := inv.groups4Take
-    groups6Len := inv.groups6Len, groups6Take := inv.groups6Take
-    last4 := inv.last4, last4Redir := inv.last4Redir, redirGateway := inv.redirGateway
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
     icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
     owedWire := wire
-    limit := inv.limit, limit4 := inv.limit4, limitLeNow := inv.limitLeNow, nowBelowMax := inv.nowBelowMax
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
-    ident4Valid := inv.ident4Valid, ident4Clock := inv.ident4Clock, ident4Deadline := inv.ident4Deadline
-    sent4Ids := inv.sent4Ids, heldNone := inv.heldNone
-    routes4Len := inv.routes4Len, routes4Take := inv.routes4Take
-    routes6Len := inv.routes6Len, routes6Take := inv.routes6Take
-    expiry6Min := inv.expiry6Min, expiry4Min := inv.expiry4Min, agedLe := inv.agedLe
-    slotsFrozen := inv.slotsFrozen
     ringFrozen := by rw [count]; exact inv.ringFrozen
-    dataRoom := inv.dataRoom, reassemblyData4 := inv.reassemblyData4
-    sound := inv.sound, v4Live := inv.v4Live, pmtu := inv.pmtu
     pmtu4 := by
       obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
       exact ⟨entries, view, estimates, floor, times⟩
-    acquiring4 := inv.acquiring4
-    sixLen := inv.sixLen
-    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩
-    sixValid := inv.sixValid, holdNone := inv.holdNone }
+    six := ⟨inv.six.configured, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router, inv.six.default⟩ }
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation; the configuration of the host
 changes to the new value. -/
@@ -249,7 +240,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
   have router : liveGateway6 before.ip = c.gateway6 := by rw [← atSt.inv.cfgEq]; rfl
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨kept, fits, _, owes⟩ := stack_set_any_ip_native (on := on) run atSt.inv.bounds
-    (by rw [atSt.inv.cfgEq]; exact atSt.cfgBase) (stored := st.leastTimeout4) (live4.trans atSt.addrs4Eq.symm) live6
+    (by rw [atSt.inv.cfgEq]; exact atSt.cfgBase) (stored := st.timeout4) (live4.trans atSt.addrs4Eq.symm) live6
     (atSt.inv.routes4Take.trans atSt.routes4Eq.symm) (atSt.inv.routes6Take.trans atSt.routes6Eq.symm)
     atSt.inv.owed atSt.inv.paths gateway (by rw [router]; exact atSt.inv.six) atSt.aged.symm
   have now : out.ip.host.now = before.ip.host.now := by rw [kept.ip]
@@ -261,7 +252,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
       rw [bytes, tos]
       exact atSt.inv.owedWire old inside)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .anyIp on reading)
-    (st' := reading.state c₀ st on) ⟨fits, rfl⟩
+    (st' := reading.state c₀ st on) ⟨fits, rfl⟩ (fun _ _ same => by cases same)
   exact {
     cfgBase := by
       show { c with any_ip := on } = _

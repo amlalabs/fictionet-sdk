@@ -128,15 +128,16 @@ structure SlotGathering (destined : List UInt8 → Bool) (dataMax : Nat) (bs : S
 and an RFC reassembly entry `(k, q)` under host configuration `cfg`. -/
 structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Nat)
     (sl : reasm.Slot) (k : FictionetSpec.Ip.Host.Key)
-    (q : FictionetSpec.Ip.Host.Reassembly)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
   keyEq : k = keyOf sl.key
   keyCanon : KeyCanonical sl.key
   phaseMatch : (sl.phase = .Gathering ∧ q.abandoned = false) ∨
     (sl.phase = .Abandoned ∧ q.abandoned = true)
-  deadlineEq : sl.deadline.val = min U64.max (q.first + life k)
+  deadlineEq : sl.deadline.val = min U64.max q.deadline
   firstEq : sl.first.val = q.first
-  timeoutEq : sl.timeout_ms.val = life k
+  timeoutEq : q.deadline = q.first + sl.timeout_ms.val
+  /-- The slot's timeout is at most half the clock range: it is the configured timeout when the slot opened. -/
+  timeoutHalf : sl.timeout_ms.val ≤ U64.max / 2
   lastWitness : sl.phase = .Gathering → ∀ n, q.last = some n →
     ∃ f ∈ q.fragments, f.more = false ∧ f.finish = n
   gathering : sl.phase = .Gathering → SlotGathering (destined4 cfg) dataMax bs i sl q
@@ -144,12 +145,11 @@ structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Na
 /-- Slot `i` of `ss` is an active slot below `r.count` that matches the entry `(k, q)`. -/
 structure ActiveSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8) (k : FictionetSpec.Ip.Host.Key)
-    (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat) : Prop where
   lt_count : i < r.count.val
   lt_len : i < ss.val.length
   active : (ss.val[i]'lt_len).phase.isActive = true
-  slot_matches : SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
+  slot_matches : SlotMatches cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
 
 /-- The slot slice `ss` and octet slice `bs` of a reassembly `r`, read through `mem`: the first `r.count`
 slots fit both, are well-formed, the held slot is the one at `r.holding`, and active slots have distinct keys. -/
@@ -250,8 +250,7 @@ structure ReasmInv
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop where
   wf : ReasmWf mem r
   pairwise : qr.Pairwise (fun a b => a.1 ≠ b.1)
   matchSlices : ∀ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -261,8 +260,8 @@ structure ReasmInv
     (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length),
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
-          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor (life := life) cfg r ss bs k q i)
+          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 /-- Transient held-slot invariant: slot `heldAt < r.count` is in `Phase.Held`
 with `r.holding = heldAt` and key `heldKey`, while all active slots (`≠ heldAt`)
@@ -272,8 +271,7 @@ structure ReasmHeldInv
     (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key) : Prop where
   wf : ReasmWf mem r
   holdingEq : r.holding = heldAt
   heldLt : heldAt.val < r.count.val
@@ -287,15 +285,15 @@ structure ReasmHeldInv
     (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length),
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qr ∧
-          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
-    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor (life := life) cfg r ss bs k q i)
+          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+    (∀ k q, (k, q) ∈ qr → ∃ (i : Nat), ActiveSlotFor cfg r ss bs k q i)
 
 theorem ReasmHeldInv.toReasmInv
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {heldAt : Usize} {heldKey : FictionetSpec.Ip.Host.Key}
-    (h : ReasmHeldInv (life := life) mem cfg r qr heldAt heldKey) : ReasmInv (life := life) mem cfg r qr :=
+    (h : ReasmHeldInv mem cfg r qr heldAt heldKey) : ReasmInv mem cfg r qr :=
   { wf := h.wf
     pairwise := h.pairwise
     matchSlices := fun ss bs hss hbs =>

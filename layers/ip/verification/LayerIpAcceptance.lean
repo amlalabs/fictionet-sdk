@@ -165,7 +165,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 1640998083041563925)
+  (pin := 9690983477292715284)
 
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
@@ -237,7 +237,8 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
   FictionetSpec.Ip.Ipv4HostAccepts => not covered
   FictionetSpec.Ip.Ipv4HostDelivery => not covered
   FictionetSpec.Ip.Ipv4HostMaySend => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean) through Host.Whole.whole's send4 -> Ipv4Send -> Ipv4Sendable -> Ipv4Built, on the ipSendOk request domain; the layer never sends to a link-layer broadcast, so the 3.3.6 clause does not bind. RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live (TTL) value of zero"; 3.2.1.3: "the IP source address MUST be one of its own IP addresses (but not a broadcast or multicast address)".
-  FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean): Host.Whole.whole's send4 and out steps require Ipv4IdentificationUnique cfg.mdl. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
+  FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Ipv4IdentificationUniqueEach with one lifetime for every datagram; the host reading checks Ipv4IdentificationUniqueEach (below).
+  FictionetSpec.Ip.Ipv4IdentificationUniqueEach => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean): Host.Whole.whole's send4 and out steps require Ipv4IdentificationUniqueEach over the datagrams sent, each with the maximum datagram lifetime in force at its send. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
   FictionetSpec.Ip.Ipv4IncompleteRouteAllowed => not covered
   FictionetSpec.Ip.Ipv4MustNotFragment => not covered
   FictionetSpec.Ip.Ipv4OriginatedOptions => not covered

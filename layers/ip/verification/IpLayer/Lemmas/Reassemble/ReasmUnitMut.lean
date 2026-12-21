@@ -234,10 +234,9 @@ structure HoldPost
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.hold mem r idx = ok r'
-  held_inv : ReasmHeldInv (life := life) mem cfg r' qrRest idx heldKey
+  held_inv : ReasmHeldInv mem cfg r' qrRest idx heldKey
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
   /-- The held unit of `r'` is slot `idx`'s unit in `r`. -/
@@ -254,7 +253,7 @@ structure HoldPost
 matches `qrRest`. -/
 private theorem reasm_hold_unheld_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
@@ -268,12 +267,12 @@ private theorem reasm_hold_unheld_spec
       (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
         (ss.val[i]'hilen).phase.isActive = true →
           ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
       (∀ k q, (k, q) ∈ qrRest →
         ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
           (ss.val[i]'hilen).phase.isActive = true ∧
-          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ r', HoldPost (life := life) mem cfg r qrRest idx heldKey r' := by
+          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', HoldPost mem cfg r qrRest idx heldKey r' := by
   obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
@@ -417,7 +416,7 @@ private theorem reasm_hold_unheld_spec
 (works whether or not another slot was previously held, and right after `unit_mut`). -/
 theorem reasm_hold_other_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
@@ -431,12 +430,12 @@ theorem reasm_hold_other_spec
       (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
         (ss.val[i]'hilen).phase.isActive = true →
           ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
       (∀ k q, (k, q) ∈ qrRest →
         ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
           (ss.val[i]'hilen).phase.isActive = true ∧
-          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ r', HoldPost (life := life) mem cfg r qrRest idx heldKey r' := by
+          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', HoldPost mem cfg r qrRest idx heldKey r' := by
   by_cases hlt : r.holding < r.count
   · have hltv : r.holding.val < r.count.val := by scalar_tac
     obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
@@ -488,11 +487,11 @@ theorem reasm_hold_other_spec
         (∀ (i : Nat), i < r1.count.val → ∀ (hilen : i < ss'.val.length), i ≠ idx.val →
           (ss'.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss'.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches (life := life) cfg r1.data_max.val bs' i (ss'.val[i]'hilen) (keyOf (ss'.val[i]'hilen).key) q) ∧
+              SlotMatches cfg r1.data_max.val bs' i (ss'.val[i]'hilen) (keyOf (ss'.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r1.count.val ∧ ∃ (hilen : i < ss'.val.length), i ≠ idx.val ∧
             (ss'.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches (life := life) cfg r1.data_max.val bs' i (ss'.val[i]'hilen) k q) := by
+            SlotMatches cfg r1.data_max.val bs' i (ss'.val[i]'hilen) k q) := by
       intro ss' bs' hss' hbs'
       rw [hss1, Result.ok.injEq] at hss'; subst hss'
       rw [hbs1, Result.ok.injEq] at hbs'; subst hbs'
@@ -610,10 +609,9 @@ structure HoldEntryPost
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (k : FictionetSpec.Ip.Host.Key)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.hold mem r idx = ok r'
-  held_inv : ReasmHeldInv (life := life) mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k))) idx k
+  held_inv : ReasmHeldInv mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k))) idx k
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
   /-- The held unit of `r'` is slot `idx`'s unit in `r`. -/
@@ -622,17 +620,17 @@ structure HoldEntryPost
 /-- `reasm.Reassembly.hold` directly under `ReasmInv`. -/
 theorem reasm_hold_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
-    (hinv : ReasmInv (life := life) mem cfg r qr) (hidx : idx.val < r.count.val)
+    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
     (hact : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ (h : idx.val < ss.val.length) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         let k := keyOf (ss.val[idx.val]'h).key
-        HoldEntryPost (life := life) mem cfg r qr idx k r' := by
+        HoldEntryPost mem cfg r qr idx k r' := by
   intro ss hss
   obtain ⟨ss0, bs, hsl0⟩ := hinv.wf.memSlices
   have hss0 := hsl0.slots_ref
@@ -682,11 +680,11 @@ theorem reasm_hold_spec
 
 theorem reasm_held_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
-    (hheld : ReasmHeldInv (life := life) mem cfg r qr heldAt heldKey) :
+    (hheld : ReasmHeldInv mem cfg r qr heldAt heldKey) :
     reasm.Reassembly.held mem r = reasm.Reassembly.unit mem r heldAt := by
   unfold reasm.Reassembly.held
   rw [hheld.holdingEq]
@@ -710,25 +708,24 @@ structure ReleasePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   ok_eq : reasm.Reassembly.release mem r = ok r'
-  inv : ReasmInv (life := life) mem cfg r' qr
+  inv : ReasmInv mem cfg r' qr
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
   /-- No slot is held. -/
   holding_count : r'.holding = r'.count
 
 /-- `reasm.Reassembly.release` under `ReasmHeldInv`: frees the held slot,
-recounts `earliest`, and restores `ReasmInv (life := life) mem cfg r' qr` with `r'.holding = r'.count`. -/
+recounts `earliest`, and restores `ReasmInv mem cfg r' qr` with `r'.holding = r'.count`. -/
 theorem reasm_release_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
+    (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (heldAt : Usize) (heldKey : FictionetSpec.Ip.Host.Key)
-    (hheld : ReasmHeldInv (life := life) mem cfg r qr heldAt heldKey) :
-    ∃ r', ReleasePost (life := life) mem cfg r qr r' := by
+    (hheld : ReasmHeldInv mem cfg r qr heldAt heldKey) :
+    ∃ r', ReleasePost mem cfg r qr r' := by
   obtain ⟨ss, bs, hsl⟩ := hheld.wf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref

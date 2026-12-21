@@ -70,7 +70,7 @@ theorem arrivalEv6_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t :
   | none => cases sg6 <;> first | exact ordinary | trivial
 
 /-- What the stack takes in for a packet, the state of the relation takes in at the same clock. -/
-theorem takenFor6_taking {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem takenFor6_taking (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (anyIp : st.anyIp = c.any_ip) (routes : st.routes6 = r6) {p : Bytes} {d : U128}
     (named : (takenFor6 s.host p).v6 = some d) :
     ({ st with q := q } : IpEvolvedState).takes6 s.host.now d = true ∧
@@ -81,7 +81,7 @@ theorem takenFor6_taking {times : IpTimes} (inv : IpNativeRoutedInv (times := ti
   subst whole
   have held : (ipAdmissionView s.host).addresses6 = e6 := by simpa [ipAdmissionView] using taken
   have config : (ipAdmissionView s.host).config.any_ip = st.anyIp := by
-    rw [anyIp]; show s.host.config.any_ip = _; rw [inv.stored]
+    rw [anyIp]; show s.host.config.any_ip = _; rw [inv.cfgEq]
   have listed : (ipAdmissionView s.host).routes6 = st.routes6 := routes ▸ inv.routes6Take
   have sends := IpEvolvedState.takes6_view (st := { st with q := q }) config
     (by rw [held]; exact inv.six.held) listed (packetTo6 p)
@@ -119,7 +119,7 @@ theorem takenFor6_routes {p : Bytes} (some_ : (takenFor6 s.host p).v6.isSome = t
   simp [selectRoute6] at takes
 
 /-- With IPv6 routes, an arrival has moved the clock to the call's before it looks at the packet. -/
-theorem v6_arrival_clock_of_routes {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem v6_arrival_clock_of_routes (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (admitted : r6 = [] ∨ s.host.now.val ≤ (callNow now).val) {host : StackDifftest.StackHost R MB}
     (moved : (if s.host.routes6_len != 0#usize then Host.set_now (StackEffect.Tx.ipMem R MB) s.host (callNow now)
       else ok s.host) = ok host) (some_ : host.routes6_len ≠ 0#usize) : host.now = callNow now := by
@@ -159,12 +159,13 @@ theorem arrivalEv6_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
       ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t.val (some gw.bv))
     (step : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address })
         none sg6) (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q ev q')
-    (other : timedKey4 ev = none := by rfl) :
+    (other : endsReasm4 ev = false := by rfl)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv6 ev t address sg6) { st with q := q' } := by
   cases address with
   | some d =>
-    refine ⟨⟨ordinary, clock, ⟨(fun _ none => by cases none), fun a named => ?_, (fun none => by cases none)⟩,
-      (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+    refine ⟨⟨quiet, ordinary, clock, ⟨(fun _ none => by cases none), fun a named => ?_, (fun none => by cases none)⟩,
+      (fun _ none => by cases none), selected, q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
     · cases named
       rw [host]; exact taking d rfl
     · rw [host]; exact step
@@ -172,11 +173,11 @@ theorem arrivalEv6_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
     rw [hostConfigTaking_none, takenStep_self] at step
     cases sg6 with
     | none =>
-      refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+      refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [host]; exact step
     | some gw =>
-      refine ⟨⟨ordinary, .inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+      refine ⟨⟨quiet, ordinary, .inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
       rw [host]; exact step
 
 /-- At the clock `t` the state `st` takes in `address`, if it is one, and does not hold it. -/
@@ -198,7 +199,7 @@ theorem TakenAt6.of_same {st st' : IpEvolvedState} {cfg : HostConfig} {t : U64} 
     rw [anyIp, routes, held]; exact takes
 
 /-- What the stack takes in for a packet. -/
-theorem takenAt6_packet {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem takenAt6_packet (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (anyIp : st.anyIp = c.any_ip) (routes : st.routes6 = r6) (p : Bytes) :
     TakenAt6 { st with q := q } (hostOf c e4 e6 g4 g6) e6 s.host.now (takenFor6 s.host p).v6 :=
   ⟨takenFor6_fits inv p, fun _ named => takenFor6_taking inv anyIp routes named⟩

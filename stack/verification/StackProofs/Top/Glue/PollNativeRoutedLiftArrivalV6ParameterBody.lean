@@ -20,12 +20,12 @@ variable {R MB : Usize}
 
 /-- Native report dispatch takes an available slot after exactly the reached
 owed-prefix settle, or leaves the original full ring waiting for Prepare. -/
-theorem native_v6_parameter_arrival_routed_taking {times : IpTimes}
+theorem native_v6_parameter_arrival_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (admitted : s.host.now.val ≤ callTime now)
     (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (problem : v6.Problem) (err : Ipv6Error)
@@ -46,11 +46,11 @@ theorem native_v6_parameter_arrival_routed_taking {times : IpTimes}
         TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
-        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
   classical
   let mem := ipMem R MB
   have ready {host : StackHost R MB} {qs : Whole.State}
-      (stable : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
+      (stable : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
       (redirect : redirOf host = redirOf s.host)
       (clock : host.now.val ≤ callTime now) (room : ¬ host.icmp.len ≥ host.icmp.count) :
       ∃ s' owe sg6,
@@ -66,7 +66,7 @@ theorem native_v6_parameter_arrival_routed_taking {times : IpTimes}
         TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
-        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now
     have effTime : eff.val = callTime now := by
       rw [tick.eff_val]
@@ -77,7 +77,7 @@ theorem native_v6_parameter_arrival_routed_taking {times : IpTimes}
       have positive : 0 < U64.max := by rw [U64.max_eq]; decide
       exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
     have ticked := stable.with_now (show host.now.val ≤ eff.val by rwa [effTime]) bounded
-    have ticked' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6
+    have ticked' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
         { s with host := { host with now := eff } } qs := ticked
     obtain ⟨nextHost, owe, sg6, run, route, step, nextInv, keep, keptRedirect⟩ :=
       native_v6_parameter_routed_taking fits ticked' eff rfl link p problem err h40 version addressed decoded code pointer group

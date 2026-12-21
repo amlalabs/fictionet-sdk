@@ -233,7 +233,7 @@ theorem ipOwed_admittedClockSpec {deviceMtu : U32} (mtu : c₀.mtu.val = deviceM
       obtain ⟨_, told, same⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
       exact rel.call (.pathTooBig told) (calls.pathTooBig told) next rfl
-    | acquiring _ => exact admitted.elim
+    | acquiring _ | loopback _ | reassemblyTimeout _ => exact admitted.elim
   · intro s l h now rel
     obtain ⟨p, s', es, run, next, at_, time, _⟩ := base.pull now rel.1
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((IpLayerSend.pull_spec (ipMem R MB) s now).symm.trans run)

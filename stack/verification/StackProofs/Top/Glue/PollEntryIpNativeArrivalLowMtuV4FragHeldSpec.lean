@@ -295,7 +295,6 @@ structure V4HeldNative
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) where
   rCfg : HostConfig
-  rCfgTimeout : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0
   idx : Usize
   k : Key
   r : Reassembly

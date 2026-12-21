@@ -16,7 +16,7 @@ theorem ipRelWithCompletion_prepare
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {l : List Whole.Ev} {h : List IpEvWithCompletion}
-    (configured : HostsOf hosts c₀ e4 g4 g6) (now : U64)
+    (now : U64)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct s l h) :
     let m := ipCompletionNativeLayer mem
     let r := ipRfcWithCompletion hosts ipChoices
@@ -46,7 +46,7 @@ theorem ipRelWithCompletion_prepare
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   obtain ⟨o, prepared, events, ran, reached, atTime, present, quiet⟩ :=
-    ip_meets_rfc_prepare mem hosts c₀ e4 g4 g6 configured now live.1
+    ip_meets_rfc_prepare mem hosts c₀ e4 g4 g6 now live.1
   have prior : IpRelHosts mem hosts c₀ e4 g4 g6 ct prepared (l ++ events)
       (h.filterMap forgetIpUnitEvent ++ []) := by simpa using reached
   have extended : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct prepared (l ++ events) h := by

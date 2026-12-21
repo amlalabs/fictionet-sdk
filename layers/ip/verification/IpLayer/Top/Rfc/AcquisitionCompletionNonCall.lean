@@ -17,7 +17,6 @@ variable {log : List Whole.Ev} {calls : List IpEvWithCompletion}
 
 theorem ipRelWithCompletion_want
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2)
     (now : U64) (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ written events, (ipCompletionNativeLayer mem).LayerInst.want ip now request = ok written ∧
@@ -26,7 +25,7 @@ theorem ipRelWithCompletion_want
       rfc.At (rfc.clock log now) events ∧
         OnTime rfc log events (rfc.clock log now) (rfc.clock log now) := by
   obtain ⟨written, events, ran, reached, atTime, onTime⟩ :=
-    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured timeout).want now request live.1
+    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured).want now request live.1
   have prior : IpRelHosts mem hosts c₀ e4 g4 g6 ct written (log ++ events)
       (calls.filterMap forgetIpUnitEvent ++ []) := by simpa using reached
   have extended := ipRelWithCompletion_replay live prior (by simp [tookAbove])
@@ -39,17 +38,15 @@ theorem ipRelWithCompletion_want
 
 theorem ipRelWithCompletion_unblocked
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ written, (ipCompletionNativeLayer mem).LayerInst.unblocked ip = ok written ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written log calls := by
   obtain ⟨written, ran, reached⟩ :=
-    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured timeout).unblocked live.1
+    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured).unblocked live.1
   exact ⟨written, ran, reached, live.2⟩
 
 theorem ipRelWithCompletion_pull
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2)
     (now : U64) (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ p written events, (ipCompletionNativeLayer mem).pull ip now = ok (p, written) ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events) (calls ++ pulled p) ∧
@@ -64,7 +61,7 @@ theorem ipRelWithCompletion_pull
             OnTime rfc (log ++ events) extra
               (rfc.clock (log ++ events) now) (rfc.clock (log ++ events) now) := by
   obtain ⟨p, written, events, ran, reached, atTime, onTime, refuse⟩ :=
-    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured timeout).pull now live.1
+    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured).pull now live.1
   have extended := ipRelWithCompletion_replay live reached (by cases p <;> simp [pulled, tookAbove])
   refine ⟨p, written, events, ran, ?_, ?_, ?_, ?_⟩
   · cases p <;> exact extended
@@ -79,13 +76,14 @@ theorem ipRelWithCompletion_pull
         (calls.filterMap forgetIpUnitEvent ++ [.up (.record x), .above (.refusal why)]) := by
       simpa only [List.append_assoc] using reachedRefusal
     have extendedRefusal := ipRelWithCompletion_replay live joined (by
-      intro enabled
+      intro x member
       cases why with
       | Neither up =>
         cases up with
-        | Upward delivered => cases delivered <;> simp [tookAbove, ipReading]
-        | ProbeDue _ _ => simp [tookAbove, ipReading]
-      | Refused port => simp [tookAbove, ipReading])
+        | Upward delivered =>
+          cases delivered <;> simp [tookAbove, ipReading] at member <;> simp [member]
+        | ProbeDue _ _ => simp [tookAbove, ipReading] at member; simp [member]
+      | Refused port => simp [tookAbove, ipReading] at member; simp [member])
     refine ⟨refused, extra, ranRefusal, ?_, ?_, ?_⟩
     · rw [List.append_assoc]
       exact extendedRefusal

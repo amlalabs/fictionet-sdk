@@ -47,7 +47,7 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
   · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }
-    have inv : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
+    have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
       atSt.inv.with_retry _ _
     have related : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 cleared l h st :=
       { atSt with inv := inv }
@@ -76,7 +76,7 @@ theorem IpNativeUnifiedAt.refused_icmp_error
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
     simp [refusal_of]
   have step : IpNativeRoutedStep c₀ st ev st :=
-    ⟨⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, rfl⟩
+    ⟨⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs

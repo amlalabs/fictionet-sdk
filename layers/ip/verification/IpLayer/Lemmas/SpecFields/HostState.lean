@@ -67,23 +67,23 @@ theorem State.InitialFields.spec {q : State}
       x_link_mtu6_none⟩
 
 /-- The facts of `State.Overdue` (RFC 1122 3.3.2, RFC 8200 4.5), by name. -/
-structure State.OverdueFields (cfg : HostConfig) (q : State) (t : Nat) (k : Key)
+structure State.OverdueFields (q : State) (t : Nat) (k : Key)
     (r : Reassembly) : Prop where
   mem : (k, r) ∈ q.reasm
   unfinished : (¬ ∃ n z, Finished r n z)
-  past_deadline : r.first + timeout cfg k < t
+  past_deadline : r.deadline < t
 
 /-- `State.Overdue`, read by name. -/
-theorem State.Overdue.fields {cfg : HostConfig} {q : State} {t : Nat}
-    (hview : State.Overdue cfg q t) :
-    ∃ (k : Key) (r : Reassembly), State.OverdueFields cfg q t k r := by
+theorem State.Overdue.fields {q : State} {t : Nat}
+    (hview : State.Overdue q t) :
+    ∃ (k : Key) (r : Reassembly), State.OverdueFields q t k r := by
   obtain ⟨x_k, x_r, x_mem, x_unfinished, x_past_deadline⟩ := hview
   exact ⟨x_k, x_r, x_mem, x_unfinished, x_past_deadline⟩
 
 /-- `State.Overdue`, from its named facts. -/
-theorem State.OverdueFields.spec {cfg : HostConfig} {q : State} {t : Nat} {k : Key} {r : Reassembly}
-    (hview : State.OverdueFields cfg q t k r) :
-    State.Overdue cfg q t := by
+theorem State.OverdueFields.spec {q : State} {t : Nat} {k : Key} {r : Reassembly}
+    (hview : State.OverdueFields q t k r) :
+    State.Overdue q t := by
   obtain ⟨x_mem, x_unfinished, x_past_deadline⟩ := hview
   exact ⟨k, r, x_mem, x_unfinished, x_past_deadline⟩
 

@@ -114,7 +114,7 @@ theorem IpNativeRoutedAt.hostConfig_eq
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]
-  exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
+  exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
 
 theorem IpNativeRoutedAt.runsInit
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -134,7 +134,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hrfc : IpNativeRoutedHeaderRfcPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
+    (hrfc : IpNativeRoutedHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
     IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   dsimp only [IpNativeRoutedHeaderClause]
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -158,15 +158,15 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       let eva : IpNativeRoutedEv := .evolved (.normal (.age (r.clock l now) keep4 keep6))
       let es : List IpNativeRoutedEv := [ev1, eva]
       have hStep1R : IpNativeRoutedStep c₀ st ev1 { st with q := q1 } :=
-        ⟨⟨q1, (Whole.hostStep_iff hNr1).2 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e q1; rw [atSt.hostConfig_eq]; exact hStep1), rfl⟩, by
-          cases e <;> first | rfl | cases hAbv1⟩
+        ⟨⟨(by cases e <;> first | exact id | cases hAbv1), q1, (Whole.hostStep_iff hNr1).2 (by
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q e q1; rw [atSt.hostConfig_eq]; exact hStep1), rfl⟩,
+          IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv1.trans rfl))⟩
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-        unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
+        unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six hInv1.loopback hInv1.timeout4
       have hStep2R : IpNativeRoutedStep c₀ { st with q := q1 } eva { st with q := q2 } :=
-        ⟨⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩, rfl⟩
+          rw [hHost1]; exact hStep2), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev1]) ++ [eva] by simp [es]]; exact (atSt.runs.snoc hStep1R).snoc hStep2R
@@ -228,9 +228,9 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       let ev : IpNativeRoutedEv := .evolved (.normal e)
       have hStepR : IpNativeRoutedStep c₀ st ev st :=
-        ⟨⟨st.q, (Whole.hostStep_iff hNr).2 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩, by
-          cases e <;> first | rfl | cases hAbv⟩
+        ⟨⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 (by
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩,
+          IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
       have hRuns' := atSt.runs.snoc hStepR
       have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
@@ -267,9 +267,9 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     let ev : IpNativeRoutedEv := .evolved (.normal e)
     have hStepR : IpNativeRoutedStep c₀ st ev st :=
-      ⟨⟨st.q, (Whole.hostStep_iff hNr).2 (by
-        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩, by
-          cases e <;> first | rfl | cases hAbv⟩
+      ⟨⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 (by
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩,
+          IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
     have hRuns' := atSt.runs.snoc hStepR
     have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
@@ -354,12 +354,12 @@ structure IpNativeRoutedStaticHeaderObligation
   routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
+      IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
   routedV6 : ∀ da, rq.destination = .V6 da → (liveRoutes4 s ≠ [] ∨ liveRoutes6 s ≠ []) →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
+      IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
 
 /-- Full `68..65535` header clause on `IpNativeRoutedRel` discharging empty-route

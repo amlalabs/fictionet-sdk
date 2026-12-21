@@ -128,7 +128,6 @@ theorem v4_reassembled_native
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (hstage1 : r4 = [] ∨ q.owed = [] ∨ s.host.redirect4_set = false)
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
     (now : U64) (t : Nat) (atIdx : Usize) (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -302,7 +301,7 @@ theorem v4_reassembled_native
     exact ⟨.Held, { s with reasm := r1 }, {
       run := hrun, limit_last := rfl, now_kept := rfl
       outcome := Or.inl ⟨rfl, ⟨{
-        rCfg := rCfg, rCfgTimeout := hto, idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body
+        rCfg := rCfg, idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body
         code := ecn.val, cast := sl.cast, unit := unit1, u := u, heldInv := hhold_post.held_inv
         idxLt := by rw [hhold_post.count_eq, hcnt_m]; exact hat
         holdingEq := hhold_post.held_inv.holdingEq, slotV4 := hslot_v4, unitOk := hunit1_r1, heldOk := hheld_op
@@ -316,7 +315,7 @@ theorem v4_reassembled_native
             have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]
           rw [hq0]
           have hc_eq : r'.count = s.reasm.count := hc'.trans (hhold_post.count_eq.trans hcnt_m)
-          exact hinv.with_reasm_eq r' qrRest (fun k _ _ => hto k) hr' hc_eq
+          exact hinv.with_reasm_eq r' qrRest hr' hc_eq
             (hd'.trans (hhold_post.data_max_eq.trans hdm_m))
             (by rw [hh', hc_eq, ← hinv.holdNone])
             (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
@@ -336,7 +335,7 @@ theorem v4_reassembled_native
     have hd1 : r1.data_max = s.reasm.data_max := hfree_post.data_max_eq.trans hdm_m
     have hh1 : r1.holding = r1.count := by rw [hfree_post.holding_eq, hhold_m, hc1]; exact hinv.holdNone
     have hinv_drop : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } :=
-      hinv.with_reasm_eq r1 qrRest (fun k _ _ => hto k) hfree_post.inv hc1 hd1
+      hinv.with_reasm_eq r1 qrRest hfree_post.inv hc1 hd1
         (by rw [hh1, hc1, ← hinv.holdNone])
         (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
         (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)

@@ -21,12 +21,12 @@ variable {R MB : Usize}
 
 /-- Exact `Ip.end_slot` on an expired IPv6 slot over `IpNativeRoutedInv`,
 preserving active IPv4 Redirect, `ConfiguredPaths`, and `IpNativeStaticRoutes6Clean`. -/
-theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
+theorem ipNativeRoutedInv_end_slot6
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -39,11 +39,10 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
-    {rcfg : HostConfig} {life : Key → Nat}
-    (hlife : ∀ k r, (k, r) ∈ st.q.reasm → life k = times.life k r.first)
-    (hreasm : ReasmInv (life := life) (ipMem R MB) rcfg s.reasm st.q.reasm)
-    (hmatch : SlotMatches (life := life) rcfg s.reasm.data_max.val bs atIdx.val
+    (hexp_rfc : r_ent.deadline ≤ eff.val)
+    {rcfg : HostConfig}
+    (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
+    (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
     ∃ h1 r1 owe,
       Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 } ∧
@@ -52,7 +51,7 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
         { st with q := { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } ∧
@@ -68,7 +67,7 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
   let stV6 : IpEvolvedState := { st with q := qV6 }
   have hHostV6 : stV6.hostConfig c₀ = hostOf c e4 e6 g4 g6 := hHost
   obtain ⟨h1V6, r1, owe, post⟩ := ipNativeEvolvedInv_end_slot6 hHostV6 hinv.toEvolvedV6Only hinv6 atIdx eff
-    heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv6 r_ent hmem hunf hexp_rfc hlife hreasm hmatch
+    heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv6 r_ent hmem hunf hexp_rfc hreasm hmatch
   let h1 : StackHost R MB := restoreV4Host s.host h1V6
   have hcore := post.core
   have hrun_eq : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 } := by
@@ -103,14 +102,14 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
       { st with q := { st.q.owe st.q.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
         errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } := by
-    obtain ⟨q1, hhs, hstEq⟩ := post.step
+    obtain ⟨_, q1, hhs, hstEq⟩ := post.step
     rw [Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])] at hhs
     have hq1_eq : q1 = { qV6.owe qV6.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
         errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
       exact (congrArg IpEvolvedState.q hstEq).symm
     subst hq1_eq
-    refine ⟨⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+    refine ⟨⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
     obtain ⟨r0, hm0, hk60, hto0, hunf0, hrep0, hqeq0⟩ := hhs
     exact ⟨r0, hm0, hk60, hto0, hunf0, hrep0, by
@@ -121,15 +120,13 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
     unfold redirOf h1 restoreV4Host; dsimp only
     rw [hcore.redirect4_src, hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_gw]
   have hinv1 := post.inv
-  have hinv_r : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+  have hinv_r : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
       { st.q.owe st.q.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
-        errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := {
-    memLaws := hinv1.memLaws, within := hinv1.within, stored := hinv1.stored, cfgOk := hinv1.cfgOk
-    pmax := hinv1.pmax.frame rfl rfl rfl, addr4 := hinv1.addr4, addr6 := hinv1.addr6
-    groups4Len := hinv1.groups4Len, groups4Take := hinv1.groups4Take
-    groups6Len := hinv1.groups6Len, groups6Take := hinv1.groups6Take
-    last4 := hinv.last4, last4Redir := hinv.last4Redir
+        errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := { hinv1 with
+    pmax := hinv1.pmax.frame rfl rfl rfl
+    last4 := hinv.last4
+    last4Redir := hinv.last4Redir
     redirGateway := fun hset => by
       change s.host.redirect4_set = true at hset
       change bcastHop4 e4 h1V6.redirect4_gw = false
@@ -137,22 +134,7 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
     routeCache := {
       last4_empty := hinv.routeCache.last4_empty
       last6_valid := hinv1.routeCache.last6_valid }
-    slots := hinv1.slots, owed := hinv1.owed
-    icmpCountHalf := hinv1.icmpCountHalf, icmpSizeMtu := hinv1.icmpSizeMtu, icmpSizeMax := hinv1.icmpSizeMax
-    owedWire := hinv1.owedWire, limit := hinv1.limit, limit4 := hinv1.limit4
-    limitLeNow := hinv1.limitLeNow, nowBelowMax := hinv1.nowBelowMax
-    paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths
-    ident4Valid := hinv1.ident4Valid, ident4Clock := hinv1.ident4Clock
-    ident4Deadline := hinv1.ident4Deadline, sent4Ids := hinv1.sent4Ids
-    heldNone := hinv1.heldNone
-    routes4Len := hinv1.routes4Len, routes4Take := hinv1.routes4Take
-    routes6Len := hinv1.routes6Len, routes6Take := hinv1.routes6Take
-    expiry6Min := hinv1.expiry6Min, expiry4Min := hinv1.expiry4Min, agedLe := hinv1.agedLe
-    slotsFrozen := hinv1.slotsFrozen, ringFrozen := hinv1.ringFrozen
-    dataRoom := hinv1.dataRoom, reassemblyData4 := hinv1.reassemblyData4
-    sound := hinv1.sound, v4Live := hinv1.v4Live
-    pmtu := hinv1.pmtu, pmtu4 := hinv1.pmtu4, acquiring4 := hinv1.acquiring4
-    sixLen := hinv1.sixLen, six := hinv1.six, sixValid := hinv1.sixValid, holdNone := hinv1.holdNone }
+    paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths }
   exact ⟨h1, r1, owe, hrun_eq, hstep_r, hinv_r, hcore.now, hcore.config, hred1,
     hcore.pmtu6, hcore.has_pmtu6, hcore.path_mtu_entries, hcore.payload_max,
     post.count, post.data_max, post.holding, post.owe_size, post.slots_free⟩

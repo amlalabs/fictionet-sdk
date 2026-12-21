@@ -24,7 +24,7 @@ variable {R MB : Usize}
 /-- Complete low-MTU native IPv6 fragment gathering once `place`, `ends`, and
 `mark_ecn` have all succeeded, handling both first-fragment (`start = 0` with
 `head = 0`) and non-first-fragment branches. -/
-theorem v6_gather_marked_native {times : IpTimes}
+theorem v6_gather_marked_native
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s_o : StackDriven.IpState R MB) (q_o : Whole.State)
@@ -52,30 +52,28 @@ theorem v6_gather_marked_native {times : IpTimes}
     (hend_eq : endU.val = startU.val + data.length)
     (eff : U64) (heff_val : eff.val = t) (heff_lt : eff.val < U64.max)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 576)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (heff_ge : s.host.now.val ≤ eff.val)
     (hdl_le_dm : data.length ≤ s.reasm.data_max.val)
     (hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val)
-    (key : reasm.Key) (hkey_v6 : key.version = .V6) (hcanon : KeyCanonical key)
+    (key : reasm.Key) (hkey_v6 : key.version = .V6)
     (k : Key) (hk_def : k = Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val)) (hkey_eq : keyOf key = k)
     (atIdx : Usize) (r0 r3 : IpReasmLowV6 R MB)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max)
     (hhold0 : r0.holding = s.reasm.holding) (hat_lt0 : atIdx.val < r0.count.val)
-    (rCfg : HostConfig) {life : Key → Nat}
-    (hto_r : times.Reads life q.reasm)
+    (rCfg : HostConfig)
     (qr0 qrRest : List (Key × Reassembly))
-    (hrinv0 : ReasmInv (life := life) (ipMem R MB) rCfg r0 qr0)
+    (hrinv0 : ReasmInv (ipMem R MB) rCfg r0 qr0)
     (ss0 bs0 ss3 bs3 : Slice _)
     (hvl0 : atIdx.val < ss0.val.length) (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
     (q_base r_new r_next : Reassembly) (g : Fragment)
     (hrnext_eq : r_next = r_new)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
-    (hmatch0 : SlotMatches (life := life) rCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base)
+    (hmatch0 : SlotMatches rCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base)
     (hG0 : SlotGathering (destined4 rCfg) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) q_base)
-    (hq_nab : q_base.abandoned = false)
     (hg_start : g.start = startU.val) (hg_bytes : g.bytes = wire data.val) (hg_finish : g.finish = endU.val)
     (hg_more : g.more = f.more) (hg_ecn : g.ecn = byteAt (wire p.val) 1 / 16 % 4)
     (haligned : Aligned g) (hnov : ¬ ∃ h0 ∈ q_base.fragments, Overlap g h0)
@@ -136,13 +134,13 @@ theorem v6_gather_marked_native {times : IpTimes}
       (∀ i (hi : i < ssc.val.length), i ≠ atIdx.val → ssc.val[i]'hi = ss0.val[i]'(Nat.lt_of_lt_of_eq hi hsscl)) →
       (∀ (h_1 : atIdx.val < ssc.val.length),
         (ssc.val[atIdx.val]'h_1).phase.isActive = true ∧ (ssc.val[atIdx.val]'h_1).deadline = (ss0.val[atIdx.val]'hvl0).deadline ∧
-        (ssc.val[atIdx.val]'h_1).key = key ∧ SlotMatches (life := life) rCfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h_1) k r_next) →
+        (ssc.val[atIdx.val]'h_1).key = key ∧ SlotMatches rCfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h_1) k r_next) →
       (∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos → pos < slotBase r0.data_max.val (j + 1) →
         bsc.val[pos]? = bs0.val[pos]?) →
-      ReasmInv (life := life) (ipMem R MB) rCfg r_cur (qrRest ++ [(k, r_next)]))
+      ReasmInv (ipMem R MB) rCfg r_cur (qrRest ++ [(k, r_next)]))
     (fin : (∃ a s', v6.gather (ipMem R MB) s_o now cast p h at_f = ok (a, s') ∧
-        FragBody6Native (times := times) c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
-      ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s')
+        FragBody6Native c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
+      ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s')
     (hrun_after_mark : ∀ (a' : fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -177,7 +175,7 @@ theorem v6_gather_marked_native {times : IpTimes}
           if b4 then v6.reassembled (ipMem R MB) { s with host := { s.host with now := eff }, reasm := r3 } eff atIdx
           else ok (.Done, { s with host := { s.host with now := eff }, reasm := r3 })) = ok (a', s') →
       v6.gather (ipMem R MB) s_o now cast p h at_f = ok (a', s')) :
-    ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
+    ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
   let mem := ipMem R MB
   let host_eff : IpHostLowV6 R MB := { s.host with now := eff }
   have hCfg576 := hinv.cfgOk.liftConfigOk_576 hlt
@@ -248,8 +246,8 @@ theorem v6_gather_marked_native {times : IpTimes}
       obtain ⟨f', hf', u, hu, hfb⟩ := hG0.data_held pos hex_old
       exact ⟨f', by rw [hrnew_eq]; exact List.mem_append_left _ hf', u, hu, hfb⟩
   have hclose_fin : ∀ (a' : _) (s' : _) (r_cur : _) (hr : v6.gather mem s_o now cast p h at_f = ok (a', s'))
-      (hgf : GatherFinishNativePost (times := times) c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a' s'),
-      ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
+      (hgf : GatherFinishNativePost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a' s'),
+      ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
     intro a' s' r_cur hr hgf
     have hnow' : s'.host.now.val = t := by rw [hgf.host_eq]; exact heff_val
     rcases hgf.outcome with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd⟩⟩
@@ -281,21 +279,19 @@ theorem v6_gather_marked_native {times : IpTimes}
           if pos < data.length then data.val[pos]?
           else bs0.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? := fun pos hpos => by
       have := hbs3_dt pos hpos; rw [hstart0] at this; simp [hend_eq, hstart0] at this; exact this
-    have hlife : life (keyOf key) = timeout (hostOf c e4 e6 g4 g6) (keyOf key) :=
-      hto_r.timeout6 ⟨_, _, _, hkey_eq.trans hk_def⟩ _
     obtain ⟨r5, ss5, bs4, hkz⟩ :=
       v6_gather_keep_zero_spec mem c e4 e6 g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val hatf8_le hend_le
         hlim_eq hfld_pos hv6 haddr hf_next hinv_insp hinv_fext hinv_shift
         data hdata_val hdata_len atIdx r0 r3 (by rw [hdm0]; exact hdl_le_dm)
-        key hkey_v6 hcanon k hkey_eq r_new hrnew_z
+        key hkey_v6 k hkey_eq r_new hrnew_z
         g hg_start0 (by rw [hg_finish, hend_eq, hstart0]; simp) (by rw [hg_more, hf_more]; exact hfm_t)
         hg_ecn (by rw [hrnew_eq]; exact List.mem_append_right _ List.mem_cons_self)
         ss0 bs0 ss3 bs3 hrinv0.wf.dataMaxAligned hvl0 hgath0 hkey0 hhd0_u hwf3
         (by rw [hcnt3]; exact hat_lt0) hcnt3 hdm3 hearl3 hhold3 hss3 hbs3 hss3_len hbs1l
         newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp) hss3_set hbs3_dt0_0 hbs3_ot0
-        htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix (by rw [hrnew_eq]; exact hq_nab)
-        (by rw [hrnew_eq, ← hkey_eq, ← hlife]; exact hmatch0.deadlineEq) (by rw [hrnew_eq]; exact hmatch0.firstEq)
-        (by rw [← hkey_eq, ← hlife]; exact hmatch0.timeoutEq)
+        htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix q_base (slotMatches_v6_cfg (by rw [hkey0, hkey_v6]) hmatch0)
+        (by intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+            rcases hp with rfl | rfl | rfl <;> (rw [hrnew_eq]; rfl))
     have zeroKeyDestination5 : ∀ z, r_new.zero = some z → ∀ source destination ident,
         k = Key.v6 source destination ident → destination6 z.header = destination := fun z stored _ _ _ keyed =>
       (hkz.zero_destination z stored).trans (Key.v6.inj (hk_def.symm.trans keyed)).2.1
@@ -306,9 +302,9 @@ theorem v6_gather_marked_native {times : IpTimes}
         (hostOf c e4 e6 g4 g6) z.header (wire p.val) (hkz.zero_ok z stored).headerAddr haddr
         (zeroKeyDestination5 z stored _ _ _ hk_def)
     have hsm5 : ∀ (h5 : atIdx.val < ss5.val.length),
-        SlotMatches (life := life) rCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
-      slotMatches_v6_cfg (hto_r.timeout6 ⟨_, _, _, hk_def⟩ (hostOf c e4 e6 g4 g6)).symm (by rw [(hkz.slot_at h5).2.2, hkey_v6]) (hkz.slot_matches h5)
-    have hrinv5 : ReasmInv (life := life) mem rCfg r5 q1.reasm := by
+        SlotMatches rCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
+      slotMatches_v6_cfg (by rw [(hkz.slot_at h5).2.2, hkey_v6]) (hkz.slot_matches h5)
+    have hrinv5 : ReasmInv mem rCfg r5 q1.reasm := by
       rw [hq1_eq]
       exact hmk_rinv r5 ss5 bs4 hkz.wf hkz.count hkz.data_max hkz.earliest hkz.slots_ok hkz.memory_ok
         hkz.slots_len hkz.memory_len (hkz.slots_other hkz.slots_len)
@@ -318,7 +314,7 @@ theorem v6_gather_marked_native {times : IpTimes}
       v6_gather_finish_native s q hinv hlt hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
         hzok5_stored hzok5_addr hpos_new zeroKeyDestination5
         atIdx r5 (by rw [hkz.count]; exact hat_lt0) (hkz.count.trans hcnt0) (hkz.data_max.trans hdm0)
-        (hkz.holding.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hto_r hrinv5
+        (hkz.holding.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hrinv5
         (fun ssc bsc hssc hbsc => by
           rw [hkz.slots_ok, Result.ok.injEq] at hssc; subst hssc
           rw [hkz.memory_ok, Result.ok.injEq] at hbsc; subst hbsc
@@ -347,13 +343,13 @@ theorem v6_gather_marked_native {times : IpTimes}
       addressed6_of_source_and_current_destination { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 z.header (wire p.val)
         (hzok_stored z stored).headerSource haddr (hkey_new z stored _ _ _ hk_def)
     have hmatch0_h : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base :=
-      slotMatches_v6_cfg (hto_r.timeout6 ⟨_, _, _, hk_def⟩ (hostOf c e4 e6 g4 g6)) (by rw [hkey0, hkey_v6]) (by have hm := hmatch0; rwa [hkey_eq] at hm)
+      slotMatches_v6_cfg (by rw [hkey0, hkey_v6]) (by have hm := hmatch0; rwa [hkey_eq] at hm)
     have hmatch3_h : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
       v6_gather_nonfirst_slot_match c e4 e6 g4 g6 r0 atIdx startU endU newTot newReach ecn' key k q_base r_new g
         ss0 ss3 bs0 bs3 hat_lt0 hvl0 hvl3 hblen0 hbs1l hrinv0.wf.dataMaxAligned
         hkey_v6 hgath0 hkey0 hmatch0_h hqbase_pos hnov
         hg_start hg_finish (by have := hpos_new g (by rw [hrnew_eq]; exact List.mem_append_right _ List.mem_cons_self); omega)
-        (by rw [hrnew_eq]) (by rw [hrnew_eq]) (by rw [hrnew_eq]) hrnew_z hsl3_eq
+        (by rw [hrnew_eq]) (by rw [hrnew_eq]) (by rw [hrnew_eq]) (by rw [hrnew_eq]) hrnew_z hsl3_eq
         (fun pos hlo hhi => by
           have := hbs3_hd0 (pos - slotBase r0.data_max.val atIdx.val) (by omega)
           rwa [Nat.add_sub_cancel' hlo] at this)
@@ -363,9 +359,9 @@ theorem v6_gather_marked_native {times : IpTimes}
           · simp only [hin]; rfl
           · simp only [hin, ↓reduceIte] at h ⊢; exact h)
         htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
-    have hmatch3 : SlotMatches (life := life) rCfg r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
-      slotMatches_v6_cfg (hto_r.timeout6 ⟨_, _, _, hk_def⟩ (hostOf c e4 e6 g4 g6)).symm (by rw [hsl3_eq]; dsimp only; rw [hkey0, hkey_v6]) hmatch3_h
-    have hrinv3 : ReasmInv (life := life) mem rCfg r3 q1.reasm := by
+    have hmatch3 : SlotMatches rCfg r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
+      slotMatches_v6_cfg (by rw [hsl3_eq]; dsimp only; rw [hkey0, hkey_v6]) hmatch3_h
+    have hrinv3 : ReasmInv mem rCfg r3 q1.reasm := by
       rw [hq1_eq]
       exact hmk_rinv r3 ss3 bs3 hwf3 hcnt3 hdm3 hearl3 hss3 hbs3 hss3_len hbs1l
         (fun i hi hne => by simp only [hss3_set, List.getElem_set_ne (Ne.symm hne)])
@@ -374,7 +370,7 @@ theorem v6_gather_marked_native {times : IpTimes}
     obtain ⟨a', s', hgf⟩ :=
       v6_gather_finish_native s q hinv hlt hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
         hzok_stored hzok_addr hpos_new hkey_new atIdx r3 (by rw [hcnt3]; exact hat_lt0)
-        (hcnt3.trans hcnt0) (hdm3.trans hdm0) (hhold3.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hto_r hrinv3
+        (hcnt3.trans hcnt0) (hdm3.trans hdm0) (hhold3.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hrinv3
         (fun ssc bsc hssc hbsc => by
           rw [hss3, Result.ok.injEq] at hssc; subst hssc
           rw [hbs3, Result.ok.injEq] at hbsc; subst hbsc

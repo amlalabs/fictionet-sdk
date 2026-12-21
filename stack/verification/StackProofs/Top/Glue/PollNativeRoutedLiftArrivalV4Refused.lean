@@ -43,11 +43,11 @@ structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
   suffix : RoutedV4Suffix c₀ { st with q := q } before t es s'.host.now.val q'
   obs : RoutedV4Obs c₀ es [] above up
-  ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 g4 g6 s' q'
+  ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
 
 /-- The upper layer hands a delivered IPv4 datagram back. -/
 theorem routed_v4_refused_datagram
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (which : Refused) (why : V4Why)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 4)
     (reads : refusal_of why = ok (some (dg, which))) :
@@ -76,7 +76,7 @@ theorem routed_v4_refused_datagram
   let ev := arrivalEv4 hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
   have ordinary : ¬ hbEv.Reconfig := by simp [hbEv, Whole.Ev.Reconfig]
   have reads4 := arrivalEv4_reads (c₀ := c₀) hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
-  have host := base.config (q := q) ready.inv.six
+  have host := base.config (q := q) ready.inv.six ready.inv.loopback ready.inv.timeout4
   have native : IpNativeRoutedStep c₀ { st with q := q } ev { st with q := { q with owed := q.owed ++ owe } } :=
     arrivalEv4_step host ordinary (.inr rfl) takenFor4_named.2.1
       (takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
@@ -95,7 +95,7 @@ theorem routed_v4_refused_datagram
 
 /-- The upper layer hands a delivered ICMP error back. -/
 theorem routed_v4_refused_error
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
     (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
     (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
       RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.now.val t q
@@ -103,7 +103,7 @@ theorem routed_v4_refused_error
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
-  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ordinary rfl) ordinary rfl,
+  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
     .one rfl rfl rfl rfl, ready⟩
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused

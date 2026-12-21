@@ -194,6 +194,7 @@ theorem hostStep_v6_transport_origin {H : Whole.Hosts} {ch : Whole.Choices}
     exact Or.inr ⟨(kk, r), hmem, hk⟩
   | send4 _ _ _ _ _ u => cases u <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
   | send6 _ _ _ u => cases u <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
+  | setReassemblyTimeout _ ok => cases ok <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
   | _ =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at oe
 

@@ -133,7 +133,7 @@ theorem earliest_le_first_timeout
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
-    ∀ kr ∈ q.reasm, s.reasm.earliest.val ≤ kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
+    ∀ kr ∈ q.reasm, s.reasm.earliest.val ≤ kr.2.deadline ∧
       s.reasm.earliest.val < U64.max := by
   intro kr hkr
   obtain ⟨ss, bs, hsl⟩ := hinv.reasm.wf.memSlices
@@ -164,7 +164,7 @@ theorem earliest_le_first_timeout
   rw [hearl]
   refine ⟨?_, by omega⟩
   have hkey : kr.1 = keyOf (ss.val[i]'hilen).key := hm.keyEq
-  have hfirst : (ss.val[i]'hilen).deadline.val ≤ kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+  have hfirst : (ss.val[i]'hilen).deadline.val ≤ kr.2.deadline := by
     rw [hdl]; exact Nat.min_le_right _ _
   omega
 
@@ -541,13 +541,13 @@ structure IpExpirePost
   earliest_late : U64.max - 1 ≤ eff.val → U64.max - 1 ≤ s1.reasm.earliest.val
   /-- When a deadline was due, an active slot is freed. -/
   progress : s.reasm.earliest.val ≤ eff.val → eff.val < U64.max →
-    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
     activeSlots mem s1 < activeSlots mem s
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q1
   /-- The expiry events take nothing, give nothing, and happen at the expiry time. -/
   io : ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e eff.val
   /-- Every reassembly that remains is not yet due. -/
-  not_due : ∀ kr ∈ q1.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ q1.reasm, eff.val < kr.2.deadline
   /-- The records only grow (what is owed, sent and recorded). -/
   grows : Grows q q1
 
@@ -576,7 +576,7 @@ theorem ip_expire_spec
     rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     rfl
   -- every reassembly that remains is not yet due
-  have hndue : ∀ kr ∈ q1.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+  have hndue : ∀ kr ∈ q1.reasm, eff.val < kr.2.deadline := by
     intro kr hkr
     obtain ⟨ss1, bs1, hsl1⟩ := hinv1.reasm.wf.memSlices
     have hss1 := hsl1.slots_ref
@@ -586,7 +586,7 @@ theorem ip_expire_spec
     have hi := hs.lt_count; have hilen := hs.lt_len; have hact := hs.active
     have hm := hs.slot_matches
     have := hscan1 ss1 hss1 i hi hilen hact
-    rw [hm.firstEq, hm.timeoutEq] at this
+    rw [hm.firstEq, ← hm.timeoutEq] at this
     exact this
   refine ⟨s1, q1, es,
       { run := hexp_ok, inv := hinv1, inv6 := hinv6_1, want_wake_eq := hww1,
@@ -611,15 +611,15 @@ theorem ip_expire_spec
     rw [List.getElem_take] at hact ⊢
     obtain ⟨r_ent, hmem, hmatch⟩ := (hinv1.reasm.matchSlices ss1 bs1 hss1 hbs1).2.1 j hjc hjlen hact
     have hlt := hscan1 ss1 hss1 j hjc hjlen hact
-    rw [hmatch.firstEq, hmatch.timeoutEq] at hlt
+    rw [hmatch.firstEq, ← hmatch.timeoutEq] at hlt
     have hdl := hmatch.deadlineEq
     unfold slotWake
     by_cases hdm : (ss1.val[j]'hjlen).deadline.val < U64.max
     · have hne : (ss1.val[j]'hjlen).deadline.val ≠ U64.max := by omega
       simp only [hne, ↓reduceIte]
       rw [hdl] at hdm ⊢
-      have : (min U64.max (r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key))) =
-          r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key) := by
+      have : (min U64.max (r_ent.deadline)) =
+          r_ent.deadline := by
         rw [Nat.min_def]; split_ifs with h <;> omega
       rw [this]; omega
     · have hle : (ss1.val[j]'hjlen).deadline.val ≤ U64.max := by scalar_tac
@@ -643,15 +643,15 @@ theorem ip_expire_spec
     rw [List.getElem_take] at hact ⊢
     obtain ⟨r_ent, hmem, hmatch⟩ := (hinv1.reasm.matchSlices ss1 bs1 hss1 hbs1).2.1 j hjc hjlen hact
     have hlt := hscan1 ss1 hss1 j hjc hjlen hact
-    rw [hmatch.firstEq, hmatch.timeoutEq] at hlt
+    rw [hmatch.firstEq, ← hmatch.timeoutEq] at hlt
     have hdl := hmatch.deadlineEq
     unfold slotWake
     by_cases hdm : (ss1.val[j]'hjlen).deadline.val < U64.max
     · have hne : (ss1.val[j]'hjlen).deadline.val ≠ U64.max := by omega
       simp only [hne, ↓reduceIte]
       rw [hdl] at hdm ⊢
-      have : (min U64.max (r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key))) =
-          r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key) := by
+      have : (min U64.max (r_ent.deadline)) =
+          r_ent.deadline := by
         rw [Nat.min_def]; split_ifs with h <;> omega
       rw [this]; omega
     · have hle : (ss1.val[j]'hjlen).deadline.val ≤ U64.max := by scalar_tac
@@ -689,12 +689,12 @@ theorem ip_expire_spec
           omega
         have hdl := hmatch.deadlineEq
         have hdl_eq : (ss.val[j]'hjlen).deadline.val =
-            r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) := by
+            r_ent.deadline := by
           rw [Nat.min_def] at hdl
           split_ifs at hdl <;> omega
         unfold slotWake at hsw_le
         simp only [hne_max, ↓reduceIte] at hsw_le
-        have hgt : eff.val < r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) :=
+        have hgt : eff.val < r_ent.deadline :=
           hndue (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
         omega
       rw [hearl] at hearl_le
@@ -706,15 +706,15 @@ theorem ip_expire_spec
       have hjlen : j < ss.val.length := by simp only [Slice.length] at hcnt_le; omega
       rw [List.getElem_take] at hact hsw_le
       obtain ⟨r_ent, hmem, hmatch⟩ := hslotToSpec j hjc hjlen hact
-      have hlt' : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) < U64.max :=
+      have hlt' : r_ent.deadline < U64.max :=
         hdl_lt (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
       have hdl_eq : (ss.val[j]'hjlen).deadline.val =
-          r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) := by
+          r_ent.deadline := by
         rw [hmatch.deadlineEq]; exact Nat.min_eq_right (Nat.le_of_lt hlt')
       have hne_max : (ss.val[j]'hjlen).deadline.val ≠ U64.max := by omega
       unfold slotWake at hsw_le
       simp only [hne_max, ↓reduceIte] at hsw_le
-      have hgt : eff.val < r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) :=
+      have hgt : eff.val < r_ent.deadline :=
         hndue (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
       omega
 

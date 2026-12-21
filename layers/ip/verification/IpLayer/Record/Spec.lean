@@ -19,7 +19,7 @@ namespace IpRecord
 /-- One field of `Whole.State`. -/
 inductive SpecPart where
   | paths | owed | errors6 | sent4 | sent6 | sent6Frag | reasm | slots | ring | held
-  | acquiring4 | pmtu4 | pmtu6Slots | linkMtu6 | reassemblyData4 | aged | six
+  | acquiring4 | pmtu4 | pmtu6Slots | linkMtu6 | reassemblyData4 | aged | six | loopback | timeout4
   deriving DecidableEq, Repr
 
 /-- `q'` keeps part `p` of `q`. -/
@@ -41,6 +41,8 @@ def SpecPart.Same : SpecPart → Whole.State → Whole.State → Prop
   | .reassemblyData4, q, q' => q'.reassembly_data4 = q.reassembly_data4
   | .aged, q, q' => q'.aged = q.aged
   | .six, q, q' => q'.six = q.six
+  | .loopback, q, q' => q'.loopback = q.loopback
+  | .timeout4, q, q' => q'.timeout4 = q.timeout4
 
 /-- Every part in `ps` is kept from `q` to `q'`. -/
 def SpecAgree (ps : List SpecPart) (q q' : Whole.State) : Prop :=
@@ -48,13 +50,14 @@ def SpecAgree (ps : List SpecPart) (q q' : Whole.State) : Prop :=
 
 /-- One field of a reassembly entry `FictionetSpec.Ip.Host.Reassembly`. -/
 inductive EntryPart where
-  | first | fragments | last | zero | abandoned
+  | first | deadline | fragments | last | zero | abandoned
   deriving DecidableEq, Repr
 
 /-- `q'` keeps part `p` of the reassembly entry `q`. -/
 def EntryPart.Same : EntryPart → FictionetSpec.Ip.Host.Reassembly →
     FictionetSpec.Ip.Host.Reassembly → Prop
   | .first, q, q' => q'.first = q.first
+  | .deadline, q, q' => q'.deadline = q.deadline
   | .fragments, q, q' => q'.fragments = q.fragments
   | .last, q, q' => q'.last = q.last
   | .zero, q, q' => q'.zero = q.zero

@@ -224,17 +224,17 @@ theorem staticRouteSendReplay_send4_evict {c : Config} {cfg : HostConfig} {q : W
       (mtu < datagram.header.totalLength.toNat ∧ Ipv4Fragmentation mtu datagram wire))
     (first : FirstHop cfg (staticRoutePathView q.paths (some (rs, rd, rt, rg)) false) (sendKey req) hop)
     (hands : HandsLink4 cfg (.sent hop wire) frames)
-    (unique : Ipv4IdentificationUnique cfg.mdl (q.sent4 ++ wire.head?.toList.map (now, ·))) :
+    (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
     let after := { q with
       paths := redirectEvictedPaths q.paths rs rd rt
-      sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+      sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     StaticRouteSendReplayEvict cfg q rs rd rt rg
         (.send4 now clock req (.sent hop wire) frames .sent) after ∧
       ConfiguredPaths c none after.paths ∧
       after.paths.paths = q.paths.paths ∧
       after.paths.failed = q.paths.failed ∧
       after.paths.positive = q.paths.positive ∧
-      after.sent4 = q.sent4 ++ wire.head?.toList.map (now, ·) ∧
+      after.sent4 = q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) ∧
       after.sent6 = q.sent6 ∧
       after.owed = q.owed ∧
       after.aged = q.aged := by
@@ -244,7 +244,7 @@ theorem staticRouteSendReplay_send4_evict {c : Config} {cfg : HostConfig} {q : W
   let transientPaths : HostPaths := { view with routes := ⟨key, hop⟩ :: view.routes }
   let transient : Whole.State := { q with
     paths := transientPaths
-    sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+    sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
   have cache := cacheAfterSend_cons_local cfg view key hop
   obtain ⟨evictedValid, restore⟩ :=
     staticRoutePathView_restore_evict (k := key) valid (by simpa [family] using cache)
@@ -316,16 +316,16 @@ theorem staticRouteSendReplay_send4_of_redirect_branch {c : Config} {cfg : HostC
       (mtu < datagram.header.totalLength.toNat ∧ Ipv4Fragmentation mtu datagram wire))
     (first : FirstHop cfg (staticRoutePathView q.paths redirBefore false) (sendKey req) hop)
     (hands : HandsLink4 cfg (.sent hop wire) frames)
-    (unique : Ipv4IdentificationUnique cfg.mdl (q.sent4 ++ wire.head?.toList.map (now, ·))) :
+    (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
     let ev := Whole.Ev.send4 now clock req (.sent hop wire) frames .sent
     let after := { q with
       paths := persistentPathsAfterWrap4 q.paths redirBefore redirAfter
-      sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
+      sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     ConfiguredPaths c redirAfter after.paths ∧
       after.paths.paths = q.paths.paths ∧
       after.paths.failed = q.paths.failed ∧
       after.paths.positive = q.paths.positive ∧
-      after.sent4 = q.sent4 ++ wire.head?.toList.map (now, ·) ∧
+      after.sent4 = q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) ∧
       after.sent6 = q.sent6 ∧
       after.owed = q.owed ∧
       after.aged = q.aged ∧
@@ -362,7 +362,7 @@ theorem ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch
       (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
       (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)}
-    {dg : Ipv4Datagram} {src32 dst32 : U32} {tos : U8}
+    {mdl : Nat} {dg : Ipv4Datagram} {src32 dst32 : U32} {tos : U8}
     (hPaths : ConfiguredPaths c (redirOf s.host) q.paths)
     (hredir : redirOf host_new = redirOf s.host ∨
       ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
@@ -371,14 +371,14 @@ theorem ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch
     (hmkInv : ∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin →
       paths_fin.paths = q.paths.paths →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
-        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }) :
+        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, mdl, dg)] }) :
     let paths_fin := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
     ConfiguredPaths c (redirOf host_new) paths_fin ∧
       paths_fin.paths = q.paths.paths ∧
       paths_fin.failed = q.paths.failed ∧
       paths_fin.positive = q.paths.positive ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
-        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] } ∧
+        { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, mdl, dg)] } ∧
       ((redirOf host_new = redirOf s.host ∧ paths_fin = q.paths) ∨
         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
           redirOf host_new = none ∧ q.owed = [] ∧
@@ -447,7 +447,7 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
       out'.length = out.length ∧
       out'.val.drop 20 = out.val.drop 20 ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
-      q'.sent4 = q.sent4 ++ [(host_new.now.val, dg)] ∧
+      q'.sent4 = q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] ∧
       q'.sent6 = q.sent6 ∧
       q'.owed = q.owed ∧
       q'.aged = q.aged ∧
@@ -559,7 +559,7 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
     ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch hinv.paths hredir_n hmkInv
   let q' : Whole.State := { q with
     paths := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
-    sent4 := q.sent4 ++ [(host_new.now.val, dg)] }
+    sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] }
   refine ⟨host_new, out', dg, q', hwrap, hlen, hdrop, hnow_new, rfl, rfl, rfl, rfl,
     hpmtu, hfailed, hpos, hInv', ?_⟩
   rcases hreb_branch with ⟨hsame, hpf⟩ |

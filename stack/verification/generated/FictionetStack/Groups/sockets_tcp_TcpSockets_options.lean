@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_Settings_NEW
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.time_mul_u64
+public import FictionetStack.Groups.sockets_tcp_duration_or_none
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

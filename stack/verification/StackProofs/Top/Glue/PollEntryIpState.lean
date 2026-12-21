@@ -25,7 +25,7 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ctor q₀)
     (Whole.HostStep hosts ipChoices) log q
-  host : hosts.now q.six = hostOf cfg v4 v6 g4 g6
+  host : hosts.now q = hostOf cfg v4 v6 g4 g6
   inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
   kept : Kept (Whole.whole hosts ipChoices) ipControlReading log calls
@@ -72,7 +72,7 @@ theorem set {s after : Stack R MB} {active : Bool}
     unfold Ip.set_acquiring4 at h
     cases m : s.link.medium <;> cases active <;> simp only [m, Bool.false_eq_true, ↓reduceIte] at h <;>
       rw [← Library.ok_inj h]
-  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig])
+  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
   rw [← next]
   refine ⟨runs, host, post.inv, ?_, kept, ?_, ?_⟩
   · rw [next]

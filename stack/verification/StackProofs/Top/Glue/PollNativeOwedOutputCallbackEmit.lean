@@ -135,7 +135,7 @@ theorem ipNativeUnifiedAt_owed_emit
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
         unified_forall₂_snoc related.kept.down hdown
-  have hInvUni' : IpNativeUnifiedInv (times := state.times) c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   have first : state.q.owed = frame :: state.q.owed.tail := by
@@ -143,13 +143,13 @@ theorem ipNativeUnifiedAt_owed_emit
     change state.q.owed = frame :: rest at queue
     rw [queue]; rfl
   have left : after.q.owed = state.q.owed.tail := by
-    obtain ⟨⟨_, ⟨_, _, aged⟩, stateEq⟩, _⟩ := stepAgeSh
+    obtain ⟨⟨_, _, ⟨_, _, aged⟩, stateEq⟩, _⟩ := stepAgeSh
     change afterSh.q.owed = _
     rw [stateEq, aged]
     rfl
   refine ⟨frame, state.q.owed.tail, s', out', keep4, keep6, after, first, ran, sized.trans length, hdown,
     ?_, left, hAt, ?_⟩
-  · obtain ⟨⟨_, _, stateEq⟩, _⟩ := stepAgeSh
+  · obtain ⟨⟨_, _, _, stateEq⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
@@ -159,7 +159,7 @@ theorem ipNativeUnifiedAt_owed_emit
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
       routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
       runs := hRuns
-      inv := by show IpNativeUnifiedInv (times := afterSh.times) c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
+      inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
                 rw [hShape]; exact hInvUni'
       noStale4 := related.noStale4.imp id (fun hns e hm hv4 => hns e (hRoutesSh' ▸ hm) hv4)
       clean6 := related.clean6.of_same_routes hRoutesSh'

@@ -87,10 +87,11 @@ theorem IpEvolvedAt.snoc_routed
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 lookupNow (some gw.bv))
     (hR6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 lookupNow (some gw.bv))
-    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q') :
+    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q')
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.routed ev lookupNow sg4 sg6]) { st with q := q' } :=
-  .snoc atSt.runs ⟨hNr, hTime, by rw [atSt.routes4Eq]; exact hR4, by rw [atSt.routes6Eq]; exact hR6,
+  .snoc atSt.runs ⟨quiet, hNr, hTime, by rw [atSt.routes4Eq]; exact hR4, by rw [atSt.routes6Eq]; exact hR6,
     q', by rw [atSt.hostConfig_eq]; exact hStep, rfl⟩
 
 /-- Append an arbitrary event suffix `es` and call suffix `xs` to `Kept`,
@@ -160,11 +161,12 @@ theorem close_evolved_at_clock
     obtain ⟨k4, k6, qa, hAgeStep, hInvQa, hShape⟩ := hInv'.age_step s'.host.now.val hInv'.agedLe (le_refl _)
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hHostCfg' : st'.hostConfig c₀ = hostOf c' e4' e6' st'.groups4 st'.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hE4']; exact hostsOfConfig_now hCfgBase' hInv'.six
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hE4']
+      exact hostsOfConfig_now hCfgBase' hInv'.six hInv'.loopback hInv'.timeout4
     have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hRuns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hRuns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hHostCfg']; exact hAgeStep), rfl⟩
     have hRunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
@@ -202,11 +204,12 @@ theorem ipEvolvedRuns_hostConfig_det
     {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
-  have same := ipEvolvedRuns_det h1 h2
-  obtain ⟨_, p4, p6, _, _, pt⟩ := ipEvolvedRuns_settings h1
-  obtain ⟨_, r4, r6, _, _, rt⟩ := ipEvolvedRuns_settings h2
+  have same := ipEvolvedRuns_det_all h1 h2
+  obtain ⟨_, p4, p6, pt⟩ := ipEvolvedRuns_settings h1
+  obtain ⟨_, r4, r6, rt⟩ := ipEvolvedRuns_settings h2
   simp [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,
-    pt.trans rt.symm, p4.trans r4.symm, p6.trans r6.symm, same.1, same.2.1, same.2.2.2.2.2.2]
+    pt.trans rt.symm, p4.trans r4.symm, p6.trans r6.symm, same.1, same.2.1, same.2.2.2.2.2.2.1,
+    same.2.2.2.2.2.2.2.1, same.2.2.2.2.2.2.2.2]
 
 /-- Control-only witness on `ipEvolvedRfc`: since `IpEvolvedRuns` is deterministic,
 proving `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the current state proves
@@ -230,7 +233,7 @@ theorem runs_normal_of_whole
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig)
+    (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
     Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
   induction hRuns with
@@ -238,16 +241,22 @@ theorem runs_normal_of_whole
   | snoc hpre hstep ih =>
     rename_i es q1 q2 e
     have hnr_pre : ∀ ev ∈ es, ¬ ev.Reconfig := fun ev hm => hNr ev (List.mem_append_left _ hm)
+    have hns_pre : ∀ ev ∈ es, ¬ ev.SetsHost := fun ev hm => hNs ev (List.mem_append_left _ hm)
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
     rw [List.map_append, List.map_singleton]
-    refine .snoc (ih hnr_pre) ⟨q2, (Whole.hostStep_iff hnr_e).2 ?_, rfl⟩
+    refine .snoc (ih hnr_pre hns_pre) ⟨(hNs e (List.mem_append_right _ (List.mem_singleton_self _))), q2, (Whole.hostStep_iff hnr_e).2 ?_, rfl⟩
     have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have h6 : q1.six = st.q.six := by
-        clear hNr ih hstep hnr_e hnr_pre
+      have h6 : q1.six = st.q.six ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
+        clear hNr hNs ih hstep hnr_e hnr_pre
         induction hpre with
-        | nil h0 => subst h0; rfl
-        | snoc _ hst' ih' => exact (Whole.step_six hst').trans ih'
-      simpa only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, h6] using hHostCfg
+        | nil h0 => subst h0; exact ⟨rfl, rfl⟩
+        | @snoc _ _ _ e' _ hst' ih' =>
+          obtain ⟨six, now⟩ := ih' (fun ev hm => hns_pre ev (List.mem_append_left _ hm))
+          exact ⟨(Whole.step_six hst').trans six, (Whole.step_now hst'
+            (hns_pre e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
+      have same : ({ st with q := q1 } : IpEvolvedState).hosts c₀ = st.hosts c₀ := by
+        simp only [IpEvolvedState.hosts, h6.1]
+      rw [IpEvolvedState.hostConfig, same, h6.2]; exact hHostCfg
     change Whole.Step ({ st with q := q1 }.hostConfig c₀) ipChoices q1 e q2
     rw [hhc]; exact hstep
 
@@ -282,11 +291,11 @@ theorem hostConfigWithStatic_v4_eq
     simp [hostOf, RfcFormIpReading.ipHostOf, hostConfigWithStatic, hne]
 
 /-- Build an `IpEvolvedInv` from a `HostSameCore` update (`icmp`, `limit` only). -/
-theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
+theorem ipEvolvedInv_of_hostSameCore
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q q' : Whole.State}
-    (h : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -301,7 +310,7 @@ theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
     (howedWire' : ∀ f ∈ q'.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
     (hlim' : LimitInv h'.limit q'.errors6)
     (hlimNow' : h'.limit.last.val ≤ h'.now.val) :
-    IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q' := by
+    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' := by
   have hnow := hcore.now; have hcfg := hcore.config
   have hv4 := hcore.v4; have hv4l := hcore.v4_len
   have hv6 := hcore.v6; have hv6l := hcore.v6_len
@@ -344,8 +353,10 @@ theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
         simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hqLm6]; exact h.pmax.mtu6_floor
       mtu6_le := by
         simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hqLm6]; exact h.pmax.mtu6_le }
-  exact {
-    memLaws := h.memLaws, within := h.within, stored := hcfg.trans h.stored, cfgOk := h.cfgOk
+  exact { h with
+    cfgEq := hcfg.trans h.cfgEq
+    loopback := by rw [hq_rest]; exact h.loopback
+    timeout4 := by rw [hq_rest]; exact h.timeout4
     pmax := hpmax'
     addr4 := by simpa only [hv4, hv4l] using h.addr4
     addr6 := by simpa only [hv6, hv6l] using h.addr6
@@ -358,7 +369,7 @@ theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
     redirGateway := by simpa only [hredS, hredG] using h.redirGateway
     routeCache := ⟨by simpa only [hl4] using h.routeCache.last4_empty,
       by simpa only [hl6, hl6u, hnow] using h.routeCache.last6_valid⟩
-    slots := by rw [hqReasm]; exact h.slots
+    reasm := by rw [hqReasm]; exact h.reasm
     owed := howes'
     icmpCountHalf := by rw [hcnt']; exact h.icmpCountHalf
     icmpSizeMtu := by rw [hsz']; exact h.icmpSizeMtu
@@ -376,11 +387,9 @@ theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
     routes4Take := by show h'.routes4.val.take h'.routes4_len.val = r4; rw [hr4, hr4l]; exact h.routes4Take
     routes6Len := by rw [hr6l]; exact h.routes6Len
     routes6Take := by show h'.routes6.val.take h'.routes6_len.val = r6; rw [hr6, hr6l]; exact h.routes6Take
-    expiry6Min := h.expiry6Min, expiry4Min := h.expiry4Min
     agedLe := by rw [hqAged, hnow]; exact h.agedLe
     slotsFrozen := by rw [hqSlots]; exact h.slotsFrozen
     ringFrozen := by rw [hqRing, hcnt']; exact h.ringFrozen
-    dataRoom := h.dataRoom
     reassemblyData4 := by rw [hqData4]; exact h.reassemblyData4
     sound := by rw [hqReasm]; exact h.sound
     v4Live := by rw [hqReasm]; exact h.v4Live
@@ -398,8 +407,7 @@ theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
     acquiring4 := by rw [hqAcq4, hacq]; exact h.acquiring4
     sixLen := by rw [hsix]; exact h.sixLen
     six := by rw [hqSix]; change ConfiguredSix h'.six e6 c.gateway6 (min 4 h'.address_limits.2.val) q.six; rw [hsix, hcore.address_limits]; exact h.six
-    sixValid := by rw [hsix]; exact h.sixValid
-    holdNone := h.holdNone }
+    sixValid := by rw [hsix]; exact h.sixValid }
 
 theorem IpEvolvedInv.reasm_merged
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -411,27 +419,26 @@ theorem IpEvolvedInv.reasm_merged
         FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
       (∀ a, destined4 (hostOf c e4 e6 g4 g6) a = true → destined4 mCfg a = true) ∧
       ReasmInv (StackEffect.Tx.ipMem R MB) mCfg s.reasm q.reasm := by
-  obtain ⟨rCfg, hTo, hR⟩ := hinv.reasm
+  obtain ⟨rCfg, hR⟩ := hinv.reasm
   let mCfg := mergeReasmCfg rCfg (hostOf c e4 e6 g4 g6)
   refine ⟨mCfg, mergeReasmCfg_timeout rCfg _, destined4_mergeReasmCfg_right rCfg _, ?_⟩
   exact reasmInv_weaken_cfg
-    (fun k => (hTo k).trans (mergeReasmCfg_timeout rCfg _ k).symm)
     (destined4_mergeReasmCfg_left rCfg _) hR
 
 /-- Native `Host.set_now` on `IpEvolvedInv` at any call time: the clock becomes the later of
 itself and the call's time, expired cache entries are dropped (preserving `IpConfiguredRouteCache`),
 and all other fields are left untouched. `last6` stays fresh when the clock was not ahead of the call
 or was fresh before. -/
-theorem IpEvolvedInv.with_set_now_later {times : IpTimes}
+theorem IpEvolvedInv.with_set_now_later
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
       Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
       h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
       (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
-      IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
   obtain ⟨moved, pick⟩ : ∃ moved : U64,
       (if callNow now > s.host.now then (ok (callNow now) : Result U64) else ok s.host.now) = ok moved := by
@@ -492,17 +499,17 @@ theorem IpEvolvedInv.with_set_now_later {times : IpTimes}
     routeCache := hrc' }⟩
 
 /-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
-theorem IpEvolvedInv.with_set_now {times : IpTimes}
+theorem IpEvolvedInv.with_set_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (hle : s.host.now.val ≤ (callNow now).val) :
     ∃ h',
       Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
       h'.now = callNow now ∧ h'.limit = s.host.limit ∧
       Last6Fresh r6 { s with host := h' } ∧
-      IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   obtain ⟨h', hrun, hnow, hlim, hfresh, hinv'⟩ := hinv.with_set_now_later now
   exact ⟨h', hrun, UScalar.eq_of_val_eq (by rw [hnow]; omega), hlim, hfresh (Or.inl hle), hinv'⟩
 

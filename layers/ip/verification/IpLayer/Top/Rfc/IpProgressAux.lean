@@ -214,7 +214,7 @@ private theorem pull_cannot_take
 theorem ip_progress_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
-    {ct : Whole.State → Prop} (hto_half0 : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    {ct : Whole.State → Prop} :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
     let r := Whole.whole H ipChoices
     let Rel := IpRelHosts mem H c₀ e4 g4 g6 ct
@@ -263,8 +263,7 @@ theorem ip_progress_aux
     intro s l h now s' s'' w hrel hprep heldPull hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
     obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-    have hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2 := by
-      unfold GatewayOf at hc; rw [hc]; exact hto_half0
+    have hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2 := hrq.inv.timeoutHalf
     clear hc
     have hrunC := hrq.runs
     have hrun := hrq.runsInit
@@ -333,6 +332,7 @@ theorem ip_progress_aux
       omega
     obtain ⟨hrun1C, -⟩ := runs_append_steps hrunC hrq.host hruns1
       (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1)
+      (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
     have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
@@ -343,20 +343,15 @@ theorem ip_progress_aux
         rw [latest_all_some r (e0 :: rest) (max (min now.val (U64.max - 1)) s.host.now.val)
           (fun e he => (hio1 e (by rw [hes]; exact he)).2.2.2.2) (List.cons_ne_nil _ _)]
         simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]; omega
-    have hdl_lt : ∀ kr ∈ q1.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max := by
+    have hdl_lt : ∀ kr ∈ q1.reasm, kr.2.deadline < U64.max := by
       intro kr hkr
       have hfirst_le : kr.2.first ≤ r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) :=
         runs_reasm_first_le_latest H ipChoices hrun1 kr hkr
-      have hto_le : timeout (hostOf c e4 e6 g4 g6) kr.1 ≤ U64.max / 2 := by
-        cases kr.1 with
-        | v4 _ _ _ _ =>
-          simp only [timeout, hostOf, RfcFormIpReading.ipHostOf]
-          have h2 : 1 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
-          omega
-        | v6 _ _ _ =>
-          simp only [timeout]
-          have h60k : 60000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
-          exact h60k
+      obtain ⟨ss, bs, hsl⟩ := hinv1.reasm.wf.memSlices
+      obtain ⟨_, _, hqr_act⟩ := hinv1.reasm.matchSlices ss bs hsl.slots_ref hsl.memory_ref
+      obtain ⟨i, hslot⟩ := hqr_act kr.1 kr.2 hkr
+      have hto_eq := hslot.slot_matches.timeoutEq
+      have hto_le := hslot.slot_matches.timeoutHalf
       omega
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s' q1 w hinv1 hinv6_1 (hinv1.unfinished hrun1)
     have hid3 := P.post.id_weight_le
@@ -372,10 +367,6 @@ theorem ip_progress_aux
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
     by_cases due : IpEffect.identificationWake s'.host.ident4_wake ≤ w.val
     · have bound := hinv1.ident4Deadline
-      have mdlBound : (hostOf c e4 e6 g4 g6).mdl ≤ U64.max / 2 := by
-        change max 120000 (max 1 c.reassembly_timeout_ms.val) ≤ U64.max / 2
-        have : 120000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
-        omega
       have raw : s'.host.ident4_wake.val < U64.max := by omega
       have real : identificationDue s'.host (callNow w) := by
         unfold identificationDue

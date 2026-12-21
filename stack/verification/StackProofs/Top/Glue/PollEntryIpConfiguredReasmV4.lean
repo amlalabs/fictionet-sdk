@@ -49,38 +49,22 @@ theorem IpConfiguredInv.with_reasm_filter
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k, timeout reasmCfg k = timeout (hostOf c e4 e6 g4 g6) k)
     {r1 : IpReasmR4 R MB} {k : FictionetSpec.Ip.Host.Key}
     (hr1 : ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg r1
       (q.reasm.filter (fun e => decide (e.1 ≠ k))))
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = r1.count) :
     IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 }
-      { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6
-  groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway; last6 := hinv.last6
-  reasm := ⟨reasmCfg, hto, hr1⟩
-  owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
-  icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire; owedOk6 := hinv.owedOk6
-  limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
-  paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
-  ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  anyIpOff := hinv.anyIpOff
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
-  routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
-  expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
-  slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-  ringFrozen := hinv.ringFrozen
-  dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
-  reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
-  sound := fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1
-  v4Live := fun s0 d0 p0 i0 r0 hm => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm).1
-  pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4; acquiring4 := hinv.acquiring4
-  sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid; holdNone := hhold
+      { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    reasm := ⟨reasmCfg, hr1⟩
+    slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
+    sound := fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1
+    v4Live := fun s0 d0 p0 i0 r0 hm => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm).1
+    holdNone := hhold }
 
 private theorem end_bind_r4 {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
@@ -127,7 +111,6 @@ theorem end_slot4_configured
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k, timeout reasmCfg k = timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg s.reasm q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -184,7 +167,7 @@ theorem end_slot4_configured
     have hgath : sl.phase = .Gathering := by cases hp : sl.phase <;> simp [b1, hp] at hb1_t ⊢
     obtain ⟨h1, owe, hto_post⟩ := v4_timed_out_configured hinv_eff hreasm atIdx eff hat ss bs hss hbs hvl hgath
       (by scalar_tac) hv4 k r_ent hmatch
-    have hinv1 := hto_post.inv.with_reasm_filter hto hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
+    have hinv1 := hto_post.inv.with_reasm_filter hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
     refine ⟨h1, r1, owe, ?_, hinv1, hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq,
       by rw [hto_post.same_non_icmp], by rw [hto_post.same_non_icmp], by rw [hto_post.same_non_icmp],
       hslices, ?_⟩
@@ -204,7 +187,7 @@ theorem end_slot4_configured
     have hinv1 : IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { q with owed := q.owed ++ [], reasm := qr' } := by
       simpa only [List.append_nil] using
-        hinv_eff.with_reasm_filter hto hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
+        hinv_eff.with_reasm_filter hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
     refine ⟨h1, r1, [], ?_, hinv1, hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq,
       rfl, rfl, rfl, hslices, Or.inl rfl⟩
     unfold Ip.end_slot
@@ -230,7 +213,7 @@ structure ExpireKey4ConfiguredPost
   limit_last : s1.host.limit.last = s.host.limit.last
   sent4 : q0.sent4 = q.sent4
   errors6 : q0.errors6 = q.errors6
-  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
   other_kept : ∀ e ∈ q.reasm, e.1 ≠ keyOf key → e ∈ q0.reasm
 
@@ -246,7 +229,7 @@ theorem expire_key4_configured
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q0, ExpireKey4ConfiguredPost c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 := by
   let mem := StackEffect.Tx.ipMem R MB
-  obtain ⟨reasmCfg, hto, hreasm⟩ := hinv.reasm
+  obtain ⟨reasmCfg, hreasm⟩ := hinv.reasm
   obtain ⟨ss, bs, idx, hfind⟩ := reasm_find_spec mem reasmCfg s.reasm q.reasm key hreasm hcanon
   by_cases hlt : idx.val < s.reasm.count.val
   · obtain ⟨hvl, r_ent, hact, hkey, hmemq, hmatch⟩ := hfind.found hlt
@@ -269,7 +252,6 @@ theorem expire_key4_configured
         subst hq_eq
         have h1 := hmatch.firstEq
         have h2 := hmatch.timeoutEq
-        rw [hto (keyOf key)] at h2
         have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
           fun h => hnot ⟨hact, h⟩
         omega
@@ -279,7 +261,7 @@ theorem expire_key4_configured
       have hmatch' : SlotMatches reasmCfg s.reasm.data_max.val bs idx.val (ss.val[idx.val]'hvl')
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by
         simpa [hkey] using hmatch
-      obtain ⟨h1, r1, owe, hend⟩ := end_slot4_configured hinv hto hreasm idx eff heff_ge heff_lt hlt
+      obtain ⟨h1, r1, owe, hend⟩ := end_slot4_configured hinv hreasm idx eff heff_ge heff_lt hlt
         ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent hmatch'
       let qr' := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[idx.val]'hvl').key))
       refine ⟨{ s with host := h1, reasm := r1 }, { q with owed := q.owed ++ owe, reasm := qr' },

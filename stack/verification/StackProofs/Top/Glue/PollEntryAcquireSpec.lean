@@ -260,7 +260,7 @@ theorem ipControlRel_acquireStep (R MB : Usize) (hosts : Whole.Hosts)
     have h := post.set_eq
     unfold Ip.set_acquiring4 at h
     split at h <;> rw [← Library.ok_inj h]
-  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig])
+  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
   have kept : Kept (Whole.whole hosts ipChoices) ipControlReading
       (log ++ [Whole.Ev.setAcquiring4 enabled]) (calls ++ [.above (.call (.acquiring enabled))]) := by
     refine ⟨⟨q', runs_start_imp (fun _ h => h.1) runs⟩, ?_, ?_, ?_, ?_⟩

@@ -73,8 +73,9 @@ variable {before next : Stack R MB}
 theorem setLoopback {on : Bool} (run : Stack.set_loopback before on = ok next) :
     IpCallKeeps (.setLoopback on) before.last_now before.ip next.ip := .of (checks := []) rfl (IpOwedKept.loopback trivial rfl rfl run)
 
-theorem setReassembly {time : U64} (run : Stack.set_reassembly_timeout_ms before time = ok next) :
-    IpCallKeeps (.setReassembly time) before.last_now before.ip next.ip := .of (checks := []) rfl (IpOwedKept.reassembly_timeout trivial rfl rfl run)
+theorem setReassembly {timeout : time.Duration} {accepted : Bool}
+    (run : Stack.set_reassembly_timeout before timeout = ok (accepted, next)) :
+    IpCallKeeps (.setReassembly (StackEffect.millis timeout) accepted) before.last_now before.ip next.ip := .of (checks := []) rfl (IpOwedKept.reassembly_timeout trivial rfl rfl run)
 
 theorem join4 {group : U32} {joined : Bool} (run : Stack.join_group4 before group = ok (joined, next)) :
     IpCallKeeps (.join4 group joined) before.last_now before.ip next.ip := .of (checks := []) rfl (IpOwedKept.join4 rfl rfl run)

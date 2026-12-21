@@ -43,7 +43,7 @@ theorem recv6_nothing {cfg : HostConfig} {p : Bytes} {group : Bool}
 
 /-- A packet the wider host does not accept is dropped, and neither it nor the configured host takes
 a step but the receipt. -/
-theorem native_v6_arrive_not_accepted {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_not_accepted (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool)
     (foreign : ¬ Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
     v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (.Done, s) ∧
@@ -87,7 +87,7 @@ theorem native_v6_arrive_not_accepted {times : IpTimes} (inv : IpNativeEvolvedIn
 
 /-- A packet the wider host accepts that has no next header, an IPsec header, or too many octets is
 dropped, as one receipt of that host. -/
-theorem native_v6_arrive_no_delivery {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool) (header : fictionet_proto_ip.ipv6.Packet)
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))

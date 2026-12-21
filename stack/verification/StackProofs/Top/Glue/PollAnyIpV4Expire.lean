@@ -21,17 +21,17 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState} {times : IpTimes}
+  {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState}
 
 /-- The stack takes in for a datagram what the state of the relation does at its clock. -/
-theorem takenFor4_state (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem takenFor4_state (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip)
     (addresses : st.addrs4 = e4) (routes : st.routes4 = r4) (p : List UInt8) :
-    takenFor4 s.host p = st.takenFor4 c₀ s.host.now p := by
+    takenFor4 s.host p = st.takenFor4 s.host.now p := by
   obtain ⟨_, config, held, listed⟩ := inv.reading
-  have loop : (ipAdmissionView s.host).config.loopback = c₀.loopback := by
+  have loop : (ipAdmissionView s.host).config.loopback = st.q.loopback := by
     have reject := congrArg HostConfig.rejectOwnSource4 host
-    change (!c₀.loopback) = (!c.loopback) at reject
+    change (!st.q.loopback) = (!c.loopback) at reject
     rw [config]; exact (Bool.not_inj reject).symm
   have holds (a : U32) : (ipAdmissionView s.host).holds4 a = st.holds4 a := by
     unfold IpAdmissionView.holds4 IpEvolvedState.holds4; rw [held, addresses]
@@ -43,7 +43,7 @@ theorem takenFor4_state (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 
 
 /-- The first hop of a frame the stack sends for a datagram whose destination it takes in: from that
 address, or from one it holds. -/
-theorem takenFor4_firstHop (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem takenFor4_firstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {p : List UInt8} {d from_ to_ : U32} {tos : U8}
     {hop : List UInt8}
     (named : (takenFor4 s.host p).v4 = some d) (asked : to_ = wireSource4 p)
@@ -62,12 +62,12 @@ theorem takenFor4_firstHop (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 
     (by
       rw [config, held, listed]
       exact (firstHop4_congr (cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 to_ s.host.now) none)
-        (cfg' := hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := times.stored } e4 e6 g4 g6)
+        (cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6)
           (selectRoute4 r4 to_ s.host.now) none) rfl rfl rfl).trans (plain from_ _)))
   rw [config, held, listed] at first
   -- no first hop reads the reassembly timeout
   replace first := (firstHop4_congr
-    (cfg := hostConfigTaking (hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := times.stored } e4 e6 g4 g6)
+    (cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
       (selectRoute4 r4 to_ s.host.now) none) ((ipAdmissionView s.host).takenFrom4 from_ to_))
     (cfg' := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
     (selectRoute4 r4 to_ s.host.now) none) ((ipAdmissionView s.host).takenFrom4 from_ to_)) rfl rfl rfl).trans first
@@ -120,7 +120,7 @@ theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List 
 
 /-- Where the stack has no next hop, neither from the address it takes in nor from one it holds, no
 error about the datagram is valid. -/
-theorem taken_no_expire4_reply (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+theorem taken_no_expire4_reply (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {z : Zero} {dstU srcU : U32}
     (named : (takenFor4 s.host z.invoking).v4 = some dstU) (sourceIs : srcU = wireSource4 z.invoking)
     (none_ : ∀ from_, from_ = dstU ∨ (ipAdmissionView s.host).holds4 from_ = true →
@@ -154,7 +154,7 @@ takes in at its clock, is valid at the host with that address, and goes to its f
 theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     {f : StackBoundary.Frame} {out : Ipv4Datagram} {quote : Slice U8}
     (mtu : c.mtu = c₀.mtu)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (named : (takenFor4 s.host z.invoking).v4 = some dstU)
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host z.invoking) z.invoking .unicast)

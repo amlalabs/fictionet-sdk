@@ -34,6 +34,7 @@ use std::{vec, vec::Vec};
 
 use crate::{
     IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
+    time::Duration,
 };
 
 struct Streams;
@@ -597,4 +598,32 @@ fn joined_ethernet_udp_refusal_reports_transport_capacity() {
         joined_udp_size_refusal(udp_before_pull_after_mtu_notice()),
         Some(SendRefusal::TooLarge(1240)),
     );
+}
+
+/// The stack stores the whole milliseconds of the timeout it is given and
+/// keeps the one it has when that is zero, the one timeout IP refuses that a
+/// duration can give.
+#[test]
+fn reassembly_timeouts_ip_refuses_are_refused() {
+    let mut w = World::new(LinkMedium::Ip, 1500);
+    let rows = [
+        (Duration::ZERO, None),
+        (Duration::from_micros(1), None),
+        (Duration::from_micros(999), None),
+        (Duration::from_micros(1000), Some(1)),
+        (Duration::from_micros(1500), Some(1)),
+        (Duration::from_secs(60), Some(60_000)),
+        (Duration::from_micros(u64::MAX), Some(u64::MAX / 1000)),
+        (Duration::MAX, Some(u64::MAX / 1000)),
+    ];
+    for (timeout, stored) in rows {
+        assert!(w.a.stack.set_reassembly_timeout(Duration::from_secs(7)));
+        let answer = w.a.stack.set_reassembly_timeout(timeout);
+        assert_eq!(answer, stored.is_some(), "{timeout:?}");
+        assert_eq!(
+            w.a.stack.reassembly_timeout(),
+            Duration::from_millis(stored.unwrap_or(7000)),
+            "{timeout:?}"
+        );
+    }
 }

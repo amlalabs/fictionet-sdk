@@ -32,7 +32,6 @@ theorem IpNativeEvolvedInv.with_reasm_filter4
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    (hto : ∀ k, timeout reasmCfg k = timeout (hostOf c e4 e6 g4 g6) k)
     {r1 : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -43,7 +42,7 @@ theorem IpNativeEvolvedInv.with_reasm_filter4
     (hhold : r1.holding = r1.count) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } :=
-  hinv.with_reasm_eq r1 (q.reasm.filter (fun e => decide (e.1 ≠ k))) (fun k _ _ => hto k) hr1 hcnt hdm
+  hinv.with_reasm_eq r1 (q.reasm.filter (fun e => decide (e.1 ≠ k))) hr1 hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
     (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
     (fun s0 d0 p0 i0 r0 hm => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm).1)

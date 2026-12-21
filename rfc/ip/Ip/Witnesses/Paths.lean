@@ -1,4 +1,5 @@
 import Ip.Witnesses.Fixtures
+import Ip.Facts.IdentificationUnique
 
 section
 
@@ -53,7 +54,7 @@ open FictionetSpec.Ip.Witness
 datagrams within the same MDL satisfies `Ipv4IdentificationUnique`. -/
 theorem rfc6864_pos_atomic_repeat_id0_unique :
     Ipv4IdentificationUnique 120000 [(0, atomicZeroId), (1, atomicZeroId)] := by
-  refine ⟨by decide, ?_⟩
+  refine Ipv4IdentificationUnique.iff_pairs.mpr ⟨by decide, ?_⟩
   intro i j t1 t2 d1 d2 _ hi hj hna1 _ _ _
   have hmem1 : (t1, d1) ∈ [(0, atomicZeroId), (1, atomicZeroId)] := List.mem_of_getElem? hi
   simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hmem1

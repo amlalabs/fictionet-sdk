@@ -41,51 +41,32 @@ private theorem exp_bind {α β : Type} {x : Result α} {a : α} {f : α → Res
 
 /-- Update `s.reasm` and `q.reasm` inside `IpEvolvedInv` when `count`, `data_max`,
 and `holding` are preserved and every surviving entry keeps `sound` and `v4Live`. -/
-theorem IpEvolvedInv.with_reasm_eq {times : IpTimes}
+theorem IpEvolvedInv.with_reasm_eq
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    {rCfg : HostConfig} {life : Key → Nat}
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    {rCfg : HostConfig}
     (r1 : IpReasmV6X R MB) (qr1 : List (Key × Reassembly))
-    (hto : ∀ k r, (k, r) ∈ qr1 → life k = times.life k r.first)
-    (hrinv : ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) rCfg r1 qr1)
+    (hrinv : ReasmInv (StackEffect.Tx.ipMem R MB) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
     (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
-    IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } where
-  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6
-  groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway
-  routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-  slots := ⟨rCfg, life, hto, hrinv⟩
-  owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
-  icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire; limit := hinv.limit; limit4 := hinv.limit4
-  limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
-  paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
-  ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
-  routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
-  expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
-  slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
-  ringFrozen := hinv.ringFrozen
-  dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
-  reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
-  sound := hsound; v4Live := hv4; pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4
-  acquiring4 := hinv.acquiring4; sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid
-  holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone
+    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
+    reasm := ⟨rCfg, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
+    dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
+    reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
+    sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 
 /-- Postcondition of `v6.timed_out` on `IpEvolvedInv` with arbitrary live static routes `r6`. -/
 structure V6TimedOutEvolvedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize) (now : U64)
-    (k : Key) (h' : IpHostV6X R MB) (owe : Option StackBoundary.Frame) (sg6 : Option U128)
-    (times : IpTimes := .steady c) : Prop where
+    (k : Key) (h' : IpHostV6X R MB) (owe : Option StackBoundary.Frame) (sg6 : Option U128) : Prop where
   timed_out_ok : v6.timed_out (StackEffect.Tx.ipMem R MB) s.host s.reasm atIdx now = ok h'
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 now.val (some gw.bv)
@@ -94,7 +75,7 @@ structure V6TimedOutEvolvedPost
         { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k))
           errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' }
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' }
         { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
   core : HostSameCore s.host h'
   routes4 : h'.routes4 = s.host.routes4
@@ -104,11 +85,11 @@ structure V6TimedOutEvolvedPost
   owe_size : ∀ f, owe = some f → f.bytes.length ≤ 1280
 
 /-- Native `v6.timed_out` on `IpEvolvedInv` with arbitrary live static routes `r4`/`r6`. -/
-theorem v6_timed_out_evolved {times : IpTimes}
+theorem v6_timed_out_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (atIdx : Usize) (now : U64) (hnow_eq : now.val = s.host.now.val)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -119,13 +100,13 @@ theorem v6_timed_out_evolved {times : IpTimes}
     (hhead_pos : 0 < (ss.val[atIdx.val]'hvl).head.val)
     (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (k : Key) (r : Reassembly) (hmem : (k, r) ∈ q.reasm)
-    {rCfg : HostConfig} {life : Key → Nat}
-    (hreasm : ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) rCfg s.reasm q.reasm)
-    (hmatch : SlotMatches (life := life) rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
-    (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
+    {rCfg : HostConfig}
+    (hreasm : ReasmInv (StackEffect.Tx.ipMem R MB) rCfg s.reasm q.reasm)
+    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
+    (hexp : r.deadline ≤ now.val)
     (hunf : ¬ ∃ n z, Finished r n z)
     (stored : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z) :
-    ∃ h' owe sg6, V6TimedOutEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q atIdx now k h' owe sg6 := by
+    ∃ h' owe sg6, V6TimedOutEvolvedPost c e4 e6 r4 r6 g4 g6 s q atIdx now k h' owe sg6 := by
   let mem := StackEffect.Tx.ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨hvl', hslot⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
@@ -245,7 +226,7 @@ theorem v6_timed_out_evolved {times : IpTimes}
       (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count)
       (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6),
-      ∃ h'_ owe sg6, V6TimedOutEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q atIdx now k h'_ owe sg6 := by
+      ∃ h'_ owe sg6, V6TimedOutEvolvedPost c e4 e6 r4 r6 g4 g6 s q atIdx now k h'_ owe sg6 := by
     intro h' hrun hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim'
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
     have hinv' := ipEvolvedInv_of_hostSameCore hinv h' hcore' hr4' hr6' hl6u' rfl
@@ -265,7 +246,7 @@ theorem v6_timed_out_evolved {times : IpTimes}
   have hcall_report : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ →
       v6.timed_out mem s.host s.reasm atIdx now =
         v6.report mem s.host now sl.cast (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail]) rep →
-      ∃ h' owe sg6, V6TimedOutEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q atIdx now k h' owe sg6 := by
+      ∃ h' owe sg6, V6TimedOutEvolvedPost c e4 e6 r4 r6 g4 g6 s q atIdx now k h' owe sg6 := by
     intro hncar hto_eq
     obtain ⟨h', owe, hrep_ok, hcore', hr4', hr6', hl6u', hlast, howes', hcnt', hsz', hlim', hroute, hpost⟩ :=
       v6_report_evolved_3 s q now sl.cast hinv hmono inv (Array.to_slice sl.zero_quote) tail
@@ -341,7 +322,7 @@ theorem v6_timed_out_evolved {times : IpTimes}
         refine ⟨r, hmem, hk_v6, ?_, hunf,
           ⟨z, some (f.bytes, x), f.bytes, x, hz, hr_nab, hrep_for, rfl, rfl, by rw [hftos, hftc]⟩,
           by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩
-        rw [hcfg_eq, hostConfigWithStatic_timeout]; exact hexp
+        exact hexp
       exact ⟨h', some f, sg6,
         { timed_out_ok := hrep_ok
           route_ok := fun gw hgw => ⟨_, by rw [hnow_eq]; exact (hroute gw hgw).2⟩
@@ -444,8 +425,7 @@ structure EndSlot6EvolvedPost
     (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize) (eff : U64)
     (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
     (h1 : IpHostV6X R MB) (r1 : IpReasmV6X R MB)
-    (owe : Option StackBoundary.Frame) (sg6 : Option U128)
-    (times : IpTimes := .steady c) : Prop where
+    (owe : Option StackBoundary.Frame) (sg6 : Option U128) : Prop where
   end_slot_ok : Ip.end_slot (StackEffect.Tx.ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 eff.val (some gw.bv)
@@ -454,7 +434,7 @@ structure EndSlot6EvolvedPost
         { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
@@ -471,11 +451,11 @@ structure EndSlot6EvolvedPost
         ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }
 
 /-- Native `Ip.end_slot` on an expired IPv6 slot in `IpEvolvedInv`. -/
-theorem end_slot6_evolved {times : IpTimes}
+theorem end_slot6_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -486,20 +466,19 @@ theorem end_slot6_evolved {times : IpTimes}
     (hsl_act : (ss.val[atIdx.val]'hvl).phase.isActive = true)
     (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
     (r_ent : Reassembly) (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
-    {rCfg : HostConfig} {life : Key → Nat}
-    (hto : times.Reads life q.reasm)
-    (hreasm : ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) rCfg s.reasm q.reasm)
-    (hmatch : SlotMatches (life := life) rCfg s.reasm.data_max.val bs atIdx.val
+    {rCfg : HostConfig}
+    (hreasm : ReasmInv (StackEffect.Tx.ipMem R MB) rCfg s.reasm q.reasm)
+    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val) :
-    ∃ h1 r1 owe sg6, EndSlot6EvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe sg6 := by
+    (hexp_rfc : r_ent.deadline ≤ eff.val) :
+    ∃ h1 r1 owe sg6, EndSlot6EvolvedPost c e4 e6 r4 r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe sg6 := by
   let mem := StackEffect.Tx.ipMem R MB
   let sl := ss.val[atIdx.val]'hvl; let k := keyOf sl.key
   let qr' := q.reasm.filter (fun p => decide (p.1 ≠ k))
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl; rw [hsl_slot_eq] at hslot_ok
-  have hinv_eff : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff } } q :=
+  have hinv_eff : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff } } q :=
     hinv.with_now heff_ge heff_lt
   obtain ⟨ss0, bs0, hsl0⟩ := hreasm.wf.memSlices
   have hss0 := hsl0.slots_ref; have hbs0 := hsl0.memory_ref
@@ -531,10 +510,10 @@ theorem end_slot6_evolved {times : IpTimes}
       | .Free => ok false | .Gathering => ok true | .Abandoned => ok false | .Held => ok false) = ok b1 := by
     dsimp only [b1]; cases sl.phase <;> rfl
   have hmk_inv : ∀ (h1 : IpHostV6X R MB) (q_mid : Whole.State),
-      IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1 } q_mid → q_mid.reasm = q.reasm →
-      IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
+      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } q_mid → q_mid.reasm = q.reasm →
+      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
-    exact hm.with_reasm_eq r1 qr' (hto.filter _).own hrinv1 hcnt1 hdm1 hhold1
+    exact hm.with_reasm_eq r1 qr' hrinv1 hcnt1 hdm1 hhold1
       (fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1))
       (fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1))
   have hk6 : ∃ sv dv iv, k = .v6 sv dv iv := by dsimp only [k]; unfold keyOf; rw [hv6]; exact ⟨_, _, _, rfl⟩
@@ -589,8 +568,7 @@ structure ExpireKey6EvolvedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (key : reasm.Key) (eff : U64)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpEvolvedEv)
-    (times : IpTimes := .steady c) : Prop where
+    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpEvolvedEv) : Prop where
   expire_key_ok : Ip.expire_key (StackEffect.Tx.ipMem R MB) s key eff = ok s1
   pre_cases : (pre = [] ∧ s1 = s ∧ q0 = q) ∨
     (∃ owe sg6, pre = [.routed (.expireReasm6 eff.val (keyOf key) owe) eff.val none sg6] ∧
@@ -598,7 +576,7 @@ structure ExpireKey6EvolvedPost
       Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.expireReasm6 eff.val (keyOf key) owe) q0 ∧
       s1.host.now = eff ∧ q0.sent4 = q.sent4)
-  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 q0
+  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
   reasm6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
   count : s1.reasm.count = s.reasm.count
   data_max : s1.reasm.data_max = s.reasm.data_max
@@ -607,21 +585,21 @@ structure ExpireKey6EvolvedPost
   now_le : s1.host.now.val ≤ eff.val
   sent4 : q0.sent4 = q.sent4
   reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
-  key_unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  key_unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.deadline
 
 /-- Native `Ip.expire_key` on an IPv6 key in `IpEvolvedInv`. -/
-theorem expire_key6_evolved {times : IpTimes}
+theorem expire_key6_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
-    ∃ s1 q0 pre, ExpireKey6EvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
+    ∃ s1 q0 pre, ExpireKey6EvolvedPost c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   let mem := StackEffect.Tx.ipMem R MB
-  obtain ⟨rCfg, life, hto_eq, hreasm⟩ := hinv.slots.reads hinv.within
+  obtain ⟨rCfg, hreasm⟩ := hinv.reasm
   have hk6 : ∃ sv dv iv, keyOf key = .v6 sv dv iv := by unfold keyOf; rw [hv6]; exact ⟨_, _, _, rfl⟩
   obtain ⟨ss, bs, idx, hfind_post⟩ := reasm_find_spec mem rCfg s.reasm q.reasm key hreasm hcanon
   have hss := hfind_post.slots_ref; have hbs := hfind_post.memory_ref
@@ -651,7 +629,7 @@ theorem expire_key6_evolved {times : IpTimes}
           reasm_subset := fun _ he => he
           key_unexpired := fun r hr => by
             have hq_eq : r = r_ent := pairwise_unique_val hreasm.pairwise hr hmemq; subst hq_eq
-            have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq; rw [hto_eq.timeout6 hk6 (hostOf c e4 e6 g4 g6)] at h2
+            have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq
             have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
               fun h => hnot ⟨hact, h⟩
             omega }⟩
@@ -659,8 +637,7 @@ theorem expire_key6_evolved {times : IpTimes}
       obtain ⟨hsl_act, _⟩ := hb_iff.mp rfl
       obtain ⟨r_e2, hentry⟩ := hexp_post.on_expired rfl
       have hmem2 := hentry.mem; have hmatch2 := hentry.slot_matches
-      have hexp2 : r_e2.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[idx.val]'hvl').key) ≤ eff.val := by
-        rw [← hto_eq.timeout6 (by rw [show (ss.val[idx.val]'hvl').key = key from hkey]; exact hk6) (hostOf c e4 e6 g4 g6)]
+      have hexp2 : r_e2.deadline ≤ eff.val := by
         exact hentry.past_timeout
       have hkey_eq : (ss.val[idx.val]'hvl').key = key := hkey
       have hmem3 : (keyOf (ss.val[idx.val]'hvl').key, r_ent) ∈ q.reasm := by rw [hkey_eq]; exact hmemq
@@ -668,7 +645,7 @@ theorem expire_key6_evolved {times : IpTimes}
       have hv6' : (ss.val[idx.val]'hvl').key.version = .V6 := by rw [hkey_eq]; exact hv6
       obtain ⟨h1, r1, owe, sg6, hes⟩ :=
         end_slot6_evolved s q hinv (reasmV6Inv_stored hinv6) idx eff heff_ge heff_lt hlt ss bs hss hbs hvl'
-          hsl_act hv6' r_e2 hmem2 hto_eq hreasm hmatch2 (hunf _ hmem2) hexp2
+          hsl_act hv6' r_e2 hmem2 hreasm hmatch2 (hunf _ hmem2) hexp2
       have hstep := hes.step; have hinv1 := hes.inv
       rw [hkey_eq] at hstep hinv1
       have hnow1 : h1.now = eff := hes.core.now_eq

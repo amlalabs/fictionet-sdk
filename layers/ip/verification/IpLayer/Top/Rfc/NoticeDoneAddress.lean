@@ -82,7 +82,6 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (differs : ch = true →
       (q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ q.six.configured) :
     AddressDone mem H c e4 e6 g4 g6 ct s l h q now r_ := by
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   have hrunI := hrq.runsInit
   have hinv := hrq.inv
   have harrive : ∀ s1 s3, Ip.address6 mem s (callNow now) r_ = ok s1 →
@@ -132,7 +131,7 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     refine ⟨s', { arrive := harrive s s' h6 hlower, at_ := ?_, onTime := ?_, rel := ?_ },
       lower_progress_shape mem hlower⟩
     · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-    · exact onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrunI hinv hrq.host hrun' hinv' _
+    · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrunI hinv hrq.host hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
     · exact
         { aged := by rw [hnow']; exact hrq.aged

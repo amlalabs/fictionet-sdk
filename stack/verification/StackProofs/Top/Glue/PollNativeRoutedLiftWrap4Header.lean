@@ -21,12 +21,12 @@ variable {R MB : Usize}
 /-- The actual IPv4 wrap after an accepted header gives one typed selected-route
 event. The route is the one the header chose at its own clock, the Redirect is
 kept or cleared as native does, and every other native field is read back. -/
-theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
+theorem ipNativeRoutedInv_wrap4_of_header
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
@@ -40,7 +40,7 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
       let after : Whole.State := { st.q with
         paths := persistentPathsAfterWrap4 st.q.paths (redirOf s.host) (redirOf s'.host)
-        sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
+        sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }
       let ev : IpNativeRoutedEv := .evolved (.routedWrap4
         (.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent)
         st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)
@@ -50,10 +50,10 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) st.q.aged (selected.map UScalar.bv) ∧
       Ipv4Encodes dg frame.bytes ∧
-      Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl after.sent4 ∧
+      Ipv4IdentificationUniqueEach after.sent4 ∧
       IpWrapFieldsPreserved s s' now ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' after ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) after.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 after.paths) ∧
       ((evicted = false ∧ redirOf s'.host = redirOf s.host ∧ after.paths = st.q.paths) ∨
@@ -101,6 +101,8 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src, dst, ← u32_from_be_bytes_wire]
   have cfgEq : hostConfigWithStatic (st.hostConfig c₀) selected none =
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none := by rw [host]
+  have mdlEq : (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq)).mdl = (hostOf c e4 e6 g4 g6).mdl := rfl
   have bound := fun rs rd rt rg redirect => (inv.paths.inForce rs rd rt rg redirect)
   have encodes : Ipv4Encodes dg (wire out'.val) := by
     rcases branch with ⟨_, _, _, step, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, step, _⟩ <;>
@@ -116,7 +118,7 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       encodes, inv'.sent4Ids.unique, ip_wrap_fields_preserved wrap, last6.1, last6.2, inv',
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6, Or.inl ⟨rfl, same, paths⟩, ?_⟩
     · rw [paths, same]; exact fresh
-    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic] using step, rfl⟩
+    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, mdlEq] using step, IpEvolvedEv.noEnd4 rfl⟩
   · have step := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) taking
       (rows.symm ▸ longest') (bound rs rd rt rg was) quiet (by rw [cfgEq]; exact replay) cleared
       (by rw [keyEq]; exact sendKept)
@@ -126,7 +128,7 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6,
       Or.inr ⟨rfl, rs, rd, rt, rg, was, gone, quiet, paths, cleared⟩, ?_⟩
     · rw [paths, gone]; exact noStaleRoute4_redirectEvictedPaths (was ▸ fresh)
-    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, was] using step, rfl⟩
+    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, was, mdlEq] using step, IpEvolvedEv.noEnd4 rfl⟩
 
 #print axioms ipNativeRoutedInv_wrap4_of_header
 

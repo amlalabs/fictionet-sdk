@@ -21,22 +21,21 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Replace `s.reasm` with `r_cur` and `q.reasm` with `rest ++ [(k, r_new)]` in `IpNativeRoutedInv`. -/
-theorem ipNativeRoutedInv_with_reasm_update {times : IpTimes}
+theorem ipNativeRoutedInv_with_reasm_update
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    {reasmCfg : HostConfig} {life : Key → Nat}
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    {reasmCfg : HostConfig}
     {r_cur : IpReasmF4 R MB} {rest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {k : FictionetSpec.Ip.Host.Key} {r_new : FictionetSpec.Ip.Host.Reassembly}
     (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
-    (own : ∀ k0 r0, (k0, r0) ∈ rest ++ [(k, r_new)] → life k0 = times.life k0 r0.first)
-    (hr_cur : ReasmInv (life := life) (ipMem R MB) reasmCfg r_cur (rest ++ [(k, r_new)]))
+    (hr_cur : ReasmInv (ipMem R MB) reasmCfg r_cur (rest ++ [(k, r_new)]))
     (hcnt : r_cur.count = s.reasm.count) (hdm : r_cur.data_max = s.reasm.data_max)
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } :=
-  hinv.with_reasm_eq r_cur (rest ++ [(k, r_new)]) own hr_cur hcnt hdm
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } :=
+  hinv.with_reasm_eq r_cur (rest ++ [(k, r_new)]) hr_cur hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
     (fun k0 r0 hm => by
       simp only [List.mem_append, List.mem_singleton] at hm
@@ -51,12 +50,12 @@ theorem ipNativeRoutedInv_with_reasm_update {times : IpTimes}
 
 /-- Freeing slot `atIdx` from any intermediate `r_x` (whose memory and slots
 other than `atIdx` match `r0`) restores `IpNativeRoutedInv` on `qrRest`. -/
-theorem reasm_free_drop_routed {times : IpTimes}
+theorem reasm_free_drop_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    {cfg : HostConfig} {life : Key → Nat}
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    {cfg : HostConfig}
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (atIdx : Usize) (r0 r_x : IpReasmF4 R MB)
     (qr0 qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
@@ -65,13 +64,12 @@ theorem reasm_free_drop_routed {times : IpTimes}
     (hat_lt0 : atIdx.val < r0.count.val)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max)
     (hhold0 : r0.holding = s.reasm.holding)
-    (hrinv0 : ReasmInv (life := life) (ipMem R MB) cfg r0 qr0)
+    (hrinv0 : ReasmInv (ipMem R MB) cfg r0 qr0)
     (hss0 : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
     (hbs0 : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key) (hkey_eq : keyOf key = k)
-    (own : ∀ k0 r0, (k0, r0) ∈ qrRest → life k0 = times.life k0 r0.first)
     (hrest_sub : ∀ e ∈ qrRest, e ∈ q.reasm) (hrest_ne : ∀ e ∈ qrRest, e.1 ≠ k)
     (hmem_rest_iff : ∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest))
     (hpw_rest : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
@@ -82,7 +80,7 @@ theorem reasm_free_drop_routed {times : IpTimes}
       ∃ (hl : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
         ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hl; omega)) :
     ∃ r_f, reasm.Reassembly.free (ipMem R MB) r_x atIdx = ok r_f ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r_f }
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r_f }
         { q with reasm := qrRest } := by
   let mem := ipMem R MB
   obtain ⟨ss0', bs0', hsl0⟩ := hrinv0.wf.memSlices
@@ -119,16 +117,12 @@ theorem reasm_free_drop_routed {times : IpTimes}
         exact ⟨i, by rw [hcnt_x]; exact hi, hix, hne, by rw [hssx_ne i hix hne]; exact hact,
           by rw [hdm_x, hssx_ne i hix hne]; exact hmt0⟩⟩
   have hinv_eff := hinv.with_now (now' := eff) heff_ge heff_lt
-  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq r_f qrRest own hfree.inv
+  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq r_f qrRest hfree.inv
     (hfree.count_eq.trans (hcnt_x.trans hcnt0))
     (hfree.data_max_eq.trans (hdm_x.trans hdm0))
     (hfree.holding_eq.trans (hhold_x.trans hhold0))
     (fun k0 r0' hm => hinv.sound k0 r0' (hrest_sub _ hm))
     (fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm))⟩
-
-/-- The host that judges a fragment, where the reassembly it joins goes by `limit`. -/
-def hostJudging (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (limit : Nat) :
-    HostConfig := { hostOf c e4 e6 g4 g6 with timeout4 := limit }
 
 /-- Body outcome of `v4.fragment` after `expire_key4_routed` has settled any
 expired slot for the fragment's key. `hostOf cM e4M ..` is the host that judged the fragment at the
@@ -136,43 +130,43 @@ clock of its arrival. What it completes is judged again, at the call's clock `t`
 def V4FragBodyRouted
     (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s s' : StackDriven.IpState R MB) (q : Whole.State) (t limit : Nat)
+    (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      fictionet_interface_packets.Taken) (times : IpTimes := .steady c) : Prop :=
+      fictionet_interface_packets.Taken) : Prop :=
   (a = .Done ∧ s' = s ∧
-    Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
+    Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q ev1 q1 ∧
-      ((IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
+      ((IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
-       (∃ ev2 q2, V4SilentRouted (times := times) c₀ c e4 e6 r4 r6 g4 g6 s s' q1 q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
+       (∃ ev2 q2, V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' q1 q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q ev1 q1 ∧
-      Nonempty (V4HeldRouted (times := times) c e4 e6 r4 r6 g4 g6 s' q1) ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
+      Nonempty (V4HeldRouted c e4 e6 r4 r6 g4 g6 s' q1) ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
       q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ q', Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
+    ∃ q', Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
       q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host)
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_routed`. -/
-theorem v4_frag_finish_routed {times : IpTimes}
+theorem v4_frag_finish_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    {cfg : HostConfig} {life : Key → Nat}
-    (eff : U64) (t : Nat) {limit : Nat} (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
+    {cfg : HostConfig}
+    (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (key : reasm.Key) (hkv4 : key.version = .V4) (k : Key) (hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i)
     (r_new : Reassembly) (atIdx : Usize) (r_cur : IpReasmF4 R MB)
@@ -180,19 +174,18 @@ theorem v4_frag_finish_routed {times : IpTimes}
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
     (rest : List (Key × Reassembly)) (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
-    (own : ∀ k0 r0, (k0, r0) ∈ rest ++ [(k, r_new)] → life k0 = times.life k0 r0.first)
-    (hrinv_c : ReasmInv (life := life) (ipMem R MB) cfg r_cur (rest ++ [(k, r_new)]))
+    (hrinv_c : ReasmInv (ipMem R MB) cfg r_cur (rest ++ [(k, r_new)]))
     (hslot_c : ∀ ssc bsc,
       (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
       (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc →
       ∃ (hvlc : atIdx.val < ssc.val.length),
         (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧ (ssc.val[atIdx.val]'hvlc).key = key ∧
-        SlotMatches (life := life) cfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new)
+        SlotMatches cfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new)
     (ev0 : Whole.Ev) (hev0 : Whole.Frag4Ev t (wire p.val) (castOf link) ev0)
     (hstep1 : (¬ ∃ n z', Finished r_new n z') →
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
     (hstep1_held : (∃ n z', Finished r_new n z') →
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
     let host_eff := { s.host with now := eff }
     ∃ a s',
       (do
@@ -200,7 +193,7 @@ theorem v4_frag_finish_routed {times : IpTimes}
         if b3 then v4.reassembled (ipMem R MB) { s with host := host_eff, reasm := r_cur } eff atIdx
         else ok (fictionet_core.layer.Arrival.Done, { s with host := host_eff, reasm := r_cur })) = ok (a, s') ∧
       s'.host.limit.last = s.host.limit.last ∧
-      V4FragBodyRouted (times := times) c₀ c cM e4 e4M e6 r4 r6 g4 g6 s s' q t limit link p a := by
+      V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s s' q t link p a := by
   let mem := ipMem R MB
   intro host_eff
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
@@ -210,9 +203,9 @@ theorem v4_frag_finish_routed {times : IpTimes}
     rcases hmatch_c.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
     · exact hab
     · rw [hgath_c] at hab; cases hab
-  have hinv_q1 : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_cur }
+  have hinv_q1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_cur }
       { q with reasm := rest ++ [(k, r_new)] } :=
-    ipNativeRoutedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hrest_sub own hrinv_c hcnt_c hdm_c
+    ipNativeRoutedInv_with_reasm_update (hinv.with_now (now' := eff) heff_ge heff_lt) hrest_sub hrinv_c hcnt_c hdm_c
       (by rw [hhold_c, hcnt_c]; exact hinv.holdNone) hsound_new hnab_new
   have hinv6_q1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) (rest ++ [(k, r_new)]) :=
     reasmV6Inv_append_v4 hinv6 hrest_sub hk_v4
@@ -246,7 +239,7 @@ theorem v4_frag_finish_routed {times : IpTimes}
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
     obtain ⟨a', s', hreas⟩ := v4_reassembled_routed (c₀ := c₀) hinv_q1 (by simpa [host_eff, redirOf] using hns)
-      own hrinv_c eff t heff_val atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
+      hrinv_c eff t heff_val atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
       hmatch_c htot_ne_c hfin_c hreasm_c
     have hrun' : (do
@@ -268,28 +261,27 @@ theorem v4_frag_finish_routed {times : IpTimes}
 /-- `v4.fragment` when `ends` refuses the fragment (past last fragment):
 slot is freed and the reassembly is dropped via `.discardOverlap4` or
 `Frag4Ev` + `.dropReasm4 k`. -/
-theorem v4_frag_past_last_routed {times : IpTimes}
+theorem v4_frag_past_last_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    {cfg : HostConfig} {life : Key → Nat}
-    (eff : U64) (t : Nat) {limit : Nat} (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
+    {cfg : HostConfig}
+    (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
     (endU : Usize) (atIdx : Usize) (r0 r1 : IpReasmF4 R MB)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max) (hhold0 : r0.holding = s.reasm.holding)
     (hat_lt0 : atIdx.val < r0.count.val)
     (qr0 qrRest : List (Key × Reassembly)) (key : reasm.Key)
-    (hrinv0 : ReasmInv (life := life) (ipMem R MB) cfg r0 qr0)
+    (hrinv0 : ReasmInv (ipMem R MB) cfg r0 qr0)
     (ss0 ss1 : Slice reasm.Slot) (bs0 : Slice U8)
     (hss0 : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
     (hbs0 : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length) (q_base : Reassembly)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering) (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
     (hkey_eq : keyOf key = Host.key4 (wire p.val))
-    (hmatch0 : SlotMatches (life := life) cfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base)
-    (own : ∀ k0 r0, (k0, r0) ∈ qrRest → life k0 = times.life k0 r0.first)
+    (hmatch0 : SlotMatches cfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base)
     (hrest_sub : ∀ e ∈ qrRest, e ∈ q.reasm) (hrest_ne : ∀ e ∈ qrRest, e.1 ≠ Host.key4 (wire p.val))
     (hmem_rest_iff : ∀ k0 q0, k0 ≠ Host.key4 (wire p.val) → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest))
     (hpw_rest : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
@@ -310,23 +302,23 @@ theorem v4_frag_past_last_routed {times : IpTimes}
       (false = true → True))
     (hstep1_drop : ¬ (piece4 (wire p.val)).PartialOverlap q_base.fragments → ∃ ev1 q1x,
       Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q ev1 q1x ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1x ∧
       q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧
       ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices
         { q with reasm := qrRest ++ [(Host.key4 (wire p.val),
           { q_base with
             fragments := q_base.fragments ++ [piece4 (wire p.val)],
             last := if (piece4 (wire p.val)).more then q_base.last else some (piece4 (wire p.val)).finish,
-            zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostJudging cM e4M e6 g4 g6 limit) (wire p.val) (castOf link) (piece4 (wire p.val)) })] }
+            zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) (piece4 (wire p.val)) })] }
         (.dropReasm4 (Host.key4 (wire p.val))) q' →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 (Host.key4 (wire p.val))) q')
     (discard_overlap : (piece4 (wire p.val)).PartialOverlap q_base.fragments →
-      Whole.Step (hostJudging cM e4M e6 g4 g6 limit) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) :
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) :
     ∃ r2, reasm.Reassembly.free (ipMem R MB) r1 atIdx = ok r2 ∧
-      V4FragBodyRouted (times := times) c₀ c cM e4 e4M e6 r4 r6 g4 g6 s { s with host := { s.host with now := eff }, reasm := r2 } q t limit link p .Done := by
+      V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s { s with host := { s.host with now := eff }, reasm := r2 } q t link p .Done := by
   let k := Host.key4 (wire p.val)
   let g := piece4 (wire p.val)
-  let z0 := zeroIf4 (hostJudging cM e4M e6 g4 g6 limit) (wire p.val) (castOf link) g
+  let z0 := zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) g
   let r_new : Reassembly :=
     { q_base with
       fragments := q_base.fragments ++ [g],
@@ -343,7 +335,7 @@ theorem v4_frag_past_last_routed {times : IpTimes}
     exact ⟨hss1_len, fun i hi _ => by simp only [hv]⟩
   obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_routed hinv eff heff_ge heff_lt
     atIdx r0 r1 qr0 qrRest key k ss0 bs0 hat_lt0 hcnt0 hdm0 hhold0 hrinv0 hss0 hbs0 hvl0 hgath0 hkey0 hkey_eq
-    own hrest_sub hrest_ne hmem_rest_iff hpw_rest hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_ne
+    hrest_sub hrest_ne hmem_rest_iff hpw_rest hwf1 hcnt1 hdm1 hhold1 hmem1 hss1_ne
   have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest := fun k0 r0 hm hk0 => hinv6 k0 r0 (hrest_sub _ hm) hk0
   have hqr1_filter : q1.reasm.filter (fun e => decide (e.1 ≠ k)) = qrRest := by
     simp only [q1, List.filter_append, List.filter_cons, List.filter_nil, ne_eq, not_true_eq_false, decide_false,
@@ -393,7 +385,7 @@ theorem v4_frag_past_last_routed {times : IpTimes}
     exact Or.inr (Or.inl ⟨rfl, heff_val, ev1, q1x, hev1, hstep1x,
       Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
         step := fun st host _ _ _ _ start => by
-          refine ⟨⟨_, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩, rfl⟩
+          refine ⟨⟨id, _, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
           rw [host, start]; exact hdrop_lift _ hdrop_ev
         below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl

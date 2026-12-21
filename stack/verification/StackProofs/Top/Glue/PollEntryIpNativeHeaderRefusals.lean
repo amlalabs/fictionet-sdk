@@ -120,7 +120,7 @@ theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
         (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
         (fun _ _ _ bad => by cases bad)⟩
     exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute),
-      ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
         change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
         rw [atSt.hostConfig_eq]
         exact hStep), rfl⟩,
@@ -360,7 +360,7 @@ theorem ipNativeEvolvedAt_header_never_v4
         exact ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => unbuilt ⟨dg, sendable.1⟩⟩,
           Or.inl ⟨rfl, unbuilt⟩⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,

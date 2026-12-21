@@ -252,10 +252,10 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           HandsLink4 cfg r frames ∧
           SendResultUp4 cfg q.paths clockMs req r u ∧
           let added := match r with
-            | .sent _ (d0 :: _) => [(now, d0)]
+            | .sent _ (d0 :: _) => [(now, cfg.mdl, d0)]
             | _ => []
           let sent4' := q.sent4 ++ added
-          Ipv4IdentificationUnique cfg.mdl sent4' ∧
+          Ipv4IdentificationUniqueEach sent4' ∧
           q' = { q with paths := paths, sent4 := sent4' }
   | .send4Unsent now clockMs req _ nextHop bytes tos, q' =>
         (∀ payload : List UInt8, payload.length = req.length →
@@ -270,7 +270,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let req := req.send payload
           SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req .refused q.paths ∧
           SendResultUp4 cfg q.paths clockMs req .refused (.refused why)) ∧
-        Ipv4IdentificationUnique cfg.mdl q.sent4 ∧
+        Ipv4IdentificationUniqueEach q.sent4 ∧
         q' = q
   | .send6 now req frames u, q' =>
       req.ipv6 = true ∧ u ≠ .refused .localNetwork ∧
@@ -324,9 +324,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                         sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
         else
           ∃ d, ipv4Meaning f.bytes false ch.timestampOption = some d ∧
-            let added := if d.header.fragmentOffset.toNat = 0 then [(now, d)] else []
+            let added := if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []
             let sent4' := q.sent4 ++ added
-            Ipv4IdentificationUnique cfg.mdl sent4' ∧
+            Ipv4IdentificationUniqueEach sent4' ∧
             q' = { q with owed := rest, paths := paths, sent4 := sent4' }
   | .outUnsent f _, q' =>
         ∃ rest, q.owed = f :: rest ∧
@@ -348,9 +348,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
         ∃ r',
           (((∀ r, (k, r) ∉ q.reasm) ∧
-            r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+            r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
-           (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+           (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
             (ch.dropPartialOverlap4 = true → ¬ g.PartialOverlap r.fragments) ∧
             r' = { r with fragments := r.fragments ++ [g],
                           last := if g.more then r.last else some g.finish,
@@ -364,7 +364,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let g := piece4 p
         let k := Host.key4 p
         Aligned g ∧
-        ∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+        ∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
           g.PartialOverlap r.fragments ∧
           q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ k)) }
   | .evictReasm4 now p link old, q' =>
@@ -376,7 +376,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let z := zeroIf4 cfg p link g
         (∀ r, (k, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length ∧ OldestUnfinished q old ∧
         let rest := q.reasm.filter (fun e => decide (e.1 ≠ old))
-        let r' : Reassembly := { first := now, fragments := [g], last := if g.more then none else some g.finish,
+        let r' : Reassembly := { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                                  zero := z, abandoned := false }
         (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
@@ -419,7 +419,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       held := if q.held = some k then none else q.held }
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
             ∃ z, r.zero = some z ∧
               expireReasm4QuoteSilent cfg q.paths z)) ∨
@@ -442,9 +442,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
         ∃ r',
           (((∀ r, (k, r) ∉ q.reasm) ∧
-            r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+            r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
-           (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+           (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
             let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
             (bad ∧ r' = { r with abandoned := true }) ∨
             (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
@@ -463,7 +463,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let z := zeroIf6 cfg p (limit6 p) position field group g
         (∀ r, (k, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length ∧ OldestUnfinished q old ∧
         let rest := q.reasm.filter (fun e => decide (e.1 ≠ old))
-        let r' : Reassembly := { first := now, fragments := [g], last := if g.more then none else some g.finish,
+        let r' : Reassembly := { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                                  zero := z, abandoned := false }
         (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
@@ -527,7 +527,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       pmtu4 := cache4, held := none }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
-        r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         (match owe with
           | none => True
           | some f => ∃ z report out x, r.zero = some z ∧ r.abandoned = false ∧
@@ -550,6 +550,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       MaxSizesWithPmtu4 { cfg with emtu4 := emtu4Of cfg q.reassembly_data4 } q.paths q.pmtu4 k mmsR mmsS ∧
         q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
+  | .setLoopback loopback, q' => q' = { q with loopback := loopback }
+  | .setReassemblyTimeout ms ok, q' =>
+      ok = cfg.timeoutOk ms ∧
+        ((cfg.timeoutOk ms = true ∧ q' = { q with timeout4 := ms }) ∨
+          (cfg.timeoutOk ms = false ∧ q' = q))
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
   | .linkAddress _, q' => q' = q
   | .pathTooBig now r, q' =>
@@ -558,16 +563,26 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .age now keep4 keep6, q' => Aged q now keep4 keep6 q'
 
 /-- The configuration of a host whose IPv6 addresses and default router follow
-the link (`Six`): the configuration for each list of IPv6 addresses and
-default router (`hostAt`), and the addresses and router configured at the
-start (`six₀`). -/
+the link (`Six`) and whose loopback setting and IPv4 reassembly timeout are
+set by calls (`Ev.setLoopback`, `Ev.setReassemblyTimeout`): the configuration
+for each list of IPv6 addresses, default router, loopback setting and timeout
+in milliseconds (`hostAt`), and the addresses and router, the loopback setting
+and the timeout configured at the start (`six₀`, `loopback₀`, `timeout4₀`). -/
 structure Hosts where
-  hostAt : List (List UInt8 × Nat) → Option (List UInt8) → HostConfig
+  hostAt : List (List UInt8 × Nat) → Option (List UInt8) → Bool → Nat → HostConfig
   six₀ : Six
+  loopback₀ : Bool
+  timeout4₀ : Nat
 
-/-- The host's configuration for the addresses it holds and the default
-router it uses now. -/
-def Hosts.now (H : Hosts) (v : Six) : HostConfig := H.hostAt v.held v.defaultRouter
+/-- The host's configuration for the addresses it holds, the default router it
+uses, and the loopback setting and reassembly timeout it has now. -/
+def Hosts.now (H : Hosts) (q : State) : HostConfig :=
+  H.hostAt q.six.held q.six.defaultRouter q.loopback q.timeout4
+
+/-- The host starts with the configured IPv6 addresses and default router,
+loopback setting and reassembly timeout. -/
+def Hosts.Start (H : Hosts) (q : State) : Prop :=
+  q.six = H.six₀ ∧ q.loopback = H.loopback₀ ∧ q.timeout4 = H.timeout4₀
 
 /-- A frame IP owes, from a source it may still send from: an address it holds,
 or, for an MLDv2 report, the unspecified address (RFC 3810 5.2.13: "the
@@ -610,7 +625,7 @@ and its owed messages are revalidated under the new configuration
 def Reconfigured (H : Hosts) (q : State) (v : Six) (q' : State) : Prop :=
   let v' := { v with held := v.assigned }
   let paths' := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
-  ∃ owed', Revalidated6 (H.now v') paths' q.owed owed' ∧
+  ∃ owed', Revalidated6 (H.now { q with six := v' }) paths' q.owed owed' ∧
     q' = { q with six := v', paths := paths', owed := owed' }
 
 /-- The host rules of `Step` under the configuration the host has now
@@ -624,13 +639,13 @@ default router:
   nothing changes. -/
 def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
   | .linkMtu l, q' =>
-      let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q.six).mtu6 q.linkMtu6 l }
+      let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 l }
       (l.router = q.six.router ∧ q' = q₁) ∨
         (l.router ≠ q.six.router ∧ Reconfigured H q₁ { q.six with router := l.router } q')
   | .linkAddress r, q' =>
       ((q.six.report r).configured = q.six.configured ∧ q' = q) ∨
         ((q.six.report r).configured ≠ q.six.configured ∧ Reconfigured H q (q.six.report r) q')
-  | e, q' => Step (H.now q.six) ch q e q'
+  | e, q' => Step (H.now q) ch q e q'
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
@@ -663,10 +678,10 @@ RFC 8200 4.5:
      Exceeded message should be sent to the source of that fragment.
 -/
 /-- A reassembly in `q` is past its deadline at `t`: still incomplete, though
-its timeout ran out before `t` (`first + timeout < t`). The host had to end it
+its deadline passed before `t` (`deadline < t`). The host had to end it
 by then (`expireReasm4`, `expireReasm6`). -/
-def State.Overdue (cfg : HostConfig) (q : State) (t : Nat) : Prop :=
-  ∃ k r, (k, r) ∈ q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧ r.first + timeout cfg k < t
+def State.Overdue (q : State) (t : Nat) : Prop :=
+  ∃ k r, (k, r) ∈ q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧ r.deadline < t
 
 /-- No timed event of the log happened while a reassembly was past its
 deadline: every deadline was kept. Once one is missed the log can never be
@@ -674,8 +689,8 @@ finished, the way the link's `missedDeadline` latch works
 (`RfcFormLinkCalls`), here read off the log instead of kept in the state. -/
 def OnTimeLog (H : Hosts) (ch : Choices) (time : Ev → Option Nat) (log : List Ev) : Prop :=
   ∀ pre e post q t, log = pre ++ e :: post →
-    Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = H.six₀) (HostStep H ch) pre q →
-    time e = some t → ¬ q.Overdue (H.now q.six) t
+    Rfc.Runs (fun q₀ => State.Initial q₀ ∧ H.Start q₀) (HostStep H ch) pre q →
+    time e = some t → ¬ q.Overdue t
 
 /-- The host rules of `rfc/ip` as core reads an RFC spec, for a whole host.
 Below is what the link hands IP (an arrival/failure, or a SEND refusal),
@@ -686,7 +701,7 @@ reassembly deadline was kept (`OnTimeLog`). The host starts with the IPv6
 addresses and default router configured (`Hosts.six₀`), and its rules are
 those of the configuration it has at each step (`HostStep`). -/
 def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
-  let base := Rfc.ofSteps (fun q => State.Initial q ∧ q.six = H.six₀) (HostStep H ch)
+  let base := Rfc.ofSteps (fun q => State.Initial q ∧ H.Start q) (HostStep H ch)
       (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link
@@ -708,6 +723,8 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .errorBack protocol e => [.errorBack protocol e]
         | .maxSizes k _ _ => [.maxSizes k]
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
+        | .setLoopback loopback => [.setLoopback loopback]
+        | .setReassemblyTimeout ms _ => [.setReassemblyTimeout ms]
         | .releaseHeld .. => [.releaseHeld]
         | .pathTooBig _ r => [.pathTooBig r]
         | _ => [])
@@ -723,6 +740,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .send4Refused _ _ _ why | .send6Refused _ why => [.refused why]
         | .maxSizes _ mmsR mmsS => [.maxSizes mmsR mmsS]
         | .pathTooBig .. => [.pathTaken]
+        | .setReassemblyTimeout _ false => [.timeoutRefused]
         | _ => [])
       (fun
         | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
@@ -742,7 +760,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | _ => none)
   { base with
     Finished := fun log => base.Finished log ∧ OnTimeLog H ch base.time log
-    controlOnly := fun log b => ∀ q, Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = H.six₀)
-      (HostStep H ch) log q → controlOnly (H.now q.six) log b }
+    controlOnly := fun log b => ∀ q, Rfc.Runs (fun q₀ => State.Initial q₀ ∧ H.Start q₀)
+      (HostStep H ch) log q → controlOnly (H.now q) log b }
 
 end FictionetSpec.Ip.Host.Whole

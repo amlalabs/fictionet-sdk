@@ -30,7 +30,6 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Address r_) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  have timed : IpLayerRuns.Timed H := hostsOf_timed hH
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hHq := hrq.host
   have hrunC := hrq.runs
@@ -122,7 +121,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Deprecated a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -212,7 +211,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Preferred a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -302,7 +301,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Assigned a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -392,7 +391,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -482,7 +481,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Invalid a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H timed c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept

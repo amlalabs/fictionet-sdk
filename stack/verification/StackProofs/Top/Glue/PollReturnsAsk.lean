@@ -30,7 +30,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | leaveGroup4 (group : U32)
   | leaveGroup6 (group : U128)
   | setReceiveLimit (limit : Usize)
-  | setReassemblyTimeout (ms : U64)
+  | setReassemblyTimeout (timeout : time.Duration)
   | setHardwareAddr (address : Option (Std.Array U8 6#usize))
   | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize)
   | drawPort
@@ -133,8 +133,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       next)
   | .setReceiveLimit limit =>
     ∃ (next : Stack p.R p.MB), Stack.set_receive_limit before.ifaceState.stack limit = ok next
-  | .setReassemblyTimeout ms =>
-    ∃ (next : Stack p.R p.MB), Stack.set_reassembly_timeout_ms before.ifaceState.stack ms = ok next
+  | .setReassemblyTimeout timeout =>
+    ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_reassembly_timeout before.ifaceState.stack timeout =
+      ok (answer, next)
   | .setHardwareAddr address =>
     ∃ (answer : Bool) (next : Stack p.R p.MB), Stack.set_hardware_addr before.ifaceState.stack address = ok
       (answer, next)
@@ -165,7 +166,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .readReceiveLimit =>
     ∃ (answer : Usize), Stack.receive_limit before.ifaceState.stack = ok answer
   | .readReassemblyTimeout =>
-    ∃ (answer : U64), Stack.reassembly_timeout_ms before.ifaceState.stack = ok answer
+    ∃ (answer : time.Duration), Stack.reassembly_timeout before.ifaceState.stack = ok answer
   | .readAnyIp =>
     ∃ (answer : Bool), Stack.any_ip before.ifaceState.stack = ok answer
   | .hasGroup4 group =>
@@ -313,7 +314,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .leaveGroup4 group _ _ _ => .leaveGroup4 group
   | .leaveGroup6 group _ _ _ => .leaveGroup6 group
   | .setReceiveLimit limit _ _ => .setReceiveLimit limit
-  | .setReassemblyTimeout ms _ _ => .setReassemblyTimeout ms
+  | .setReassemblyTimeout timeout _ _ _ => .setReassemblyTimeout timeout
   | .setHardwareAddr address _ _ _ => .setHardwareAddr address
   | .learnNeighbour4 address link _ _ => .learnNeighbour4 address link
   | .drawPort _ _ _ => .drawPort
@@ -421,9 +422,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case setReceiveLimit limit =>
     obtain ⟨next, ran⟩ := returns
     exact ⟨_, .setReceiveLimit limit next ran, rfl⟩
-  case setReassemblyTimeout ms =>
-    obtain ⟨next, ran⟩ := returns
-    exact ⟨_, .setReassemblyTimeout ms next ran, rfl⟩
+  case setReassemblyTimeout timeout =>
+    obtain ⟨answer, next, ran⟩ := returns
+    exact ⟨_, .setReassemblyTimeout timeout answer next ran, rfl⟩
   case setHardwareAddr address =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .setHardwareAddr address answer next ran, rfl⟩

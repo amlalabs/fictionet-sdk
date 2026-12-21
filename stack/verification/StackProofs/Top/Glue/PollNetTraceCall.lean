@@ -85,8 +85,8 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
       (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
       PublicCall p before (before.withStack next)
-  | setReassemblyTimeout (ms : U64) (next : Stack p.R p.MB)
-      (ran : Stack.set_reassembly_timeout_ms before.ifaceState.stack ms = ok next) :
+  | setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : Stack p.R p.MB)
+      (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
       PublicCall p before (before.withStack next)
   | setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : Stack p.R p.MB)
       (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
@@ -128,8 +128,8 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | readReceiveLimit (answer : Usize)
       (ran : Stack.receive_limit before.ifaceState.stack = ok answer) :
       PublicCall p before before
-  | readReassemblyTimeout (answer : U64)
-      (ran : Stack.reassembly_timeout_ms before.ifaceState.stack = ok answer) :
+  | readReassemblyTimeout (answer : time.Duration)
+      (ran : Stack.reassembly_timeout before.ifaceState.stack = ok answer) :
       PublicCall p before before
   | readAnyIp (answer : Bool)
       (ran : Stack.any_ip before.ifaceState.stack = ok answer) :

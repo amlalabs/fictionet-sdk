@@ -67,7 +67,7 @@ theorem routed_v4_held_read
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {t : Nat}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (held : V4HeldRouted (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (held : V4HeldRouted c e4 e6 r4 r6 st.groups4 st.groups6 s q)
     (distinct : q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
@@ -78,16 +78,18 @@ theorem routed_v4_held_read
   have v6Rel : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) qRel.reasm := reasmV6Inv_filter v6 _
   obtain ⟨sRel, owe0, release0, inv0, _, _, same0, _⟩ := v4_held_routed_release held now none
   obtain ⟨host0, rfl⟩ := same0 (Or.inl rfl)
-  have invRel : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [qRel] using inv0
+  have invRel : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [qRel] using inv0
   have six : ConfiguredSix sRel.host.six e6 c.gateway6 _ q.six := invRel.six
   have clockRel : sRel.host.now.val = t := by rw [host0]; exact atClock
   let w := wire held.unit.val
-  have hostQ {x : Whole.State} (same : x.six = q.six) :
+  have hostQ {x : Whole.State} (same : x.six = q.six) (lb : x.loopback = q.loopback)
+      (tm : x.timeout4 = q.timeout4) :
       ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-    base.config (q := x) (by rw [same]; exact six)
+    base.config (q := x) (by rw [same]; exact six) (by rw [lb]; exact invRel.loopback)
+      (by rw [tm]; exact invRel.timeout4)
   have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
   have takingHeld : ({ st with q := qRel } : IpEvolvedState).Taking c₀ s.host.now (asTaken4 s.host w) none := by
-    have all := asTaken4_taking invRel (hostQ rfl) anyIp base.addrs4Eq base.routes4Eq w
+    have all := asTaken4_taking invRel (hostQ rfl rfl rfl) anyIp base.addrs4Eq base.routes4Eq w
     rw [host0] at all; exact all
   have hostM : hostOf held.cM held.e4M e6 st.groups4 st.groups6 =
       hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w) := by
@@ -129,10 +131,11 @@ theorem routed_v4_held_read
     timeW.imp readTime.trans readTime.trans
   have ordinaryC : evC.PreservesSix := arrivalEv4_preservesSix ordinary _ _ _
   have routedC : IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qRel } :=
-    arrivalEv4_step (hostQ rfl) ordinary (.inl (atClock.trans agedHere.symm))
+    arrivalEv4_step (hostQ rfl rfl rfl) ordinary (.inl (atClock.trans agedHere.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_])
       (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) (by rw [hostM] at stepC; exact stepC)
-      (timedKey4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
+      (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
+      (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
     rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC
@@ -146,11 +149,11 @@ theorem routed_v4_held_read
   have ordinaryD : ¬ evD.Reconfig := by simp [evD, Whole.Ev.Reconfig]
   have suffixD : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [.evolved (.normal evD)] sRel.host.now.val qRel := by
     rw [clockRel]
-    exact .at_clock (st := { st with q := q }) (base.normal six ordinaryD stepD) ordinaryD rfl
+    exact .at_clock (st := { st with q := q }) (base.normal six invRel.loopback invRel.timeout4 ordinaryD stepD) ordinaryD rfl
   have obsD : RoutedV4Obs c₀ [.evolved (.normal evD)] [] [.releaseHeld] [] := .one rfl rfl rfl rfl
   have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
       (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val { qRel with owed := owed })
-      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
       (redirect : redirOf s'.host = redirOf s.host) (clock : s'.host.now.val = t) :=
     RoutedV4Suffix.close (base.at_state q) suffix inv v6Rel (by rw [redirect]; exact noStale) clean6 (Or.inr clock)
   have refuseWith (which : Refused) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (pr : U8)
@@ -174,11 +177,11 @@ theorem routed_v4_held_read
     let evH := arrivalEv4 evW s.host.now (takenFor4 s.host w) none
     obtain ⟨belowH, aboveH, upH, downH, timeH⟩ := arrivalEv4_reads (c₀ := c₀) evW s.host.now (takenFor4 s.host w) none
     have takingH : ({ st with q := qRel } : IpEvolvedState).Taking c₀ s.host.now (takenFor4 s.host w) none := by
-      have all := takenFor4_taking invRel (hostQ rfl) anyIp base.addrs4Eq base.routes4Eq (p := w) none
+      have all := takenFor4_taking invRel (hostQ rfl rfl rfl) anyIp base.addrs4Eq base.routes4Eq (p := w) none
         (fun _ no => by cases no)
       rw [host0] at all; exact all
     have routedH : IpNativeRoutedStep c₀ { st with q := qRel } evH { st with q := { qRel with owed := qRel.owed ++ owe } } :=
-      arrivalEv4_step (hostQ rfl) ordinaryH (.inr (by rw [atClock]; rfl)) takenFor4_named.2.1 takingH
+      arrivalEv4_step (hostQ rfl rfl rfl) ordinaryH (.inr (by rw [atClock]; rfl)) takenFor4_named.2.1 takingH
         (fun _ no => by cases no) step
     have suffixH := suffixC.append (.at_clock (t := t) (n0 := t) (st := { st with q := qRel }) routedH
       (arrivalEv4_preservesSix ordinaryH _ _ _) (timeH.trans rfl))
@@ -213,11 +216,11 @@ theorem routed_v4_held_read
         | Error pr e =>
           obtain ⟨s', owe, release, inv, _, _, same, _⟩ := v4_held_routed_release held now (some none)
           obtain ⟨host, rfl⟩ := same (Or.inr rfl)
-          have inv' : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' qRel := by simpa [qRel] using inv
+          have inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' qRel := by simpa [qRel] using inv
           have clock : s'.host.now.val = t := by rw [host]; exact atClock
           let evE : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
           have ordinaryE : ¬ evE.Reconfig := by simp [evE, Whole.Ev.Reconfig]
-          have suffixE := suffixC.append (.untimed (base.normal (q := qRel) six ordinaryE rfl) ordinaryE rfl)
+          have suffixE := suffixC.append (.untimed (base.normal (q := qRel) six invRel.loopback invRel.timeout4 ordinaryE rfl) ordinaryE rfl)
           obtain ⟨tail, q', suffix, quiet, ready⟩ := closeRel (by rw [clock]; exact suffixE) inv' (by rw [host]) clock
           exact ⟨none, [.errorBack pr.val (RfcFormIpReading.ipErrorOf e)], held_refused_error s pr e,
             fun h => by simp [tookAbove, RfcFormIpReading.ipReading],

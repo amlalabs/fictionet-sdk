@@ -205,7 +205,7 @@ structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
   link_mtu : ∃ r, Stack.link_mtu s.stack = ok r
   path_mtu : ∀ destination, ∃ r, Stack.path_mtu s.stack destination = ok r
   receive_limit : ∃ r, Stack.receive_limit s.stack = ok r
-  reassembly_timeout_ms : ∃ r, Stack.reassembly_timeout_ms s.stack = ok r
+  reassembly_timeout : ∃ r, Stack.reassembly_timeout s.stack = ok r
   any_ip : ∃ r, Stack.any_ip s.stack = ok r
   has_group4 : ∀ group, ∃ r, Stack.has_group4 s.stack group = ok r
   has_group6 : ∀ group, ∃ r, Stack.has_group6 s.stack group = ok r

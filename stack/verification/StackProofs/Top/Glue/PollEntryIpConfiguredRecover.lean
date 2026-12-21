@@ -222,7 +222,7 @@ theorem wake_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) :
     ∃ w : U64, WakePost (StackEffect.Tx.ipMem R MB) ip q w := by
   have hlen : q.owed.length = ip.host.icmp.len.val := live.inv.owed.frames_len
-  obtain ⟨rCfg, -, hReasm⟩ := live.inv.reasm
+  obtain ⟨rCfg, hReasm⟩ := live.inv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem R MB) rCfg ip.reasm q.reasm hReasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

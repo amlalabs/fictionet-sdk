@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpNextHop4
-import StackProofs.Top.Glue.PollEntryIpTimes
+import StackProofs.Top.Glue.PollEntryIpEvolvedState
+import IpLayer.Inv.Reasm
+import IpLayer.Effect.Identification4
 
 /-! The next hop of a host whose reassembly timeout was set: a first hop does not read the timeout. -/
 

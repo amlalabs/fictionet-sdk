@@ -79,7 +79,6 @@ theorem ipConfiguredSendInv_end_slot4
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
@@ -123,7 +122,7 @@ theorem ipConfiguredSendInv_end_slot4
       hm with
       pmax := ⟨hm.pmax.payload4, hm.pmax.payload6, hm.pmax.mtu6_eq, hm.pmax.mtu6_floor, hm.pmax.mtu6_le⟩
       cache := { last4Cache := hm.cache.last4Cache, last6Cache := hm.cache.last6Cache }
-      reasm := ⟨rcfg, hrcfg_to, hrinv1⟩
+      reasm := ⟨rcfg, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
       dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4

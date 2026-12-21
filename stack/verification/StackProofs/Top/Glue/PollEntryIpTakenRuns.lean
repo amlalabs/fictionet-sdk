@@ -89,7 +89,7 @@ theorem takenStep_det {wide' cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {e
 theorem takenStep_overdue {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     (hs : TakenStep wide cfg ch q e q')
     (ht : (Whole.whole (.fixed wide) ch).time e = none ∨ (Whole.whole (.fixed wide) ch).time e = some t) :
-    q'.Overdue wide t → q.Overdue wide t := by
+    q'.Overdue t → q.Overdue t := by
   cases e with
   | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> exact id
   | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> exact id
@@ -102,9 +102,9 @@ theorem takenStep_overdue {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
 theorem takenStep_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly}
     {t : Nat} (hinv : IpLayerRuns.SpecInv q) (hs : TakenStep wide cfg ch q e q')
     (hmem : (k, r) ∈ q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : IpLayerRuns.Sound r)
-    (hlate : r.first + FictionetSpec.Ip.Host.timeout wide k < t)
+    (hlate : r.deadline < t)
     (hfrom : ∀ te, (Whole.whole (.fixed wide) ch).time e = some te → t ≤ te)
-    (hnot : ∀ te, (Whole.whole (.fixed wide) ch).time e = some te → ¬ q.Overdue wide te) :
+    (hnot : ∀ te, (Whole.whole (.fixed wide) ch).time e = some te → ¬ q.Overdue te) :
     (k, r) ∈ q'.reasm := by
   cases e with
   | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> exact hmem

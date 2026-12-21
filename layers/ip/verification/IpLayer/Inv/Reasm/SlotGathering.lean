@@ -228,7 +228,7 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl q bs sl' q' bs')
       dsimp only at hh hc hk hzr hzq hn hfd ⊢
       subst hh hc hk hzr hzq hn hfd
       rfl
-    have hq : q' = { q with «first» := q'.«first», last := q'.last, abandoned := q'.abandoned } := by
+    have hq : q' = { q with «first» := q'.«first», deadline := q'.deadline, last := q'.last, abandoned := q'.abandoned } := by
       cases q; cases q'
       dsimp only at hz hfr ⊢
       subst hz hfr

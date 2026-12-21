@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpTimedEvents
+import StackProofs.Top.Glue.PollEntryIpTaken
 import IpLayer.Top.Join.V6KeysTook
 
 /-! The silent events before the end of an IPv6 reassembly end no IPv4 reassembly: they leave
@@ -108,8 +108,10 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
   | outTooBig _ _ =>
     obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact hm
-  | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ =>
+  | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | linkMtu _ | linkAddress _ =>
     intro kr hm; rw [hstep] at hm; exact hm
+  | setReassemblyTimeout _ _ =>
+    obtain ⟨_, ⟨_, hq1⟩ | ⟨_, hq1⟩⟩ := hstep <;> intro kr hm <;> rw [hq1] at hm <;> exact hm
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq1⟩ := hstep
     intro kr hm; rw [hq1] at hm; exact hm
@@ -120,40 +122,6 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
     obtain ⟨_, _, hq1⟩ := hstep
     intro kr hm; rw [hq1] at hm; exact hm
 
-/-- Every event of the silent run is about no IPv4 reassembly's timeout. -/
-theorem agedRun6_timedKey4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa) :
-    ∀ e ∈ ag, timedKey4 e = none := by
-  have walk : ∀ {log : List Whole.Ev} {q : Whole.State},
-      Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) log q →
-      (∀ e ∈ log, (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []) →
-      (∀ kr ∈ q.reasm, kr ∈ q1.reasm) ∧
-        ((∃ e ∈ log, timedKey4 e ≠ none) → ∃ kr ∈ q1.reasm, kr ∉ q.reasm) := by
-    intro log q runs
-    induction runs with
-    | nil same => subst same; exact fun _ => ⟨fun _ inside => inside, fun ⟨_, no, _⟩ => by cases no⟩
-    | snoc _ step ih =>
-      intro quiet
-      obtain ⟨within, gone⟩ := ih fun e inside => quiet e (List.mem_append_left _ inside)
-      have last := quiet _ (List.mem_append_right _ (List.mem_singleton_self _))
-      have fewer := step_reasm_of_below_nil step last
-      refine ⟨fun kr inside => within kr (fewer kr inside), fun ⟨e, inside, timed⟩ => ?_⟩
-      rcases List.mem_append.mp inside with old | new
-      · obtain ⟨kr, here, left⟩ := gone ⟨e, old, timed⟩
-        exact ⟨kr, here, fun still => left (fewer kr still)⟩
-      · obtain rfl := List.mem_singleton.mp new
-        cases e with
-        | expireReasm4 now k owe =>
-          obtain ⟨r, entry, _, _, _, _, rfl⟩ := step
-          exact ⟨(k, r), within _ entry, fun still => absurd rfl (of_decide_eq_true (List.mem_filter.mp still).2)⟩
-        | frag4 | discardOverlap4 => cases last
-        | _ => exact absurd rfl timed
-  intro e inside
-  by_contra timed
-  obtain ⟨kr, here, left⟩ := (walk aged.runs fun e inside => (aged.silent e inside).1).2 ⟨e, inside, timed⟩
-  exact left (by rw [aged.reasm_eq]; exact here)
-
 #print axioms step_reasm_of_below_nil
-#print axioms agedRun6_timedKey4
 
 end StackGlue.Poll

@@ -157,10 +157,14 @@ structure IpInv0
   nowBelowMax : s.host.now.val < U64.max
   paths : PathsInv c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-  sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
-    (IpLayerId4.windows s.host.ident4) q.sent4
+  /-- Each identification row was issued by now and is held for at most half the clock
+  range. Each row keeps its own hold: no configured lifetime is read. -/
+  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
+  /-- A deferred identification wakes within half the clock range. -/
+  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
+  /-- Every IPv4 datagram sent, with the lifetime in force at its send, is covered by
+  the native identification table until its own lifetime ends. -/
+  sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
   /-- The host does not accept every address. -/
   anyIpOff : c.any_ip = false
@@ -197,6 +201,12 @@ structure IpInv0
   pmtu4 : Pmtu4Related mem s.host q.aged q.pmtu4
   /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
+  /-- The RFC state's loopback setting is the configuration's. -/
+  loopback : q.loopback = c.loopback
+  /-- The RFC state's IPv4 reassembly timeout is the configuration's. -/
+  timeout4 : q.timeout4 = c.reassembly_timeout_ms.val
+  /-- The IPv4 reassembly timeout is at most half the clock range (`Ip::build` and `Ip::set_reassembly_timeout_ms` refuse more). -/
+  timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   /-- At most `CONFIGURED6` (eight) IPv6 addresses are configured: `Ip::address6` and
   `Ip::apply6` walk the eight places up to `six.len`. -/
   sixLen : s.host.six.len.val ≤ 8

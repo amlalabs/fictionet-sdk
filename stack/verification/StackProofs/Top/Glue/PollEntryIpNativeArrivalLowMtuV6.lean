@@ -161,7 +161,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     left
     let st0 : IpEvolvedState := { st with q := q0 }
     have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six hinv1.loopback hinv1.timeout4
     have hpre_facts : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ pre) st0 ∧
         Kept r RfcFormIpReading.ipReading (l ++ pre) h ∧ r.At t pre ∧
         r.latest (l ++ pre) ≤ s1.host.now.val ∧
@@ -189,7 +189,8 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
           rw [hnow_e, IpLayerTop.latest_append, latest_singleton_some _ _ t rfl, ← atSt.now_eq, hclk]; omega
         exact ⟨hrunP, hkeptP, hAtP, hlatP, Or.inr hnow_e⟩
       · have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ preW.map .normal) st0 :=
-          ipNativeEvolved_runs_append atSt.runs (runs_normal_of_whole_native atSt.hostConfig_eq hsp.no_reconfig hsp.runs)
+          ipNativeEvolved_runs_append atSt.runs (runs_normal_of_whole_native atSt.hostConfig_eq hsp.no_reconfig
+            (fun e he => Whole.not_setsHost_of_above_nil (List.flatMap_eq_nil_iff.mp hsp.above_nil e he)) hsp.runs)
         have hrunInitP : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ preW.map .normal) st0 :=
           runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunP
         have hB : (preW.map IpEvolvedEv.normal).flatMap (ipEvolvedBelow c₀) = [] := by
@@ -247,7 +248,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     let ev1 : IpEvolvedEv := .normal ev
     let st1 : IpEvolvedState := { st0 with q := q' }
     have hstep1 : IpNativeEvolvedStep c₀ st0 ev1 st1 :=
-      ⟨q', (Whole.hostStep_iff hnr).2 (by change Whole.Step (st0.hostConfig c₀) ipChoices q0 ev q'; rw [hHost0]; exact hstep), rfl⟩
+      ⟨(Whole.not_setsHost_of_above_nil habv), q', (Whole.hostStep_iff hnr).2 (by change Whole.Step (st0.hostConfig c₀) ipChoices q0 ev q'; rw [hHost0]; exact hstep), rfl⟩
     have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ (pre ++ [ev1])) st1 := by
       rw [← List.append_assoc]; exact .snoc hrunP hstep1
     have hrunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev1])) st1 :=
@@ -284,7 +285,9 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         exact max_le (le_trans hlatP hs1_le_t) (le_refl _)
     have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       have h6 : q'.six = q0.six := Whole.step_six hstep
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at hHost0 ⊢; simpa only [st1, h6] using hHost0
+      have same : st1.hosts c₀ = st0.hosts c₀ := by simp only [st1, IpEvolvedState.hosts, h6]; rfl
+      change (st1.hosts c₀).now q' = _
+      rw [same]; exact (Whole.step_now hstep (Whole.not_setsHost_of_above_nil habv)).trans hHost0
     rcases hres with ⟨rfl, hup_nil, hdone_res⟩ | ⟨u, u', rfl, hup_eq, hru, htr_props, hinv', hinv6'⟩ |
         ⟨rfl, hs'_t, htm_held, hup_nil, ⟨hhd⟩⟩
     · -- Case A: `Arrival.Done`
@@ -315,18 +318,30 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
           rw [show l ++ (pre ++ [ev1] ++ ag.map .normal) = (l ++ (pre ++ [ev1])) ++ ag.map .normal by simp [List.append_assoc]]
           exact ipNativeEvolved_runs_append hrun1 (runs_normal_of_whole_native hHost1
             (fun e he => Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1)
+            (fun e he => Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).2.1)
             hag.runs)
         have hHostA : ({ st1 with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-          have h6 : qa.six = q'.six := by
-            clear hrun_ag hsilent; have hr := hag.runs; clear hag
-            induction hr with | nil h0 => subst h0; rfl | snoc _ hst ih => exact (Whole.step_six hst).trans ih
-          unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at hHost1 ⊢; simpa only [h6] using hHost1
+          have h6 : qa.six = q'.six ∧ (st1.hosts c₀).now qa = (st1.hosts c₀).now q' := by
+            clear hrun_ag hsilent; have hr := hag.runs
+            have hns : ∀ e ∈ ag, ¬ e.SetsHost := fun e he => Whole.not_setsHost_of_above_nil
+              (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).2.1
+            clear hag
+            induction hr with
+            | nil h0 => subst h0; exact ⟨rfl, rfl⟩
+            | @snoc _ _ _ e' _ hst ih =>
+              obtain ⟨six, now⟩ := ih (fun ev hm => hns ev (List.mem_append_left _ hm))
+              exact ⟨(Whole.step_six hst).trans six, (Whole.step_now hst
+                (hns e' (List.mem_append_right _ (List.mem_singleton_self _)))).trans now⟩
+          have same : ({ st1 with q := qa } : IpEvolvedState).hosts c₀ = st1.hosts c₀ := by
+            simp only [st1, IpEvolvedState.hosts, h6.1]
+          change (({ st1 with q := qa } : IpEvolvedState).hosts c₀).now qa = _
+          rw [same]; exact h6.2.trans hHost1
         let ev2' : IpEvolvedEv := .normal ev2
         let st2 : IpEvolvedState := { st1 with q := q2 }
         have hrun2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
             (l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2'])) st2 := by
           rw [show l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2']) = (l ++ (pre ++ [ev1] ++ ag.map .normal)) ++ [ev2'] by simp [List.append_assoc]]
-          exact .snoc hrun_ag ⟨q2, (Whole.hostStep_iff hsilent.not_reconfig).2
+          exact .snoc hrun_ag ⟨(Whole.not_setsHost_of_above_nil hsilent.above), q2, (Whole.hostStep_iff hsilent.not_reconfig).2
             (by change Whole.Step (({ st1 with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa ev2 q2; rw [hHostA]; exact hsilent.step), rfl⟩
         have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2'])) st2 :=
           runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun2
@@ -449,7 +464,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [ev1]) ++ [evD])) { st1 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc hrunInit1 ⟨qRel, (Whole.hostStep_iff hnrC).2
+        exact .snoc hrunInit1 ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2
           (by change Whole.Step (st1.hostConfig c₀) ipChoices q' evC qRel; rw [hHost1]; exact hstepC), rfl⟩
       obtain ⟨r', hrel_post⟩ := reasm_release_spec mem hhd.rCfg s'.reasm
         (q'.reasm.filter (fun e => decide (e.1 ≠ hhd.k))) hhd.idx hhd.k hhd.heldInv

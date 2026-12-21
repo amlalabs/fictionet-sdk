@@ -119,22 +119,22 @@ theorem ipNativeEvolvedStep_lift_six
     rw [hHeld]; exact takes
   cases ev with
   | normal e =>
-    obtain ⟨q', hhs, rfl⟩ := hStep
+    obtain ⟨quiet, q', hhs, rfl⟩ := hStep
     have hw := (Whole.hostStep_iff hPres).1 hhs
     obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
-    refine ⟨hq'Six, { q' with six := realSix }, (Whole.hostStep_iff hPres).2 ?_, rfl⟩
+    refine ⟨hq'Six, quiet, { q' with six := realSix }, (Whole.hostStep_iff hPres).2 ?_, rfl⟩
     change Whole.Step (({ st with q := { st.q with six := realSix } } : IpEvolvedState).hostConfig c₀)
       ipChoices { st.q with six := realSix } e { q' with six := realSix }
     rw [hHc]; exact hw'
   | routed e lookupNow sg4 sg6 =>
-    obtain ⟨hnr, htime, h4, h6, q', hw, rfl⟩ := hStep
+    obtain ⟨quiet, hnr, htime, h4, h6, q', hw, rfl⟩ := hStep
     obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
-    refine ⟨hq'Six, hnr, htime, h4, h6, { q' with six := realSix }, ?_, rfl⟩
+    refine ⟨hq'Six, quiet, hnr, htime, h4, h6, { q' with six := realSix }, ?_, rfl⟩
     rw [hHc]; exact hw'
   | taken e lookup address sg4 sg6 =>
-    obtain ⟨hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
+    obtain ⟨quiet, hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
     obtain ⟨hq'Six, hw'⟩ := takenStep_lift_six hw realSix
-    exact ⟨hq'Six, hnr, htime, hTaking htaking, h4, h6, { q' with six := realSix }, by rw [hHc]; exact hw', rfl⟩
+    exact ⟨hq'Six, quiet, hnr, htime, hTaking htaking, h4, h6, { q' with six := realSix }, by rw [hHc]; exact hw', rfl⟩
   | routedWrap4 e lookupNow address sg4 redirBefore evictedRedirect =>
     obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h4, hrb, hbr⟩ := hStep
     rcases hbr with ⟨hev, ⟨tr, hst, rfl⟩, rfl⟩ | ⟨hev, rs, rd, rt, rg, hreq, how, ⟨tr, hst, rfl⟩, hnone, hsame, rfl⟩
@@ -362,7 +362,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
       have h0 := related.hostConfig_eq
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at h0 ⊢; exact h0
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after :=
-      ⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
         change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
           ipChoices q (.age eff.val keep4 keep6) aged
         rw [sameConfig]; exact age), rfl⟩

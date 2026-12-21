@@ -31,7 +31,7 @@ theorem ipNativeRouted_close
     (cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (addrs4 : st.addrs4 = e4) (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st)
-    (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm)
     (clean : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -54,12 +54,12 @@ theorem ipNativeRouted_close
         (fun f mem => by rw [← mtu]; exact inv.owedWire f mem) atTime⟩
   · obtain ⟨k4, k6, qa, step, invA, shape⟩ := inv.age_step s.host.now.val inv.agedLe le_rfl
     have host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [addrs4]; exact hostsOfConfig_now cfgBase inv.six
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [addrs4]; exact hostsOfConfig_now cfgBase inv.six inv.loopback inv.timeout4
     let age : IpNativeRoutedEv := .evolved (.normal (.age s.host.now.val k4 k6))
     have runsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ (es ++ [age])) { st with q := qa } := by
       rw [← List.append_assoc]
-      refine runs.snoc ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+      refine runs.snoc ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa
       rw [host]; exact step
     have atA : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [age]) := by
@@ -107,11 +107,11 @@ private theorem routed_held_refused_transport (s : StackDriven.IpState R MB)
 /-- What completing the held reassembly shows: one record up, at the native
 clock, and the model state once the key is gone. It is a step of the host that
 accepted the packet. -/
-theorem RoutedV6Held.completes {times : IpTimes}
+theorem RoutedV6Held.completes
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {wide : HostConfig}
-    (held : RoutedV6Held (times := times) c e4 e6 r4 r6 g4 g6 s q wide) (H : Whole.Hosts) (t : Nat) :
+    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s q wide) (H : Whole.Hosts) (t : Nat) :
     ∃ ev up,
       TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices q ev
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } ∧
@@ -161,7 +161,7 @@ theorem ipNativeRouted_held_onTime
     (sound : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
     (mtu : c.mtu = c₀.mtu) (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
-    (held : RoutedV6Held (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -173,10 +173,9 @@ theorem ipNativeRouted_held_onTime
   have inv := held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have runs1 := runs.snoc (e := done) (q' := { st with q := { st.q with
       reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } })
-    ⟨⟨_, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 (by
+    ⟨⟨(Whole.not_setsHost_of_above_nil showsAbove), _, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 (by
       change Whole.Step (st.hostConfig c₀) ipChoices st.q ev _
-      rw [host]; exact takenStep_self.1 step), rfl⟩, by
-        show (timedKey4 ev).isSome = false; rw [timedKey4_of_up showsUp]; rfl⟩
+      rw [host]; exact takenStep_self.1 step), rfl⟩, IpEvolvedEv.noEnd4 (endsReasm4_of_up showsUp)⟩
   have last : r.At t [done] := by
     intro x mem tx when
     rw [List.mem_singleton.mp mem] at when
@@ -218,7 +217,7 @@ theorem ipNativeRouted_heldThen_v6
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (reached : callTime now ≤ s.host.now.val)
-    (held : RoutedV6Held (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
     HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   let mem := ipMem R MB
@@ -235,12 +234,14 @@ theorem ipNativeRouted_heldThen_v6
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
+  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
-  have config {x : Whole.State} (six : x.six = st.q.six) :
+  have config {x : Whole.State} (six : x.six = st.q.six) (loopback : x.loopback = st.q.loopback := by rfl)
+      (timeout : x.timeout4 = st.q.timeout4 := by rfl) :
       ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+    refine (IpEvolvedState.hostConfig_of_now (q := q1) six loopback timeout).trans ?_
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [addrs4, six]; exact hostsOfConfig_now cfgBase inv1.six
+    rw [addrs4]; exact hostsOfConfig_now cfgBase inv1.six inv1.loopback inv1.timeout4
   have sound : ∀ k0 r0, (k0, r0) ∈ st.q.reasm → (¬ ∃ n z, Finished r0 n z) → IpLayerRuns.Sound r0 := by
     intro k0 r0 mem open_
     by_cases same : k0 = held.k
@@ -270,7 +271,7 @@ theorem ipNativeRouted_heldThen_v6
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
   have close {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
       (runs' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) { st with q := qF })
-      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sF qF) (nowF : sF.host.now.val = t)
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF) (nowF : sF.host.now.val = t)
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (kept' : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs)) (timed : r.At t es) :
       ∃ es', IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor sF (l ++ es') (h ++ xs) ∧
@@ -285,8 +286,7 @@ theorem ipNativeRouted_heldThen_v6
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   have runs1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [done]) { st with q := q1 } := by
-    refine runs.snoc ⟨⟨q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩, by
-        show (timedKey4 ev).isSome = false; rw [timedKey4_of_up showsUp]; rfl⟩
+    refine runs.snoc ⟨⟨(Whole.not_setsHost_of_above_nil showsAbove), q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 (endsReasm4_of_up showsUp)⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q1
     rw [config (x := st.q) rfl]; exact takenStep_self.1 step
   have kept1 : Kept r RfcFormIpReading.ipReading (l ++ [done]) (h ++ [.up (.record held.u)]) := by
@@ -317,7 +317,7 @@ theorem ipNativeRouted_heldThen_v6
   · let gone : IpNativeRoutedEv := .evolved (.normal (.releaseHeld t held.k))
     have runsD : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ [gone]) { st with q := q1 } := by
-      refine runs.snoc ⟨⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+      refine runs.snoc ⟨⟨id, q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
       rw [config (x := st.q) rfl]
       exact ⟨held.heldEq, held.r, held.n, held.z, st.q.paths, st.q.pmtu4, held.memQ, held.finished,
@@ -364,7 +364,7 @@ theorem ipNativeRouted_heldThen_v6
             (l ++ [done, next]) { st with q := q2 } := by
           rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp]
           refine runs1.snoc ?_
-          refine ⟨⟨by simp [back6, Whole.Ev.Reconfig], Or.inr rfl, (fun _ none => by cases none), ?_, q2, ?_, rfl⟩, rfl⟩
+          refine ⟨⟨by simp [back6, Whole.Ev.SetsHost], by simp [back6, Whole.Ev.Reconfig], Or.inr rfl, (fun _ none => by cases none), ?_, q2, ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
           · intro gw chosen
             change ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv)
             rw [routes6]; exact selected gw chosen
@@ -388,7 +388,7 @@ theorem ipNativeRouted_heldThen_v6
             have runs2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
                 (l ++ [done, next]) { st with q := q1 } := by
               rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp]
-              exact runs1.snoc ⟨⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, rfl⟩
+              exact runs1.snoc ⟨⟨id, q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
             have kept2 : Kept r RfcFormIpReading.ipReading (l ++ [done, next])
                 (h ++ [.up (.record held.u), .above (.refusal (.Neither held.u))]) := by
               rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp] at runs2 ⊢

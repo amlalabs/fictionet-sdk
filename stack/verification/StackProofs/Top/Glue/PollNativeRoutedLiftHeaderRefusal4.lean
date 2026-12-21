@@ -21,12 +21,12 @@ variable {R MB : Usize}
 /-- A selected IPv4 header that is refused below is one routed unsent event
 under the row the host selected: the exact request, native first hop, byte count
 and traffic class, with the state unchanged. -/
-theorem ipNativeRoutedInv_header_refusal4_selected {times : IpTimes}
+theorem ipNativeRoutedInv_header_refusal4_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
@@ -67,12 +67,12 @@ theorem ipNativeRoutedInv_header_refusal4_selected {times : IpTimes}
 
 /-- A refusal below an actual IPv4 header is translated by the native
 `headerRefusal` and recorded as one untimed event on the same state. -/
-theorem ipNativeRoutedInv_header_refusal4_event {times : IpTimes}
+theorem ipNativeRoutedInv_header_refusal4_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)

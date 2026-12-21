@@ -1,4 +1,5 @@
 import Router.Witnesses.Fixtures.AuditR3
+import Ip.Facts.IdentificationUnique
 
 section
 
@@ -279,8 +280,7 @@ theorem icmpTe_encodes : Icmp4Encodes (.timeExceeded 0 (udp 1)) icmpTe := by
 /-- A datagram list with one entry repeats no Identification. -/
 theorem identification_one (lifetime t : Nat) (d : Ipv4Datagram) (h : 0 < lifetime) :
     Ipv4IdentificationUnique lifetime [(t, d)] := by
-  unfold Ipv4IdentificationUnique
-  refine ⟨h, ?_⟩
+  refine Ipv4IdentificationUnique.iff_pairs.mpr ⟨h, ?_⟩
   intro i j t1 t2 d1 d2 hij hi hj
   cases i with
   | zero =>

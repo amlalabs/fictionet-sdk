@@ -46,6 +46,7 @@ def zPtb : Zero := zero6of ptbCfg ptbFrag0 (limit6 ptbFrag0) 40 6 false
 /-- The finished reassembly of the two fragments. -/
 def rPtb : Reassembly :=
   { first := 0
+    deadline := 60000
     fragments := [piece6 ptbFrag0 (limit6 ptbFrag0) 40, piece6 ptbFrag1 (limit6 ptbFrag1) 40]
     last := some 68
     zero := zeroIf6 ptbCfg ptbFrag0 (limit6 ptbFrag0) 40 6 false

@@ -122,7 +122,7 @@ theorem v4_fragment_configured
   have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by dsimp only [eff]; split_ifs <;> rfl
   have heff_ge : s.host.now.val ≤ eff.val := by dsimp only [eff]; split_ifs with hgt <;> scalar_tac
   have heff_lt : eff.val < U64.max := by dsimp only [eff]; split_ifs <;> [exact hnow_lt; exact hinv.nowBelowMax]
-  obtain ⟨_, _, hrinv_init⟩ := hinv.reasm
+  obtain ⟨_, hrinv_init⟩ := hinv.reasm
   have hdm_b := hrinv_init.wf.dataMaxBound
   obtain ⟨endU, hend_op, hend_eq⟩ := ok_of_spec
     (UScalar.add_spec (x := startU) (y := Slice.len data) (by rw [UScalar.max_USize_eq]; show startU.val + data.length ≤ _; omega))
@@ -166,7 +166,8 @@ theorem v4_fragment_configured
   have hdm_pos : 0 < s.reasm.data_max.val := by
     have h1 := hinv.dataRoom; have h2 : 576 ≤ limit4 (hostOf c e4 e6 g4 g6) := hostOf_limit4_ge hinv.cfgOk; omega
   obtain ⟨atIdx, r0, hslot_post⟩ := v4_slot_for_spec mem mCfg s.reasm q.reasm key eff
-    s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos hto_m_key
+    s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos
+    (by rw [hinv.cfgEq]; exact hinv.timeoutHalf)
   by_cases hat_eq : atIdx = r0.count
   · obtain ⟨hr0_eq, _⟩ := hslot_post.no_slot (by rw [hat_eq, hslot_post.count])
     refine ⟨.Done, s, ?_, trivial, hexp.limit_last, hexp.now_ge,
@@ -305,7 +306,7 @@ theorem v4_fragment_configured
         cases hm : h.more_fragments with
         | true => have hss := (hm1_iff hm).2; simp only [hss]
         | false => have hss := (hm0_iff hm).2.1 rfl; simp only [hss]
-      obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_configured hinv hto_m eff hexp.now_le heff_lt
+      obtain ⟨r2, hfree2, hinv2⟩ := reasm_free_drop_configured hinv eff hexp.now_le heff_lt
         atIdx r0 r1 qr0 qrRest key k ss0 bs0 hat_lt0 hslot_post.count hslot_post.data_max hslot_post.holding
         hrinv0 hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hrest_sub hrest_ne hmem_rest_iff hpw_rest
         hends.wf hends.count_eq hends.data_max_eq hends.holding_eq hends.memory_eq hss1_ne
@@ -350,7 +351,7 @@ theorem v4_fragment_configured
         exact ⟨hss2_len.trans hss1_len, fun i hi hne => by simp only [hss2_set, hss1_set, List.getElem_set_ne (Ne.symm hne)]⟩
       cases b2 with
       | false =>
-        obtain ⟨r3, hfree3, hinv3⟩ := reasm_free_drop_configured hinv hto_m eff hexp.now_le heff_lt
+        obtain ⟨r3, hfree3, hinv3⟩ := reasm_free_drop_configured hinv eff hexp.now_le heff_lt
           atIdx r0 r2 qr0 qrRest key k ss0 bs0 hat_lt0 hslot_post.count hslot_post.data_max hslot_post.holding
           hrinv0 hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hrest_sub hrest_ne hmem_rest_iff hpw_rest
           hmark.wf (hmark.count_eq.trans hends.count_eq) (hmark.data_max_eq.trans hends.data_max_eq)
@@ -401,7 +402,7 @@ theorem v4_fragment_configured
         · have hbr := hplace.branch; rw [rejected] at hbr
           obtain ⟨_, same⟩ := fragment_placement_overlap hbr (hmark.data_max_eq.trans hends.data_max_eq) hend_eq
             hg_start hg_finish hfit0 hrinv0.wf.dataMaxAligned hstart8 hwithin hG0 hsl2.slots_ref hsl2.memory_ref
-          obtain ⟨r4, hfree4, hinv4⟩ := reasm_free_drop_configured hinv hto_m eff hexp.now_le heff_lt
+          obtain ⟨r4, hfree4, hinv4⟩ := reasm_free_drop_configured hinv eff hexp.now_le heff_lt
             atIdx r0 r2 qr0 qrRest key k ss0 bs0 hat_lt0 hslot_post.count hslot_post.data_max hslot_post.holding
             hrinv0 hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hrest_sub hrest_ne hmem_rest_iff hpw_rest
             hmark.wf (hmark.count_eq.trans hends.count_eq) (hmark.data_max_eq.trans hends.data_max_eq)
@@ -519,7 +520,7 @@ theorem v4_fragment_configured
             exact ⟨by rw [← hmf]; exact Bool.eq_false_iff.mpr hmf_f,
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
           obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf allowed haddr
-            hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq
+            hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl k hkey_eq
             r_new hrnew_z g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
             (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
             hmf_t atIdx r0 r3 ss0 bs0 ss3 bs3 hrinv0.wf.dataMaxAligned hvl0 hgath0 hkey0 hhd0_u hwf3
@@ -528,11 +529,18 @@ theorem v4_fragment_configured
             (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) (hhold3.trans (hmark.holding_eq.trans hends.holding_eq))
             hsl3.slots_ref hsl3.memory_ref hss3_len hbs3l newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp)
             hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
-            (by rcases hmatch0.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩; exact hab; rw [hgath0] at hab; cases hab)
-            (by rw [hmatch0.deadlineEq, hto_m, hkey_eq]) hmatch0.firstEq (by rw [hmatch0.timeoutEq, hto_m, hkey_eq])
+            q_base
+            (by
+              have hm : SlotMatches mCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) (keyOf key) q_base := by
+                simpa only [hkey0] using hmatch0
+              exact { hm with
+                gathering := fun hg => { hm.gathering hg with
+                  zero_kept := fun z hz => by rw [hqbase_znone] at hz; cases hz } })
+            (by intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+                rcases hp with rfl | rfl | rfl <;> rfl)
           have hmatch5_m : ∀ (h5 : atIdx.val < ss5.val.length),
               SlotMatches mCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
-            slotMatches_weaken_cfg (hto_m k).symm (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
+            slotMatches_weaken_cfg (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
           have hrinv5 : ReasmInv mem mCfg r5 (qrRest ++ [(k, r_new)]) :=
             reasm_inv_update_at mCfg atIdx r0 r5 qr0 qrRest key k r_new ss0 ss5 bs0 bs4 hat_lt0 hrinv0
               hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hmem_rest_iff hrest_ne hqr1_pw
@@ -596,14 +604,8 @@ theorem v4_fragment_configured
               have hget := hbs3_hd _ hpos_le hpos_lt
               rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega), Option.some.injEq] at hget
               simp only [List.getElem_take, List.getElem_drop, hget]
-            exact {
-              keyCanon := by rw [h3eq]; exact hmatch0.keyCanon,
-              keyEq := by rw [h3eq]; exact hkey_eq.symm.trans hmatch0.keyEq,
-              deadlineEq := by rw [h3eq]; exact hmatch0.deadlineEq,
-              firstEq := by rw [h3eq]; exact hmatch0.firstEq,
-              timeoutEq := by rw [h3eq]; exact hmatch0.timeoutEq,
-              phaseMatch := by rw [h3eq]; exact hmatch0.phaseMatch,
-              gathering := fun _ => {
+            have hgath3 : (ss3.val[atIdx.val]'h3).phase = .Gathering →
+                SlotGathering (destined4 mCfg) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'h3) r_new := fun _ => {
                 total_last := by rw [h3eq]; exact htot1,
                 reach_eq := by rw [h3eq]; exact hreach_new,
                 fragments_ok := hfrags_new,
@@ -625,7 +627,11 @@ theorem v4_fragment_configured
                     h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_⟩
                   simp only [r_new, List.map_append]; exact List.mem_append_left _ h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
                 zero_source_route := fun hv4' z hz => by
-                  rw [hzr_eq] at hz; rw [h3eq] at hv4'; exact hG0.zero_source_route hv4' z hz },
+                  rw [hzr_eq] at hz; rw [h3eq] at hv4'; exact hG0.zero_source_route hv4' z hz }
+            rw [h3eq] at hgath3 ⊢
+            exact { hmatch0 with
+              keyEq := hkey_eq.symm.trans hmatch0.keyEq
+              gathering := hgath3
               lastWitness := fun _ => hlw_new }
           have hrinv3 : ReasmInv mem mCfg r3 (qrRest ++ [(k, r_new)]) :=
             reasm_inv_update_at mCfg atIdx r0 r3 qr0 qrRest key k r_new ss0 ss3 bs0 bs3 hat_lt0 hrinv0

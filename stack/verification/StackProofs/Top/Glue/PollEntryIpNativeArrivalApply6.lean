@@ -29,14 +29,14 @@ section NativeApply6
 
 variable {R MB : Usize}
 
-theorem IpNativeEvolvedInv.lower_progress {times : IpTimes}
+theorem IpNativeEvolvedInv.lower_progress
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) s = ok s' ∧ s'.host = s.host ∧
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
   rcases IpEffect.ip_lower_progress_effect (ipMem R MB) s with kept | cleared
   · exact ⟨s, kept, rfl, h⟩
   · exact ⟨_, cleared, rfl, h.with_retry _ _⟩
@@ -71,18 +71,18 @@ theorem kept_native_evolved_append
 
 /-- `IpNativeEvolvedInv` after `Ip.apply6` with arbitrary live IPv6 static
 routes `r6`, across the entire native `68..65535` device MTU range. -/
-theorem ipNativeEvolvedInv_reconfig_static {times : IpTimes}
+theorem ipNativeEvolvedInv_reconfig_static
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hfit : SixFitBounds { s with host := { s.host with six := six1 } })
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (now : U64) {s' : StackDriven.IpState R MB}
     (post : Apply6StaticPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
-    IpNativeEvolvedInv (times := times) { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) r4 r6 g4 g6 s'
+    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) r4 r6 g4 g6 s'
       { q with
         six := { v with held := v.assigned }
         paths := strip6 q.paths
@@ -124,8 +124,8 @@ theorem ipNativeEvolvedInv_reconfig_static {times : IpTimes}
   have hSix' : SixRel { six1 with changes := C } (assignedFrom six1 0) (gatewayOf six1) { v with held := v.assigned } :=
     { configured := hconf, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
-  exact {
-    memLaws := hinv.memLaws, within := ⟨hinv.within.least, hinv.within.greatest, hinv.within.life6⟩, stored := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.stored]
+  exact { hinv with
+    cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
     cfgOk := hCfgOk'
     pmax :=
       { payload4 := hinv.pmax.payload4
@@ -133,31 +133,20 @@ theorem ipNativeEvolvedInv_reconfig_static {times : IpTimes}
         mtu6_eq := hinv.pmax.mtu6_eq
         mtu6_floor := hinv.pmax.mtu6_floor
         mtu6_le := hinv.pmax.mtu6_le }
-    addr4 := hinv.addr4, addr6 := addrs
-    groups4Len := hinv.groups4Len, groups4Take := hinv.groups4Take
-    groups6Len := hinv.groups6Len, groups6Take := hinv.groups6Take
-    last4 := hinv.last4, last4Redir := hinv.last4Redir, redirGateway := hinv.redirGateway
+    addr6 := addrs
     routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-    slots := hinv.slots
-    owed := howes, icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
+    owed := howes
+    icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
     icmpSizeMtu := by rw [hsize]; exact hinv.icmpSizeMtu
     icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax
     owedWire := hOwedWire'
-    limit := hinv.limit, limit4 := hinv.limit4, limitLeNow := hinv.limitLeNow, nowBelowMax := hinv.nowBelowMax
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
-    ident4Valid := hinv.ident4Valid, ident4Clock := hinv.ident4Clock
-    ident4Deadline := hinv.ident4Deadline, sent4Ids := hinv.sent4Ids, heldNone := hinv.heldNone
-    routes4Len := hinv.routes4Len, routes4Take := hinv.routes4Take
-    routes6Len := hinv.routes6Len, routes6Take := hinv.routes6Take
-    expiry6Min := hinv.expiry6Min, expiry4Min := hinv.expiry4Min, agedLe := hinv.agedLe
-    slotsFrozen := hinv.slotsFrozen, ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact hinv.ringFrozen
-    dataRoom := hinv.dataRoom, reassemblyData4 := hinv.reassemblyData4
-    sound := hinv.sound, v4Live := hinv.v4Live
+    ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact hinv.ringFrozen
     pmtu := by
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu
       exact ⟨e6s, v6, hcnt, by simpa [strip6] using hpth, hok⟩
-    pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4
-    sixLen := by rw [hlen]; exact hinv.sixLen, six := .of_sixRel_held hSix' (by
+    sixLen := by rw [hlen]; exact hinv.sixLen
+    six := .of_sixRel_held hSix' (by
       have held := assignedFrom_length_le six1 (by rw [hlen]; exact hinv.sixLen)
       have room : six1.len.val ≤ s.host.address_limits.2.val := hfit.limit
       have arena : six1.len.val ≤ 4 := hfit.arena
@@ -165,16 +154,15 @@ theorem ipNativeEvolvedInv_reconfig_static {times : IpTimes}
       refine Nat.le_min.mpr ⟨by omega, ?_⟩
       change _ ≤ s.host.address_limits.2.val
       omega)
-    sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid
-    holdNone := hinv.holdNone }
+    sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid }
 
 /-- Native `Host.link_parameters` on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range. -/
-theorem ipNativeEvolvedInv_link_parameters {times : IpTimes}
+theorem ipNativeEvolvedInv_link_parameters
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (p : fictionet_interface_packets.LinkParameters) :
     let seen := RfcFormIpReading.ipLinkParametersOf p
     let q' := { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 seen }
@@ -183,11 +171,11 @@ theorem ipNativeEvolvedInv_link_parameters {times : IpTimes}
       host.now = s.host.now ∧ host.six = s.host.six ∧
       host.address_limits = s.host.address_limits ∧ host.config = s.host.config ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' ∧
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
   intro seen q'
   obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem R MB) s.host p
-    (by rw [hinv.stored]; exact lo) (by rw [hinv.stored]; exact hi)
+    (by rw [hinv.cfgEq]; exact lo) (by rw [hinv.cfgEq]; exact hi)
   have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' := rfl
   by_cases valid : 1280 ≤ p.link_mtu.val
   · obtain ⟨mtu, payload, shape⟩ := ite_eq_left valid ▸ fields
@@ -232,16 +220,16 @@ theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState R MB}
 /-- Native `Host.set_now` keeps `IpNativeEvolvedInv` across the full `68..65535` device MTU range
 at any call time: the clock becomes the later of itself and the call's time. `last6` stays fresh
 when the clock was not ahead of the call or was fresh before. -/
-theorem IpNativeEvolvedInv.with_set_now_later {times : IpTimes}
+theorem IpNativeEvolvedInv.with_set_now_later
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
       Host.set_now (ipMem R MB) s.host now = ok h' ∧
       h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
       (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
   obtain ⟨moved, pick⟩ : ∃ moved : U64,
       (if callNow now > s.host.now then (ok (callNow now) : Result U64) else ok s.host.now) = ok moved := by
@@ -302,17 +290,17 @@ theorem IpNativeEvolvedInv.with_set_now_later {times : IpTimes}
     routeCache := hrc' }⟩
 
 /-- `Host.set_now` at a call time not behind the clock: the clock becomes the call's time. -/
-theorem IpNativeEvolvedInv.with_set_now {times : IpTimes}
+theorem IpNativeEvolvedInv.with_set_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (hle : s.host.now.val ≤ (callNow now).val) :
     ∃ h',
       Host.set_now (ipMem R MB) s.host now = ok h' ∧
       h'.now = callNow now ∧ h'.limit = s.host.limit ∧
       Last6Fresh r6 { s with host := h' } ∧
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   obtain ⟨h', hrun, hnow, hlim, hfresh, hinv'⟩ := hinv.with_set_now_later now
   exact ⟨h', hrun, UScalar.eq_of_val_eq (by rw [hnow]; omega), hlim, hfresh (Or.inl hle), hinv'⟩
 

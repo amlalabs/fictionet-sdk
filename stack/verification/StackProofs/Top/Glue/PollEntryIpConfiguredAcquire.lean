@@ -42,6 +42,8 @@ def pollIpCallToControl : RfcFormIpReading.IpCall → IpControlCall
   | .maxSizes q => .host (.maxSizes q)
   | .pathTooBig t => .host (.pathTooBig t)
   | .acquiring enabled => .acquiring enabled
+  | .loopback on => .host (.loopback on)
+  | .reassemblyTimeout ms => .host (.reassemblyTimeout ms)
 
 /-- Lift an `IpLayerTop.IpEv` (`PollIpEv`) into `IpControlEv` via
 `pollIpCallToControl`. -/
@@ -163,7 +165,7 @@ private theorem ipControlAt_set_acquiring4
     Result.ok_injective (post.set_eq.symm.trans (ip_set_acquiring4_eq ip enabled))
   have hNext : q' = { q with acquiring4 := enabled } := post.step
   subst hWrite
-  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig])
+  obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
   have hKept : Kept (Whole.whole hosts ipChoices) ipControlReading
       (log ++ [.setAcquiring4 enabled]) (calls ++ [.above (.call (.acquiring enabled))]) := by
     refine ⟨⟨q', runs_start_imp (fun _ h => h.1) runs⟩, ?_, ?_, ?_, ?_⟩

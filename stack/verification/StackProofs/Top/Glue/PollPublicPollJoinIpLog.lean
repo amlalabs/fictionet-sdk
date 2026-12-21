@@ -17,7 +17,6 @@ def ipOwedOutputsBy : Whole.Ev → List (Nat × StackBoundary.Frame)
 def ipOwedOutputsOf : IpNativeRoutedEv → List (Nat × StackBoundary.Frame)
   | .evolved (.normal ev) | .evolved (.routed ev _ _ _) | .evolved (.taken ev _ _ _ _)
   | .evolved (.routedWrap4 ev _ _ _ _ _) | .evolved (.routedWrap6 ev _ _ _) => ipOwedOutputsBy ev
-  | .timed (.own ev _ _ _ _) => ipOwedOutputsBy ev
   | .evolved (.configuredOut now frame) => [(now, frame)]
   | _ => []
 

@@ -165,9 +165,9 @@ theorem ipNativeCapEvolvedRel_notice_parameters
     have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkMtu seen) q' :=
       Or.inl ⟨hrouter, by
         dsimp only [q']
-        rw [show (st.hosts c₀).now st.q.six = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
+        rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
     have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
-        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨q', hStepH, rfl⟩
+        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨id, q', hStepH, rfl⟩
     have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
     have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -241,7 +241,7 @@ private theorem ipNativeCapEvolvedAt_address_unchanged
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
-      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨st.q, hStepH, rfl⟩
+      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨id, st.q, hStepH, rfl⟩
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
   have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading

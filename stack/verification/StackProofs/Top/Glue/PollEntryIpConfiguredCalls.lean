@@ -104,10 +104,10 @@ theorem ipEvolvedInv_earliest_le_first_timeout
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∀ kr ∈ q.reasm,
-      s.reasm.earliest.val ≤ kr.2.first + FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
+      s.reasm.earliest.val ≤ kr.2.deadline ∧
       s.reasm.earliest.val < U64.max := by
   intro kr hkr
-  obtain ⟨rCfg, hTo, hReasm⟩ := hinv.reasm
+  obtain ⟨rCfg, hReasm⟩ := hinv.reasm
   obtain ⟨ss, bs, hsl⟩ := hReasm.wf.memSlices
   obtain ⟨hearl, _, hqr_act⟩ := hReasm.matchSlices ss bs hsl.slots_ref hsl.memory_ref
   obtain ⟨i, hs⟩ := hqr_act kr.1 kr.2 hkr
@@ -131,8 +131,8 @@ theorem ipEvolvedInv_earliest_le_first_timeout
       omega
   rw [hearl]
   have hfirst : (ss.val[i]'hs.lt_len).deadline.val ≤
-      kr.2.first + FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) kr.1 := by
-    rw [hdl, ← hTo]; exact Nat.min_le_right _ _
+      kr.2.deadline := by
+    rw [hdl]; exact Nat.min_le_right _ _
   exact ⟨by omega, by omega⟩
 
 /-- Native `Ip.wake` on `IpEvolvedInv` returns `w` bounded above by `s.reasm.earliest`. -/
@@ -143,7 +143,7 @@ theorem ipEvolvedInv_wake_spec
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ w : U64, WakePost (StackEffect.Tx.ipMem R MB) s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨rCfg, _, hReasm⟩ := hinv.reasm
+  obtain ⟨rCfg, hReasm⟩ := hinv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem R MB) rCfg s.reasm q.reasm hReasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem R MB) s
@@ -190,12 +190,11 @@ theorem ipEvolvedRel_wake_spec
   obtain ⟨hlog, _⟩ := ipEvolved_not_overdue_of_recoverable atSt.runsInit
     (fun k r0 hm _ => atSt.inv.sound k r0 hm) (r.latest l) hrec
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hov : st.q.Overdue (st.hostConfig c₀) t := by
+  have hov : st.q.Overdue t := by
     by_contra hno
     exact hnot (ipEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) t hno)
   obtain ⟨k, r0, hm, _, hlt⟩ := hov
-  rw [atSt.hostConfig_eq] at hlt
   obtain ⟨hle, hlt_max⟩ := ipEvolvedInv_earliest_le_first_timeout atSt.inv (k, r0) hm
   dsimp only at hle
   have hwe := hwk.le_earliest
@@ -213,7 +212,7 @@ theorem ipEvolvedInv_want_of_header
     ∃ s', (StackDriven.Prepare.ipTakes R MB).LayerInst.want s now rq = ok s' ∧
       s'.host.now = s.host.now ∧ IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
   obtain ⟨s', want, rfl | ⟨wake, deadline, bound, rfl⟩⟩ :=
-    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) (q := q)
+    ip_want_of_header (q := q)
       now rq hinv.cfgEq hinv.nowBelowMax hinv.ident4Clock
       hinv.ident4Deadline hinv.pmtu4 hHeader
   · exact ⟨_, want, rfl, hinv⟩

@@ -22,11 +22,11 @@ variable {R MB : Usize}
 nor the Redirect handler. This includes malformed messages, discarded Echo
 Requests and quoted errors, with the exact receive step and native clock. The step is that of
 the configured host `cs`, `es`, which accepts the datagram, when the quote reads as it does there. -/
-theorem native_v4_deliver_icmp_quiet {times : IpTimes}
+theorem native_v4_deliver_icmp_quiet
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {cs : Config} {es : List Cidr4}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
@@ -42,7 +42,7 @@ theorem native_v4_deliver_icmp_quiet {times : IpTimes}
     (hmc : cast = .Multicast ↔ V4MulticastArrival cs es e6 g4 g6 link p h)
     (icmp : h.protocol = 1#u8) (time : t = max (callTime now) s.host.now.val)
     (quoting : 8 ≤ (payload4 (wire p.val)).length → ∀ host1 : StackHost R MB,
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host1 } q →
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q →
       v4.quoted (ipMem R MB) host1 h { cast := cast, link := link } p ⦃ r =>
         match r with
         | none => ∀ pr, deliveredQuotedProtocol4 ((payload4 (wire p.val)).drop 8) = some pr → pr = 1
@@ -54,7 +54,7 @@ theorem native_v4_deliver_icmp_quiet {times : IpTimes}
     ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (a, h') ∧
       Whole.Step (hostOf cs es e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
-      h'.now.val = t ∧ IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
+      h'.now.val = t ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧
           ∃ pr err, u = .Upward (.Error pr err)) := by
@@ -312,11 +312,11 @@ theorem native_v4_deliver_icmp_quiet {times : IpTimes}
 /-- On the host as it is configured: whole IPv4 ICMP delivery when the message takes neither the Echo Reply
 nor the Redirect handler. This includes malformed messages, discarded Echo
 Requests and quoted errors, with the exact receive step and native clock. -/
-theorem native_v4_deliver_icmp_without_echo_or_redirect_routed {times : IpTimes}
+theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
@@ -340,7 +340,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed {times : IpTimes}
     ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (a, h') ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
-      h'.now.val = t ∧ IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
+      h'.now.val = t ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧
           ∃ pr err, u = .Upward (.Error pr err)) :=

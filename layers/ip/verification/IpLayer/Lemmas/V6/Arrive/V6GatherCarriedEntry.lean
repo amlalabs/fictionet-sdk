@@ -35,8 +35,10 @@ theorem v6_gather_entry_update
             qr0 =
               q.reasm ++
                 [(keyOf key,
-                    { first := ↑(if now > s_o.host.now then now else s_o.host.now), fragments := [], last := none,
-                      zero := none, abandoned := false })])
+                    { first := ↑(if now > s_o.host.now then now else s_o.host.now),
+                      deadline := ↑(if now > s_o.host.now then now else s_o.host.now) +
+                        timeout (hostOf c e4 e6 g4 g6) (keyOf key),
+                      fragments := [], last := none, zero := none, abandoned := false })])
       (q_base : Reassembly) (hmem0 : (keyOf key, q_base) ∈ qr0)
       (hq_nab : q_base.abandoned = false) :
       let k := Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f);
@@ -46,24 +48,24 @@ theorem v6_gather_entry_update
           (cast != fictionet_interface_packets.LinkCast.Unicast) g;
       let hasOv := ∃ h0 ∈ q_base.fragments, Overlap g h0;
       let r_new : Reassembly :=
-        { first := q_base.first, fragments := q_base.fragments ++ [g],
+        { q_base with
+          fragments := q_base.fragments ++ [g],
           last := if g.more = true then q_base.last else some g.finish,
           zero :=
             match q_base.zero with
             | some z' => some z'
-            | none => z0,
-          abandoned := q_base.abandoned };
+            | none => z0 };
       let r_next :=
         if hasOv then
           { q_base with abandoned := true }
         else r_new;
       (∀ (r0 : Reassembly), (k, r0) ∉ q.reasm) ∧
           r_next =
-            { first := t, fragments := [g], last := if g.more = true then none else some g.finish, zero := z0,
-              abandoned := false } ∨
+            { first := t, deadline := t + timeout (hostOf c e4 e6 g4 g6) k, fragments := [g],
+              last := if g.more = true then none else some g.finish, zero := z0, abandoned := false } ∨
         ∃ r0,
           (k, r0) ∈ q.reasm ∧
-            t < r0.first + timeout (hostOf c e4 e6 g4 g6) k ∧
+            t < r0.deadline ∧
               let bad :=
                 r0.abandoned = true ∨
                   ∃ h0 ∈ r0.fragments, Overlap g h0 ∧ (ipChoices.dropDuplicates6 = true ∨ ¬SameFragment g h0);
@@ -72,13 +74,13 @@ theorem v6_gather_entry_update
                     { r0 with abandoned := true } ∨
                 ¬bad ∧
                   r_next =
-                    { first := r0.first, fragments := r0.fragments ++ [g],
+                    { r0 with
+                      fragments := r0.fragments ++ [g],
                       last := if g.more = true then r0.last else some g.finish,
                       zero :=
                         match r0.zero with
                         | some z' => some z'
-                        | none => z0,
-                      abandoned := r0.abandoned } := by
+                        | none => z0 } := by
   intro k g z0 hasOv r_new r_next
   let eff := if now > s_o.host.now then now else s_o.host.now
   rcases hqr0_cases with ⟨rfl, q_ex, hmem_ex, _⟩ | ⟨hnot_in, hqr0_eq⟩
@@ -88,7 +90,7 @@ theorem v6_gather_entry_update
     subst hq_eq
     right; refine ⟨q_base, hm0', ?_, ?_⟩
     · have hfr := hexp.key_unexpired q_base (by rw [hkey_eq]; exact hm0')
-      rw [hkey_eq, heff_val] at hfr; exact hfr
+      rw [heff_val] at hfr; exact hfr
     by_cases hov : hasOv
     · left; refine ⟨Or.inr ?_, by simp only [r_next, hov, ↓reduceIte]⟩
       obtain ⟨h0, hh0, hov0⟩ := hov; exact ⟨h0, hh0, hov0, Or.inl rfl⟩
@@ -96,7 +98,9 @@ theorem v6_gather_entry_update
       rintro (hab | ⟨h0, hh0, hov0, _⟩)
       · rw [hq_nab] at hab; cases hab
       · exact hov ⟨h0, hh0, hov0⟩
-  · have hq_eq : q_base = { first := eff.val, fragments := [], last := none, zero := none, abandoned := false } := by
+  · have hq_eq : q_base =
+        { first := eff.val, deadline := eff.val + timeout (hostOf c e4 e6 g4 g6) (keyOf key),
+          fragments := [], last := none, zero := none, abandoned := false } := by
       rw [hqr0_eq, List.mem_append, List.mem_singleton] at hmem0
       rcases hmem0 with hm | hpair
       · exact absurd hm (hnot_in q_base)
@@ -104,7 +108,8 @@ theorem v6_gather_entry_update
     subst hq_eq
     have hno_ov : ¬ hasOv := by rintro ⟨_, hm, _⟩; cases hm
     left; exact ⟨fun r_x hm => hnot_in r_x (by rwa [hkey_eq]),
-      by simp only [r_next, hno_ov, ↓reduceIte, r_new, g, z0, List.nil_append]; rw [show eff.val = t from heff_val]⟩
+      by simp only [r_next, hno_ov, ↓reduceIte, r_new, g, z0, List.nil_append]
+         rw [show eff.val = t from heff_val, hkey_eq]⟩
 
 /-- The stored first fragment has the destination recorded in the IPv6 reassembly key. -/
 theorem v6_gather_zero_destination
@@ -125,13 +130,13 @@ theorem v6_gather_zero_destination
       zeroIf6 (hostOf c e4 e6 g4 g6) (wire ↑p) (limit6 (wire ↑p)) (↑at_f) (↑h.field)
         (cast != fictionet_interface_packets.LinkCast.Unicast) g;
     let r_new : Reassembly :=
-      { first := q_base.first, fragments := q_base.fragments ++ [g],
+      { q_base with
+        fragments := q_base.fragments ++ [g],
         last := if g.more = true then q_base.last else some g.finish,
         zero :=
           match q_base.zero with
           | some z' => some z'
-          | none => z0,
-        abandoned := q_base.abandoned };
+          | none => z0 };
     ∀ (z : Host.Zero),
       r_new.zero = some z →
         ∀ (source destination : List UInt8) (ident : ℕ),

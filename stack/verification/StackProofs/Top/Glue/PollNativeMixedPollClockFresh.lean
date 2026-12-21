@@ -523,11 +523,11 @@ theorem ipNative_wrap4_breaks_last6Fresh_counterexample
       let eff := if callNow now > s.host.now then callNow now else s.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
-      else ∃ (lifetime held : U64) (issued : Nat),
+      else ∃ (lifetime : U64) (issued : Nat),
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
-        held.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
+        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff held id issued (IpTimes.steady c).longestHold)
+        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id issued)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,

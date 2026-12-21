@@ -57,6 +57,7 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
+use fictionet_stack::time::Duration;
 use fictionet_stack::{
     IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY, Stack,
     TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
@@ -488,7 +489,7 @@ struct Reads {
     sizes: (usize, usize),
     link_mtu: (u32, u32),
     path_mtu: Vec<u32>,
-    reassembly_timeout_ms: u64,
+    reassembly_timeout: Duration,
     any_ip: bool,
     receive_limit: usize,
     has_link_owed: bool,
@@ -562,7 +563,7 @@ fn glue_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
         sizes: (0, 0),
         link_mtu: s.link_mtu(),
         path_mtu: destinations().iter().map(|d| s.path_mtu(d)).collect(),
-        reassembly_timeout_ms: s.reassembly_timeout_ms(),
+        reassembly_timeout: s.reassembly_timeout(),
         any_ip: s.any_ip(),
         receive_limit: s.receive_limit(),
         has_link_owed: s.has_link_owed(),
@@ -626,7 +627,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
             .iter()
             .map(|d| join_path_mtu(ip, now, d))
             .collect(),
-        reassembly_timeout_ms: host.config.reassembly_timeout_ms,
+        reassembly_timeout: Duration::from_millis(host.config.reassembly_timeout_ms),
         any_ip: host.config.any_ip,
         receive_limit: link.receive_limit(),
         has_link_owed: link.owed_len > 0,

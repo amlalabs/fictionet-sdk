@@ -50,7 +50,7 @@ structure NativeExpirePost
   retry_eq : s'.retry = s.retry
   none_expired : es = [] → s' = s ∧ st' = st
   now_eq : es ≠ [] → s'.host.now = eff
-  not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.deadline
   owed_grows : ∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280
 
 private theorem ipNativeEvolvedInv_expire_loop
@@ -106,7 +106,7 @@ private theorem ipNativeEvolvedInv_expire_loop
     intro s st atIdx hle hdiff hHost hGw hA4 hR4 hR6 hinv hinv6 hclean hunf_all hnow_le heff_lt hscan
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := hcond
-      obtain ⟨rcfg, hrcfg_to, hreasm⟩ := hinv.reasm
+      obtain ⟨rcfg, hreasm⟩ := hinv.reasm
       obtain ⟨ss, bs, hsl⟩ := hreasm.wf.memSlices
       have hss := hsl.slots_ref; have hbs := hsl.memory_ref
       obtain ⟨hvl, b, hexp_ok, hb_iff⟩ := reasm_expired_wf_spec (ipMem R MB) s.reasm atIdx eff hreasm.wf hat_lt ss hss
@@ -171,14 +171,14 @@ private theorem ipNativeEvolvedInv_expire_loop
           obtain ⟨hsl_act, hdue_sl⟩ := hb_iff.mp rfl
           obtain ⟨_, hact_q, _⟩ := hreasm.matchSlices ss bs hss hbs
           obtain ⟨r_ent, hentry⟩ := hact_q atIdx.val hat_lt hvl hsl_act
-          have hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val := by
-            rw [← hrcfg_to, ← hentry.2.firstEq, ← hentry.2.timeoutEq]; exact hdue_sl
+          have hexp_rfc : r_ent.deadline ≤ eff.val := by
+            rw [hentry.2.timeoutEq, ← hentry.2.firstEq]; exact hdue_sl
           have hunf_ent := hunf_all _ hentry.1
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
             obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeEvolvedInv_end_slot4 (plain4 := plain4) hHost hMtu hR4 hR6
               hinv hclean atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
-              hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
+              hunf_ent hexp_rfc hreasm hentry.2
             let q1 : Whole.State :=
               { st.q with
                 owed := st.q.owed ++ owe
@@ -196,7 +196,7 @@ private theorem ipNativeEvolvedInv_expire_loop
               hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩⟩
           | V6 =>
             obtain ⟨h1, r1, owe, hp⟩ := ipNativeEvolvedInv_end_slot6 hHost hinv hinv6 atIdx eff hnow_le heff_lt
-              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc (fun k _ _ => hrcfg_to k) hreasm hentry.2
+              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc hreasm hentry.2
             have hred1 : redirOf h1 = redirOf s.host := by
               unfold redirOf
               rw [hp.core.redirect4_set, hp.core.redirect4_src, hp.core.redirect4_dst,
@@ -299,14 +299,14 @@ theorem ipNativeEvolvedInv_expire
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     cases s' with
     | mk h r d ret fv => cases r; rfl
-  obtain ⟨rcfg', hrcfg'_to, hreasm'⟩ := hinv'.reasm
+  obtain ⟨rcfg', hreasm'⟩ := hinv'.reasm
   obtain ⟨ss', bs', hsl'⟩ := hreasm'.wf.memSlices
   obtain ⟨_, _, hqr_act'⟩ := hreasm'.matchSlices ss' bs' hsl'.slots_ref hsl'.memory_ref
-  have hnot_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+  have hnot_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.deadline := by
     intro kr hkr
     obtain ⟨i, hs⟩ := hqr_act' kr.1 kr.2 hkr
     have hlt := hscan' ss' hsl'.slots_ref i hs.lt_count hs.lt_len hs.active
-    rw [hs.slot_matches.firstEq, hs.slot_matches.timeoutEq, hrcfg'_to] at hlt; exact hlt
+    rw [hs.slot_matches.timeoutEq, ← hs.slot_matches.firstEq]; exact hlt
   exact ⟨s', st', es, {
     run := hexp_ok, runs := hruns, silent := hsil, sameMeta := hmeta, inv := hinv', inv6 := hinv6'
     clean := hclean', pmtu6_eq := hpm6', has_pmtu6_eq := hhp6', path_mtu_entries_eq := hpme'

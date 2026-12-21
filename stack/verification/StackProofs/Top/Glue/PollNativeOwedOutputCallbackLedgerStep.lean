@@ -88,13 +88,13 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       ((st.q.owed ++ owedMade (.evolved ev)).map owedWire) := by
   cases ev with
   | normal ev =>
-    obtain ⟨_, host, rfl⟩ := step
+    obtain ⟨_, _, host, rfl⟩ := step
     exact hostStep_owed host
   | routed ev =>
-    obtain ⟨_, _, _, _, _, whole, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
     exact wholeStep_owed whole
   | taken ev =>
-    obtain ⟨_, _, _, _, _, _, taken, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, taken, rfl⟩ := step
     exact takenStep_owed taken
   | setting ev =>
     cases ev with
@@ -106,6 +106,9 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       obtain ⟨_, _, born, rfl⟩ := step
       rw [IpGroupCall.state_owed, ← born]
       exact .refl _
+    | timeout ms ok =>
+      obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
+      cases ok <;> simp [owedSent, owedMade]
   | routedWrap4 ev =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, cases⟩ := step
     rcases cases with ⟨_, ⟨_, whole, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, _, _, rfl⟩
@@ -150,11 +153,6 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, moved, _, rfl⟩ := step
       simp [owedSent, owedMade, forall2_owedWire moved]
-  | timed ev =>
-    cases ev with
-    | set _ => cases step; simp [owedSent, owedMade, IpEvolvedState.setTimeout]
-    | closed _ => obtain ⟨_, rfl⟩ := step; simp [owedSent, owedMade, IpEvolvedState.forgetTimeout]
-    | own ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, taken, rfl⟩ := step; exact takenStep_owed taken
 
 /-- Over a whole log: the messages sent, then the ones still owed, are among
 the messages made, in the order they were made. So each one made leaves at

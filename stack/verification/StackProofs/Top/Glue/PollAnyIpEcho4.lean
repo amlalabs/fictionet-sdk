@@ -32,11 +32,11 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
 
 /-- A whole Echo Request to an address the host sends from at its stored clock, held or taken
 in: the reply goes from that address, by the next hop the host has from it. -/
-theorem native_v4_echo_from {times : IpTimes}
+theorem native_v4_echo_from
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (w : List UInt8) (hw_eq : w = wire p.val)
@@ -58,12 +58,12 @@ theorem native_v4_echo_from {times : IpTimes}
     ∃ h', v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p = ok h' ∧
       h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧ redirOf h' = redirOf s.host ∧
       ((s.host.icmp.len.val = s.host.icmp.count.val ∧
-        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
       ∃ act owe,
         Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
             (selectRoute4 r4 h.source s.host.now) none)
           ((ipAdmissionView s.host).takenFrom4 h.destination h.source)) ipChoices t q.paths w link act owe q.paths ∧
-        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨reads, viewCfg, viewAddrs, viewRoutes⟩ := hinv.reading
@@ -144,10 +144,10 @@ theorem native_v4_echo_from {times : IpTimes}
       (hostAddresses wide).directedBroadcast d_m.header.dst ∨
       v4IsMulticast d_m.header.dst) ∧ ¬ v4IsThisNetwork d_m.header.dst →
       addr4 (spec_c.getD []) = d_m.header.dst := fun _ => by rw [hspec_bv, hdst_dm]
-  have hinv0 : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s { q with owed := q.owed ++ [] } := by simpa using hinv
+  have hinv0 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s { q with owed := q.owed ++ [] } := by simpa using hinv
   have hdisc_ans : (v4IsThisNetwork d_m.header.src ∨ v4ReplyTargetForbidden (hostAddresses wide) (v4ReplyTarget d_m)) →
       ∃ act owe, Answer4 routed ipChoices t q.paths w link act owe q.paths ∧
-        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := s.host } { q with owed := q.owed ++ owe } := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := s.host } { q with owed := q.owed ++ owe } := by
     intro hwhy
     refine ⟨.discard, [], ?_, hinv0⟩
     exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
@@ -408,10 +408,10 @@ theorem native_v4_echo_from {times : IpTimes}
 /-- A datagram accepted for one of the wider host's own addresses, read again after the clock
 of the host has moved: if the host still sends from that address, the wider host of the new
 clock accepts it too, and takes in what a reply needs. -/
-theorem takenFor4_later {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem takenFor4_later {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s1 : StackDriven.IpState R MB} {q q1 : Whole.State}
-    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (inv1 : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 q1)
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (inv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1)
     {p : Slice U8} {h : fictionet_proto_ip.ipv4.Header} (long : 20 ≤ (wire p.val).length)
     (hsrc : h.source.val = v4Src (wire p.val)) (hdst : h.destination.val = v4Dst (wire p.val))
     {link : StackBoundary.LinkCast}

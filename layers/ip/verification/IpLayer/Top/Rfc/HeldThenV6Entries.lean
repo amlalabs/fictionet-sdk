@@ -27,9 +27,9 @@ theorem heldThen_v4
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrunC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hkept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (Whole.whole H ipChoices).latest l)
@@ -97,6 +97,7 @@ theorem heldThen_v4
   have hru_comp := hcomp.read
   obtain ⟨hrun_compC, hH_comp⟩ := runs_snoc_nr hrunC hH hstep_comp
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel)
+    (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hcomp_abv)
   have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   have hnow_comp : s.host.now.val = r.latest (l ++ [ev_comp]) := by
     rw [latest_append, ← hnow_eq]
@@ -106,7 +107,7 @@ theorem heldThen_v4
   constructor
   · let ev_drop : Whole.Ev := .releaseHeld s.host.now.val hd.k (some (wire hd.unit.val, castOf hd.cast))
     have hstep_drop := hd.released_step s.host.now.val
-    obtain ⟨hrun_dropC, hH_drop⟩ := runs_snoc_nr hrunC hH hstep_drop id
+    obtain ⟨hrun_dropC, hH_drop⟩ := runs_snoc_nr hrunC hH hstep_drop id id
     have hrun_drop := runs_start_imp (fun _ h => h.1) hrun_dropC
     have hkept_drop := kept_step (xs := [.released]) hrun_drop hkept
       (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
@@ -119,7 +120,7 @@ theorem heldThen_v4
       rw [← ht', hclk_eq]
     have hnow_drop : s.host.now.val = r.latest (l ++ [ev_drop]) := by
       rw [latest_append, latest_singleton_some _ _ s.host.now.val rfl, ← hnow_eq, Nat.max_self]
-    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close timed hrun
+    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close hrun
       (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
       { runs := hrun_dropC, host := hH_drop, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_drop, now_eq := hnow_drop }
       hat_ev (Or.inr hclk_eq.symm)
@@ -138,7 +139,7 @@ theorem heldThen_v4
         rcases hcomp_tm with htn | hts
         · rw [htn] at ht'; cases ht'
         · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
-      obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
+      obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) hrun
         (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
         { runs := hrun_compC, host := hH_comp, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_up, now_eq := hnow_comp }
         hat_ev (Or.inr hclk_eq.symm)
@@ -200,9 +201,9 @@ theorem heldThen_v4
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_fin := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          cases which <;> exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id).1
-        have hH_fin : H.now q_fin.six = hostOf c e4 e6 g4 g6 := by
-          cases which <;> exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id).2
+          cases which <;> exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).1
+        have hH_fin : H.now q_fin = hostOf c e4 e6 g4 g6 := by
+          cases which <;> exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
@@ -230,7 +231,7 @@ theorem heldThen_v4
         have hnow_fin : h'.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [hnow_rf, show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
-        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h', reasm := r' }) timed hrun
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h', reasm := r' }) hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hinv_rf, v6_entries := hinv6_filt, kept := hkept_fin, now_eq := hnow_fin }
           hat_ev (Or.inr (by show h'.now.val = r.clock l now; rw [hnow_rf, hclk_eq]))
@@ -247,8 +248,8 @@ theorem heldThen_v4
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id).1
-        have hH_fin : H.now q_filt.six = hostOf c e4 e6 g4 g6 := (runs_snoc_nr hrun_compC hH_comp hstep_rf id).2
+          exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).1
+        have hH_fin : H.now q_filt = hostOf c e4 e6 g4 g6 := (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hkept_fin := kept_step (xs := [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Error pr er))))]) hrun_fin hkept
           (by rw [List.flatMap_cons, List.flatMap_singleton]; rw [hcomp_bel]
@@ -272,7 +273,7 @@ theorem heldThen_v4
         have hnow_fin : s.host.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_none _ _ rfl, Nat.max_zero]
-        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_fin, now_eq := hnow_fin }
           hat_ev (Or.inr hclk_eq.symm)
@@ -282,16 +283,16 @@ theorem held_v4_onTime
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l0 es : List Whole.Ev}
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrun0 : IpLayerRuns.Runs H ipChoices l0 q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hrun : IpLayerRuns.Runs H ipChoices (l0 ++ es) q) (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices (l0 ++ es) q) (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (t : Nat)
     (hat : (Whole.whole H ipChoices).At t es) :
     Machines.Calls.OnTime (Whole.whole H ipChoices) l0 es t t := by
   intro hrec
-  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound H timed l0 q0 hrun0 hsound0 t hrec
-  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend timed hrun0 hrun hlog hno
+  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound H l0 q0 hrun0 hsound0 t hrec
+  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
     (fun e he => by
       cases hte : (Whole.whole H ipChoices).time e with
       | none => exact Or.inl rfl
@@ -305,11 +306,12 @@ theorem held_v4_onTime
   have hown_c : (Whole.whole H ipChoices).Own ev_comp := ⟨below, above⟩
   obtain ⟨hrun_comp, hH_comp⟩ := runs_snoc_nr hrun hH hstep_comp
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1)
-  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend timed hrun hrun_comp hlog' hno'
+    (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hown_c.2)
+  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
   obtain ⟨ext, hown, hfrom, hfin⟩ :=
     recoverable_of_not_overdue mem H c e4 e6 g4 g6 s _ q_filt hH_comp hrun_comp hd.hostInv hlog2 t
-      (by rw [← hH_comp]; exact hno2)
+      hno2
   refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2
@@ -361,9 +363,9 @@ theorem heldThen_v6_entries
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrunC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hkept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (Whole.whole H ipChoices).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
@@ -474,6 +476,7 @@ theorem heldThen_v6_entries
     simp only [hd.holdingEq, hlt_idx, ↓reduceIte, bind_ok, hslot_ok, hd.unitOk, hrel_ok]
   obtain ⟨hrun_compC, hH_comp⟩ := runs_snoc_nr hrunC hH hstep_comp
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel)
+    (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hcomp_abv)
   have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   have hnow_comp : s.host.now.val = r.latest (l ++ [ev_comp]) := by
     rw [latest_append, ← hnow_eq]
@@ -482,7 +485,7 @@ theorem heldThen_v6_entries
     · rw [latest_singleton_some _ _ _ hts, Nat.max_self]
   constructor
   · let ev_drop : Whole.Ev := .releaseHeld s.host.now.val hd.k
-    obtain ⟨hrun_dropC, hH_drop⟩ := runs_snoc_nr hrunC hH hstep_drop id
+    obtain ⟨hrun_dropC, hH_drop⟩ := runs_snoc_nr hrunC hH hstep_drop id id
     have hrun_drop := runs_start_imp (fun _ h => h.1) hrun_dropC
     have hkept_drop := kept_step (xs := [.released]) hrun_drop hkept
       (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
@@ -495,7 +498,7 @@ theorem heldThen_v6_entries
       rw [← ht', hclk_eq]
     have hnow_drop : s.host.now.val = r.latest (l ++ [ev_drop]) := by
       rw [latest_append, latest_singleton_some _ _ s.host.now.val rfl, ← hnow_eq, Nat.max_self]
-    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
+    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) hrun
       (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
       { runs := hrun_dropC, host := hH_drop, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_drop, now_eq := hnow_drop }
       hat_ev (Or.inr hclk_eq.symm)
@@ -514,7 +517,7 @@ theorem heldThen_v6_entries
         rcases hcomp_tm with htn | hts
         · rw [htn] at ht'; cases ht'
         · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
-      obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
+      obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) hrun
         (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
         { runs := hrun_compC, host := hH_comp, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_up, now_eq := hnow_comp }
         hat_ev (Or.inr hclk_eq.symm)
@@ -571,9 +574,9 @@ theorem heldThen_v6_entries
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_fin := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id).1
-        have hH_fin : H.now q_fin.six = hostOf c e4 e6 g4 g6 := by
-          cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id).2
+          cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id id).1
+        have hH_fin : H.now q_fin = hostOf c e4 e6 g4 g6 := by
+          cases which <;> exact (runs_snoc_nr hrun_comp'C hH_comp hrf.step id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hinv6_fin := (reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt).resolve_right (fun ⟨_, _, _, _, _, _, _, h, _⟩ => by cases h)
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
@@ -604,7 +607,7 @@ theorem heldThen_v6_entries
         have hnow_fin : h'.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [hnow_rf, show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
-        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h', reasm := r' }) timed hrun
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h', reasm := r' }) hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hrf.inv, v6_entries := hinv6_fin, kept := hkept_fin, now_eq := hnow_fin }
           hat_ev (Or.inr (by show h'.now.val = r.clock l now; rw [hnow_rf, hclk_eq]))
@@ -621,8 +624,8 @@ theorem heldThen_v6_entries
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id).1
-        have hH_fin : H.now q_filt.six = hostOf c e4 e6 g4 g6 := (runs_snoc_nr hrun_compC hH_comp hstep_rf id).2
+          exact (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).1
+        have hH_fin : H.now q_filt = hostOf c e4 e6 g4 g6 := (runs_snoc_nr hrun_compC hH_comp hstep_rf id id).2
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hkept_fin := kept_step (xs := [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Error pr er))))]) hrun_fin hkept
           (by rw [List.flatMap_cons, List.flatMap_singleton]; dsimp only [r] at hcomp_bel; rw [hcomp_bel]
@@ -646,7 +649,7 @@ theorem heldThen_v6_entries
         have hnow_fin : s.host.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_none _ _ rfl, Nat.max_zero]
-        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_fin, now_eq := hnow_fin }
           hat_ev (Or.inr hclk_eq.symm)
@@ -660,9 +663,9 @@ theorem heldThen_v6_stored
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrun : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hkept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (Whole.whole H ipChoices).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
@@ -671,16 +674,16 @@ theorem heldThen_v6_stored
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole H ipChoices) RfcFormIpReading.ipBackUp
       (IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))) s l h now :=
-  heldThen_v6_entries mem c e4 e6 g4 g6 _ now timed hrun hH hkept hnow_eq hnow_ge hd hd.reasm6Stored
+  heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hH hkept hnow_eq hnow_ge hd hd.reasm6Stored
 
 theorem heldThen_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrun : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q)
-    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hkept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (Whole.whole H ipChoices).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
@@ -689,23 +692,23 @@ theorem heldThen_v6
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole H ipChoices) RfcFormIpReading.ipBackUp
       (IpRelCore mem H c e4 e6 g4 g6 ct) s l h now :=
-  heldThen_v6_entries mem c e4 e6 g4 g6 _ now timed hrun hH hkept hnow_eq hnow_ge hd.toV6HeldStoredData hd.reasm6Inv
+  heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hH hkept hnow_eq hnow_ge hd.toV6HeldStoredData hd.reasm6Inv
 
 
 theorem held_v6_onTime
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l0 es : List Whole.Ev}
-    {H : Whole.Hosts} (timed : IpLayerRuns.Timed H)
+    {H : Whole.Hosts}
     (hrun0 : IpLayerRuns.Runs H ipChoices l0 q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hrun : IpLayerRuns.Runs H ipChoices (l0 ++ es) q) (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices (l0 ++ es) q) (hH : H.now q = hostOf c e4 e6 g4 g6)
     (hd : V6HeldData mem c e4 e6 g4 g6 s q) (t : Nat) (ht : t = s.host.now.val)
     (hat : (Whole.whole H ipChoices).At t es) :
     Machines.Calls.OnTime (Whole.whole H ipChoices) l0 es t t := by
   intro hrec
-  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound H timed l0 q0 hrun0 hsound0 t hrec
-  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend timed hrun0 hrun hlog hno
+  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound H l0 q0 hrun0 hsound0 t hrec
+  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
     (fun e he => by
       cases hte : (Whole.whole H ipChoices).time e with
       | none => exact Or.inl rfl
@@ -733,11 +736,12 @@ theorem held_v6_onTime
         hd.hostInv, ⟨rfl, rfl⟩, Or.inr rfl⟩
   obtain ⟨hrun_comp, hH_comp⟩ := runs_snoc_nr hrun hH hstep_comp
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1)
-  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend timed hrun hrun_comp hlog' hno'
+    (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hown_c.2)
+  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
   obtain ⟨ext, hown, hfrom, hfin⟩ :=
     recoverable_of_not_overdue mem H c e4 e6 g4 g6 sN _ qN hH_comp hrun_comp hinvN hlog2 t
-      (by rw [← hH_comp]; exact hno2)
+      hno2
   refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2

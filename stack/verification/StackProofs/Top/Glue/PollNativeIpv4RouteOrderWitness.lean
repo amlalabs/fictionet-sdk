@@ -519,7 +519,7 @@ theorem orderWitness_unicast_first_native_effects
           (.send4 s'.host.now.val 0 (sendOf rq (wire (out.val.drop 20)))
             (.sent (natBytes 4 orderWitnessUnicastRouter.val) [dg])
             [⟨addrOf (.V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter)), wire out'.val, rq.tos.val⟩] .sent)
-          { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] })) ∧
+          { st.q with sent4 := st.q.sent4 ++ [(s'.host.now.val, (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6).mdl, dg)] })) ∧
     (∀ (data : Slice U8),
       (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
         v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val) →

@@ -113,9 +113,9 @@ structure ConfiguredExpirePost
   earliest_after : eff.val < U64.max - 1 → eff.val < s'.reasm.earliest.val
   earliest_late : U64.max - 1 ≤ eff.val → U64.max - 1 ≤ s'.reasm.earliest.val
   progress : s.reasm.earliest.val ≤ eff.val → eff.val < U64.max →
-    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
     activeSlots (ipMem R MB) s' < activeSlots (ipMem R MB) s
-  not_due : ∀ kr ∈ q'.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ q'.reasm, eff.val < kr.2.deadline
   grows : Grows q q'
   linkMtu6_eq : q'.linkMtu6 = q.linkMtu6
   pmtu6Slots_eq : q'.pmtu6Slots = q.pmtu6Slots
@@ -164,7 +164,7 @@ private theorem ipConfiguredSendInv_expire_loop
   | fuel + 1, s, q, atIdx, hfuel, hat_le, hinv, hinv6, heff_ge, heff_lt, hscan => by
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := by scalar_tac
-      obtain ⟨rcfg, hrcfg_to, hreasm⟩ := hinv.reasm
+      obtain ⟨rcfg, hreasm⟩ := hinv.reasm
       obtain ⟨ss, bs, b, hexp_at⟩ := reasm_expired_at (ipMem R MB) rcfg s.reasm q.reasm atIdx eff hreasm hat_lt
       have hvl := hexp_at.idx_lt; have hexp_post := hexp_at.post
       have hss := hexp_post.slots_ref; have hbs := hexp_post.memory_ref
@@ -237,8 +237,8 @@ private theorem ipConfiguredSendInv_expire_loop
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
             obtain ⟨h1, r1, owe, hp⟩ := ipConfiguredSendInv_end_slot4 hinv atIdx eff heff_ge heff_lt
-              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.mem hrcfg_to hreasm hentry.slot_matches
-            obtain ⟨_, _, hreasm1⟩ := hp.inv.reasm
+              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.mem hreasm hentry.slot_matches
+            obtain ⟨_, hreasm1⟩ := hp.inv.reasm
             exact ⟨{ s with host := h1, reasm := r1 }, _, 1,
               by rw [hexp_ok, bind_ok, ite_eq_left rfl]; exact hp.run,
               hp.inv, reasmV6Inv_filter hinv6 _, hp.count, hp.want_wake, hp.ident4_wake, rfl, rfl,
@@ -249,8 +249,8 @@ private theorem ipConfiguredSendInv_expire_loop
               ⟨⟨owe, rfl, hp.owe_size⟩, rfl⟩, rfl, rfl⟩
           | V6 =>
             obtain ⟨h1, r1, owe, hp⟩ := ipConfiguredSendInv_end_slot6 hinv hinv6 atIdx eff heff_ge heff_lt
-              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.mem hrcfg_to hreasm hentry.slot_matches
-            obtain ⟨_, _, hreasm1⟩ := hp.inv.reasm
+              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.mem hreasm hentry.slot_matches
+            obtain ⟨_, hreasm1⟩ := hp.inv.reasm
             exact ⟨{ s with host := h1, reasm := r1 }, _, 1,
               by rw [hexp_ok, bind_ok, ite_eq_left rfl]; exact hp.run,
               hp.inv, reasmV6Inv_filter hinv6 _, hp.count, hp.core.want_wake, hp.core.ident4_wake, rfl, rfl,
@@ -315,15 +315,15 @@ theorem ipConfiguredSendInv_expire
     unfold Ip.expire
     rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     rfl
-  obtain ⟨rcfg', hrcfg'_to, hreasm'⟩ := hinv'.reasm
+  obtain ⟨rcfg', hreasm'⟩ := hinv'.reasm
   obtain ⟨ss', bs', hsl'⟩ := hreasm'.wf.memSlices
   obtain ⟨hearl', hact_q', hqr_act'⟩ := hreasm'.matchSlices ss' bs' hsl'.slots_ref hsl'.memory_ref
-  have hnot_due : ∀ kr ∈ q'.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+  have hnot_due : ∀ kr ∈ q'.reasm, eff.val < kr.2.deadline := by
     intro kr hkr
     obtain ⟨i, hs⟩ := hqr_act' kr.1 kr.2 hkr
     have hlt := hscan' ss' hsl'.slots_ref i hs.lt_count hs.lt_len hs.active
     have hm := hs.slot_matches
-    rw [hm.firstEq, hm.timeoutEq, hrcfg'_to] at hlt; exact hlt
+    rw [hm.firstEq, ← hm.timeoutEq] at hlt; exact hlt
   have hearl_after : eff.val < U64.max - 1 → eff.val < s'.reasm.earliest.val := by
     intro hlt_m
     rw [hearl']
@@ -336,15 +336,15 @@ theorem ipConfiguredSendInv_expire
     rw [List.getElem_take] at hact ⊢
     obtain ⟨r_ent, _, hm⟩ := hact_q' j hj_cnt hj_s hact
     have hlt := hscan' ss' hsl'.slots_ref j hj_cnt hj_s hact
-    rw [hm.firstEq, hm.timeoutEq] at hlt
+    rw [hm.firstEq, ← hm.timeoutEq] at hlt
     have hdl := hm.deadlineEq
     unfold slotWake
     by_cases hdm : (ss'.val[j]'hj_s).deadline.val < U64.max
     · have hne : (ss'.val[j]'hj_s).deadline.val ≠ U64.max := by omega
       simp only [hne, ↓reduceIte]
       rw [hdl] at hdm ⊢
-      have : min U64.max (r_ent.first + timeout rcfg' (keyOf (ss'.val[j]'hj_s).key)) =
-          r_ent.first + timeout rcfg' (keyOf (ss'.val[j]'hj_s).key) := by
+      have : min U64.max (r_ent.deadline) =
+          r_ent.deadline := by
         rw [Nat.min_def]; split_ifs with h <;> omega
       rw [this]; omega
     · have hle : (ss'.val[j]'hj_s).deadline.val ≤ U64.max := by scalar_tac
@@ -364,29 +364,29 @@ theorem ipConfiguredSendInv_expire
     rw [List.getElem_take] at hact ⊢
     obtain ⟨r_ent, _, hm⟩ := hact_q' j hj_cnt hj_s hact
     have hlt := hscan' ss' hsl'.slots_ref j hj_cnt hj_s hact
-    rw [hm.firstEq, hm.timeoutEq] at hlt
+    rw [hm.firstEq, ← hm.timeoutEq] at hlt
     have hdl := hm.deadlineEq
     unfold slotWake
     by_cases hdm : (ss'.val[j]'hj_s).deadline.val < U64.max
     · have hne : (ss'.val[j]'hj_s).deadline.val ≠ U64.max := by omega
       simp only [hne, ↓reduceIte]
       rw [hdl] at hdm ⊢
-      have : min U64.max (r_ent.first + timeout rcfg' (keyOf (ss'.val[j]'hj_s).key)) =
-          r_ent.first + timeout rcfg' (keyOf (ss'.val[j]'hj_s).key) := by
+      have : min U64.max (r_ent.deadline) =
+          r_ent.deadline := by
         rw [Nat.min_def]; split_ifs with h <;> omega
       rw [this]; omega
     · have hle : (ss'.val[j]'hj_s).deadline.val ≤ U64.max := by scalar_tac
       have heq : (ss'.val[j]'hj_s).deadline.val = U64.max := by omega
       simp only [heq, ↓reduceIte]; omega
   have hprog : s.reasm.earliest.val ≤ eff.val → eff.val < U64.max →
-      (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+      (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.deadline < U64.max) →
       activeSlots (ipMem R MB) s' < activeSlots (ipMem R MB) s := by
     intro hearl_le _ hdl_ok
     by_contra hnp
     have hk0 : k = 0 := by omega
     obtain ⟨hs_eq, hq_eq⟩ := hnil' hk0
     subst s'; subst q'
-    obtain ⟨rcfg0, hrcfg0_to, hreasm0⟩ := hinv.reasm
+    obtain ⟨rcfg0, hreasm0⟩ := hinv.reasm
     obtain ⟨ss0, bs0, hsl0⟩ := hreasm0.wf.memSlices
     obtain ⟨hearl0, hact_q0, _⟩ := hreasm0.matchSlices ss0 bs0 hsl0.slots_ref hsl0.memory_ref
     rw [hearl0] at hearl_le
@@ -398,15 +398,15 @@ theorem ipConfiguredSendInv_expire
     rw [List.getElem_take] at hsl_act hsw_le
     have hscan_j := hscan' ss0 hsl0.slots_ref j hj_cnt hj_s hsl_act
     obtain ⟨r_ent, hmem0, hm0⟩ := hact_q0 j hj_cnt hj_s hsl_act
-    rw [hm0.firstEq, hm0.timeoutEq] at hscan_j
+    rw [hm0.firstEq, ← hm0.timeoutEq] at hscan_j
     have hdl := hm0.deadlineEq
     unfold slotWake at hsw_le
     by_cases hdm : (ss0.val[j]'hj_s).deadline.val < U64.max
     · have hne : (ss0.val[j]'hj_s).deadline.val ≠ U64.max := by omega
       simp only [hne, ↓reduceIte] at hsw_le
       rw [hdl] at hdm hsw_le
-      have : min U64.max (r_ent.first + timeout rcfg0 (keyOf (ss0.val[j]'hj_s).key)) =
-          r_ent.first + timeout rcfg0 (keyOf (ss0.val[j]'hj_s).key) := by
+      have : min U64.max (r_ent.deadline) =
+          r_ent.deadline := by
         rw [Nat.min_def]; split_ifs with h <;> omega
       rw [this] at hsw_le; omega
     · have hle : (ss0.val[j]'hj_s).deadline.val ≤ U64.max := by scalar_tac
@@ -416,10 +416,9 @@ theorem ipConfiguredSendInv_expire
       · omega
       · have hlt_u := hall_lt (keyOf (ss0.val[j]'hj_s).key, r_ent) hmem0
         dsimp only at hlt_u
-        rw [← hrcfg0_to] at hlt_u
         rw [hdl] at heq
-        have : min U64.max (r_ent.first + timeout rcfg0 (keyOf (ss0.val[j]'hj_s).key)) =
-            r_ent.first + timeout rcfg0 (keyOf (ss0.val[j]'hj_s).key) := by
+        have : min U64.max (r_ent.deadline) =
+            r_ent.deadline := by
           rw [Nat.min_def]; split_ifs with h <;> omega
         omega
   exact ⟨s', q', k, {

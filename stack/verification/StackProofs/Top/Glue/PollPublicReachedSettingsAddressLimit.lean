@@ -1,3 +1,5 @@
+import StackProofs.Effect.SetLoopback
+import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitKeep
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
@@ -33,8 +35,9 @@ inductive InterfaceIpStep (before : iface.InterfaceOf R MB) : iface.InterfaceOf 
       (ran : Stack.set_any_ip before.stack any_ip = ok stack) : InterfaceIpStep before { before with stack }
   | set_loopback {stack : Stack R MB} {loopback : Bool}
       (ran : Stack.set_loopback before.stack loopback = ok stack) : InterfaceIpStep before { before with stack }
-  | set_reassembly_timeout {stack : Stack R MB} {ms : U64}
-      (ran : Stack.set_reassembly_timeout_ms before.stack ms = ok stack) : InterfaceIpStep before { before with stack }
+  | set_reassembly_timeout {stack : Stack R MB} {timeout : time.Duration} {answer : Bool}
+      (ran : Stack.set_reassembly_timeout before.stack timeout = ok (answer, stack)) :
+      InterfaceIpStep before { before with stack }
   /-- Any call that leaves IP: the link's setters, `set_addressing`, the reads. -/
   | other {after : iface.InterfaceOf R MB} (same : after.stack.ip = before.stack.ip) : InterfaceIpStep before after
   | poll {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
@@ -71,7 +74,11 @@ theorem InterfaceIpStep.keeps_address_limits {before after : iface.InterfaceOf R
   | join_group6 ran => exact stack_join_group6_keeps_address_limits ran
   | leave_group6 ran => exact stack_leave_group6_keeps_address_limits ran
   | set_any_ip ran => exact stack_set_any_ip_keeps_address_limits ran
-  | set_loopback ran | set_reassembly_timeout ran => cases Library.ok_inj ran; rfl
+  | set_loopback ran =>
+    rw [StackEffect.set_loopback_eq] at ran
+    cases Library.ok_inj ran; rfl
+  | set_reassembly_timeout ran =>
+    rcases StackEffect.set_reassembly_timeout_cases ran with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   | other same => rw [same]
   | @poll _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
     exact poll_keeps_ip_property keep configure (start := ⟨before, dev, set⟩) ran rfl

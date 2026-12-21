@@ -101,9 +101,8 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp_rfc : r_ent.deadline ≤ eff.val)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
@@ -117,8 +116,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by
     dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hexp_c0 : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
-    rw [← st.timeout_eq c₀ k, hHost]; exact hexp_rfc
+  have hexp_c0 : r_ent.deadline ≤ eff.val := hexp_rfc
   have hheld_eq : (if q.held = some k then none else q.held) = q.held := by
     have hhn := hinv.heldNone; simp [q, hhn]
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec (ipMem R MB) s.reasm atIdx hreasm.wf hat ss hss
@@ -157,7 +155,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       hm with
       pmax := hm.pmax.frame rfl rfl rfl
       routeCache := ⟨hm.routeCache.last4_empty, hm.routeCache.last6_valid⟩
-      slots := .ofConfigured ⟨rcfg, hrcfg_to, hrinv1⟩
+      reasm := ⟨rcfg, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
       dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
@@ -184,7 +182,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         { q with owed := q.owed ++ [], reasm := qr' }),
       IpNativeEvolvedStep c₀ st (.normal (.expireReasm4 eff.val k []))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
-    ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    ⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (st.hostConfig c₀) ipChoices q _ _
       rw [hHost]; exact hStep), rfl⟩
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
@@ -657,9 +655,8 @@ theorem ipNativeEvolvedInv_end_slot4
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp_rfc : r_ent.deadline ≤ eff.val)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
@@ -667,7 +664,7 @@ theorem ipNativeEvolvedInv_end_slot4
     ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev :=
   ipNativeEvolvedInv_end_slot4_of_noBcastTie (plain4 := plain4) hHost hMtu hR4Eq hR6Eq hinv
     hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
-    hsl_act hv4 r_ent hmem hunf hexp_rfc hrcfg_to hreasm hmatch
+    hsl_act hv4 r_ent hmem hunf hexp_rfc hreasm hmatch
 
 end NativePrepareExpire4
 

@@ -38,15 +38,14 @@ structure NativeEndSlot6Post
       (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
       (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
-    (owe : Option StackBoundary.Frame)
-    (times : IpTimes := .steady c) : Prop where
+    (owe : Option StackBoundary.Frame) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
   step : IpNativeEvolvedStep c₀ st
         (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe))
         { st with q := { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } }
-  inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
           errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
@@ -62,12 +61,12 @@ structure NativeEndSlot6Post
 
 /-- Exact `Ip.end_slot` on an expired IPv6 slot over `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r6`. -/
-theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
+theorem ipNativeEvolvedInv_end_slot6
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -80,13 +79,12 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
-    {rcfg : HostConfig} {life : Key → Nat}
-    (hlife : ∀ k r, (k, r) ∈ st.q.reasm → life k = times.life k r.first)
-    (hreasm : ReasmInv (life := life) (ipMem R MB) rcfg s.reasm st.q.reasm)
-    (hmatch : SlotMatches (life := life) rcfg s.reasm.data_max.val bs atIdx.val
+    (hexp_rfc : r_ent.deadline ≤ eff.val)
+    {rcfg : HostConfig}
+    (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
+    (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
-    ∃ h1 r1 owe, NativeEndSlot6Post (times := times) c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe := by
+    ∃ h1 r1 owe, NativeEndSlot6Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe := by
   let q := st.q
   let sl := ss.val[atIdx.val]'hvl
   let k := keyOf sl.key
@@ -128,15 +126,15 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
       (hlim : LimitInv h1.limit (q.errors6 ++ (owe.map (fun _ => eff.val)).toList))
       (hlim_le : h1.limit.last.val ≤ eff.val)
       (howe_w : ∀ f, owe = some f → f.bytes.length ≤ c.mtu.val ∧ f.tos = 0),
-      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
     intro h1 owe hcore hroutes howes hsz hlim hlim_le howe_w
     have hnow1 : h1.now = eff := hcore.now
     have hred1 : redirOf h1 = redirOf s.host := by
       unfold redirOf; rw [hcore.redirect4_set, hcore.redirect4_src, hcore.redirect4_dst,
         hcore.redirect4_tos, hcore.redirect4_gw]
-    exact {
-      memLaws := hinv.memLaws, within := hinv.within, stored := hcore.config.trans hinv.stored, cfgOk := hinv.cfgOk
+    exact { hinv with
+      cfgEq := hcore.config.trans hinv.cfgEq
       pmax := hinv_eff.pmax.frame hcore.payload_max
         (by unfold IpLayerPmtu.hostMtu6; dsimp only; rw [hcore.config, hcore.link_mtu6_acquiring4.1])
         rfl
@@ -150,12 +148,12 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
       last4Redir := by rw [hcore.last4, hcore.redirect4_set]; exact hinv.last4Redir
       redirGateway := by rw [hcore.redirect4_set, hcore.redirect4_gw]; exact hinv.redirGateway
       routeCache := {
-        last4_empty := fun hr4 => by show h1.last4.2 = none; rw [hcore.last4]; exact hinv.routeCache.last4_empty hr4
-        last6_valid := fun src dst nh h6 => by
+      last4_empty := fun hr4 => by show h1.last4.2 = none; rw [hcore.last4]; exact hinv.routeCache.last4_empty hr4
+      last6_valid := fun src dst nh h6 => by
           rw [hcore.last6] at h6
           obtain ⟨hHeld, t₀, ht0, hhop, hlim6⟩ := hinv_eff.routeCache.last6_valid src dst nh h6
           exact ⟨hHeld, t₀, by rw [hnow1]; exact ht0, hhop, by rw [hroutes.2.2]; exact hlim6⟩ }
-      slots := ⟨rcfg, life, fun k r inside => hlife k r (List.mem_filter.mp inside).1, hrinv1⟩
+      reasm := ⟨rcfg, hrinv1⟩
       owed := by simpa [Whole.State.owe] using howes
       icmpCountHalf := by show h1.icmp.count.val + h1.icmp.count.val ≤ Usize.max; rw [hcore.icmp_count]; exact hinv.icmpCountHalf
       icmpSizeMtu := by show c.mtu.val ≤ h1.icmp.size.val; rw [hsz]; exact hinv.icmpSizeMtu
@@ -167,8 +165,10 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
         · cases owe with
           | none => cases hf
           | some g => simp only [Option.toList_some, List.mem_singleton] at hf; subst hf; exact howe_w f rfl
-      limit := hlim, limit4 := by rw [hcore.limit4]; exact hinv.limit4
-      limitLeNow := by rw [hnow1]; exact hlim_le, nowBelowMax := by rw [hnow1]; exact heff_lt
+      limit := hlim
+      limit4 := by rw [hcore.limit4]; exact hinv.limit4
+      limitLeNow := by rw [hnow1]; exact hlim_le
+      nowBelowMax := by rw [hnow1]; exact heff_lt
       paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths
       ident4Valid := by rw [hcore.ident4]; exact hinv.ident4Valid
       ident4Clock := by rw [hcore.ident4, hnow1]; exact hinv_eff.ident4Clock
@@ -179,7 +179,6 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
       routes4Take := by show h1.routes4.val.take h1.routes4_len.val = r4; rw [hroutes.1, hcore.routes4_len]; exact hinv.routes4Take
       routes6Len := by rw [hcore.routes6_len]; exact hinv.routes6Len
       routes6Take := by show h1.routes6.val.take h1.routes6_len.val = r6; rw [hroutes.2.1, hcore.routes6_len]; exact hinv.routes6Take
-      expiry6Min := hinv.expiry6Min, expiry4Min := hinv.expiry4Min
       agedLe := by rw [hnow1]; simpa [Whole.State.owe] using hinv_eff.agedLe
       slotsFrozen := by show (q.owe q.paths owe).slots = r1.count.val; rw [hfree_post.count_eq]; simpa [Whole.State.owe] using hinv.slotsFrozen
       ringFrozen := by show (q.owe q.paths owe).ring = h1.icmp.count.val; rw [hcore.icmp_count]; simpa [Whole.State.owe] using hinv.ringFrozen
@@ -232,7 +231,7 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } →
       IpNativeEvolvedStep c₀ st (.normal (.expireReasm6 eff.val k owe))
         { st with q := { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } :=
-    fun owe hS => ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    fun owe hS => ⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hS), rfl⟩
   have hnoneStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k none)
       { q.owe q.paths none with reasm := qr', errors6 := q.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => eff.val)).toList } :=
@@ -343,7 +342,7 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
     have hmono : s.host.limit.last.val / 100 ≤ eff.val / 100 :=
       Nat.div_le_div_right (hinv.limitLeNow.trans heff_ge)
     have mkSilent6 : v6.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } →
-        ∃ h1' r1' owe', NativeEndSlot6Post (times := times) c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' := fun hto =>
+        ∃ h1' r1' owe', NativeEndSlot6Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' := fun hto =>
       ⟨{ s.host with now := eff }, r1, none, {
         run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
         step := mkStep6 none hnoneStep
@@ -357,11 +356,11 @@ theorem ipNativeEvolvedInv_end_slot6 {times : IpTimes}
     have hcall_report : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ →
         v6.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff =
           v6.report (ipMem R MB) { s.host with now := eff } eff sl.cast (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail]) rep →
-        ∃ h1' r1' owe', NativeEndSlot6Post (times := times) c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' := by
+        ∃ h1' r1' owe', NativeEndSlot6Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' := by
       intro hncar hto_eq
       obtain ⟨h1, owe, hrep_ok, hcore', hroutes', hlast', howes', _, hsz', hlim', hpost'⟩ :=
         native_v6_report_time_exceeded_3_within { s.host with now := eff } q eff sl.cast
-          hinv.memLaws hinv.stored hinv.cfgOk hinv.addr6 hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf
+          hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf
           hinv.limit hmono inv (Array.to_slice sl.zero_quote) tail hinv_40 hinv_v6_sd.1
           (by rw [hinv_v6_sd.2.2]; exact hdst_nl)
       rw [← hto_eq] at hrep_ok

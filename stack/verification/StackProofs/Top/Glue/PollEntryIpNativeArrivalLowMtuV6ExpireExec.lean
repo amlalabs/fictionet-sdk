@@ -47,7 +47,6 @@ private theorem end_slot4_native_exec
     (r_ent : Reassembly)
     (_hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, timeout rcfg k = timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
@@ -81,7 +80,7 @@ private theorem end_slot4_native_exec
   have hmk : ∀ (h1 : StackHost R MB) (owe : List StackBoundary.Frame),
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } { q with owed := q.owed ++ owe } →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q with owed := q.owed ++ owe, reasm := qr' } :=
-    fun h1 owe hm => hm.with_reasm_eq r1 qr' (fun k _ _ => hrcfg_to k) hrinv1 hfree_post.count_eq hfree_post.data_max_eq
+    fun h1 owe hm => hm.with_reasm_eq r1 qr' hrinv1 hfree_post.count_eq hfree_post.data_max_eq
       hfree_post.holding_eq (fun k0 r0 hm0 => hm.sound k0 r0 (List.mem_filter.mp hm0).1)
       (fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
   let b1 : Bool := match sl.phase with | .Free => false | .Gathering => true | .Abandoned => false | .Held => false
@@ -344,7 +343,7 @@ theorem ip_expire_loop_native_exec
     let mem := ipMem R MB
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := by scalar_tac
-      obtain ⟨rCfg, hto, hreasm⟩ := hinv.reasm
+      obtain ⟨rCfg, hreasm⟩ := hinv.reasm
       obtain ⟨ss, bs, b, hexp_at⟩ := reasm_expired_at mem rCfg s.reasm q.reasm atIdx eff hreasm hat_lt
       have hvl := hexp_at.idx_lt; have hexp_post := hexp_at.post
       obtain ⟨nxt, hnxt_op, hnxt_val⟩ := ok_of_spec (UScalar.add_spec (x := atIdx) (y := 1#usize) (by
@@ -369,7 +368,7 @@ theorem ip_expire_loop_native_exec
           | V4 =>
             obtain ⟨h1, r1, owe, hrun, hinv1, hcnt1, hicmp1, hnow1⟩ :=
               end_slot4_native_exec (plain4 := plain4) hinv atIdx eff heff_ge heff_lt hat_lt ss bs hexp_post.slots_ref
-                hexp_post.memory_ref hvl hsl_act hver r_ent hentry.mem hto hreasm hentry.slot_matches
+                hexp_post.memory_ref hvl hsl_act hver r_ent hentry.mem hreasm hentry.slot_matches
             exact ⟨{ s with host := h1, reasm := r1 }, _, hrun, hinv1, hcnt1, hicmp1, rfl, rfl, by rw [hnow1]⟩
           | V6 =>
             obtain ⟨_, hv6z⟩ := hinv.e6_nil_and_v6_len_zero_of_lt_1280 hlt
@@ -388,7 +387,7 @@ theorem ip_expire_loop_native_exec
                 q.reasm.filter (fun e => decide (e.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) := by
               have : ss.val[atIdx.val]'hvl_f = ss.val[atIdx.val]'hvl := rfl; rw [this, hsl_act]; rfl
             have hrinv1 := hfree_post.inv; rw [hqr'_eq] at hrinv1
-            have hinv1 := hinv_eff.with_reasm_eq r1 _ (fun k _ _ => hto k) hrinv1 hfree_post.count_eq hfree_post.data_max_eq
+            have hinv1 := hinv_eff.with_reasm_eq r1 _ hrinv1 hfree_post.count_eq hfree_post.data_max_eq
               hfree_post.holding_eq (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
               (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
             have hrun : Ip.end_slot mem s atIdx eff = ok { s with host := { s.host with now := eff }, reasm := r1 } := by

@@ -81,12 +81,21 @@ def ipDirected (addr : U32) (pfx : U8) : BitVec 32 :=
 def ipPmtuPath6 (k : PathKey) : PathKey :=
   ⟨true, [], [UInt8.ofNat (beNat k.destination 0 16 % 61)], 0⟩
 
+/-- The IPv4 reassembly timeouts in milliseconds the IP layer takes: positive
+(RFC 1122 3.3.2: "There MUST be a reassembly timeout") and at most half of
+`u64::MAX`, so a deadline `now + timeout` fits. `Ip::build` refuses a
+configuration with any other, and `Ip::set_reassembly_timeout_ms` refuses any
+other and keeps the timeout it had. -/
+def reassemblyTimeoutOk (ms : Nat) : Bool :=
+  decide (0 < ms ∧ ms ≤ U64.max / 2)
+
 /-- The `rfc/ip` `HostConfig` of the IP layer's configuration for the IPv6
 addresses `held` (each as its octets and prefix length) and the default router
 `router`: `ipHostOf` with those IPv6 addresses and that router. -/
-def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
-    (loopback : Bool) (e4 : List (U32 × U8)) (g4 : List U32) (g6 : List U128)
-    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) : HostConfig where
+def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize)
+    (e4 : List (U32 × U8)) (g4 : List U32) (g6 : List U128)
+    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) (loopback : Bool)
+    (reasmMs : Nat) : HostConfig where
   local4 := fun a => e4.any (fun e => a == natBytes 4 e.1.val)
   broadcast4 := fun a => e4.any (fun e =>
     decide (e.2.val < 31) && a == natBytes 4 (ipDirected e.1 e.2).toNat)
@@ -117,8 +126,9 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
   mtu6 := mtu.val
   emtu4 := max ipv4MinReassembly mtu.val
   emtu6 := max ipv6MinReassembly mtu.val
-  timeout4 := max 1 reasmMs.val
-  mdl := max 120000 (max 1 reasmMs.val)
+  timeout4 := max 1 reasmMs
+  timeoutOk := reassemblyTimeoutOk
+  mdl := max 120000 (max 1 reasmMs)
   defaultTtl := hopLimit.val
   defaultHopLimit := hopLimit.val
   unreachable6 := true
@@ -152,8 +162,10 @@ IPv6 addresses and default router, starting from `ipSixOf`. -/
 def ipHostsOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
     (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
     (g4 : List U32) (g6 : List U128) : Whole.Hosts where
-  hostAt := ipHostAt gateway4 hopLimit mtu reasmMs loopback e4 g4 g6
+  hostAt := ipHostAt gateway4 hopLimit mtu e4 g4 g6
   six₀ := ipSixOf gateway6 e6
+  loopback₀ := loopback
+  timeout4₀ := reasmMs.val
 
 /-- The `rfc/ip` `HostConfig` read from the IP layer's configuration,
 initial CIDR addresses, and multicast groups. The formal state records
@@ -193,6 +205,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   emtu4 := max ipv4MinReassembly mtu.val
   emtu6 := max ipv6MinReassembly mtu.val
   timeout4 := max 1 reasmMs.val
+  timeoutOk := reassemblyTimeoutOk
   mdl := max 120000 (max 1 reasmMs.val)
   defaultTtl := hopLimit.val
   defaultHopLimit := hopLimit.val
@@ -219,16 +232,22 @@ def ipHostChoices : Whole.Choices where
   pmtuLowerOnly6 := true
 
 /-- An input command recorded at IP's upper boundary. The interface sends the
-one-way acquisition setting; transports query sizes or report a validated path. -/
+one-way acquisition setting; transports query sizes or report a validated path;
+the stack sets loopback (`Ip::set_loopback`) and the IPv4 reassembly timeout
+(`Ip::set_reassembly_timeout_ms`). -/
 inductive IpCall where
   | maxSizes (q : U32 × U32 × U8)
   | pathTooBig (t : fictionet_interface_datagrams.TooBig)
   | acquiring (enabled : Bool)
+  | loopback (on : Bool)
+  | reassemblyTimeout (ms : U64)
 
-/-- The answer to an `IpCall`: the sizes, or that the report was taken. -/
+/-- The answer to an `IpCall`: the sizes, that the report was taken, or that
+the reassembly timeout was refused. -/
 inductive IpAnswer where
   | sizes (a : U32 × U32)
   | taken
+  | refused
 
 /-- A translated `TooBig` read as `rfc/ip`'s `PathReport`. IPv4's Next-Hop
 MTU is a 16-bit field (RFC 1191 4), read as the low 16 bits the layer reads. -/
@@ -580,6 +599,8 @@ def ipReading :
     | .call (.maxSizes q) => .maxSizes ⟨false, natBytes 4 q.1.val, natBytes 4 q.2.1.val, q.2.2.val⟩
     | .call (.pathTooBig t) => .pathTooBig (ipReportOf t)
     | .call (.acquiring enabled) => .setAcquiring4 enabled
+    | .call (.loopback on) => .setLoopback on
+    | .call (.reassemblyTimeout ms) => .setReassemblyTimeout ms.val
   up := fun t u =>
     match t, u with
     | .record (.Upward (.Transport pr d)), .upward (.transport pr' r) =>
@@ -589,6 +610,7 @@ def ipReading :
     | .never f, .refused f' => f' = ipSendRefusalOf f
     | .answer (.sizes ans), .maxSizes mmsR mmsS => ans.1.val = mmsR ∧ ans.2.val = mmsS
     | .answer .taken, .pathTaken => True
+    | .answer .refused, .timeoutRefused => True
     | _, _ => False
   down := fun d o =>
     match d, o with

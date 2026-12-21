@@ -481,7 +481,7 @@ theorem v6_timed_out_static_spec
     (hmem : (k, r) ∈ q.reasm)
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) k r)
-    (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
+    (hexp : r.deadline ≤ now.val)
     (hunf : ¬ ∃ n z, Finished r n z)
     (stored : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z) :
     ∃ h' owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h' owe := by
@@ -819,7 +819,7 @@ theorem v6_timed_out_stored_spec
     (hmem : (k, r) ∈ q.reasm)
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) k r)
-    (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
+    (hexp : r.deadline ≤ now.val)
     (hunf : ¬ ∃ n z, Finished r n z) :
     ∃ h' owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h' owe := by
   have keyV6 : ∃ source destination ident, k = .v6 source destination ident := by

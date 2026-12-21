@@ -30,8 +30,7 @@ behind any dropped oversized IPv6 prefix. -/
 structure NativeSettleOwedUnagedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)
-    (times : IpTimes := .steady c)  where
+    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat)  where
   ring : icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
     (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -54,15 +53,15 @@ structure NativeSettleOwedUnagedPost
       (core.cmp.impls.OrdU64.max now s.host.now, s.host.config.path_mtu_expiry_ms.2) = ok (o, ring)
   none_dropped : drops = [] → clock = s.host.now ∧ ring = s.host.icmp
   now_eq : drops ≠ [] → clock.val = max (min now.val (U64.max - 1)) s.host.now.val
-  inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
     { s with host := { s.host with icmp := ring, now := clock } } state
 
-private theorem native_front_fitting_loop_unaged {times : IpTimes}
+private theorem native_front_fitting_loop_unaged
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (t : Nat) (active : Slice Pmtu6) (nowArg expiryArg : U64) :
     ∀ (fs : List StackBoundary.Frame) (s : StackDriven.IpState R MB) (q : Whole.State),
-      q.owed = fs → IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q →
+      q.owed = fs → IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
       (∀ (d : U128) (src : List UInt8) (tos : Nat), ∃ r : U32,
         path_payload6 active s.host.payload_max.2 d nowArg expiryArg = ok r ∧
         min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -79,7 +78,7 @@ private theorem native_front_fitting_loop_unaged {times : IpTimes}
         q.owed = drops ++ q'.owed ∧ q' = { q with owed := q'.owed } ∧
         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
           (drops.map (Whole.Ev.outTooBig t)) q' ∧
-        IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring } } q' ∧
+        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring } } q' ∧
         ring.len.val + drops.length = s.host.icmp.len.val ∧
         (drops = [] → ring = s.host.icmp) := by
   intro fs
@@ -157,7 +156,7 @@ private theorem native_front_fitting_loop_unaged {times : IpTimes}
         let q1 : Whole.State := { q with owed := rest }
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outTooBig t f) q1 :=
           StepOutTooBigFacts.step (rest := rest) { owed_head := hq, is_ipv6 := his6, too_big := hgt, state_eq := rfl }
-        have hinv1 : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 q1 := {
+        have hinv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1 := {
           hinv with
           pmax := hinv.pmax.frame rfl rfl rfl
           routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
@@ -178,12 +177,12 @@ private theorem native_front_fitting_loop_unaged {times : IpTimes}
 
 /-- Unaged native `Host.settle_owed` across the full `68..65535` device MTU
 range directly on `IpNativeEvolvedInv`. -/
-theorem settle_owed_native_unaged {times : IpTimes}
+theorem settle_owed_native_unaged
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat) :
-    Nonempty (NativeSettleOwedUnagedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now t) := by
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat) :
+    Nonempty (NativeSettleOwedUnagedPost c e4 e6 r4 r6 g4 g6 s q now t) := by
   obtain ⟨entries, view, _, _, _⟩ := hinv.pmtu
   obtain ⟨active, read, _, _⟩ := IpLayerPmtu.owed_cache6_spec (ipMem R MB) s.host entries view
   let nowArg := core.cmp.impls.OrdU64.max now s.host.now

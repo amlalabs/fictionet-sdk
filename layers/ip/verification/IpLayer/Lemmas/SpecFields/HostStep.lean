@@ -1,4 +1,4 @@
-import RfcFormIpHost
+import IpLayer.Top.HostSettings
 
 /-! # Facts of `HostStep`, the rules under the configuration the host has now
 
@@ -18,38 +18,7 @@ host holds, starting from none. What `whole` reads of an event (`below`,
 `above`, `up`, `down`, `time`) is the same for every `Hosts`, so the lemmas
 about one call's events read it through these; what reads the runs (`Allowed`,
 `Recoverable`, `Finished`) reads them under the host's own `Hosts`. -/
-def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ => cfg, ⟨[], [], none, none⟩⟩
-
-/-- The link's parameters and address reports: the events that may change the
-host's IPv6 addresses or default router. -/
-def Ev.Reconfig : Ev → Prop
-  | .linkMtu _ | .linkAddress _ => True
-  | _ => False
-
-/-- Any other event is a `Step` under the configuration the host has now. -/
-theorem hostStep_iff {H : Hosts} {ch : Choices} {q q' : State} {e : Ev} (he : ¬ e.Reconfig) :
-    HostStep H ch q e q' ↔ Step (H.now q.six) ch q e q' := by
-  cases e <;> first | exact absurd trivial he | exact Iff.rfl
-
-/-- A `Step` keeps the IPv6 addresses and router the host holds. -/
-theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
-    (step : Step cfg ch q e q') : q'.six = q.six := by
-  cases e
-  all_goals
-    simp only [Step, State.owe, Aged] at step
-    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
-      (rcases step with step | step))
-    all_goals first | rfl | (rename_i branch; rw [branch.2])
-
-/-- The state after `Reconfigured`. -/
-theorem reconfigured_eq {H : Hosts} {q q' : State} {v : Six} (h : Reconfigured H q v q') :
-    ∃ owed', q' =
-      { q with
-        six := { v with held := v.assigned }
-        paths := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
-        owed := owed' } := by
-  obtain ⟨owed', -, rfl⟩ := h
-  exact ⟨owed', rfl⟩
+def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ => cfg, ⟨[], [], none, none⟩, false, 0⟩
 
 /-- A reconfiguring event keeps the reassembly table, the held key, the
 records of what was sent, and the counts and clocks of the state. -/

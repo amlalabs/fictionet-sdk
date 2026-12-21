@@ -55,11 +55,11 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
   obtain ⟨s1, q1, pre, prelude⟩ := atSt.v6_arrival_prelude now admitted
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv.six
+    exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
@@ -126,7 +126,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       have pair : (a, { s1 with host := next }) = (post.arrived, s') :=
         Prod.ext delivery.result.1 (congrArg (fun value : StackHost R MB => { s1 with host := value }) delivery.result.2)
       exact actual.trans (congrArg ok pair)
-    have finalInv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q4 := by
+    have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q4 := by
       have same : { delivery.ticked with host := post.host } = s' :=
         congrArg (fun ip : StackDriven.IpState R MB => { ip with host := post.host }) delivery.tickHost
       exact same ▸ post.inv
@@ -139,18 +139,18 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       runs_native_normal_to_routed (configAt prelude.inv)
         (by simpa only [callClock] using delivery.dropRuns)
         (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; simp [Whole.Ev.Reconfig])
+        (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; simp [Whole.Ev.SetsHost])
         (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; rfl)
     have appendDrops := runs_append_list prelude.run dropped
     have dropSix : q2.six = q1.six := by
       have same := congrArg Whole.State.six delivery.dropShape
       exact same
     have cfg2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq, dropSix]
-      exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+      exact (IpEvolvedState.hostConfig_of_now dropSix (by have same := congrArg Whole.State.loopback delivery.dropShape; exact same)
+        (by have same := congrArg Whole.State.timeout4 delivery.dropShape; exact same)).trans (configAt prelude.inv)
     have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
         ((pre ++ dropEvents) ++ [age]) st3 := by
-      refine .snoc appendDrops ⟨⟨q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+      refine .snoc appendDrops ⟨⟨id, q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st2.hostConfig c₀) ipChoices q2 (.age t delivery.k4 delivery.k6) q3
       rw [cfg2]
       simpa only [callClock] using delivery.ageStep
@@ -158,9 +158,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       have same := congrArg Whole.State.six delivery.ageShape
       exact same
     have cfg3 : st3.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold st3 IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq, ageSix, dropSix]
-      exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+      exact (IpEvolvedState.hostConfig_of_now ageSix (by have same := congrArg Whole.State.loopback delivery.ageShape; exact same)
+        (by have same := congrArg Whole.State.timeout4 delivery.ageShape; exact same)).trans cfg2
     have checkedStep : IpNativeRoutedStep c₀ st3 ev { st with q := q4 } := by
       refine arrivalEv6_step (st := st) (q := q3) (q' := q4) cfg3 (by simp [controlEvent, Whole.Ev.Reconfig])
         (.inr (congrArg some nowVal.symm)) (fun _ => congrArg some nowVal.symm) (fun d named => ?_)

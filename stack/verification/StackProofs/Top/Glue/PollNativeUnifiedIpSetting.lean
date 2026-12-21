@@ -19,10 +19,10 @@ variable {R MB : Usize}
 
 /-- The native invariant after a call that changes the groups and the ring, and nothing else
 of IP: the new groups are reportable, and what the ring owes fits on the wire. -/
-theorem IpNativeEvolvedInv.with_groups {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame}
-    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       groups4 := out.host.groups4, groups4_len := out.host.groups4_len
       groups6 := out.host.groups6, groups6_len := out.host.groups6_len, icmp := out.host.icmp } })
@@ -34,14 +34,13 @@ theorem IpNativeEvolvedInv.with_groups {times : IpTimes} {c : Config} {e4 : List
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
-    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
   exact { inv with
     cfgOk := { inv.cfgOk with groups4_ok := ok4, groups6_ok := ok6 }
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
     groups4Len := len4, groups4Take := take4, groups6Len := len6, groups6Take := take6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
@@ -49,12 +48,12 @@ theorem IpNativeEvolvedInv.with_groups {times : IpTimes} {c : Config} {e4 : List
     owedWire := wire
     ringFrozen := by rw [count]; exact inv.ringFrozen }
 
-/-- One setting event extends the history of the relation with nothing sent, delivered or
-timed. -/
+/-- One event with nothing sent, delivered or timed extends the relation's history: any
+setting but the reassembly timeout, which IP answers. -/
 theorem IpNativeUnifiedAt.kept_setting
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ev : IpSettingEv}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpSettingStep c₀ st ev st') :
+    (step : IpSettingStep c₀ st ev st') (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.setting ev)]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -62,26 +61,34 @@ theorem IpNativeUnifiedAt.kept_setting
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l := by
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, rfl⟩
+      (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting ev)]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs
+  have above : ipNativeRoutedAbove c₀ (.evolved (.setting ev)) = [] := by
+    cases ev with
+    | timeout ms ok => exact absurd rfl (quiet ms ok)
+    | _ => rfl
+  have up : ipNativeRoutedUp c₀ (.evolved (.setting ev)) = [] := by
+    cases ev with
+    | timeout ms ok => exact absurd rfl (quiet ms ok)
+    | _ => rfl
   refine ⟨runs, ⟨⟨_, init⟩,
       by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedBelow, ipEvolvedBelow,
           List.flatMap_append] using atSt.kept.below,
-      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedAbove, ipEvolvedAbove,
+      by simpa [ipNativeRoutedRfc, Machines.Rfc.ofSteps, above,
           List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedUp,
-          ipEvolvedUp, List.flatMap_append] using atSt.kept.up,
+      by simpa [Machines.Rfc.madeUp, ipNativeRoutedRfc, Machines.Rfc.ofSteps, up,
+          List.flatMap_append] using atSt.kept.up,
       by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
           ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩, ?_⟩
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- The addresses the relation names are the live ones. -/
-theorem IpNativeEvolvedInv.live {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddrs6 s = e6 := by
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddrs6 s = e6 := by
   obtain ⟨s4, read4, _, taken4⟩ := inv.addr4
   obtain ⟨s6, read6, _, taken6⟩ := inv.addr6
   have : s4 = s.host.v4.to_slice := Result.ok_injective read4.symm
@@ -113,7 +120,7 @@ theorem IpNativeUnifiedAt.group_step
   have six : out.ip.host.six = before.ip.host.six := by rw [kept]
   have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept]; rfl
   obtain ⟨ok4, ok6⟩ := tables.mem
-  have inv : IpNativeEvolvedInv (times := st.times) c e4 e6 r4 r6 change.groups4 change.groups6 out.ip (change.state st).q :=
+  have inv : IpNativeEvolvedInv c e4 e6 r4 r6 change.groups4 change.groups6 out.ip (change.state st).q :=
     whole.with_groups kept ready.groups4 ready.groups6 rfl rfl
       (fun g inside => (ok4 g inside).elim (whole.cfgOk.groups4_ok g) fun ok =>
         ⟨ok.1, fun same => ok.2 (by rw [same]; rfl)⟩)
@@ -132,6 +139,7 @@ theorem IpNativeUnifiedAt.group_step
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,
       groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
+    (fun _ _ same => by cases same)
   exact {
     cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := runs, inv := IpNativeRoutedInv.toUnified inv

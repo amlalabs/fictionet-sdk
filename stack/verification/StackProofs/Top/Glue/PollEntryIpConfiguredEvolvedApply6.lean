@@ -97,8 +97,8 @@ theorem ipEvolvedInv_reconfig_static
   have hSix' : SixRel { six1 with changes := C } (assignedFrom six1 0) (gatewayOf six1) { v with held := v.assigned } :=
     { configured := hconf, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
-  exact {
-    memLaws := hinv.memLaws, within := IpTimes.within_steady _, stored := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]; rfl
+  exact { hinv with
+    cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
     cfgOk := hCfgOk'
     pmax :=
       { payload4 := hinv.pmax.payload4
@@ -106,30 +106,17 @@ theorem ipEvolvedInv_reconfig_static
         mtu6_eq := hinv.pmax.mtu6_eq
         mtu6_floor := hinv.pmax.mtu6_floor
         mtu6_le := hinv.pmax.mtu6_le }
-    addr4 := hinv.addr4, addr6 := addrs
-    groups4Len := hinv.groups4Len, groups4Take := hinv.groups4Take
-    groups6Len := hinv.groups6Len, groups6Take := hinv.groups6Take
-    last4 := hinv.last4, last4Redir := hinv.last4Redir, redirGateway := hinv.redirGateway
+    addr6 := addrs
     routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-    slots := hinv.slots
     owed := howes, icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
     icmpSizeMtu := by rw [hsize]; exact hinv.icmpSizeMtu
     icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax
     owedWire := hOwedWire'
-    limit := hinv.limit, limit4 := hinv.limit4, limitLeNow := hinv.limitLeNow, nowBelowMax := hinv.nowBelowMax
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
-    ident4Valid := hinv.ident4Valid, ident4Clock := hinv.ident4Clock
-    ident4Deadline := hinv.ident4Deadline, sent4Ids := hinv.sent4Ids, heldNone := hinv.heldNone
-    routes4Len := hinv.routes4Len, routes4Take := hinv.routes4Take
-    routes6Len := hinv.routes6Len, routes6Take := hinv.routes6Take
-    expiry6Min := hinv.expiry6Min, expiry4Min := hinv.expiry4Min, agedLe := hinv.agedLe
-    slotsFrozen := hinv.slotsFrozen, ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact hinv.ringFrozen
-    dataRoom := hinv.dataRoom, reassemblyData4 := hinv.reassemblyData4
-    sound := hinv.sound, v4Live := hinv.v4Live
+    ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact hinv.ringFrozen
     pmtu := by
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu
       exact ⟨e6s, v6, hcnt, by simpa [strip6] using hpth, hok⟩
-    pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4
     sixLen := by rw [hlen]; exact hinv.sixLen, six := .of_sixRel_held hSix' (by
       have held := assignedFrom_length_le six1 (by rw [hlen]; exact hinv.sixLen)
       have room : six1.len.val ≤ s.host.address_limits.2.val := hfit.limit
@@ -139,7 +126,7 @@ theorem ipEvolvedInv_reconfig_static
       change _ ≤ s.host.address_limits.2.val
       omega)
     sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid
-    holdNone := hinv.holdNone }
+    }
 
 /-- Native `Host.link_parameters` on `IpEvolvedInv`. -/
 theorem ipEvolvedInv_link_parameters

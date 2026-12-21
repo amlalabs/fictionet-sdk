@@ -41,7 +41,7 @@ theorem IpNativeUnifiedAt.record_header_never
   let xs : List IpEv := [.above (.request rq), .up (.never why)]
   have localRun : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [ev] sh := by
     have initial : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [] sh := .nil rfl
-    exact .snoc initial ⟨step, IpEvolvedEv.byTimeout4_of_above above⟩
+    exact .snoc initial ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
@@ -61,12 +61,12 @@ theorem IpNativeUnifiedAt.record_header_never
       reached.runsInit atSt.inv.shadowRouted.heldNone
       (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
 
-private theorem header_never_v6_event {times : IpTimes}
+private theorem header_never_v6_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {shadow : IpEvolvedState}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s shadow.q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s shadow.q)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 shadow) (aged : shadow.q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
@@ -96,7 +96,7 @@ private theorem header_never_v6_event {times : IpTimes}
         exact ⟨hv6 pay, (fun bad => by cases bad),
           Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
-      exact ⟨shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact ⟨id, shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
         change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
         rwa [view.host]), rfl⟩
     · cases bad
@@ -124,7 +124,7 @@ private theorem header_never_v6_event {times : IpTimes}
             exact hno ⟨nh, (firstHop_v6_filter_iff rfl).mpr hfh⟩⟩)⟩,
           (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
           (fun _ _ _ bad => by cases bad)⟩
-      exact ⟨shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact ⟨id, shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
         change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
         rwa [view.host]), rfl⟩
     · cases bad

@@ -171,7 +171,7 @@ theorem ipNativeEvolvedStep_configuredExpire4_of_native_v4_timed_out {R MB : Usi
     (hSil : Expire4NativeSilence c₀ z)
     (hRun : v4.timed_out (ipMem R MB) s.host s.reasm atIdx nowU = ok h')
     (hMem : (k, r) ∈ st.q.reasm) (hV4 : ∃ src dst pr id, k = .v4 src dst pr id)
-    (hDue : r.first + evolvedTimeout (st.settings c₀) k ≤ nowU.val) (hUnf : ¬ ∃ n z', Finished r n z')
+    (hDue : r.deadline ≤ nowU.val) (hUnf : ¬ ∃ n z', Finished r n z')
     (hRz : r.zero = some z) :
     h' = s.host ∧
     IpNativeEvolvedStep c₀ st (.configuredExpire4 nowU.val k [])
@@ -254,10 +254,14 @@ theorem IpNativeEvolvedRel.iff_strict_of_ge_576
 theorem IpNativeEvolvedRel.of_ipRelHosts
     {H : Whole.Hosts} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List Whole.Ev}
-    {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6)
-    (rel : IpRelHosts (ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h) :
+    {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
+    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
+    (hlbc : s.host.config.loopback = c₀.loopback)
+    (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (rel : IpRelHosts (ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h)
+    (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
     IpNativeEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h :=
-  (IpEvolvedRel.of_ipRelHosts hH rel).toNative
+  (IpEvolvedRel.of_ipRelHosts hH hlb hto hlbc htoc rel quiet).toNative
 
 /-- Explicit native 68-byte link MTU floor readback from `IpNativeEvolvedRel`
 (distinct from strict `IpEvolvedRel.device_mtu_floor`, which stays `576` on the

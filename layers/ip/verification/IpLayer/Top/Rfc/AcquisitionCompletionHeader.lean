@@ -17,7 +17,6 @@ variable {log : List Whole.Ev} {calls : List IpEvWithCompletion}
 
 theorem ipRelWithCompletion_header
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (timeout : c₀.reassembly_timeout_ms.val ≤ U64.max / 2)
     (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     let m := ipCompletionNativeLayer mem
@@ -49,7 +48,7 @@ theorem ipRelWithCompletion_header
         Rel prepared (log ++ events) (calls ++ [.above (.request request), .up (.never f)]) ∧
         r.At (r.clock log now) events ∧ OnTime r log events (r.clock log now) (r.clock log now)) := by
   obtain ⟨o, prepared, ran, reached, repeats, sends, waits, never⟩ :=
-    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured timeout).header request live.1
+    (ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 configured).header request live.1
   refine ⟨o, prepared, ran, ⟨reached, live.2⟩, repeats, ?_, waits, ?_⟩
   · intro hd isNow
     obtain ⟨bound, least, wrap, refusal⟩ := sends hd isNow

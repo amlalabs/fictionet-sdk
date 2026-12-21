@@ -414,14 +414,13 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// The packet reassembly timeout.
     #[must_use]
     pub const fn reassembly_timeout(&self) -> Duration {
-        Duration::from_millis(self.core.stack().reassembly_timeout_ms())
+        self.core.stack().reassembly_timeout()
     }
 
-    /// Sets the packet reassembly timeout.
+    /// Sets the packet reassembly timeout. IP refuses zero and timeouts
+    /// above `u64::MAX / 2` milliseconds; then the timeout stays as it was.
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
-        self.core
-            .stack_mut()
-            .set_reassembly_timeout_ms(timeout.total_millis());
+        let _ = self.core.stack_mut().set_reassembly_timeout(timeout);
     }
 
     /// Turns `any_ip` on or off: with it on, the interface takes a unicast

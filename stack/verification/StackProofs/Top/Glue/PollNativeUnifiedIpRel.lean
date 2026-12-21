@@ -37,7 +37,7 @@ structure IpNativeUnifiedAt
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
-  inv : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
   lt1280NoV6 : c₀.mtu.val < 1280 → assignedFrom s.host.six 0 = []
@@ -65,7 +65,7 @@ theorem IpNativeUnifiedAt.hostConfig_eq
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
-    atSt.cfgBase atSt.inv.shadowRouted.six
+    atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held
   have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
     unfold Whole.Six.defaultRouter shadowQSixOf
@@ -86,11 +86,12 @@ theorem IpNativeUnifiedAt.snoc_normal
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
-    (other : timedKey4 ev = none := by rfl) :
+    (other : endsReasm4 ev = false := by rfl)
+    (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.normal ev)]) { st with q := q' } := by
   refine atSt.runs.snoc ?_
-  refine ⟨⟨q', (Whole.hostStep_iff hnr).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+  refine ⟨⟨quiet, q', (Whole.hostStep_iff hnr).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
@@ -197,24 +198,27 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧ IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
       let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
-      let q₀ := initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀
+        (some s.stack.ip.reasm.data_max.val) six₀ with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeUnifiedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel⟩ :=
     ipNativeRoutedRel_start_of_iface_new driver address linkSources ports dev dev' now s hNew
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
   have hInit : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] (RfcFormIpReading.ipSixOf 0#u128 [])
-      (fun q => q = initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 [])) st := by
+        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+        loopback := (initStackIpConfig mtu loopback).loopback
+        timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val }) st := by
     have hr := atSt.runs
     generalize hl : ([] : List IpNativeRoutedEv) = l0 at hr
     cases hr with
     | nil h0 => exact h0
     | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
   have hr4 : r4 = [] := atSt.routes4Eq.symm.trans hInit.2.2.1
-  have hAssNil : st.q.six.assigned = [] := by rw [hInit.2.2.2.2.2.1]; rfl
+  have hAssNil : st.q.six.assigned = [] := by rw [hInit.2.2.2.2.2.1.1]; rfl
   have hAssFromNil : assignedFrom s.stack.ip.host.six 0 = [] := by
     have hMap := assigned_configuredOf s.stack.ip.host.six st.q.six atSt.inv.six.configured
     rw [hAssNil] at hMap

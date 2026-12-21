@@ -62,7 +62,7 @@ private theorem ip_expire_loop_evolved
     let mem := StackEffect.Tx.ipMem R MB
     by_cases hcond : atIdx < s.reasm.count
     · have hlt : atIdx.val < s.reasm.count.val := by scalar_tac
-      obtain ⟨rCfg, hto, hreasm⟩ := hinv.reasm
+      obtain ⟨rCfg, hreasm⟩ := hinv.reasm
       obtain ⟨ss, bs, b, hexp_at⟩ := reasm_expired_at mem rCfg s.reasm q.reasm atIdx eff hreasm hlt
       have hvl := hexp_at.idx_lt; have hexp_post := hexp_at.post
       obtain ⟨nxt, hnxt_op, hnxt_val⟩ := ok_of_spec (UScalar.add_spec (x := atIdx) (y := 1#usize) (by
@@ -81,8 +81,8 @@ private theorem ip_expire_loop_evolved
       | true =>
         obtain ⟨hsl_act, _⟩ := hexp_post.expired_iff.mp rfl
         obtain ⟨r_ent, hentry⟩ := hexp_post.on_expired rfl
-        have hexp_r : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val := by
-          rw [← hto]; exact hentry.past_timeout
+        have hexp_r : r_ent.deadline ≤ eff.val := by
+          exact hentry.past_timeout
         have hstep_slot : ∃ s_m q_m,
             Ip.end_slot mem s atIdx eff = ok s_m ∧
             IpEvolvedInv c e4 e6 r4 r6 g4 g6 s_m q_m ∧
@@ -95,7 +95,7 @@ private theorem ip_expire_loop_evolved
             s_m.host.now.val ≤ eff.val := by
           cases hver : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
-            obtain ⟨h1, r1, owe, _, hend⟩ := end_slot4_evolved (plain4 := plain4) hinv hmtu0 hns htie hto hreasm atIdx eff
+            obtain ⟨h1, r1, owe, _, hend⟩ := end_slot4_evolved (plain4 := plain4) hinv hmtu0 hns htie hreasm atIdx eff
               heff_ge heff_lt hlt ss bs hexp_post.slots_ref hexp_post.memory_ref hvl hsl_act hver r_ent
               hentry.mem (hunf _ hentry.mem) hexp_r hentry.slot_matches
             have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
@@ -108,7 +108,7 @@ private theorem ip_expire_loop_evolved
           | V6 =>
             obtain ⟨h1, r1, owe, _, hend⟩ := end_slot6_evolved s q hinv (reasmV6Inv_stored hinv6) atIdx eff
               heff_ge heff_lt hlt ss bs hexp_post.slots_ref hexp_post.memory_ref hvl hsl_act hver r_ent
-              hentry.mem ⟨fun k _ _ => hto k, fun _ _ _ => rfl⟩ hreasm hentry.slot_matches (hunf _ hentry.mem) hexp_r
+              hentry.mem hreasm hentry.slot_matches (hunf _ hentry.mem) hexp_r
             have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
               have h1l := hend.inv.owed.frames_len; have h0l := hinv.owed.frames_len
               cases owe <;> simp [Whole.State.owe] at h1l <;> omega

@@ -17,11 +17,11 @@ variable {R MB : Usize}
 
 /-- The native owed-ring settle drops exactly the oversized prefix, preserves
 the live route table, and supplies the actual remaining-frame witness. -/
-theorem settle_owed_native_routed {times : IpTimes}
+theorem settle_owed_native_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) :
     let t := max (callTime now) s.host.now.val
     ∃ ring clock q' drops,
@@ -29,7 +29,7 @@ theorem settle_owed_native_routed {times : IpTimes}
       q.owed = drops ++ q'.owed ∧ q' = { q with owed := q'.owed } ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig t)) q' ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, now := clock } } q' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, now := clock } } q' ∧
       ring.count = s.host.icmp.count ∧
       (drops = [] → clock = s.host.now ∧ ring = s.host.icmp) ∧
       (drops ≠ [] → clock.val = t) ∧
@@ -82,7 +82,7 @@ theorem settle_owed_native_routed {times : IpTimes}
     have frozen := post.inv.ringFrozen
     rw [post.stateEq] at frozen
     exact UScalar.eq_of_val_eq (frozen.symm.trans inv.ringFrozen)
-  have kept : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6
+  have kept : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with icmp := post.ring, now := post.clock } } next := by
     have retained := inv.with_now clockLe clockLt
     rw [sameNext]

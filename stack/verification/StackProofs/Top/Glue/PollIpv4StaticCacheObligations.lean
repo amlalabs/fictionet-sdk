@@ -104,7 +104,7 @@ private theorem routed_send4_firstHop_and_cache
     let cfg := hostConfigWithStatic (before.hostConfig c₀) sg4 sg6
     FirstHop cfg before.q.paths (sendKey request) hop ∧
       CacheAfterSend cfg before.q.paths (sendKey request) hop after.q.paths := by
-  obtain ⟨_, _, _, _, afterState, step, rfl⟩ := hStep
+  obtain ⟨_, _, _, _, _, afterState, step, rfl⟩ := hStep
   obtain ⟨paths, facts⟩ := Whole.step_send4_facts step
   obtain ⟨_, _, datagram, sent, _⟩ := facts.send
   have hAfter : afterState.paths = paths := by rw [facts.state_eq]

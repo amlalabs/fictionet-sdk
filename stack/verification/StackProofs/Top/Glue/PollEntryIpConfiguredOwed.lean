@@ -630,7 +630,7 @@ theorem ipConfiguredSendInv_wake_native
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ w : U64, WakePost (ipMem R MB) s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨rcfg, _, hreasm⟩ := hinv.reasm
+  obtain ⟨rcfg, hreasm⟩ := hinv.reasm
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (ipMem R MB) rcfg s.reasm q.reasm hreasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

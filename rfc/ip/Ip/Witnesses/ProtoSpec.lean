@@ -1,4 +1,5 @@
 import Ip.Witnesses.Fixtures
+import Ip.Facts.IdentificationUnique
 
 section
 
@@ -273,7 +274,8 @@ theorem tx_frag_neg_mtu_below_68_rejected (frags : List Ipv4Datagram) :
 (`DF = 0`) datagrams within one MDL is rejected by `Ipv4IdentificationUnique`. -/
 theorem rfc6864_neg_nonatomic_repeat_id_rejected :
     ¬ Ipv4IdentificationUnique 120000 [(0, nonAtomicId7), (1, nonAtomicId7)] := by
-  intro ⟨_, huniq⟩
+  intro unique
+  obtain ⟨_, huniq⟩ := Ipv4IdentificationUnique.iff_pairs.mp unique
   have h := huniq 0 1 0 1 nonAtomicId7 nonAtomicId7 (by decide) rfl rfl
     rfc6864_neg_df0_not_atomic rfc6864_neg_df0_not_atomic (by decide) (by decide)
   apply h

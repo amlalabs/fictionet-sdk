@@ -47,11 +47,11 @@ private def hostWithTable {A4 A6 R4 R6 Sl Re Ms Mb P4 P6 M : Type} (host : Host 
 
 /-- Native delivery of such a message to an address only taken in: the step is that of the
 host which also holds the address. -/
-theorem native_v4_deliver_icmp_taken {times : IpTimes}
+theorem native_v4_deliver_icmp_taken
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some h)) (info : TakenPost p h)
     {d : U32} (named : (takenFor4 s.host (wire p.val)).v4 = some d)
@@ -64,7 +64,7 @@ theorem native_v4_deliver_icmp_taken {times : IpTimes}
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (a, h') ∧
       Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d }) ipChoices q
         (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
-      h'.now.val = t ∧ IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
+      h'.now.val = t ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧
           ∃ pr err, u = .Upward (.Error pr err)) := by

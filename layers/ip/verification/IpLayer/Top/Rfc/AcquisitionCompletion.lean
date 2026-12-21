@@ -26,6 +26,12 @@ def ipTotalApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     | .acquiring enabled => do
       let next ← Ip.set_acquiring4 mem state enabled
       ok (.inr (), next)
+    | .loopback on => do
+      let next ← Ip.set_loopback mem state on
+      ok (.inr (), next)
+    | .reassemblyTimeout ms => do
+      let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
+      if accepted then ok (.inr (), next) else ok (.inl .refused, next)
 
 theorem ipTotalApi_call_transport
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -37,7 +43,7 @@ theorem ipTotalApi_call_transport
   cases request with
   | maxSizes q => simp [ipTotalApi, ipTransportApi]
   | pathTooBig report => simp [ipTotalApi, ipTransportApi]
-  | acquiring _ => exact (show False from admitted).elim
+  | acquiring _ | loopback _ | reassemblyTimeout _ => exact (show False from admitted).elim
 
 abbrev IpEvWithCompletion :=
   Ev (fictionet_interface_packets.ToIp (Slice U8)) IpLayerUp
@@ -73,7 +79,7 @@ def IpRelWithCompletion
   IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log (calls.filterMap forgetIpUnitEvent) ∧
   Kept (ipRfcWithCompletion hosts ipChoices) ipReadingWithCompletion log calls
 
-private theorem forall₂_append {α β : Type} {R : α → β → Prop}
+theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a₁ a₂ : List α} {b₁ b₂ : List β}
     (first : List.Forall₂ R a₁ b₁) (last : List.Forall₂ R a₂ b₂) :
     List.Forall₂ R (a₁ ++ a₂) (b₁ ++ b₂) := by
@@ -89,7 +95,7 @@ theorem ipRelWithCompletion_set_acquiring4
     {ct : Whole.State → Prop} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {log : List Whole.Ev} {calls : List IpEvWithCompletion}
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls)
-    (timed : IpLayerRuns.Timed hosts) (now : U64) (enabled : Bool) :
+    (now : U64) (enabled : Bool) :
     ∃ written, (ipTotalApi mem).call ip now (.acquiring enabled) = ok (.inr (), written) ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written
         (log ++ [.setAcquiring4 enabled])
@@ -129,7 +135,7 @@ theorem ipRelWithCompletion_set_acquiring4
   · rw [clockEq]
     exact atTime
   · rw [clockEq]
-    exact IpLayerSend.onTime_of_runs mem hosts timed c e4 e6 g4 g6 ip written log _ oldState newState
+    exact IpLayerSend.onTime_of_runs mem hosts c e4 e6 g4 g6 ip written log _ oldState newState
       prior.runsInit prior.inv readback.host readback.runsInit readback.inv _ atTime
 
 end IpLayerTop

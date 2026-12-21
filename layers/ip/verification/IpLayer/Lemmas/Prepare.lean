@@ -332,14 +332,13 @@ structure PrepareExpirePost
   /-- When a deadline was due, an active slot is freed. -/
   progress : s1.reasm.earliest.val ≤ max now.val s1.host.now.val →
     max now.val s1.host.now.val < U64.max →
-    (s1.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q1.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+    (s1.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q1.reasm, kr.2.deadline < U64.max) →
     activeSlots mem s2 < activeSlots mem s1
   runs : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q2
   /-- The expiry events take nothing, give nothing, and happen at the expiry time. -/
   io : ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e (max now.val s1.host.now.val)
   /-- Every reassembly that remains is not yet due. -/
-  not_due : ∀ kr ∈ q2.reasm, max now.val s1.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4
-    g6) kr.1
+  not_due : ∀ kr ∈ q2.reasm, max now.val s1.host.now.val < kr.2.deadline
   /-- The records only grow (what is owed, sent and recorded). -/
   grows : Grows q1 q2
 

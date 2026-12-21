@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
+import StackProofs.Top.Glue.PollEntryIpAgedRun6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather
 
@@ -105,9 +106,9 @@ private theorem v6_reassembled_v4Slot_eq {s1 s2 : StackDriven.IpState R MB} {now
 
 /-- Expiring the slot of an IPv6 key reaches only the IPv6 timeout report. -/
 private theorem ip_expire_key_v6_v4Slot
-    {rCfg : HostConfig} {life : Key → Nat} {table : List (Key × Reassembly)}
+    {rCfg : HostConfig} {table : List (Key × Reassembly)}
     (s : StackDriven.IpState R MB) (key : reasm.Key) (now : U64) (v : V4Slot)
-    (table_ok : ReasmInv (life := life) (ipMem R MB) rCfg s.reasm table)
+    (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table)
     (canonical : KeyCanonical key) (version : key.version = .V6) :
     Ip.expire_key (ipMem R MB) (withV4SlotIp s v) key now =
       Std.bind (Ip.expire_key (ipMem R MB) s key now) (fun r => ok (withV4SlotIp r v)) := by
@@ -140,10 +141,10 @@ private theorem ip_expire_key_v6_v4Slot
 /-- Native IPv6 fragment gathering runs the same for any IPv4 Redirect slot
 and last IPv4 route, and leaves both as they were. -/
 theorem v6_gather_v4Slot
-    {rCfg : HostConfig} {life : Key → Nat} {table : List (Key × Reassembly)}
+    {rCfg : HostConfig} {table : List (Key × Reassembly)}
     (s : StackDriven.IpState R MB) (now : U64) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize) (v : V4Slot)
-    (table_ok : ReasmInv (life := life) (ipMem R MB) rCfg s.reasm table) :
+    (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table) :
     v6.gather (ipMem R MB) (withV4SlotIp s v) now cast p header offset =
       Std.bind (v6.gather (ipMem R MB) s now cast p header offset) (fun p => ok (p.1, withV4SlotIp p.2 v)) := by
   have expire (source destination : U128) (id : U32) (eff : U64) :=
@@ -166,10 +167,10 @@ abbrev restoreV4Ip (orig s' : StackDriven.IpState R MB) : StackDriven.IpState R 
 /-- A gathering run from the host with its IPv4 Redirect and last route
 cleared is the run from the host itself, which keeps both. -/
 theorem v6_gather_clearV4
-    {rCfg : HostConfig} {life : Key → Nat} {table : List (Key × Reassembly)}
+    {rCfg : HostConfig} {table : List (Key × Reassembly)}
     {s s' : StackDriven.IpState R MB} {now : U64} {cast : fictionet_interface_packets.LinkCast}
     {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {offset : Usize} {a : RoutedV6IcmpArrival}
-    (table_ok : ReasmInv (life := life) (ipMem R MB) rCfg s.reasm table)
+    (table_ok : ReasmInv (ipMem R MB) rCfg s.reasm table)
     (run : v6.gather (ipMem R MB) { s with host := clearV4Host s.host } now cast p header offset = ok (a, s')) :
     v6.gather (ipMem R MB) s now cast p header offset = ok (a, restoreV4Ip s s') ∧
       v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host := by
@@ -331,6 +332,38 @@ private theorem silent_timed_step {cfg : HostConfig} {H : Whole.Hosts} {q q' : W
       ⟨allowed, gone, others, rfl, failed, positive⟩, rfl⟩)
   all_goals exact Or.inl (removed rfl)
 
+/-- No event of the silent run ends an IPv4 reassembly: the run keeps them all. -/
+theorem agedRun6_endsReasm4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {t : Nat} {q1 qa : Whole.State} {ag : List Whole.Ev} (aged : AgedRun6 c e4 e6 g4 g6 t q1 ag qa) :
+    ∀ e ∈ ag, endsReasm4 e = false := by
+  have walk : ∀ {log : List Whole.Ev} {q : Whole.State},
+      Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) log q →
+      (∀ e ∈ log, (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []) →
+      (∀ kr ∈ q.reasm, kr ∈ q1.reasm) ∧
+        ((∃ e ∈ log, endsReasm4 e ≠ false) → ∃ kr ∈ q1.reasm, kr ∉ q.reasm) := by
+    intro log q runs
+    induction runs with
+    | nil same => subst same; exact fun _ => ⟨fun _ inside => inside, fun ⟨_, no, _⟩ => by cases no⟩
+    | snoc _ step ih =>
+      intro quiet
+      obtain ⟨within, gone⟩ := ih fun e inside => quiet e (List.mem_append_left _ inside)
+      have last := quiet _ (List.mem_append_right _ (List.mem_singleton_self _))
+      have fewer := step_reasm_of_below_nil step last
+      refine ⟨fun kr inside => within kr (fewer kr inside), fun ⟨e, inside, ends⟩ => ?_⟩
+      rcases List.mem_append.mp inside with old | new
+      · obtain ⟨kr, here, left⟩ := gone ⟨e, old, ends⟩
+        exact ⟨kr, here, fun still => left (fewer kr still)⟩
+      · obtain rfl := List.mem_singleton.mp new
+        cases e with
+        | expireReasm4 now k owe =>
+          obtain ⟨r, entry, _, _, _, _, rfl⟩ := step
+          exact ⟨(k, r), within _ entry, fun still => absurd rfl (of_decide_eq_true (List.mem_filter.mp still).2)⟩
+        | _ => exact absurd rfl ends
+  intro e inside
+  by_contra ends
+  obtain ⟨kr, here, left⟩ := (walk aged.runs fun e inside => (aged.silent e inside).1).2 ⟨e, inside, ends⟩
+  exact left (by rw [aged.reasm_eq]; exact here)
+
 /-- The silent ageing run before an answered reassembly lifts as a whole. -/
 theorem agedRun6_withRoutes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {q qa : Whole.State} {ag : List Whole.Ev} (routes : List RouteEntry)
@@ -369,14 +402,14 @@ theorem agedRun6_withRoutes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
 
 /-- Put the live IPv4 Redirect, last IPv4 route and route entries back on an
 IPv6-only update of a cleared routed state. -/
-theorem IpNativeRoutedInv.restore_v6 {times : IpTimes}
+theorem IpNativeRoutedInv.restore_v6
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s' : StackDriven.IpState R MB} {q q' : Whole.State}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    (checked : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q')
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (checked : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q')
     (slot : v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host) :
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') := by
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') := by
   have source : s'.host.redirect4_src = s.host.redirect4_src := congrArg V4Slot.source slot
   have destination : s'.host.redirect4_dst = s.host.redirect4_dst := congrArg V4Slot.destination slot
   have tos : s'.host.redirect4_tos = s.host.redirect4_tos := congrArg V4Slot.tos slot
@@ -404,10 +437,8 @@ structure RoutedV6Held
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c)  where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)  where
   rCfg : HostConfig
-  life : Key → Nat
   idx : Usize
   k : Key
   r : Reassembly
@@ -420,7 +451,7 @@ structure RoutedV6Held
   u : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))
-  heldInv : ReasmHeldInv (life := life) (ipMem R MB) rCfg s.reasm
+  heldInv : ReasmHeldInv (ipMem R MB) rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ k))) idx k
   idxLt : idx.val < s.reasm.count.val
   holdingEq : s.reasm.holding = idx
@@ -454,23 +485,23 @@ structure RoutedV6Held
           (.toUpperLayer pr x) [] sent6Frag st true q0.pmtu6Slots) ∧
       Icmp6Reads (wire unit.val) pos x)
   inv_on_free : ∀ r_f : IpReasmLowV6 R MB,
-    ReasmInv (life := life) (ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
+    ReasmInv (ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
     r_f.count = s.reasm.count → r_f.data_max = s.reasm.data_max → r_f.holding = r_f.count →
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
 /-- Carry a held reassembly of the cleared state to the live routes. -/
-def RoutedV6Held.ofCleared {times : IpTimes}
+def RoutedV6Held.ofCleared
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s' : StackDriven.IpState R MB} {q q' : Whole.State} {wide : HostConfig}
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (slot : v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host)
-    (held : V6HeldNative (times := times) c e4 e6 r4 r6 g4 g6 s' q' wide) :
-    RoutedV6Held (times := times) c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') wide :=
+    (held : V6HeldNative c e4 e6 r4 r6 g4 g6 s' q' wide) :
+    RoutedV6Held c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') wide :=
   {
-    rCfg := held.rCfg, life := held.life, idx := held.idx, k := held.k
+    rCfg := held.rCfg, idx := held.idx, k := held.k
     r := held.r, n := held.n, z := held.z, body := held.body
     code := held.code, cast := held.cast, unit := held.unit, u := held.u
     heldInv := held.heldInv, idxLt := held.idxLt, holdingEq := held.holdingEq, slotV6 := held.slotV6
@@ -482,13 +513,13 @@ def RoutedV6Held.ofCleared {times : IpTimes}
       inv.restore_v6 (s' := { s' with reasm := free }) (held.inv_on_free free table count room holding) slot }
 
 /-- A held reassembly of the checked 576-octet model, on the native invariant. -/
-def V6HeldEvolved.toNative {times : IpTimes}
+def V6HeldEvolved.toNative
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {wide : HostConfig}
-    (held : V6HeldEvolved (times := times) c e4 e6 r4 r6 g4 g6 s q wide) : V6HeldNative (times := times) c e4 e6 r4 r6 g4 g6 s q wide :=
+    (held : V6HeldEvolved c e4 e6 r4 r6 g4 g6 s q wide) : V6HeldNative c e4 e6 r4 r6 g4 g6 s q wide :=
   {
-    rCfg := held.rCfg, life := held.life, idx := held.idx, k := held.k
+    rCfg := held.rCfg, idx := held.idx, k := held.k
     r := held.r, n := held.n, z := held.z, body := held.body
     code := held.code, cast := held.cast, unit := held.unit, u := held.u
     heldInv := held.heldInv, idxLt := held.idxLt, holdingEq := held.holdingEq, slotV6 := held.slotV6
@@ -520,11 +551,13 @@ structure RoutedRun6 (c₀ : Config) (t : Nat)
   preservesSix : ∀ e ∈ es, e.PreservesSix
   routes : q.paths.routes = st.q.paths.routes
   six : q.six = st.q.six
+  loopback : q.loopback = st.q.loopback
+  timeout4 : q.timeout4 = st.q.timeout4
 
 theorem RoutedRun6.nil {c₀ : Config} {t : Nat} {st : IpEvolvedState} :
     RoutedRun6 c₀ t st [] st.q [] :=
   { runs := .nil rfl, below := rfl, above := rfl, up := rfl, down := rfl, timed := (fun _ h => by cases h)
-    preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl }
+    preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl, loopback := rfl, timeout4 := rfl }
 
 /-- Append one model step that shows nothing above, up or down. -/
 theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -539,18 +572,19 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
     (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
     (down : (Whole.whole H ipChoices).down ev = [])
     (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t)
-    (other : timedKey4 ev = none := by rfl) :
+    (other : endsReasm4 ev = false := by rfl) :
     RoutedRun6 c₀ t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
+    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4
+  have keeps := takenStep_keeps_host (takenStep_self.2 step) (Whole.not_setsHost_of_above_nil above)
   have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
     cases sg6 with
     | none =>
-      refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+      refine ⟨⟨(Whole.not_setsHost_of_above_nil above), q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [here]; simpa [hostConfigWithStatic] using step
     | some gw =>
-      refine ⟨⟨ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
+      refine ⟨⟨(Whole.not_setsHost_of_above_nil above), ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
       rw [here]; exact step
   have reads : ipNativeRoutedBelow c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).below ev ∧
       ipNativeRoutedAbove c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).above ev ∧
@@ -574,7 +608,9 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
       · exact run.preservesSix e before
       · rw [List.mem_singleton.mp last]; cases sg6 <;> first | exact ordinary | trivial
     routes := routes.trans run.routes
-    six := (Whole.step_six step).trans run.six }
+    six := (Whole.step_six step).trans run.six
+    loopback := keeps.1.trans run.loopback
+    timeout4 := keeps.2.trans run.timeout4 }
 
 /-- Append a silent run at time `t`. -/
 theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -584,10 +620,10 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
     (steps : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag q')
     (silent : ∀ e ∈ ag, (Whole.whole H ipChoices).below e = [] ∧ (Whole.whole H ipChoices).above e = [] ∧
       (Whole.whole H ipChoices).up e = [] ∧ (Whole.whole H ipChoices).down e = [] ∧ (Whole.whole H ipChoices).time e = some t)
-    (routes : q'.paths.routes = q.paths.routes) (other : ∀ e ∈ ag, timedKey4 e = none) :
+    (routes : q'.paths.routes = q.paths.routes) (other : ∀ e ∈ ag, endsReasm4 e = false) :
     RoutedRun6 c₀ t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
+    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4
   have ordinary : ∀ e ∈ ag, ¬ e.Reconfig := fun e mem =>
     Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1
   have six : q'.six = q.six := by
@@ -595,8 +631,17 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
     induction steps with
     | nil same => rw [same]
     | snoc _ step ih => exact (Whole.step_six step).trans ih
+  have quiet : ∀ e ∈ ag, ¬ e.SetsHost := fun e mem => Whole.not_setsHost_of_above_nil (silent e mem).2.1
+  have keeps : q'.loopback = q.loopback ∧ q'.timeout4 = q.timeout4 := by
+    clear silent routes ordinary other six
+    induction steps with
+    | nil same => rw [same]; exact ⟨rfl, rfl⟩
+    | snoc _ step ih =>
+      obtain ⟨loopback, timeout⟩ := takenStep_keeps_host (takenStep_self.2 step) (quiet _ (by simp))
+      obtain ⟨before, before4⟩ := ih fun e mem => quiet e (List.mem_append_left _ mem)
+      exact ⟨loopback.trans before, timeout.trans before4⟩
   exact {
-    runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary other)
+    runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary quiet other)
     below := by
       have quiet : (ag.map fun e => IpNativeRoutedEv.evolved (.normal e)).flatMap (ipNativeRoutedBelow c₀) = [] := by
         rw [List.flatMap_map]
@@ -622,7 +667,9 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
       · obtain ⟨ev, within, rfl⟩ := List.mem_map.mp last
         exact ordinary ev within
     routes := routes.trans run.routes
-    six := six.trans run.six }
+    six := six.trans run.six
+    loopback := keeps.1.trans run.loopback
+    timeout4 := keeps.2.trans run.timeout4 }
 
 /-! ## Native gathering on the routed invariant -/
 
@@ -633,14 +680,13 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (s : StackDriven.IpState R MB) (q : Whole.State) (a : RoutedV6IcmpArrival) (s' : StackDriven.IpState R MB)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6)
-    (times : IpTimes := .steady c) : Prop :=
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop :=
   let cfg := hostOf c e4 e6 g4 g6
   let reads := Whole.whole (.fixed cfg) ipChoices
   let selected (sg6 : Option U128) := ∀ gw, sg6 = some gw →
     ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst t (some gw.bv)
   let kept (s0 : StackDriven.IpState R MB) (q0 : Whole.State) :=
-    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s0 q0 ∧ ReasmV6Inv cfg q0.reasm
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s0 q0 ∧ ReasmV6Inv cfg q0.reasm
   ∃ s1 q0,
     ((s1 = s ∧ q0 = q) ∨ (s1.host.now.val = t ∧ ∃ k owe sg6, selected sg6 ∧
       Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices q (.expireReasm6 t k owe) q0)) ∧
@@ -654,15 +700,15 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           TakenStep (hostConfigWithStatic wide none sg6) (hostConfigWithStatic cfg none sg6) ipChoices qa ends q2 ∧
           reads.below ends = [] ∧ reads.above ends = [] ∧ reads.up ends = [] ∧ reads.down ends = [] ∧
           (reads.time ends = none ∨ reads.time ends = some t) ∧ (sg6 ≠ none → reads.time ends = some t) ∧ kept s' q2) ∨
-       (a = .Held ∧ Nonempty (V6HeldNative (times := times) c e4 e6 r4 r6 g4 g6 s' q1 wide)))))
+       (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1 wide)))))
 
 /-- The two checked gathering theorems cover every native MTU. -/
-theorem cleared_gather6_taking {times : IpTimes}
+theorem cleared_gather6_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
@@ -673,7 +719,7 @@ theorem cleared_gather6_taking {times : IpTimes}
     (fragment : header.tail = .Fragment offset)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
     ∃ a s', v6.gather (ipMem R MB) s now cast p header offset = ok (a, s') ∧
-      ClearedGather6 (times := times) c e4 e6 r4 r6 g4 g6 now.val cast p s q a s'
+      ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val cast p s q a s'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) := by
   obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
   have long : 40 ≤ p.length := by simpa [wire_length] using wf.1

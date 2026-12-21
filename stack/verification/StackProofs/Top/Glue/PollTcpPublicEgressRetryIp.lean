@@ -43,7 +43,7 @@ theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 :
     sixLim_transport_state (f := fun s0 => (StackDriven.Prepare.ipTakes R MB).LayerInst.want s0 now rq)
       (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
   cases Library.ok_inj (wanted'.symm.trans wanted)
-  have inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 shadow (withShadowQSix st.q s.host.six e6) := by
+  have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 shadow (withShadowQSix st.q s.host.six e6) := by
     rcases frame with rfl | ⟨_, _, bound, updated⟩
     · exact atSt.inv.shadowRouted
     · rw [updated]

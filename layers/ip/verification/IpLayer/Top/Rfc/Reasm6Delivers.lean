@@ -83,15 +83,14 @@ theorem ip_meets_rfc
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hto_half := hb.timeout_half
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
     (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
-  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl⟩, ?_⟩
+  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH
 
 theorem ipInv_with_changes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -172,17 +171,16 @@ theorem ip_meets_rfc_with_changes
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hto_half := hb.timeout_half
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
     (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
-  obtain ⟨q₀, hrel⟩ := ip_built_rel hb (fun _ _ _ => trivial) hH rfl
+  obtain ⟨q₀, hrel⟩ := ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨config, addrs6.val, by unfold GatewayOf; rfl,
       ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩
-  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half, g4', g6', rfl⟩
+  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH, g4', g6', rfl⟩
 
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems

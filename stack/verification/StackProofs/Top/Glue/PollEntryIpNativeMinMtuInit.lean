@@ -36,9 +36,9 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
     let cfg := initStackIpConfig mtu loopback
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
-    let q₀ := initialWholeState s.reasm.count.val s.host.icmp.count.val
+    let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
-      (RfcFormIpReading.ipSixOf 0#u128 [])
+      (RfcFormIpReading.ipSixOf 0#u128 []) with loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
     IpNativeEvolvedInv cfg [] [] [] [] [] [] s q₀ ∧
       ReasmV6Inv (hostOf cfg [] [] [] []) [] ∧
       s.host.now = 0#u64 ∧
@@ -204,7 +204,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         redirect4_set := false, redirect4_gw := 0#u32,
         payload_max := (p4.1, p6.2),
         six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } } } := by
-    dsimp only [s]; rw [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
+    dsimp only [s]; simp only [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
   have hcfgOk : NativeConfigOk cfg [] [] [] [] :=
     { mtu_ge := by simpa [cfg, initStackIpConfig] using hMtu68
       mtu_le := hMtuHi
@@ -225,7 +225,10 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     hDataRoom⟩
   exact
     { memLaws := hlaws
-      within := IpTimes.within_steady _, stored := by rw [hsEq]; rfl
+      cfgEq := by rw [hsEq]; rfl
+      loopback := rfl
+      timeout4 := rfl
+      timeoutHalf := by show (60000#u64 : U64).val ≤ U64.max / 2; simp [U64.max, U64.numBits]
       cfgOk := hcfgOk
       pmax := by
         refine { payload4 := by rw [hsEq]; exact hp4v.1, payload6 := ?_, mtu6_eq := ?_,
@@ -249,7 +252,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       last4Redir := fun h => by rw [hsEq] at h; cases h
       redirGateway := fun h => by rw [hsEq] at h; cases h
       routeCache := IpConfiguredRouteCache.of_cleared (by rw [hsEq]) (by rw [hsEq])
-      slots := IpTimes.Slots.ofConfigured <| ⟨hostOf cfg [] [] [] [], fun _ => rfl, by
+      reasm := ⟨hostOf cfg [] [] [] [], by
         rw [hsEq]; show ReasmInv (ipMem R MB) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half
@@ -265,12 +268,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         rw [hRedir]
         exact ConfiguredPaths.of_pathsInv <| pathsInv_initial cfg q₀.paths
           (initialWholeState_initial (slots := s.reasm.count.val) (ring := s.host.icmp.count.val)
+            (pmtu4 := s.host.path_mtu_entries.1.val) (pmtu6 := s.host.path_mtu_entries.2.val)
+            (arenaData4 := some s.reasm.data_max.val) (six := RfcFormIpReading.ipSixOf 0#u128 [])
             (by rw [hsEq]; show 0 < ip0.reasm.count.val; rw [hr0, hnew0.count_eq, hneed_sl]; exact hslots_pos)
             (by rw [hsEq]; show 0 < owed.count.val; rw [rI.countEq, hneed_msg]; exact hmsg_pos)).1
       ident4Valid := by rw [hsEq]; exact IpLayerId4.valid_new
-      ident4Clock := by rw [hsEq]; exact IpLayerId4.TableAt.new _ _
+      ident4Clock := by rw [hsEq]; exact IpLayerId4.TableAt.new _
       ident4Deadline := by rw [hsEq]; exact Nat.zero_le _
-      sent4Ids := Ipv4IdHistory.empty (by simp [hostOf, RfcFormIpReading.ipHostOf])
+      sent4Ids := Ipv4IdHistory.empty
       heldNone := rfl
       routes4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       routes4Take := by rw [hsEq]; show (wH.rt4Back wH.rt4Filled).val.take (0#usize : Usize).val = []; rfl
@@ -355,9 +360,9 @@ theorem ip_native_evolved_inv_of_stack_ip_new
     (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
     let cfg := initStackIpConfig mtu loopback
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
-    let q₀ := initialWholeState s.reasm.count.val s.host.icmp.count.val
+    let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
-      (RfcFormIpReading.ipSixOf 0#u128 [])
+      (RfcFormIpReading.ipSixOf 0#u128 []) with loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
     IpNativeEvolvedInv cfg [] [] [] [] [] [] s q₀ ∧
       ReasmV6Inv (hostOf cfg [] [] [] []) [] ∧
       IpEgressMtu mtu s ∧
@@ -395,9 +400,10 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let q₀ := initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
+      let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 [])
+        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀ ∧
       ReasmV6Inv (hostOf cfg [] [] [] []) [] ∧
       (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] [] [] [] [] [] s.stack.ip q₀) := by

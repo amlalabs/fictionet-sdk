@@ -32,7 +32,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
       (IpNativeRoutedStep c₀) es { st with q := q' })
     (shows : UnifiedFragmentSuffix c₀ h xs es)
-    (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six) (limits : s'.host.address_limits = s.host.address_limits)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
@@ -48,7 +48,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (ran : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
         (IpNativeRoutedStep c₀) log { st with q := out })
       (obs : UnifiedFragmentSuffix c₀ h xs log)
-      (live : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) out)
+      (live : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) out)
       (paths : out.paths.routes = st.q.paths.routes)
       (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) out.reasm)
       (clock : s'.host.now.val = r.latest (l ++ log)) (aged : out.aged = s'.host.now.val)
@@ -69,9 +69,9 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     have config : ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase inv.six
+      exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
     have ageStep : IpNativeRoutedStep c₀ { st with q := q' } age { st with q := aged } := by
-      refine ⟨⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
+      refine ⟨⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (({ st with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' _ aged
       rwa [config]
     have atTime : r.At t (es ++ [age]) := by

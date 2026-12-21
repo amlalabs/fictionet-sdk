@@ -40,8 +40,7 @@ gateway on no network of a held address is let go: an address only taken in has 
 def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (w : List UInt8)
-    (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8) (asked : TakenAddress)
-    (times : IpTimes := .steady c) : Prop :=
+    (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8) (asked : TakenAddress) : Prop :=
   ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame) (qsrc qdst : U32),
     v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
     h'.limit.last = s.host.limit.last ∧
@@ -52,7 +51,7 @@ def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       (asked ≠ {} ∨ (ipAdmissionView s.host).takenFrom4 qsrc qdst ≠ {}) ∧
         act = .discard ∧ paths = q.paths ∧ ∃ gw : U32, gw.val = be32 (payload4 w) 4 ∧
         ¬ ∃ l, (hostOf c e4 e6 g4 g6).local4 l = true ∧ sameNet4 (hostOf c e4 e6 g4 g6) l (natBytes 4 gw.val) = true) ∧
-    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
+    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
     ReroutedTaking (hostOf c e4 e6 g4 g6) r4 (ipAdmissionView s.host) s.host.now paths q.owed owed ∧
     (r4 = [] ∨ NoStaleRoute4 (redirOf h') paths) ∧
     ∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ q.paths.routes
@@ -85,11 +84,11 @@ theorem specDest_taking {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
     rw [same_] at choice
     exact choice
 
-theorem native_v4_redirect_taking {times : IpTimes}
+theorem native_v4_redirect_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
     (link : StackBoundary.LinkCast) {asked : TakenAddress}
@@ -101,7 +100,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
     (msg : Slice U8) (hmsg : wire msg.val = payload4 w)
     (h8 : 8 ≤ msg.length) (hcv : ChecksumVerifies (payload4 w))
     (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) :
-    RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := by
+    RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := by
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ := specDest_taking no6 plain free hw.1 haddr hdm
   let mem := ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -194,7 +193,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
       (Answer4 (wide (selectRoute4 r4 b s.host.now) (view.takenFrom4 a b)) ipChoices t q.paths w link act [] q.paths ∨
         (asked ≠ {} ∨ view.takenFrom4 a b ≠ {}) ∧ act = .discard ∧ q.paths = q.paths ∧ ∃ gw : U32, gw.val = be32 (payload4 w) 4 ∧
           ¬ ∃ l, cfg.local4 l = true ∧ sameNet4 cfg l (natBytes 4 gw.val) = true) →
-      RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := fun a b tie act run answer =>
+      RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := fun a b tie act run answer =>
     ⟨s.host, act, q.paths, q.owed, a, b, run, rfl, rfl, tie, answer, hinv, reroutedTaking_refl _ _ _ _ _ _, hns,
       fun _ there _ => there⟩
   have hdiscard : ∀ (a b : U32), (∃ e, Icmp4HasError d_m.payload e) →
@@ -313,7 +312,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
   by_cases hbadq : ((((Slice.len qs < 20#usize) || (qver != 4#u8)) || ((qb0 &&& 15#u8) < 5#u8)) || (Slice.len qs < qhl)) = true
   · have hrun0 : v4.handle_redirect mem s.host sender msg = ok s.host := by rw [hpre_eq]; simp only [hbadq, ↓reduceIte]
     have badQuote (quote : quotedProtocol ((payload4 w).drop 8) = none) :
-        RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := by
+        RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := by
       by_cases bad : ∃ e, Icmp4HasError d_m.payload e
       · exact hkept 0#u32 0#u32 none0 _ hrun0 (.inl (hdiscard _ _ bad))
       · exact hkept 0#u32 0#u32 none0 _ hrun0 (.inl (hanswer _ _ .discard q.paths code gw hmean5
@@ -432,7 +431,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
     .inr ⟨hqsrc_w, hqdst_v⟩
   have keepPath : ∀ act, v4.handle_redirect mem s.host sender msg = ok s.host →
       Answer4 (wide sg quoted) ipChoices t q.paths w link act [] q.paths →
-      RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked :=
+      RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked :=
     fun act run answer => hkept qsrc qdst quoteIs act run (.inl answer)
   obtain ⟨bon, hbon, hbon_spec⟩ := ok_of_spec (on_arrival_net_spec mem c e4 e6 g4 g6 s.host s4 hs4 hs4le hs4eq gw)
   cases bon with
@@ -467,7 +466,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
   have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
   obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_taken_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
     (reads.takes4_run qsrc))
-  rw [hinv.stored, hs4eq] at hbdir_eq
+  rw [hinv.cfgEq, hs4eq] at hbdir_eq
   replace hbdir_eq : bdir = (direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) ||
       (view.takes4 qsrc && takenDirect4 e4 qsrc qdst)) := hbdir_eq
   have hstep_dir : v4.handle_redirect mem s.host sender msg = if bdir then ok s.host else redirTail qsrc qdst qtos := by
@@ -523,7 +522,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
     rw [hdm_src, hsrc_nb, addr4_natBytes sender, UScalar.bv_toNat]
   have letGo : (bdir = true ∨ view.nextHop4 s.host.now qsrc qdst qtos ≠ some sender) →
       v4.handle_redirect mem s.host sender msg = ok s.host →
-      RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := fun why run => by
+      RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg asked := fun why run => by
     cases near : direct4 (wide sg quoted) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) with
     | true => exact keepPath _ run (update q.paths (.inl rfl) (.inl near))
     | false =>
@@ -612,7 +611,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
     rcases he with rfl | ⟨_, hv6⟩
     · exact ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩
     · rw [hv6] at hv4; cases hv4
-  have hinv' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
+  have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
     { hinv with
       pmax := hinv.pmax.frame rfl rfl rfl, last4 := fun _ _ hl => by simp [h'] at hl
       last4Redir := fun _ => rfl, redirGateway := fun _ => hgw_nb
@@ -652,11 +651,11 @@ theorem native_v4_redirect_taking {times : IpTimes}
   have newHop : view1.nextHop4 s.host.now qsrc qdst qtos = some gw := by
     unfold IpAdmissionView.nextHop4
     rw [show view1.takes4 qsrc = view.takes4 qsrc from rfl, show view1.addresses4 = e4 from viewAddrs, apartLink.2]
-    have far : direct4 (hostOf { c with reassembly_timeout_ms := times.stored } e4 [] [] []) (natBytes 4 qsrc.val)
+    have far : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val)
         (natBytes 4 qdst.val) = false := by
       rw [← direct4_indep _ e4 e6 g4 g6]; exact apartLink.1
     unfold hop4WithStatic
-    rw [show view1.config = { c with reassembly_timeout_ms := times.stored } from viewCfg]
+    rw [show view1.config = c from viewCfg]
     simp [far, view1, redirOf, h', gatewayHop4, hgw_nb]
   have oldHop : ∀ back : U32,
       ¬ (s.host.redirect4_src = qsrc ∧ s.host.redirect4_dst = qdst ∧ s.host.redirect4_tos = qtos) →

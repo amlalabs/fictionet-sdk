@@ -31,16 +31,16 @@ theorem IpEvolvedState.takenFrom4_view {st : IpEvolvedState} {view : IpAdmission
 
 /-- What `v4.handle_redirect` did is the answer and the rerouting of the Redirect's event at
 the host's stored clock, in every state with the host's addresses and routes. -/
-theorem RoutedRedirectTaken.event {times : IpTimes} {w : List UInt8} {link : StackBoundary.LinkCast} {sender : U32} {msg : Slice U8}
+theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCast} {sender : U32} {msg : Slice U8}
     {asked : TakenAddress} (arrived : U64)
-    (did : RoutedRedirectTaken (times := times) c e4 e6 r4 r6 g4 g6 s q s.host.now.val w link sender msg asked)
-    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    (did : RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q s.host.now.val w link sender msg asked)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
       (sg : Option U32) (taken : RedirectTaking),
       v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
       h'.limit.last = s.host.limit.last ∧ taken.arrived = arrived ∧ taken.asked = asked ∧
       (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst s.host.now.val (some gw.bv)) ∧
-      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf h') paths) ∧
       (∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ q.paths.routes) ∧
       ∀ {c₀ : Config} {st : IpEvolvedState}, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.anyIp = c.any_ip →
@@ -74,10 +74,10 @@ theorem RoutedRedirectTaken.event {times : IpTimes} {w : List UInt8} {link : Sta
 
 /-- A validated Redirect to an address held, joined or taken in: it waits behind an owed
 control message, or the event of the Redirect happens at the moved clock. -/
-theorem native_v4_deliver_redirect_taking {times : IpTimes}
+theorem native_v4_deliver_redirect_taking
     (cfg : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes4 : st.routes4 = r4)
-    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (now : U64) (normalized : callNow now = now) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
@@ -91,14 +91,14 @@ theorem native_v4_deliver_redirect_taking {times : IpTimes}
     (ht5 : byteAt (payload4 (wire p.val)) 0 = 5) (cast : v4.Cast4) :
     let t := max now.val s.host.now.val
     ∃ host state pre host',
-      RoutedArrivalSettlePost (times := times) c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
+      RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
       ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
         ∃ (sg : Option U32) (action : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
           (taking : RedirectTaking),
           taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧ state.owed = [] ∧
           host'.now.val = t ∧
-          IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with paths := paths, owed := owed } ∧
+          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with paths := paths, owed := owed } ∧
           (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last ∧
           IpNativeRoutedStep c₀ { st with q := state }
             (.routedRedirect4 t none (wire p.val) (castOf link) action sg taking)
@@ -163,7 +163,8 @@ theorem native_v4_deliver_redirect_taking {times : IpTimes}
     have emptyOwed : state.owed = [] := List.eq_nil_of_length_eq_zero (by rw [beforeRedirect.owed.frames_len, ring]; exact hzero)
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     have cfgSettled : ({ st with q := state } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      simpa only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, settled.keepsSix] using cfg
+      exact (IpEvolvedState.hostConfig_of_now settled.keepsSix (settled.inv.loopback.trans hinv.loopback.symm)
+        (settled.inv.timeout4.trans hinv.timeout4.symm)).trans cfg
     obtain ⟨no6, plain, _⟩ := takenFor4_named (host := s.host) (p := wire p.val)
     have taking0 := takenFor4_taking (st := st) (p := wire p.val) hinv cfg anyIp addresses routes4
       (some (wire p.val)) fun _ is => ⟨(Option.some.inj is).symm, hwf.1⟩
