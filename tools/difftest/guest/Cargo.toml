@@ -19,4 +19,5 @@ name = "difftest-guest"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 nix = { version = "0.31", features = ["kmod", "mount", "socket", "net", "fs"] }

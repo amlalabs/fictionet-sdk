@@ -384,6 +384,10 @@ impl Stack for Host {
             .min()
     }
 
+    fn rx_pending(&self) -> Option<usize> {
+        Some(self.device.rx.len())
+    }
+
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         self.size_tcp((options.rx_bytes, options.tx_bytes));
         self.add(Socket::Unopened(Opening {

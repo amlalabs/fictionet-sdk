@@ -69,6 +69,10 @@ pub const fn subject_recv_seed(conn: &Conn, linux: bool) -> Option<u64> {
 }
 
 /// What the stack under test's application on one connection did and saw.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "what one application saw, each an independent observation"
+)]
 #[derive(Debug, Clone, Default)]
 pub struct SubjectSide {
     /// Its socket, once opened.
@@ -171,6 +175,10 @@ pub struct UdpSide {
 }
 
 /// What a run gave.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "what a run gave, each an independent observation"
+)]
 #[derive(Debug, Default)]
 pub struct Outcome {
     /// Per connection: the stack under test's side.
@@ -179,6 +187,12 @@ pub struct Outcome {
     pub peer: Vec<Option<Report>>,
     /// Per connection: the peer's start error.
     pub peer_error: Vec<Option<String>>,
+    /// Why the peer did not start at all, if it did not.
+    pub peer_start: Option<String>,
+    /// When the machine stopped a run in real time, and went on ([`STALL_US`]).
+    pub stalled: Option<(i64, i64)>,
+    /// The words of a guest's setup its kernel has no setting for.
+    pub unknown: Vec<String>,
     /// Per connection: whether the peer's connection is over.
     pub peer_ended: Vec<bool>,
     /// Per UDP item.
@@ -215,6 +229,13 @@ pub struct Outcome {
     pub outages: Vec<(i64, i64)>,
     /// Whether the peer runs in real time (Linux).
     pub real_time: bool,
+    /// What a Linux peer's reassembly queues held at the end of the run,
+    /// IPv4 and IPv6, in octets (`/proc/net/sockstat` FRAG, `sockstat6`
+    /// FRAG6: the guest's `frags`).
+    pub peer_frag_memory: Option<(u64, u64)>,
+    /// The peer's listeners answer every SYN with a SYN cookie (Linux's
+    /// `tcp_syncookies` at 2).
+    pub syn_cookies: bool,
     /// Per connection: what the round 11 middlebox did.
     pub edge: Vec<EdgeLog>,
     /// Round 14: the Neighbor Advertisements that answered the stack under
@@ -225,6 +246,13 @@ pub struct Outcome {
     /// source, destination, identification, offset, data octets, More
     /// Fragments.
     pub fragments_in: Vec<InFragment>,
+    /// When the stack under test's first poll of an instant left frames in
+    /// its device (a receive budget, as Linux's NAPI budget): what it sent
+    /// then answers frames delivered earlier, not those still waiting.
+    pub rx_deferred: Vec<i64>,
+    /// The same of the peer: when its run of an instant left frames in its
+    /// device.
+    pub peer_rx_deferred: Vec<i64>,
 }
 
 /// An IP fragment the stack under test received.
@@ -272,6 +300,11 @@ pub struct TurnStop {
     pub due: (bool, bool),
 }
 
+/// How long a run in real time may go without its loop, which waits 2 ms at
+/// a time: past it the machine stopped the run (a signal, a suspend), and
+/// every timer and answer is late by that much.
+const STALL_US: i64 = 2_000_000;
+
 /// What one connection has sent.
 #[derive(Debug, Clone, Copy, Default)]
 struct FrameCount {
@@ -316,12 +349,22 @@ fn count_frame(
     frame: &[u8],
 ) -> Option<usize> {
     let (sport, dport, _) = tcp_ports(frame)?;
-    let port = if direction == Direction::Out {
-        sport
+    let ports = if direction == Direction::Out {
+        (sport, dport)
     } else {
-        dport
+        (dport, sport)
     };
-    let i = scenario.conns.iter().position(|c| c.subject_port == port)?;
+    // By both ports: a listener's connections share the subject's.
+    let i = scenario
+        .conns
+        .iter()
+        .position(|c| (c.subject_port, c.peer_port) == ports)
+        .or_else(|| {
+            scenario
+                .conns
+                .iter()
+                .position(|c| c.subject_port == ports.0)
+        })?;
     let c = &mut counts[i];
     c.octets += frame.len() as u64;
     let high = if direction == Direction::Out {
@@ -402,6 +445,11 @@ pub trait Peer {
     fn udp_got(&mut self, index: usize) -> (Vec<Vec<u8>>, Option<u64>);
     /// Whether the peer's UDP items are all answered.
     fn udp_done(&mut self) -> bool;
+    /// Frames its device holds that no poll has taken yet (simulated
+    /// peers).
+    fn rx_pending(&self) -> Option<usize> {
+        None
+    }
     /// Real time: waits for a frame up to `wait`.
     fn wait(&mut self, wait: Duration);
     /// Whether it runs in real time.
@@ -483,6 +531,10 @@ impl Peer for SimPeer {
         self.stack.receive(frame.to_vec());
     }
 
+    fn rx_pending(&self) -> Option<usize> {
+        self.stack.rx_pending()
+    }
+
     fn advance(&mut self, now: i64, out: &mut Vec<Vec<u8>>) {
         self.stack.poll(now, out);
         for app in self.apps.iter_mut().flatten() {
@@ -544,6 +596,8 @@ pub struct LinuxPeer<'a> {
     udp_reports: BTreeMap<usize, Report>,
     inbox: Vec<Vec<u8>>,
     timeout_ms: u64,
+    /// The words of the setup this guest's kernel has no setting for.
+    pub unknown: Vec<String>,
 }
 
 impl<'a> LinuxPeer<'a> {
@@ -558,11 +612,12 @@ impl<'a> LinuxPeer<'a> {
             udp_reports: BTreeMap::new(),
             inbox: Vec::new(),
             timeout_ms: 10_000,
+            unknown: Vec::new(),
         }
     }
 
     fn command(&self, conn: &Conn, role: Role) -> String {
-        crate::run::guest_command(
+        let command = crate::run::guest_command(
             &crate::run::PeerSpec {
                 role,
                 mode: conn.peer.mode,
@@ -574,7 +629,8 @@ impl<'a> LinuxPeer<'a> {
                 sysctls: Vec::new(),
             },
             self.timeout_ms,
-        )
+        );
+        self.vm.setup.socket(&command, conn.peer.mode, role)
     }
 
     fn ready(&mut self, id: u64, what: &str) -> Result<(), String> {
@@ -625,6 +681,9 @@ impl Peer for LinuxPeer<'_> {
                 )
                 .ok_or("sysctl: no answer")?;
         }
+        // What this kernel does not know stays as it is, and is said.
+        let setup = self.vm.setup.clone();
+        self.unknown = setup.apply(self.vm, timestamps)?;
         self.ids = vec![None; scenario.conns.len()];
         self.reports = vec![None; scenario.conns.len()];
         for (i, c) in scenario.conns.iter().enumerate() {
@@ -1212,6 +1271,10 @@ impl Apps<'_> {
     }
 
     /// Runs every application at `now` (after a poll).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "every application's script, connection by connection"
+    )]
     fn step(&mut self, stack: &mut dyn Stack, now: i64) {
         let scripting = now < self.scenario.finish_at;
         for i in 0..self.sides.len() {
@@ -1569,6 +1632,9 @@ fn run_within(
     let mut out = Outcome {
         peer: vec![None; scenario.conns.len()],
         peer_error: vec![None; scenario.conns.len()],
+        peer_start: None,
+        stalled: None,
+        unknown: Vec::new(),
         peer_ended: vec![false; scenario.conns.len()],
         udp: vec![UdpSide::default(); scenario.udp.len()],
         real_time: real,
@@ -1614,6 +1680,7 @@ fn run_within(
             .collect(),
     };
     if let Err(e) = peer.prepare(scenario) {
+        out.peer_start = Some(e.clone());
         for slot in &mut out.peer_error {
             *slot = Some(e.clone());
         }
@@ -1645,7 +1712,12 @@ fn run_within(
     let mut ended_at: Option<i64> = None;
     loop {
         if real {
-            now = clock.elapsed().as_micros() as i64;
+            let next = clock.elapsed().as_micros() as i64;
+            if next - now > STALL_US {
+                out.stalled = Some((now, next));
+                break;
+            }
+            now = next;
         }
         // The network's events.
         for (k, e) in scenario.events.iter().enumerate() {
@@ -1746,6 +1818,9 @@ fn run_within(
         }
         let mut sent = Vec::new();
         peer.advance(now, &mut sent);
+        if peer.rx_pending().is_some_and(|n| n > 0) {
+            out.peer_rx_deferred.push(now);
+        }
         for mut frame in sent {
             let dropped = edge.outbound(Direction::In, now, &mut frame);
             if let Some(i) = count_frame(&mut frame_counts, scenario, Direction::In, &frame) {
@@ -1775,6 +1850,9 @@ fn run_within(
         }
         let mut sent = Vec::new();
         subject.poll(now, &mut sent);
+        if subject.rx_pending().is_some_and(|n| n > 0) {
+            out.rx_deferred.push(now);
+        }
         apps.step(subject, now);
         for (i, socket) in &subject_udp {
             while let Some((d, _)) = subject.udp_recv(*socket) {
@@ -1814,6 +1892,7 @@ fn run_within(
         let mut all = apps.done()
             && events_done.iter().all(|d| *d)
             && udp_started.iter().all(|s| *s)
+            && peer_started.iter().all(|s| *s)
             && pending_udp.is_empty()
             && peer.udp_done();
         for i in 0..scenario.conns.len() {
@@ -1958,6 +2037,14 @@ fn run_within(
                 .push((*at, c.peer_port, c.subject_port, *seq));
         }
     }
+    // The subject's ends the user timeout closed (no FIN or RST of their
+    // own: the monitor sees a reset or FIN itself).
+    for (c, side) in scenario.conns.iter().zip(&out.subject) {
+        if let Some(&(at, TcpState::Closed)) = side.states.last() {
+            monitor.closed.push((c.subject_port, c.peer_port, at));
+        }
+    }
+    out.events = crate::reassemble::segments(std::mem::take(&mut out.events));
     monitor.check(&out.events);
     out.flat_backoff = monitor.flat_backoff(subject_ip(false));
     out.flat_backoff
@@ -2027,7 +2114,25 @@ fn log(out: &mut Outcome, now: i64, direction: Direction, sent: bool, frame: &[u
     });
 }
 
+/// Whether a frame going `direction` is for its receiver's card: to its
+/// address or to a group. A card takes no other (IEEE 802.3 4.2.4.1.2).
+fn for_the_card(direction: Direction, frame: &[u8]) -> bool {
+    let card = match direction {
+        Direction::In => SUBJECT_MAC,
+        Direction::Out => GUEST_MAC,
+    };
+    frame
+        .get(..6)
+        .is_some_and(|to| to[0] & 1 == 1 || to == card)
+}
+
 fn log_delivered(out: &mut Outcome, now: i64, direction: Direction, frame: &[u8], shown: Shown) {
+    // To another address: the receiver's card never took it, so no rule may
+    // hold the receiver to it (300032: FreeRTOS-Plus-TCP sends data to its
+    // own link address, and no ACK answers it).
+    if !for_the_card(direction, frame) {
+        return;
+    }
     match shown {
         Shown::Itself => log(out, now, direction, false, frame),
         Shown::Nothing => {}
@@ -2072,7 +2177,12 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
             link.outages.push((now, now + len, d));
         }
         Net::Mtu(m) => {
-            link.mtu = usize::from(m).max(if scenario.conns.iter().any(|c| c.v6) {
+            // "IPv6 requires that every link in the Internet have an MTU of
+            // 1280 octets or greater" (RFC 8200 5), UDP's too.
+            let v6_udp = scenario.udp.iter().any(|u| match u.udp {
+                Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => v6,
+            });
+            link.mtu = usize::from(m).max(if v6_udp || scenario.conns.iter().any(|c| c.v6) {
                 1280
             } else {
                 68
@@ -2373,16 +2483,20 @@ fn flood_syn(
 /// SYN,ACK no one acknowledges, such as a listener's SYN cookie answering
 /// a forged SYN on the 4-tuple (RFC 4987 3.6: a new cookie for each SYN),
 /// does not move the stream (DST fan-out 2026-11-30, 13847687).
+///
+/// Gives the first of each side of each connection, with the connection.
 #[must_use]
 #[allow(
     clippy::too_many_lines,
     reason = "the ISN each side acknowledged and the octets on it, together"
 )]
-pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
-    let mut found = Vec::new();
+pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<(usize, Violation)> {
+    let mut found: Vec<(usize, Violation)> = Vec::new();
     let mut isn: BTreeMap<(u16, u16), u32> = BTreeMap::new();
     let mut offered: BTreeMap<(u16, u16), Vec<u32>> = BTreeMap::new();
     let mut sent_end: BTreeMap<(u16, u16), u32> = BTreeMap::new();
+    // The highest ACK each side was sent.
+    let mut acked: BTreeMap<(u16, u16), u32> = BTreeMap::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
@@ -2397,6 +2511,13 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
             if offered.get(&back).is_some_and(|o| o.contains(&theirs)) {
                 isn.insert(back, theirs);
                 offered.remove(&back);
+                acked.remove(&back);
+            }
+            if acked
+                .get(&back)
+                .is_none_or(|a| (t.ack.wrapping_sub(*a) as i32) > 0)
+            {
+                acked.insert(back, t.ack);
             }
         }
         if t.has(flag::SYN) {
@@ -2415,16 +2536,26 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
             sent_end.insert((t.sport, t.dport), end);
         }
         // A keep-alive may carry one garbage octet below SND.NXT (RFC 1122
-        // 4.2.3.6).
-        if old && t.payload.len() == 1 {
+        // 4.2.3.6), only with nothing outstanding (RFC 9293 3.8.4, MUST-26):
+        // an octet not acknowledged is data to its receiver.
+        let taken = acked
+            .get(&(t.sport, t.dport))
+            .is_some_and(|a| (a.wrapping_sub(end) as i32) >= 0);
+        if old && taken && t.payload.len() == 1 {
             continue;
         }
-        let Some(c) = scenario.conns.iter().find(|c| {
+        let Some((i, c)) = scenario.conns.iter().enumerate().find(|(_, c)| {
             (c.subject_port, c.peer_port) == (t.sport, t.dport)
                 || (c.peer_port, c.subject_port) == (t.sport, t.dport)
         }) else {
             continue;
         };
+        if found
+            .iter()
+            .any(|(k, v)| (*k, v.sender) == (i, e.direction))
+        {
+            continue;
+        }
         let from_subject = e.direction == Direction::Out;
         let seed = if from_subject {
             Some(subject_send_seed(c, out.real_time))
@@ -2442,12 +2573,11 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
             continue;
         }
         if let Some(at) = mismatch(seed, offset, &t.payload) {
-            found.push(Violation::new("stream-octets", e.direction, e.time_us, format!(
+            found.push((i, Violation::new("stream-octets", e.direction, e.time_us, format!(
                     "octet {} of the stream sent on port {} is not the one the application wrote (RFC 9293 3.4: each octet has one sequence number)",
                     offset + at as u64,
                     t.sport
-                )));
-            break;
+                ))));
         }
     }
     found
@@ -2517,6 +2647,45 @@ mod tests {
         );
         let frame = frames::ethernet(SUBJECT_MAC, [0x33, 0x33, 0xff, 0, 0, 1], &ns2);
         assert_eq!(dad_target(&frame), None);
+    }
+
+    #[test]
+    fn a_run_is_not_over_before_every_peer_has_opened() {
+        // 1412000004569 (ours>ours): the listener gave up at 133 ms, the run
+        // was over, and the peer's OPEN at 143 ms was cut off in duplicate
+        // address detection, which read as a SYN never sent.
+        use super::super::plan::{Act, Action, Extra, When, generate};
+        use super::super::{Pairing, PeerKind, run_sim};
+        use crate::suite::Kind;
+        let mut s = generate(8_000_001, 0, &crate::dst::plan::DrawSettings::default());
+        s.conns.truncate(1);
+        s.events.clear();
+        s.udp.clear();
+        s.chaos.loss_ppm = 0;
+        let c = &mut s.conns[0];
+        c.v6 = true;
+        c.open = Open::SubjectListens;
+        c.open_at = 0;
+        c.peer_at = 400_000;
+        c.peer.mode = Mode::Sink;
+        c.extra = Extra::default();
+        c.strip = None;
+        c.actions = vec![Action {
+            when: When::At(50_000),
+            act: Act::Abort,
+        }];
+        let pairing = Pairing {
+            subject: Kind::Ours,
+            peer: PeerKind::Sim(Kind::Ours),
+        };
+        let (out, _) = run_sim(&s, pairing, &crate::dst::Shared::default());
+        let from_peer = |e: &&Event| e.sent && e.direction == Direction::In;
+        let syn = out.events.iter().filter(from_peer).any(|e| {
+            matches!(wire::parse(&e.frame).map(|f| f.packet),
+                Some(Packet::Ip(ip)) if matches!(&ip.transport,
+                    Transport::Tcp(t) if t.has(flag::SYN)))
+        });
+        assert!(syn, "over at {} us", out.elapsed);
     }
 
     #[test]
@@ -2828,6 +2997,22 @@ mod tests {
             ..FrameCount::default()
         };
         assert_eq!(full(&[of(3), long]), Some(0));
+    }
+
+    #[test]
+    fn a_frame_to_another_card_is_not_logged_as_delivered() {
+        let mut out = Outcome::default();
+        let to = |mac: [u8; 6]| frames::ethernet([2; 6], mac, &[0; 40]);
+        let card = SUBJECT_MAC;
+        for (mac, logged) in [
+            (card, 1),
+            (GUEST_MAC, 1),
+            ([0x33, 0x33, 0, 0, 0, 1], 2),
+            ([0xff; 6], 3),
+        ] {
+            log_delivered(&mut out, 5, Direction::In, &to(mac), Shown::Itself);
+            assert_eq!(out.events.len(), logged, "{mac:x?}");
+        }
     }
 
     #[test]

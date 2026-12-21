@@ -72,16 +72,49 @@ pub fn boot() -> io::Result<()> {
     Ok(())
 }
 
-/// Writes `value` to `/proc/sys/<key>` (a sysctl).
+/// Writes `value` to `/proc/sys/<key>` (a sysctl), or, with no `value`,
+/// answers `value=` what it is. Commas stand for spaces, both ways.
 #[must_use]
 pub fn sysctl(options: &Options) -> String {
-    let (Some(key), Some(value)) = (options.text("key"), options.text("value")) else {
+    let Some(key) = options.text("key") else {
         return "done err=usage".to_owned();
     };
     let path = format!("/proc/sys/{}", key.replace('.', "/"));
-    match fs::write(&path, value) {
+    let Some(value) = options.text("value") else {
+        return match fs::read_to_string(&path) {
+            Ok(text) => {
+                let words: Vec<&str> = text.split_whitespace().collect();
+                format!("done value={}", words.join(","))
+            }
+            Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
+        };
+    };
+    match fs::write(&path, value.replace(',', " ")) {
         Ok(()) => "done".to_owned(),
         Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
+    }
+}
+
+/// The reassembly queues the kernel holds, IPv4's and IPv6's
+/// (`/proc/net/sockstat`'s `FRAG: inuse N memory M`, `sockstat6`'s `FRAG6`):
+/// `done v4=N,M v6=N,M`. A queue outlives the run that began it (30 s for
+/// IPv4, `ipfrag_time`; 60 s for IPv6), so a guest that runs another seed
+/// must hold none.
+#[must_use]
+pub fn frags() -> String {
+    let read = |path: &str, tag: &str| -> Option<String> {
+        let text = fs::read_to_string(path).ok()?;
+        let line = text.lines().find(|l| l.starts_with(tag))?;
+        let words: Vec<&str> = line.split_whitespace().collect();
+        // TAG inuse N memory M
+        Some(format!("{},{}", words.get(2)?, words.get(4)?))
+    };
+    match (
+        read("/proc/net/sockstat", "FRAG:"),
+        read("/proc/net/sockstat6", "FRAG6:"),
+    ) {
+        (Some(v4), Some(v6)) => format!("done v4={v4} v6={v6}"),
+        _ => "done err=no-sockstat".to_owned(),
     }
 }
 
@@ -92,6 +125,65 @@ pub fn mtu(options: &Options) -> String {
         return "done err=usage".to_owned();
     };
     match netlink::Socket::open().and_then(|s| s.set_mtu("eth0", value)) {
+        Ok(()) => "done".to_owned(),
+        Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
+    }
+}
+
+/// `iface`: the link's routes, card and queueing discipline as a host's
+/// administrator sets them; what is not given goes back to how it started.
+///
+/// - `route_mtu=`, `route_mtu_lock=`, `advmss=`, `initcwnd=`, `initrwnd=`,
+///   `rto_min=` (ms): the metrics of both routes to the link's own nets;
+/// - `gso=0|1`, `gro=0|1`: the card's offloads;
+/// - `ce_from_guest=` (us): fq that sets CE on ECN's packets that waited
+///   longer;
+/// - `qdisc=fq`, or netem with `delay=` (ms) and `rate=` (octets a second),
+///   which keep the frames in order and lose none.
+#[must_use]
+pub fn iface(options: &Options) -> String {
+    let set = || -> io::Result<()> {
+        let number = |key: &str| options.text(key).and_then(|v| v.parse::<u32>().ok());
+        let mut metrics = Vec::new();
+        for (key, metric) in [
+            ("route_mtu", netlink::RTAX_MTU),
+            ("route_mtu_lock", netlink::RTAX_MTU),
+            ("advmss", netlink::RTAX_ADVMSS),
+            ("initcwnd", netlink::RTAX_INITCWND),
+            ("initrwnd", netlink::RTAX_INITRWND),
+            ("rto_min", netlink::RTAX_RTO_MIN),
+        ] {
+            if let Some(value) = number(key) {
+                metrics.push((metric, value));
+            }
+        }
+        if options.text("route_mtu_lock").is_some() {
+            metrics.push((netlink::RTAX_LOCK, 1 << netlink::RTAX_MTU));
+        }
+        let socket = netlink::Socket::open()?;
+        socket.metrics("eth0", &[10, 0, 0, 0], 24, &GUEST_V4, &metrics)?;
+        let mut net6 = GUEST_V6;
+        net6[8..].fill(0);
+        socket.metrics("eth0", &net6, 64, &[], &metrics)?;
+        for (key, command) in [
+            ("gso", netlink::ETHTOOL_SGSO),
+            ("gro", netlink::ETHTOOL_SGRO),
+        ] {
+            netlink::offload("eth0", command, number(key).unwrap_or(1))?;
+        }
+        let (delay, rate) = (number("delay"), number("rate"));
+        if delay.is_some() || rate.is_some() {
+            socket.netem("eth0", delay.unwrap_or(0), rate.unwrap_or(0))
+        } else if let Some(threshold) = number("ce_from_guest") {
+            // fq marks what waited longer than so many microseconds.
+            socket.marking_queue("eth0", threshold)
+        } else if let Some(kind) = options.text("qdisc") {
+            socket.qdisc("eth0", Some((kind, &[])))
+        } else {
+            socket.qdisc("eth0", None)
+        }
+    };
+    match set() {
         Ok(()) => "done".to_owned(),
         Err(error) => format!("done err=os:{}", error.raw_os_error().unwrap_or(0)),
     }

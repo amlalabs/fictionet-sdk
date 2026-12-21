@@ -11,7 +11,8 @@
 
 use super::frames;
 use super::plan::{
-    Carried, Carry, Lose, Renege, Scenario, Shrink, ShrinkTo, TsJump, Urgent, UrgentPointer, Wrap,
+    Carried, Carry, Lose, LoseAfterOpen, Renege, Scenario, Shrink, ShrinkTo, TsJump, Urgent,
+    UrgentPointer, WindowCap, Wrap,
 };
 
 /// Round 13: how many segments of a connection go as overlapping fragments.
@@ -55,6 +56,9 @@ pub struct EdgeLog {
     pub carried: (u32, u32),
     /// Round 13: the peer's ACKs whose window field was cut.
     pub shrunk: u32,
+    /// When each was cut: the world logs the frame as sent at that time,
+    /// with the window the link wrote.
+    pub shrunk_at: Vec<i64>,
     /// Round 13: the peer's segments whose `TSopt` the link took off.
     pub ts_stripped: u32,
     /// Round 13: the peer's segments with a `TSval` stepped forward.
@@ -68,6 +72,8 @@ pub struct EdgeLog {
     pub overlap4: Vec<(i64, u32, u32)>,
     /// Round 13: frames lost by the connection's [`Lose`].
     pub lost: u32,
+    /// Segments lost by the connection's [`LoseAfterOpen`].
+    pub lost_after_open: u32,
 }
 
 #[derive(Debug, Default)]
@@ -111,6 +117,12 @@ struct ConnEdge {
     /// The sequence numbers already carried as overlapping fragments.
     overlapped: Vec<u32>,
     lose: Option<Lose>,
+    lose_after_open: Option<LoseAfterOpen>,
+    /// The data segments since the receiver's window opened, once it did;
+    /// and whether it is shut.
+    since_open: Option<u32>,
+    shut: bool,
+    window_cap: Option<WindowCap>,
     /// When the connection's first frame with data went (the handshake
     /// is never lost by its [`Lose`]).
     first_at: Option<i64>,
@@ -125,6 +137,10 @@ pub struct Edge {
     mtu: usize,
     /// The next IP identification of a fragmented segment.
     next_id: u32,
+    /// Those given to IPv4 segments so far.
+    own_ids: Vec<u32>,
+    /// The network's own among them, not kept from a datagram.
+    made_ids: Vec<u32>,
 }
 
 const fn index(d: Direction) -> usize {
@@ -238,6 +254,36 @@ fn add32(frame: &mut [u8], t: usize, at: usize, by: u32) {
 }
 
 impl ConnEdge {
+    /// Whether this frame is the one `lose` takes.
+    fn loses_after_open(
+        &mut self,
+        lose: LoseAfterOpen,
+        d: Direction,
+        frame: &[u8],
+        t: usize,
+        payload: usize,
+    ) -> bool {
+        let flags = frame[t + 13];
+        if flags & (flag::SYN | flag::RST) != 0 {
+            return false;
+        }
+        if d != lose.way {
+            let shut = frame[t + 14] == 0 && frame[t + 15] == 0;
+            if self.shut && !shut && self.since_open.is_none() {
+                self.since_open = Some(0);
+            }
+            self.shut = shut;
+            return false;
+        }
+        match &mut self.since_open {
+            Some(n) if payload > 0 => {
+                *n = n.saturating_add(1);
+                *n == u32::from(lose.nth)
+            }
+            _ => false,
+        }
+    }
+
     /// Round 13's rewrites of a frame going `d` (TCP header at `t`, with
     /// data when `payload` > 0); gives whether the middlebox drops it.
     #[allow(clippy::too_many_lines, reason = "each round 13 rewrite in its order")]
@@ -260,6 +306,12 @@ impl ConnEdge {
             && lose.loses(d, now - first)
         {
             self.log.lost += 1;
+            return true;
+        }
+        if let Some(lose) = self.lose_after_open
+            && self.loses_after_open(lose, d, frame, t, payload)
+        {
+            self.log.lost_after_open += 1;
             return true;
         }
         if d == Direction::Out {
@@ -295,6 +347,31 @@ impl ConnEdge {
             self.jumped.insert(tsval);
             patch(frame, t, t + 16, at + 2, &tsval.to_be_bytes());
             self.log.ts_jumped += 1;
+        }
+        // The peer's window held small for a while.
+        let cap_now = self.window_cap.and_then(|cap| {
+            let since = now - self.peer_first_at?;
+            if since < cap.until_us {
+                Some(cap.octets)
+            } else {
+                cap.then.filter(|t| since < t.1).map(|t| t.0)
+            }
+        });
+        if let Some(octets) = cap_now
+            && flags & flag::RST == 0
+        {
+            let window = u16::from_be_bytes([frame[t + 14], frame[t + 15]]);
+            // A SYN's window is not scaled (RFC 7323 2.2).
+            let shift = match self.wscale {
+                [Some(_), Some(s)] if !syn => u32::from(s.min(14)),
+                _ => 0,
+            };
+            let most = (octets >> shift).clamp(1, 65_535) as u16;
+            if most < window {
+                patch(frame, t, t + 16, t + 14, &most.to_be_bytes());
+                self.log.shrunk += 1;
+                self.log.shrunk_at.push(now);
+            }
         }
         // The peer's window cut on a run of its ACKs.
         if let Some(sh) = self.shrink
@@ -332,6 +409,7 @@ impl ConnEdge {
                 if cut < window {
                     patch(frame, t, t + 16, t + 14, &cut.to_be_bytes());
                     self.log.shrunk += 1;
+                    self.log.shrunk_at.push(now);
                 }
             }
         }
@@ -372,12 +450,18 @@ impl Edge {
                     rst_first_at: None,
                     overlapped: Vec::new(),
                     lose: c.extra.lose,
+                    lose_after_open: c.extra.lose_after_open,
+                    since_open: None,
+                    shut: false,
+                    window_cap: c.extra.window_cap,
                     first_at: None,
                     log: EdgeLog::default(),
                 })
                 .collect(),
             mtu: usize::from(s.mtu),
             next_id: 0xc000,
+            own_ids: Vec::new(),
+            made_ids: Vec::new(),
         }
     }
 
@@ -693,6 +777,26 @@ impl Edge {
         let Some(v) = frames::view(p) else {
             return vec![frame];
         };
+        // A router's fragment under a number the network gave a segment of
+        // its own before: the host may still hold that one, and take this
+        // for a piece of it (990100007288). Real hosts meet this too when
+        // numbers come again; it says nothing of the stack.
+        if v.fragment
+            && v.src.is_ipv4()
+            && self.own_ids.contains(&v.id.into())
+            && let (Some(sport), Some(dport), Some(seq)) = (
+                frame.get(t..t + 2),
+                frame.get(t + 2..t + 4),
+                frame.get(t + 4..t + 8),
+            )
+        {
+            let port = |b: &[u8]| u16::from_be_bytes([b[0], b[1]]);
+            let seq = u32::from_be_bytes([seq[0], seq[1], seq[2], seq[3]]);
+            if let Some(k) = self.find(Direction::In, port(sport), port(dport)) {
+                self.conns[k].log.overlap4.push((now, seq, seq));
+            }
+            return vec![frame];
+        }
         // Only a whole segment straight after the fixed header.
         if v.fragment || (v.src.is_ipv6() && p[6] != 6) {
             return vec![frame];
@@ -725,7 +829,25 @@ impl Edge {
             let total = usize::from(u16::from_be_bytes([p[2], p[3]]));
             p[v.header..total.min(p.len())].to_vec()
         };
-        let id = self.next_id;
+        // A datagram without DF keeps its Identification when it is cut up
+        // (RFC 791 3.2): a number of the network's own could be that of
+        // another datagram of its sender (990100007288). With DF it has
+        // none to keep (RFC 6864 4.1).
+        let keeps = !v6 && p[6] & 0x40 == 0;
+        let id = if keeps {
+            let id = u32::from(u16::from_be_bytes([p[4], p[5]]));
+            if self.made_ids.contains(&id) {
+                // Pieces under the network's own number may still wait at
+                // the host: the two would be one datagram there (745).
+                return vec![frame];
+            }
+            id
+        } else {
+            while !v6 && self.own_ids.contains(&self.next_id) {
+                self.next_id = self.next_id.wrapping_add(1);
+            }
+            self.next_id
+        };
         let packets: Vec<Vec<u8>> = match (how.carry, v6) {
             (Carry::HopByHop(n), true) => {
                 let h = options_header(6, n, false);
@@ -833,11 +955,13 @@ impl Edge {
                         more: end < tcp.len(),
                     },
                 );
-                let data_end = seq.wrapping_add(tcp.len().saturating_sub(doff) as u32);
+                // A SYN's data begins past the SYN.
+                let first = seq.wrapping_add(u32::from(tcp[13] & flag::SYN != 0));
+                let data_end = first.wrapping_add(tcp.len().saturating_sub(doff) as u32);
                 if v6 {
-                    c.log.overlap6.push((now, seq, data_end));
+                    c.log.overlap6.push((now, first, data_end));
                 } else {
-                    c.log.overlap4.push((now, seq, data_end));
+                    c.log.overlap4.push((now, first, data_end));
                 }
                 frames::fragments(v.src, v.dst, 6, id, &pieces)
             }
@@ -848,6 +972,12 @@ impl Edge {
         // packet past what the receiving link can accept.
         if packets.iter().any(|q| q.len() > self.mtu) {
             return vec![frame];
+        }
+        if !v6 {
+            self.own_ids.push(id);
+            if !keeps {
+                self.made_ids.push(id);
+            }
         }
         self.next_id = self.next_id.wrapping_add(1);
         let c = &mut self.conns[k];
@@ -1032,6 +1162,45 @@ mod tests {
         }
     }
 
+    /// No two datagrams of a host are cut up under one number, whichever of
+    /// them has a number of its own (745).
+    #[test]
+    fn the_networks_numbers_meet_none_of_a_hosts() {
+        let (src, dst) = ("10.0.0.2", "10.0.0.1");
+        let (src, dst) = (src.parse().unwrap(), dst.parse().unwrap());
+        let frame = |seq, id, df| {
+            let seg = frames::Seg {
+                sport: 2,
+                dport: 1,
+                seq,
+                flags: flag::ACK,
+                payload: vec![1; 1200],
+                ..frames::Seg::default()
+            };
+            let tcp = frames::tcp(src, dst, &seg);
+            let ip = frames::Ip4 { id, df, ttl: 64 };
+            frames::ethernet([2; 6], [1; 6], &frames::ip_packet(src, dst, 6, &tcp, ip))
+        };
+        let mut s = crate::dst::plan::generate(1, 0, &crate::dst::plan::DrawSettings::default());
+        s.conns.truncate(1);
+        s.conns[0].subject_port = 1;
+        s.conns[0].peer_port = 2;
+        let carry = Carry::Fragments(1024, false);
+        s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
+        let mut edge = Edge::new(&s);
+        let mut sent = |f| {
+            let out = edge.carry_in(0, f);
+            let id = frames::view(frames::ip_of(&out[0])).unwrap().id;
+            (out.len() > 1).then_some(id)
+        };
+        // A number of the host's, where the network's begin.
+        assert_eq!(sent(frame(1, 0xc000, false)), Some(0xc000));
+        assert_eq!(sent(frame(5000, 0, true)), Some(0xc001));
+        // The host reaches the one the network gave: it goes whole.
+        assert_eq!(sent(frame(9000, 0xc001, false)), None);
+        assert_eq!(sent(frame(13_000, 0xc002, false)), Some(0xc002));
+    }
+
     /// A pure ACK over IPv4 is 54 octets and goes on the wire padded to
     /// Ethernet's 60; the padding is no part of the packet (RFC 894), so the
     /// carried packet holds the segment alone (seed 12001097: every stack
@@ -1171,7 +1340,8 @@ mod tests {
         edge.outbound(Direction::In, 1, &mut ack);
         assert_eq!(window_of(&ack), 400);
         assert!(checksum_ok(&ack));
-        assert_eq!(edge.logs()[0].shrunk, 1);
+        let logs = edge.logs();
+        assert_eq!((logs[0].shrunk, logs[0].shrunk_at.len()), (1, 1));
     }
 
     #[test]
@@ -1274,6 +1444,34 @@ mod tests {
                 assert_eq!(log.overlap4, vec![(5, 7, 7 + 1200)]);
             }
         }
+    }
+
+    #[test]
+    fn an_overlapped_syn_with_data_logs_its_data_not_the_syn() {
+        // Seed 100140 against Linux 6.18.68 with TCP_FASTOPEN_CONNECT: a SYN
+        // with 1400 octets came in overlapping fragments, and the ACK of the
+        // SYN,ACK after it, which is the SYN's, read as the data's.
+        let seg = frames::Seg {
+            sport: 2,
+            dport: 1,
+            seq: 7,
+            flags: flag::SYN,
+            window: 100,
+            payload: vec![3; 1200],
+            ..frames::Seg::default()
+        };
+        let src: std::net::IpAddr = "fd00::2".parse().unwrap();
+        let dst: std::net::IpAddr = "fd00::1".parse().unwrap();
+        let tcp = frames::tcp(src, dst, &seg);
+        let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+        let mut edge = r13_edge(|x| {
+            x.carry = Some(Carried {
+                carry: Carry::Overlap(256, false),
+                every: 1,
+            });
+        });
+        let _ = edge.carry_in(5, frames::ethernet([2; 6], [1; 6], &packet));
+        assert_eq!(edge.logs()[0].overlap6, vec![(5, 8, 8 + 1200)]);
     }
 
     #[test]

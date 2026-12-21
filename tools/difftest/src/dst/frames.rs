@@ -189,7 +189,11 @@ pub fn udp(
     }
     match checksum {
         Checksum::Right | Checksum::OnesForZero => u[6..8].copy_from_slice(&check.to_be_bytes()),
-        Checksum::Bad => u[6..8].copy_from_slice(&(check ^ 0x0101).to_be_bytes()),
+        Checksum::Bad => {
+            // A field of zero would say that there is no checksum (RFC 768).
+            let flip = if check == 0x0101 { 0x0202 } else { 0x0101 };
+            u[6..8].copy_from_slice(&(check ^ flip).to_be_bytes());
+        }
         Checksum::Zero => {}
     }
     u
@@ -383,4 +387,22 @@ pub fn refragment_v4(p: &[u8], mtu: usize) -> Vec<Vec<u8>> {
         at = end;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_checksum_is_never_the_zero_that_means_none() {
+        // 1410000178001: the right checksum was 0x0101, and the bad one
+        // written for it 0, which over IPv4 is valid (RFC 768).
+        let (a, b) = (IpAddr::from([10, 0, 0, 2]), IpAddr::from([10, 0, 0, 1]));
+        for x in 0..=u16::MAX {
+            let field = |c| udp((a, 9), (b, 7), &x.to_be_bytes(), c)[6..8].to_vec();
+            let bad = field(Checksum::Bad);
+            assert_ne!(bad, [0, 0], "payload {x:#x}");
+            assert_ne!(bad, field(Checksum::Right), "payload {x:#x}");
+        }
+    }
 }

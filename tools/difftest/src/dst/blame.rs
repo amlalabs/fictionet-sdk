@@ -82,6 +82,9 @@ impl Stack for Named {
     fn poll_at(&mut self, now_us: i64) -> Option<i64> {
         self.call(|s| s.poll_at(now_us))
     }
+    fn rx_pending(&self) -> Option<usize> {
+        self.look(|s| s.rx_pending())
+    }
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         self.call(|s| s.tcp_socket(options))
     }

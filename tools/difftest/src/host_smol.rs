@@ -103,6 +103,10 @@ impl Stack for Host {
             .min()
     }
 
+    fn rx_pending(&self) -> Option<usize> {
+        Some(self.device.rx.len())
+    }
+
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
         let mut socket = tcp::Socket::new(
             tcp::SocketBuffer::new(vec![0; options.rx_bytes]),

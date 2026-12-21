@@ -23,10 +23,12 @@
 //! reduces it to a minimal scenario, printed.
 
 pub mod blame;
+pub mod changes;
 pub mod edge;
 pub mod frames;
 pub mod gaps;
 pub mod judge;
+pub(crate) mod peer_faults;
 pub mod plan;
 pub mod world;
 
@@ -42,22 +44,33 @@ use std::time::{Duration, Instant};
 use judge::{Class, Finding, Judged, Level, Who, judge};
 use plan::{DrawSettings, Net, Rng, Scenario, generate};
 
+use crate::linux_setup::LinuxSetup;
 use crate::monitor::FirstWindow;
 use crate::scenarios::{peer_host, subject_host};
 use crate::suite::{Kind, Turns};
 use crate::vm::{Vm, VmConfig};
 
 /// How the part runs.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "command-line switches, each its own flag"
+)]
 #[derive(Debug, Clone)]
 pub struct DstOptions {
     /// The first seed.
     pub seed: u64,
     /// How many seeds.
     pub seeds: u64,
+    /// These seeds instead of `seeds` from `seed`.
+    pub seed_list: Vec<u64>,
     /// One seed in so many is drawn to run against Linux too (0: none).
     pub linux_every: u64,
+    /// The plans the seeds are drawn from, instead of whole scenarios.
+    pub plans: Option<changes::Plans>,
     /// The Linux guest, if Linux runs.
     pub linux: Option<VmConfig>,
+    /// The kernels its seeds are dealt over.
+    pub kernels: Vec<PathBuf>,
     /// Shrink each distinct finding's first seed.
     pub shrink: bool,
     /// Print each run's frames (for a replay of one seed).
@@ -78,8 +91,32 @@ pub struct DstOptions {
     pub turns: Turns,
     /// For a replay of one seed: the shrink steps to take first.
     pub path: Vec<usize>,
+    /// Runs of two other stacks only where they tell something about
+    /// Fictionet: on a seed whose runs with Fictionet on an end have a
+    /// finding (the others' runs then say whose it is).
+    pub ours: bool,
     /// Where the list of the runs made goes (`dst-runs.tsv`).
     pub out: PathBuf,
+}
+
+impl DstOptions {
+    /// The scenario of `seed`.
+    #[must_use]
+    pub fn scenario(&self, seed: u64) -> Scenario {
+        match self.plans {
+            Some(plans) => plans.draw(seed, self.linux_every),
+            None => generate(seed, self.linux_every, &self.draw),
+        }
+    }
+
+    /// The seeds asked for.
+    fn seeds(&self) -> Vec<u64> {
+        if self.seed_list.is_empty() {
+            (self.seed..self.seed + self.seeds).collect()
+        } else {
+            self.seed_list.clone()
+        }
+    }
 }
 
 /// What the other end of a run is.
@@ -294,6 +331,45 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
     })
 }
 
+/// The kernel seed `seed` runs on, of `kernels`.
+fn kernel_of(seed: u64, kernels: &[PathBuf]) -> Option<&Path> {
+    let at = Rng::new(seed ^ 0x6b65_726e_656c).next() % kernels.len().max(1) as u64;
+    kernels.get(at as usize).map(PathBuf::as_path)
+}
+
+/// How seed `seed` sets its guest up.
+fn setup_of(seed: u64, config: &VmConfig) -> LinuxSetup {
+    config
+        .setup
+        .clone()
+        .unwrap_or_else(|| LinuxSetup::draw(seed))
+}
+
+/// The memory, IPv4 and IPv6, the guest's answer to `frags` (`v4=N,M
+/// v6=N,M`: queues and their memory) gives its reassembly queues.
+fn frag_memory(answer: Option<&str>) -> Option<(u64, u64)> {
+    let memory = |family: &str| {
+        answer?
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix(family))
+            .and_then(|v| v.split(',').nth(1)?.parse::<u64>().ok())
+    };
+    Some((memory("v4=")?, memory("v6=")?))
+}
+
+/// Whether the guest's answer to `frags` says it holds a reassembly queue;
+/// no answer, or one that cannot be read, says it may.
+fn holds_queues(answer: Option<&str>) -> bool {
+    let Some(answer) = answer else { return true };
+    let queues = |family: &str| {
+        answer
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix(family))
+            .and_then(|v| v.split(',').next()?.parse::<u64>().ok())
+    };
+    !matches!((queues("v4="), queues("v6=")), (Some(0), Some(0)))
+}
+
 /// Runs `scenario` with `subject` against Linux in `vm`.
 pub fn run_linux(
     scenario: &Scenario,
@@ -312,7 +388,10 @@ pub fn run_linux(
         let mut stack =
             blame::Named::new(subject.make(&config, &shared.turns), stack_name(subject));
         let mut peer = world::LinuxPeer::new(vm);
-        let out = world::run(scenario, &mut stack, &mut peer);
+        let mut out = world::run(scenario, &mut stack, &mut peer);
+        out.unknown = std::mem::take(&mut peer.unknown);
+        out.syn_cookies = vm.setup.syn_cookies();
+        out.peer_frag_memory = frag_memory(vm.run("frags", Duration::from_secs(5)).as_deref());
         let judged = judge(scenario, &out);
         (out, judged)
     })
@@ -342,6 +421,10 @@ pub struct Ran {
     pub paths: Vec<String>,
     /// Why the run was not made at all.
     pub not_made: Option<String>,
+    /// What it ran on, for a guest: its kernel and how it was set up.
+    pub on: Option<(String, LinuxSetup)>,
+    /// The words of the setup its kernel has no setting for.
+    pub unknown: Vec<String>,
 }
 
 impl Ran {
@@ -387,8 +470,21 @@ impl Ran {
                 .findings
                 .iter()
                 .find(|f| matches!(f.rule, "peer-start" | "harness-panic"))
-                .map(|f| f.detail.clone()),
+                .map(|f| f.detail.clone())
+                .or_else(|| {
+                    out.stalled.map(|(from, to)| {
+                        format!("the machine stopped the run from {from} to {to} us")
+                    })
+                }),
+            on: None,
+            unknown: out.unknown.clone(),
         }
+    }
+
+    /// The run as made on the guest `vm`.
+    fn on(mut self, vm: &Vm) -> Self {
+        self.on = Some((vm.release().to_owned(), vm.setup.clone()));
+        self
     }
 
     /// A run that could not be made.
@@ -402,6 +498,8 @@ impl Ran {
             octets: (0, 0),
             paths: Vec::new(),
             not_made: Some(why),
+            on: None,
+            unknown: Vec::new(),
         }
     }
 
@@ -411,7 +509,7 @@ impl Ran {
         paths.sort_unstable();
         paths.dedup();
         format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             self.seed,
             self.pairing.name(),
             self.took.as_millis(),
@@ -425,13 +523,19 @@ impl Ran {
                 .as_deref()
                 .unwrap_or("made")
                 .replace(char::is_whitespace, " "),
+            self.on
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |(release, _)| release.clone()),
+            self.on
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |(_, setup)| setup.to_string()),
             paths.join(" "),
         )
     }
 }
 
 /// The first line of `dst-runs.tsv`.
-const RAN_HEAD: &str = "seed\tpairing\tms\tframes-sent\tframes-from-peer\tconns\tsynchronized\toctets-read\toctets-written\tmade\tpaths\n";
+const RAN_HEAD: &str = "seed\tpairing\tms\tframes-sent\tframes-from-peer\tconns\tsynchronized\toctets-read\toctets-written\tmade\tkernel\tsetup\tpaths\n";
 
 /// The runs made of one pairing.
 #[derive(Debug, Default)]
@@ -444,6 +548,17 @@ struct Totals {
     paths: std::collections::BTreeSet<String>,
 }
 
+/// The runs made on one kernel.
+#[derive(Debug, Default)]
+struct OnKernel {
+    asked: u64,
+    made: u64,
+    plain: u64,
+    frames: (usize, usize),
+    octets: (u64, u64),
+    unknown: std::collections::BTreeSet<String>,
+}
+
 /// The runs of the part: each is a line of `dst-runs.tsv` as soon as it is
 /// over, and only totals stay in memory.
 #[derive(Debug, Default)]
@@ -452,6 +567,7 @@ pub struct RunLog {
     /// Why the file could not be written.
     error: Option<String>,
     by: BTreeMap<String, Totals>,
+    kernels: BTreeMap<String, OnKernel>,
     not_made: Vec<Ran>,
     slowest: Vec<Ran>,
 }
@@ -481,6 +597,17 @@ impl RunLog {
         {
             self.error = Some(format!("cannot write dst-runs.tsv: {e}"));
             self.file = None;
+        }
+        if let Some((release, setup)) = &ran.on {
+            let k = self.kernels.entry(release.clone()).or_default();
+            k.asked += 1;
+            k.made += u64::from(ran.not_made.is_none());
+            k.plain += u64::from(setup.is_empty());
+            k.frames.0 += ran.frames.0;
+            k.frames.1 += ran.frames.1;
+            k.octets.0 += ran.octets.0;
+            k.octets.1 += ran.octets.1;
+            k.unknown.extend(ran.unknown.iter().cloned());
         }
         let t = self.by.entry(ran.pairing.name()).or_default();
         t.asked += 1;
@@ -526,6 +653,17 @@ impl RunLog {
                 n.conns.1,
                 n.paths.len(),
             );
+        }
+        for (release, k) in &self.kernels {
+            let _ = writeln!(
+                t,
+                "  guest {release}: made {} of {}, {} on the kernel as it starts; {} frames to it, {} from it; {} octets read, {} written",
+                k.made, k.asked, k.plain, k.frames.0, k.frames.1, k.octets.0, k.octets.1,
+            );
+            if !k.unknown.is_empty() {
+                let words: Vec<&str> = k.unknown.iter().map(String::as_str).collect();
+                let _ = writeln!(t, "    it does not know {}", words.join(", "));
+            }
         }
         if boots.0 > 0 {
             let _ = writeln!(
@@ -598,6 +736,41 @@ const fn stack_of_peer(p: PeerKind) -> &'static str {
     peer_name(p)
 }
 
+/// Whether what a peer broke on item `broke` may be why item `failed` did:
+/// the same connection or datagram, or a rule of the wire (which names no
+/// connection) for a connection. What it broke on one connection is no
+/// reason for a lost datagram, or for another connection's end. DST
+/// 1450800000139 (smol>linux): Linux skipped an urgent octet on a
+/// connection, and the datagram smoltcp never sent was called Linux's.
+fn may_explain(broke: &str, failed: &str) -> bool {
+    broke == failed || broke == "wire" && !failed.starts_with("udp")
+}
+
+/// The rules a peer breaks between its TCP and its application: octets it
+/// acknowledged that were not read as sent. They explain octets missing at
+/// the end of a connection whose every octet went both ways
+/// ([`Judged::took`]), and nothing else: not a hang, nor octets or a FIN
+/// the stack under test never got across.
+const READING: [&str; 3] = ["octets-read", "urgent-octets-lost", "acknowledged-not-read"];
+
+/// The peer's MUST failures of the run that can have done `f` (not how much
+/// it sent at first, which ends nothing): on its item ([`may_explain`]), and
+/// those between its TCP and its application only where [`READING`] allows.
+fn peer_must<'a>(j: &'a Judged, f: &Finding) -> Vec<&'a str> {
+    j.findings
+        .iter()
+        .filter(|g| {
+            g.who == Who::Peer
+                && g.level == Level::Must
+                && may_explain(&g.item, &f.item)
+                && (!READING.contains(&g.rule)
+                    || f.rule == "incomplete" && j.took.contains(&f.item))
+                && !g.rule.starts_with("initial-window")
+        })
+        .map(|g| g.rule)
+        .collect()
+}
+
 /// Classifies the runs of one seed.
 #[must_use]
 #[allow(
@@ -607,26 +780,19 @@ const fn stack_of_peer(p: PeerKind) -> &'static str {
 pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classified> {
     let mut found = Vec::new();
     // Any finding the run cannot attribute, on the same item, counts as
-    // the same failure (a hang on one stack is an incomplete run on another).
+    // the same failure (a hang on one stack is an incomplete run on another),
+    // but not one the peer explains there: that stack did not fail.
     let failed = |j: &Judged, f: &Finding| {
-        j.findings
-            .iter()
-            .any(|g| g.who == Who::Either && g.item == f.item && g.rule != "slow")
+        j.findings.iter().any(|g| {
+            g.who == Who::Either
+                && g.item == f.item
+                && g.rule != "slow"
+                && peer_must(j, g).is_empty()
+        })
     };
     for (p, j) in runs {
-        // The peer's MUST failures that can end a connection (not how much
-        // it sent at first, which ends nothing).
-        let peer_must: Vec<&str> = j
-            .findings
-            .iter()
-            .filter(|g| {
-                g.who == Who::Peer
-                    && g.level == Level::Must
-                    && !g.rule.starts_with("initial-window")
-            })
-            .map(|g| g.rule)
-            .collect();
         for f in &j.findings {
+            let peer_must = peer_must(j, f);
             let mut detail = format!("{}: {}", f.item, f.detail);
             // RFC 6928 (Experimental) lets the initial window be up to 10
             // segments, Linux's default, and recommends keeping it after one
@@ -651,6 +817,52 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
                     level: f.level,
                     pairing: p.name(),
                     detail: format!("{}: {}", f.item, f.detail),
+                });
+                continue;
+            }
+            // RFC 9293 3.10.7.4's update rule left the window shut where
+            // Linux's takes it (`peer_faults::held_back`): allowed, counted
+            // and shown apart, so that no other hold hides behind it.
+            if matches!(
+                f.rule,
+                "held-back-rfc-window" | "smaller-rfc-window" | "smaller-rfc-window-subject"
+            ) {
+                found.push(Classified {
+                    stack: if f.rule == "smaller-rfc-window-subject" {
+                        stack_name(p.subject)
+                    } else {
+                        stack_of_peer(p.peer)
+                    },
+                    verdict: Verdict::Allowed,
+                    rule: f.rule.into(),
+                    rfc: f.rfc.into(),
+                    level: f.level,
+                    pairing: p.name(),
+                    detail,
+                });
+                continue;
+            }
+            // A rule of congestion control broken by a build with none
+            // (smoltcp's, `Kind::congestion_control`): not applicable, as
+            // the suite has it (`suite::applicable`).
+            let uncontrolled = match f.who {
+                Who::Subject => !p.subject.congestion_control(),
+                Who::Peer => matches!(p.peer, PeerKind::Sim(k) if !k.congestion_control()),
+                Who::Either => false,
+            };
+            if uncontrolled && crate::suite::congestion_rule(f.rule) {
+                found.push(Classified {
+                    stack: if f.who == Who::Subject {
+                        stack_name(p.subject)
+                    } else {
+                        stack_of_peer(p.peer)
+                    },
+                    verdict: Verdict::Allowed,
+                    rule: format!("{}-not-applicable", f.rule),
+                    rfc: "not applicable: this build has no congestion control".into(),
+                    level: f.level,
+                    pairing: p.name(),
+                    detail,
                 });
                 continue;
             }
@@ -795,6 +1007,32 @@ const fn within_linux_window(rule: &str, sent: FirstWindow) -> bool {
     }
 }
 
+/// Whether the harness's own route setting `initcwnd` gave the guest the
+/// first window `sent` that broke `rule` (`ip route ... initcwnd`; Linux's
+/// `tcp_init_cwnd` takes the route's `RTAX_INITCWND`): the harness's choice,
+/// not the guest's fault (300002910187: Linux 6.6 with `initcwnd=40`, 40
+/// segments of 36 octets).
+fn set_by_setup(f: &Finding, setup: &LinuxSetup) -> bool {
+    let initcwnd = setup.get("initcwnd").and_then(|v| v.parse::<u64>().ok());
+    f.who == Who::Peer
+        && matches!(f.rule, "initial-window" | "initial-window-segments")
+        && f.first_window
+            .zip(initcwnd)
+            .is_some_and(|(sent, n)| sent.segments <= n || sent.octets <= n * 1460)
+}
+
+/// Turns what [`set_by_setup`] says of the findings into notes.
+fn take_set_by_setup(j: &mut Judged, setup: &LinuxSetup) {
+    let (set, left) = std::mem::take(&mut j.findings)
+        .into_iter()
+        .partition(|f| set_by_setup(f, setup));
+    j.findings = left;
+    let set: Vec<Finding> = set;
+    if !set.is_empty() {
+        j.notes.push("initial-window-by-initcwnd");
+    }
+}
+
 /// A distinct finding over every seed.
 #[derive(Debug, Clone)]
 pub struct Distinct {
@@ -831,6 +1069,11 @@ pub struct Summary {
     pub lwip_skipped: u64,
     /// Every run.
     pub log: RunLog,
+    /// What the plans reached, counted.
+    pub reached: BTreeMap<&'static str, u64>,
+    /// Each finding of each run with ours on an end, a line each: the
+    /// grouped findings name the first run only.
+    pub each: Vec<String>,
     /// Guests booted, and how long their boots took together.
     pub boots: (u64, Duration),
 }
@@ -846,8 +1089,11 @@ impl Summary {
     }
 
     fn add(&mut self, seed: u64, runs: &[(Pairing, Judged)], classified: Vec<Classified>) {
-        for (p, _) in runs {
+        for (p, j) in runs {
             *self.runs.entry(p.name()).or_default() += 1;
+            for (what, n) in &j.reached {
+                *self.reached.entry(what).or_default() += n;
+            }
         }
         let ours: std::collections::BTreeSet<String> = classified
             .iter()
@@ -859,6 +1105,9 @@ impl Summary {
         }
         let mut counted: Vec<Key> = Vec::new();
         for c in classified {
+            if c.verdict != Verdict::Allowed && c.pairing.split('>').any(|end| end == "ours") {
+                self.each.push(each_line(seed, &c));
+            }
             let k = key(&c);
             if counted.contains(&k) {
                 continue;
@@ -898,9 +1147,48 @@ impl Summary {
 /// The runs of a seed, judged.
 type Runs = Vec<(Pairing, Judged)>;
 
-/// Runs every in-process pairing of the scenario.
-fn all_sim(scenario: &Scenario, shared: &Shared) -> (Runs, Vec<Ran>) {
-    sim_pairings(scenario)
+/// A finding of one run on a line, its detail cut.
+fn each_line(seed: u64, c: &Classified) -> String {
+    let verdict = match c.verdict {
+        Verdict::Wrong => "wrong",
+        Verdict::EveryoneFails => "every-stack-fails-against",
+        Verdict::Allowed => "allowed",
+        Verdict::Slow => "slow",
+        Verdict::Stopped => "stopped",
+    };
+    let detail: String = c.detail.chars().take(160).collect();
+    format!(
+        "EACH {seed} {} {} {verdict} {}: {detail}",
+        c.pairing, c.stack, c.rule
+    )
+}
+
+/// Runs the in-process pairings of the scenario; with `ours`, those with
+/// Fictionet on an end, and the others only when one of those has a finding
+/// ([`DstOptions::ours`]).
+fn all_sim(scenario: &Scenario, ours: bool, shared: &Shared) -> (Runs, Vec<Ran>) {
+    let has_ours =
+        |p: &Pairing| !ours || p.subject == Kind::Ours || p.peer == PeerKind::Sim(Kind::Ours);
+    let (with, without): (Vec<Pairing>, Vec<Pairing>) =
+        sim_pairings(scenario).into_iter().partition(has_ours);
+    let (mut runs, mut ran) = sim_of(scenario, with, shared);
+    let about_ours = |(p, j): &(Pairing, Judged)| {
+        j.findings.iter().any(|f| match f.who {
+            Who::Subject => p.subject == Kind::Ours,
+            Who::Peer => p.peer == PeerKind::Sim(Kind::Ours),
+            Who::Either => true,
+        })
+    };
+    if runs.iter().any(about_ours) {
+        let (more, more_ran) = sim_of(scenario, without, shared);
+        runs.extend(more);
+        ran.extend(more_ran);
+    }
+    (runs, ran)
+}
+
+fn sim_of(scenario: &Scenario, pairings: Vec<Pairing>, shared: &Shared) -> (Runs, Vec<Ran>) {
+    pairings
         .into_iter()
         .map(|p| {
             let started = Instant::now();
@@ -912,7 +1200,7 @@ fn all_sim(scenario: &Scenario, shared: &Shared) -> (Runs, Vec<Ran>) {
 }
 
 fn reproduces(scenario: &Scenario, k: &Key, shared: &Shared) -> bool {
-    let (runs, _) = all_sim(scenario, shared);
+    let (runs, _) = all_sim(scenario, false, shared);
     classify(scenario, &runs).iter().any(|c| key(c) == *k)
 }
 
@@ -1063,10 +1351,9 @@ fn shrink(scenario: &Scenario, k: &Key, budget: usize, shared: &Shared) -> (Scen
     (best, path)
 }
 
-/// The scenario of `seed` after the shrink steps `path`.
+/// The scenario `s` after the shrink steps `path`.
 #[must_use]
-pub fn scenario_at(seed: u64, linux_every: u64, draw: &DrawSettings, path: &[usize]) -> Scenario {
-    let mut s = generate(seed, linux_every, draw);
+pub fn scenario_at(mut s: Scenario, path: &[usize]) -> Scenario {
     for i in path {
         let Some(t) = smaller(&s).into_iter().nth(*i) else {
             break;
@@ -1184,9 +1471,9 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
         turns: o.turns.clone(),
     };
     let mut text = String::new();
-    if o.seeds == 1 {
+    if o.seeds == 1 && o.seed_list.is_empty() {
         // A replay: everything about the one seed.
-        let s = scenario_at(o.seed, o.linux_every, &o.draw, &o.path);
+        let s = scenario_at(o.scenario(o.seed), &o.path);
         let _ = writeln!(text, "{s}");
         let mut runs = Vec::new();
         let mut summary = Summary {
@@ -1211,17 +1498,23 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
             for subject in [Kind::Ours, Kind::Smol] {
                 let mut c = config.clone();
                 c.dir = c.dir.join(format!("dst-{}", stack_name(subject)));
+                if let Some(kernel) = kernel_of(o.seed, &o.kernels) {
+                    kernel.clone_into(&mut c.kernel);
+                }
                 let p = Pairing {
                     subject,
                     peer: PeerKind::Linux,
                 };
                 match Vm::boot(&c) {
                     Ok(mut vm) => {
+                        vm.setup = setup_of(o.seed, &c);
+                        let _ = writeln!(text, "guest {}: {}", vm.release(), vm.setup);
                         let begun = Instant::now();
-                        let (out, j) = run_linux(&s, subject, &mut vm, &shared);
+                        let (out, mut j) = run_linux(&s, subject, &mut vm, &shared);
+                        take_set_by_setup(&mut j, &vm.setup);
                         summary
                             .log
-                            .add(Ran::new(o.seed, p, begun.elapsed(), &out, &j));
+                            .add(Ran::new(o.seed, p, begun.elapsed(), &out, &j).on(&vm));
                         text.push_str(&print_run(&out, &j, p));
                         if o.verbose {
                             text.push_str(&print_frames(&out));
@@ -1250,13 +1543,13 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
         log: RunLog::create(&o.out),
         ..Summary::default()
     });
-    let seeds = Mutex::new(o.seed..o.seed + o.seeds);
+    let seeds = Mutex::new(o.seeds().into_iter());
     std::thread::scope(|scope| {
         for _ in 0..o.threads.max(1) {
             scope.spawn(|| {
                 while let Some(seed) = take(&seeds) {
-                    let s = generate(seed, o.linux_every, &o.draw);
-                    let (runs, ran) = all_sim(&s, &shared);
+                    let s = o.scenario(seed);
+                    let (runs, ran) = all_sim(&s, o.ours, &shared);
                     let classified = classify(&s, &runs);
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
@@ -1298,12 +1591,12 @@ struct Seat {
 }
 
 /// Runs `scenario` with `subject` against Linux in the guest at `seat`,
-/// booting it first if there is none. A guest that does not answer is given
-/// up, and the seed is run once more in a new one.
+/// booting its kernel first if that guest is not there. A guest that does
+/// not answer is given up, and the seed is run once more in a new one.
 fn linux_seed(
     scenario: &Scenario,
     subject: Kind,
-    fresh: bool,
+    o: &DstOptions,
     seat: &mut Seat,
     shared: &Shared,
 ) -> (Option<Judged>, Ran) {
@@ -1311,7 +1604,21 @@ fn linux_seed(
         subject,
         peer: PeerKind::Linux,
     };
-    if fresh {
+    let seed = scenario.seed;
+    if let Some(kernel) = kernel_of(seed, &o.kernels) {
+        kernel.clone_into(&mut seat.config.kernel);
+    }
+    // A guest that ran a seed may still hold that seed's reassembly queues:
+    // Linux keeps one until `ipfrag_time` ends it (30 s; IPv6 60 s), and
+    // refuses every new fragment while they hold more than
+    // `ipfrag_high_thresh` (4 MiB, inet_frag_find; 1447800002162). A guest
+    // holding any is left for a new one.
+    if o.linux_fresh
+        || seat.vm.as_mut().is_some_and(|vm| {
+            vm.kernel() != seat.config.kernel
+                || holds_queues(vm.run("frags", Duration::from_secs(5)).as_deref())
+        })
+    {
         seat.vm = None;
     }
     let mut last = None;
@@ -1322,7 +1629,7 @@ fn linux_seed(
                 Ok(guest) => seat.vm = Some(guest),
                 Err(e) => {
                     let why = format!("the guest did not boot: {e}");
-                    last = Some((None, Ran::not_made(scenario.seed, pairing, why)));
+                    last = Some((None, Ran::not_made(seed, pairing, why)));
                 }
             }
             seat.boots.0 += 1;
@@ -1331,9 +1638,16 @@ fn linux_seed(
         let Some(guest) = seat.vm.as_mut() else {
             continue;
         };
+        guest.setup = setup_of(seed, &seat.config);
         let started = Instant::now();
-        let (out, judged) = run_linux(scenario, subject, guest, shared);
-        let ran = Ran::new(scenario.seed, pairing, started.elapsed(), &out, &judged);
+        let (out, mut judged) = run_linux(scenario, subject, guest, shared);
+        take_set_by_setup(&mut judged, &guest.setup);
+        let ran = Ran::new(seed, pairing, started.elapsed(), &out, &judged).on(guest);
+        // Real time does not come twice: what may be a finding on the stack
+        // under test keeps its frames.
+        if judged.findings.iter().any(|f| f.who != Who::Peer) {
+            keep_frames(&o.out, &ran, &out, &judged);
+        }
         if ran.not_made.is_none() {
             return (Some(judged), ran);
         }
@@ -1342,18 +1656,42 @@ fn linux_seed(
     }
     last.unwrap_or_else(|| {
         let why = "no guest".to_owned();
-        (None, Ran::not_made(scenario.seed, pairing, why))
+        (None, Ran::not_made(seed, pairing, why))
     })
+}
+
+/// Writes a run against a guest, its frames and all, to the folder `frames`
+/// in `dir`.
+fn keep_frames(dir: &Path, ran: &Ran, out: &world::Outcome, judged: &Judged) {
+    let folder = dir.join("frames");
+    let pairing = ran.pairing.name().replace('>', "-");
+    let file = folder.join(format!("{}-{pairing}.txt", ran.seed));
+    let on = ran
+        .on
+        .as_ref()
+        .map_or_else(String::new, |(release, setup)| format!("{release} {setup}"));
+    let text = format!(
+        "{on}\n{}{}",
+        print_run(out, judged, ran.pairing),
+        print_frames(out)
+    );
+    if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&file, text)) {
+        eprintln!("difftest: {}: {e}", file.display());
+    }
 }
 
 /// Adds the runs of a seed against Linux, compared with the same seed
 /// in-process (the UDP reference counts).
-fn add_linux(summary: &Mutex<Summary>, s: &Scenario, mut runs: Runs, shared: &Shared) {
+fn add_linux(summary: &Mutex<Summary>, s: &Scenario, mut runs: Runs, on: &str, shared: &Shared) {
     let against_linux = runs.len();
-    runs.extend(all_sim(s, shared).0);
+    runs.extend(all_sim(s, false, shared).0);
     let classified: Vec<Classified> = classify(s, &runs)
         .into_iter()
         .filter(|c| c.pairing.contains("linux"))
+        .map(|mut c| {
+            c.detail.push_str(on);
+            c
+        })
         .collect();
     runs.truncate(against_linux);
     if let Ok(mut sum) = summary.lock() {
@@ -1377,8 +1715,14 @@ fn run_seed(
     o: &DstOptions,
     shared: &Shared,
 ) {
-    let s = generate(seed, o.linux_every, &o.draw);
-    let (judged, ran) = linux_seed(&s, subject, o.linux_fresh, seat, shared);
+    let s = o.scenario(seed);
+    let (judged, ran) = linux_seed(&s, subject, o, seat, shared);
+    let on = ran
+        .on
+        .as_ref()
+        .map_or_else(String::new, |(release, setup)| {
+            format!(" [linux {release}: {setup}]")
+        });
     let run = judged.map(|j| (ran.pairing, j));
     if let Ok(mut sum) = summary.lock() {
         sum.log.add(ran);
@@ -1393,7 +1737,7 @@ fn run_seed(
     if let Some(other) = other {
         let mut runs: Runs = run.into_iter().chain(other).collect();
         runs.sort_unstable_by_key(|r| r.0);
-        add_linux(summary, &s, runs, shared);
+        add_linux(summary, &s, runs, &on, shared);
     }
 }
 
@@ -1404,10 +1748,11 @@ fn linux_runs(summary: &Mutex<Summary>, o: &DstOptions, config: &VmConfig, share
         return;
     }
     let subjects = [Kind::Ours, Kind::Smol];
-    let queues = subjects.map(|subject| {
-        let seeds = (o.seed..o.seed + o.seeds).filter(|s| s.is_multiple_of(o.linux_every));
-        (subject, Mutex::new(seeds))
-    });
+    // Kernel by kernel, so a guest boots about once for each.
+    let mut seeds = o.seeds();
+    seeds.retain(|s| s.is_multiple_of(o.linux_every));
+    seeds.sort_by_key(|seed| (kernel_of(*seed, &o.kernels), *seed));
+    let queues = subjects.map(|subject| (subject, Mutex::new(seeds.clone().into_iter())));
     let waiting = Waiting::default();
     let jobs = o.linux_jobs.max(1);
     std::thread::scope(|scope| {
@@ -1452,7 +1797,7 @@ fn shrink_all(summary: &mut Summary, o: &DstOptions, shared: &Shared) {
         let Some(d) = summary.distinct.get(&k) else {
             continue;
         };
-        let s = generate(d.seed, o.linux_every, &o.draw);
+        let s = o.scenario(d.seed);
         let (small, path) = shrink(&s, &k, 400, shared);
         if let Some(d) = summary.distinct.get_mut(&k) {
             let path = path
@@ -1512,9 +1857,12 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
     let mut t = String::new();
     let _ = writeln!(
         t,
-        "\ndst: seeds {}..{} ({} in-process, {} against Linux), {:.1} s",
-        o.seed,
-        o.seed + o.seeds,
+        "\ndst: {} ({} in-process, {} against Linux), {:.1} s",
+        if o.seed_list.is_empty() {
+            format!("seeds {}..{}", o.seed, o.seed + o.seeds)
+        } else {
+            format!("{} seeds of a list", o.seed_list.len())
+        },
         summary.seeds.0,
         summary.seeds.1,
         started.elapsed().as_secs_f64()
@@ -1533,6 +1881,9 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
             "  {p:<12} runs {n:>8}   with a finding on ours {failed:>6}"
         );
     }
+    for (what, n) in &summary.reached {
+        let _ = writeln!(t, "  reached: {what:<40} {n:>10}");
+    }
     let ran = summary.log.render(summary.boots);
     t.push_str(&ran);
     let mut order: Vec<&Distinct> = summary.distinct.values().collect();
@@ -1546,6 +1897,13 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
     });
     for d in order {
         render_finding(&mut t, d, o.verbose);
+    }
+    if o.verbose && (o.seeds > 1 || !o.seed_list.is_empty()) {
+        let mut each: Vec<&String> = summary.each.iter().collect();
+        each.sort_unstable();
+        for line in each {
+            let _ = writeln!(t, "{line}");
+        }
     }
     t
 }

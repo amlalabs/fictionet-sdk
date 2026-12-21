@@ -291,6 +291,33 @@ pub struct Extra {
     /// again (its path alone fails; the link's outages take every
     /// connection).
     pub lose: Option<Lose>,
+    /// One data segment lost after the receiver's window opens
+    /// ([`super::changes`]).
+    pub lose_after_open: Option<LoseAfterOpen>,
+    /// The peer's window held small for a while ([`super::changes`]).
+    pub window_cap: Option<WindowCap>,
+}
+
+/// The `nth` new or resent data segment going `way` after the window of
+/// its receiver went from zero to more, lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoseAfterOpen {
+    /// The data's direction.
+    pub way: Direction,
+    /// Which segment (1 is the first).
+    pub nth: u8,
+}
+
+/// The window of the peer's segments, its SYN's too, at most this many
+/// octets until `until_us` past its first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowCap {
+    /// The most it offers.
+    pub octets: u32,
+    /// How long, after the peer's first segment (µs).
+    pub until_us: i64,
+    /// Then at most this many octets, until this long after its first.
+    pub then: Option<(u32, i64)>,
 }
 
 /// Round 13: the frames of one connection going `way` (both ways when
@@ -729,7 +756,7 @@ fn action(r: &mut Rng, open_at: i64, until: i64, linux: bool) -> Action {
     Action { when, act }
 }
 
-fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> Conn {
+pub(super) fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux: bool) -> Conn {
     let v6 = r.chance(45);
     let open = match r.weighted(&[45, 35, 10, 10]) {
         0 => Open::SubjectConnects,

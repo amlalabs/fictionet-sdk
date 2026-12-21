@@ -1,5 +1,8 @@
-//! The two route-netlink requests the guest needs: set a link up, add an
-//! address (RFC 3549 messages, as `ip link set up` and `ip addr add` send).
+//! The route-netlink requests the guest needs: set a link up, add or
+//! remove an address, add or remove a route, give a route its metrics, put
+//! a queueing discipline on a link (RFC 3549 messages, as `ip link set up`,
+//! `ip addr add`, `ip route add` and `tc qdisc replace` send), and the
+//! card's offloads (`ethtool -K`).
 
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -12,9 +15,13 @@ use nix::sys::socket::{
 
 const RTM_NEWLINK: u16 = 16;
 const RTM_NEWADDR: u16 = 20;
+const RTM_NEWROUTE: u16 = 24;
+const RTM_NEWQDISC: u16 = 36;
+const RTM_DELQDISC: u16 = 37;
 const NLMSG_ERROR: u16 = 2;
 const NLM_F_REQUEST: u16 = 0x1;
 const NLM_F_ACK: u16 = 0x4;
+const NLM_F_REPLACE: u16 = 0x100;
 const NLM_F_EXCL: u16 = 0x200;
 const NLM_F_CREATE: u16 = 0x400;
 const IFF_UP: u32 = 0x1;
@@ -24,6 +31,41 @@ const IFA_LOCAL: u16 = 2;
 const IFA_F_NODAD: u8 = 0x02;
 const AF_INET: u8 = 2;
 const AF_INET6: u8 = 10;
+const RTA_DST: u16 = 1;
+const RTA_OIF: u16 = 4;
+const RTA_PRIORITY: u16 = 6;
+const RTA_PREFSRC: u16 = 7;
+const RTA_METRICS: u16 = 8;
+const RTPROT_KERNEL: u8 = 2;
+const TCA_KIND: u16 = 1;
+const TCA_OPTIONS: u16 = 2;
+const TCA_NETEM_RATE: u16 = 6;
+const TCA_NETEM_LATENCY64: u16 = 10;
+const TCA_FQ_CE_THRESHOLD: u16 = 12;
+const TC_H_ROOT: u32 = 0xffff_ffff;
+const SIOCETHTOOL: libc::Ioctl = 0x8946;
+/// `ethtool -K eth0 gso`.
+pub const ETHTOOL_SGSO: u32 = 0x24;
+/// `ethtool -K eth0 gro`.
+pub const ETHTOOL_SGRO: u32 = 0x2c;
+/// A route's locked metrics, a bit each.
+pub const RTAX_LOCK: u16 = 1;
+/// A route's MTU.
+pub const RTAX_MTU: u16 = 2;
+/// The MSS announced to hosts behind a route.
+pub const RTAX_ADVMSS: u16 = 8;
+/// A route's initial congestion window, in segments.
+pub const RTAX_INITCWND: u16 = 11;
+/// A route's least retransmission timeout, in milliseconds.
+pub const RTAX_RTO_MIN: u16 = 13;
+/// A route's initial receive window, in segments.
+pub const RTAX_INITRWND: u16 = 14;
+const RT_TABLE_MAIN: u8 = 254;
+/// How far a route reaches (the third-last octet of `struct rtmsg`):
+/// anywhere, the link only, this host only.
+const REACH_ANYWHERE: u8 = 0;
+const REACH_LINK: u8 = 253;
+const RTN_UNICAST: u8 = 1;
 
 /// A route-netlink socket.
 pub struct Socket(OwnedFd);
@@ -132,4 +174,155 @@ impl Socket {
         }
         self.request(RTM_NEWADDR, NLM_F_CREATE | NLM_F_EXCL, &body)
     }
+
+    /// Gives the route to the link's own net `dst/prefix` these metrics and
+    /// no others. `source` is its preferred source (IPv4).
+    ///
+    /// # Errors
+    ///
+    /// The kernel's.
+    pub fn metrics(
+        &self,
+        dev: &str,
+        dst: &[u8],
+        prefix: u8,
+        source: &[u8],
+        metrics: &[(u16, u32)],
+    ) -> io::Result<()> {
+        let v4 = dst.len() == 4;
+        let (family, reach) = if v4 {
+            (AF_INET, REACH_LINK)
+        } else {
+            (AF_INET6, REACH_ANYWHERE)
+        };
+        let mut body = vec![
+            family,
+            prefix,
+            0,
+            0,
+            RT_TABLE_MAIN,
+            RTPROT_KERNEL,
+            reach,
+            RTN_UNICAST,
+        ];
+        body.extend_from_slice(&0u32.to_ne_bytes());
+        attribute(&mut body, RTA_DST, dst);
+        attribute(&mut body, RTA_OIF, &index(dev)?.to_ne_bytes());
+        if v4 {
+            attribute(&mut body, RTA_PREFSRC, source);
+        } else {
+            // The metric the kernel gives the route of an IPv6 address.
+            attribute(&mut body, RTA_PRIORITY, &256u32.to_ne_bytes());
+        }
+        let mut nested = Vec::new();
+        for (kind, value) in metrics {
+            attribute(&mut nested, *kind, &value.to_ne_bytes());
+        }
+        if !nested.is_empty() {
+            attribute(&mut body, RTA_METRICS, &nested);
+        }
+        self.request(RTM_NEWROUTE, NLM_F_CREATE | NLM_F_REPLACE, &body)
+    }
+
+    /// Puts the queueing discipline `kind` with its options on the link's
+    /// root, or takes the one there off.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's.
+    pub fn qdisc(&self, dev: &str, kind: Option<(&str, &[u8])>) -> io::Result<()> {
+        let mut body = vec![0u8; 4];
+        body.extend_from_slice(&index(dev)?.to_ne_bytes());
+        body.extend_from_slice(&0u32.to_ne_bytes());
+        body.extend_from_slice(&TC_H_ROOT.to_ne_bytes());
+        body.extend_from_slice(&0u32.to_ne_bytes());
+        let delete = self.request(RTM_DELQDISC, 0, &body);
+        let Some((kind, options)) = kind else {
+            // The link's first discipline cannot be taken off: none was put.
+            return match delete.as_ref().map_err(io::Error::raw_os_error) {
+                Err(Some(libc::ENOENT | libc::EINVAL)) => Ok(()),
+                _ => delete,
+            };
+        };
+        let mut name = kind.as_bytes().to_vec();
+        name.push(0);
+        attribute(&mut body, TCA_KIND, &name);
+        if !options.is_empty() {
+            attribute(&mut body, TCA_OPTIONS, options);
+        }
+        self.request(RTM_NEWQDISC, NLM_F_CREATE | NLM_F_REPLACE, &body)
+    }
+
+    /// fq on the link's root, with CE on what waited over `threshold`
+    /// microseconds.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's.
+    pub fn marking_queue(&self, dev: &str, threshold: u32) -> io::Result<()> {
+        let mut options = Vec::new();
+        attribute(&mut options, TCA_FQ_CE_THRESHOLD, &threshold.to_ne_bytes());
+        self.qdisc(dev, Some(("fq", &options)))
+    }
+
+    /// netem on the link's root: every frame held back `delay_ms`, and the
+    /// link `rate` octets a second (0: as fast as it is).
+    ///
+    /// # Errors
+    ///
+    /// The kernel's.
+    pub fn netem(&self, dev: &str, delay_ms: u32, rate: u32) -> io::Result<()> {
+        // struct tc_netem_qopt: latency, limit (packets), loss, gap,
+        // duplicate, jitter.
+        let mut options = Vec::new();
+        for word in [0u32, 10_000, 0, 0, 0, 0] {
+            options.extend_from_slice(&word.to_ne_bytes());
+        }
+        let nanoseconds = i64::from(delay_ms) * 1_000_000;
+        attribute(
+            &mut options,
+            TCA_NETEM_LATENCY64,
+            &nanoseconds.to_ne_bytes(),
+        );
+        if rate > 0 {
+            // struct tc_netem_rate: rate, packet overhead, cell size and
+            // overhead.
+            let mut body = rate.to_ne_bytes().to_vec();
+            body.extend_from_slice(&[0; 12]);
+            attribute(&mut options, TCA_NETEM_RATE, &body);
+        }
+        self.qdisc(dev, Some(("netem", &options)))
+    }
+}
+
+/// Sets an offload of the card (`ethtool -K`): `command` is the ethtool
+/// request that sets it.
+///
+/// # Errors
+///
+/// The kernel's.
+#[allow(
+    unsafe_code,
+    reason = "the ethtool ioctl: the request and its value live for the call"
+)]
+pub fn offload(dev: &str, command: u32, on: u32) -> io::Result<()> {
+    let fd = socket(
+        AddressFamily::Inet,
+        SockType::Datagram,
+        SockFlag::empty(),
+        None,
+    )?;
+    let mut value = [command, on];
+    // SAFETY: an all-zero ifreq is a valid value.
+    let mut request: libc::ifreq = unsafe { std::mem::zeroed() };
+    for (to, from) in request.ifr_name.iter_mut().zip(dev.bytes().take(15)) {
+        *to = from as libc::c_char;
+    }
+    request.ifr_ifru.ifru_data = value.as_mut_ptr().cast();
+    // SAFETY: the request names a buffer of the two words ethtool reads.
+    let r = unsafe { libc::ioctl(fd.as_raw_fd(), SIOCETHTOOL, &raw mut request) };
+    if r < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }

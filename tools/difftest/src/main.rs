@@ -2,11 +2,18 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net|dst]... [--only NAME] [--seed N] [--seeds N]
+//!          [--part tcp|probes|send|configs|net|dst|long]... [--only NAME] [--seed N] [--seeds N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
-//!          [--linux-fresh] [--threads N]
+//!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
+//!          [--plans late-reader|two-falls] [--seed-list N,N,..] [--threads N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
 //! ```
+//!
+//! `--kernel` takes a kernel image, a kernel package unpacked in a folder,
+//! or a folder of those: then `dst` deals its seeds over all of them, and
+//! the other parts run on the newest. `--linux-setup "cc=bbr sack=0"` sets
+//! the guest up by hand (`plain`: as it starts); without it each `dst`
+//! seed draws its setup, and the other parts run on a plain guest.
 //!
 //! `cargo xtask difftest` builds the guest and runs this; see README.md.
 
@@ -14,9 +21,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::suite::{self, Options, Turns};
-use fictionet_difftest::vm::VmConfig;
-use fictionet_difftest::{configs, dst, netcases, probe, sendcases};
+use fictionet_difftest::vm::{VmConfig, kernels};
+use fictionet_difftest::{configs, dst, long, netcases, probe, sendcases};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -39,12 +47,22 @@ struct Args {
     linux_every: u64,
     linux_jobs: usize,
     linux_fresh: bool,
+    linux_setup: Option<LinuxSetup>,
+    ours: bool,
+    every_setting: bool,
+    seed_list: Vec<u64>,
+    plans: Option<dst::changes::Plans>,
     threads: usize,
     path: Vec<usize>,
 }
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
     value.parse().map_err(|_| format!("{flag}: a number"))
+}
+
+fn numbers<T: std::str::FromStr>(flag: &str, value: &str) -> Result<Vec<T>, String> {
+    let words = value.split(',').filter(|w| !w.is_empty());
+    words.map(|w| number(flag, w)).collect()
 }
 
 fn parse() -> Result<Args, String> {
@@ -65,6 +83,11 @@ fn parse() -> Result<Args, String> {
         linux_every: 300,
         linux_jobs: 1,
         linux_fresh: false,
+        linux_setup: None,
+        ours: false,
+        every_setting: false,
+        seed_list: Vec::new(),
+        plans: None,
         threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
         path: Vec::new(),
     };
@@ -88,13 +111,14 @@ fn parse() -> Result<Args, String> {
             "--linux-every" => args.linux_every = number(&a, &value()?)?,
             "--linux-jobs" => args.linux_jobs = number(&a, &value()?)?,
             "--linux-fresh" => args.linux_fresh = true,
+            "--linux-setup" => args.linux_setup = Some(value()?.parse()?),
+            "--ours" => args.ours = true,
+            "--every-setting" => args.every_setting = true,
+            "--plans" => args.plans = Some(value()?.parse()?),
+            "--seed-list" => args.seed_list = numbers(&a, &value()?)?,
             "--threads" => args.threads = number(&a, &value()?)?,
             "--path" => {
-                args.path = value()?
-                    .split(',')
-                    .filter(|w| !w.is_empty())
-                    .map(|w| number(&a, w))
-                    .collect::<Result<_, _>>()?;
+                args.path = numbers(&a, &value()?)?;
             }
             other => return Err(format!("unknown argument {other}")),
         }
@@ -134,12 +158,16 @@ fn read_pcap(path: &str) -> ExitCode {
 }
 
 /// `--part dst`: prints its report; gives whether Fictionet passed.
-fn run_dst(args: &Args, linux: Option<VmConfig>, turns: &Turns) -> bool {
+fn run_dst(args: &Args, kernels: Vec<PathBuf>, linux: Option<VmConfig>, turns: &Turns) -> bool {
     let (text, ok) = dst::run_all(&dst::DstOptions {
         seed: args.seed,
         seeds: args.seeds,
+        seed_list: args.seed_list.clone(),
         linux_every: args.linux_every,
+        plans: args.plans,
         linux,
+        kernels,
+        ours: args.ours,
         shrink: args.shrink,
         verbose: args.verbose,
         threads: args.threads,
@@ -154,6 +182,14 @@ fn run_dst(args: &Args, linux: Option<VmConfig>, turns: &Turns) -> bool {
     ok
 }
 
+/// `--part long`: prints its report; gives whether no rule was broken.
+fn run_long(args: &Args) -> bool {
+    let (text, ok) = long::run_all(args.seed, args.seeds, args.threads);
+    print!("{text}");
+    ok
+}
+
+#[allow(clippy::too_many_lines, reason = "one part after another")]
 fn main() -> ExitCode {
     let all: Vec<String> = std::env::args().collect();
     if all.len() == 3 && all[1] == "--read-pcap" {
@@ -168,15 +204,26 @@ fn main() -> ExitCode {
     };
     let started = Instant::now();
     eprintln!("difftest: smol is {}", fictionet_difftest::smol::VERSION);
-    let vm = |name: &str, user_net: bool| {
+    let kernels = match kernels(&args.kernel) {
+        Ok(kernels) => kernels,
+        Err(e) if args.linux && args.guest.is_some() => {
+            eprintln!("difftest: --kernel: {e}");
+            return ExitCode::FAILURE;
+        }
+        Err(_) => vec![args.kernel.clone()],
+    };
+    let newest = kernels.last().unwrap_or(&args.kernel).clone();
+    // The parts but `dst` run on a plain guest unless told otherwise.
+    let vm = |name: &str, user_net: bool, setup: Option<LinuxSetup>| {
         args.guest
             .as_ref()
             .filter(|_| args.linux)
             .map(|guest| VmConfig {
-                kernel: args.kernel.clone(),
+                kernel: newest.clone(),
                 guest: guest.clone(),
                 dir: args.out.join(name),
                 user_net,
+                setup,
             })
     };
     if args.linux && args.guest.is_none() {
@@ -185,7 +232,9 @@ fn main() -> ExitCode {
     // The one set of turns at the C stacks' libraries for every part.
     let turns = Turns::default();
     let options = Options {
-        linux: vm("vm", false),
+        linux: vm("vm", false, args.linux_setup.clone()),
+        linux_jobs: args.linux_jobs.max(1),
+        every_setting: args.every_setting,
         sim: args.sim,
         only: args.only.clone(),
         out: args.out.join("pcap"),
@@ -211,13 +260,18 @@ fn main() -> ExitCode {
         cells.extend(configs::run_all(&options));
     }
     if part("net") {
-        cells.extend(netcases::run_all(&options, vm("vm-net", true).as_ref()));
+        cells.extend(netcases::run_all(
+            &options,
+            vm("vm-net", true, args.linux_setup.clone()).as_ref(),
+        ));
     }
-    let dst_ok = !part("dst") || run_dst(&args, vm("vm-dst", false), &turns);
-    if options.parts.iter().any(|p| p != "dst") {
+    let dst_vm = vm("vm-dst", false, args.linux_setup.clone());
+    let dst_ok = !part("dst") || run_dst(&args, kernels, dst_vm, &turns);
+    let long_ok = !part("long") || run_long(&args);
+    if options.parts.iter().any(|p| p != "dst" && p != "long") {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    if !dst_ok
+    if !(dst_ok && long_ok)
         || cells
             .iter()
             .any(|c| c.pairing.subject_is_ours() && !c.passed())

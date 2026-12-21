@@ -13,6 +13,17 @@ pub enum Direction {
     In,
 }
 
+impl Direction {
+    /// The other way.
+    #[must_use]
+    pub const fn reversed(self) -> Self {
+        match self {
+            Self::Out => Self::In,
+            Self::In => Self::Out,
+        }
+    }
+}
+
 /// Which frames an aimed drop takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

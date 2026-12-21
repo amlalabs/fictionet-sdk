@@ -185,6 +185,11 @@ pub trait Stack {
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>);
     /// When the stack next wants to run.
     fn poll_at(&mut self, now_us: i64) -> Option<i64>;
+    /// Frames the device holds that no poll has taken yet; none from a stack
+    /// that does not say.
+    fn rx_pending(&self) -> Option<usize> {
+        None
+    }
     /// A new TCP socket.
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize;
     /// LISTEN on `port`.

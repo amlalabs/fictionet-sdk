@@ -994,6 +994,7 @@ dependencies = [
 name = "fictionet-difftest-guest"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "nix",
 ]
 

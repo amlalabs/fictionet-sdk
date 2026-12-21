@@ -10,6 +10,8 @@ use fictionet_difftest::suite::{Options, Pairing, Turns};
 fn options(only: &str) -> Options {
     Options {
         linux: None,
+        linux_jobs: 1,
+        every_setting: false,
         sim: true,
         only: Some(only.into()),
         out: PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("determinism"),

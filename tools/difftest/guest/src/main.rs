@@ -9,6 +9,7 @@
 //! 7 tcp listen port=5001 mode=sink seed=3      ->  7 ready / 7 done rx=... err=none
 //! 8 sysctl key=net/ipv4/tcp_sack value=0       ->  8 done
 //! 9 mtu value=1280                             ->  9 done
+//! 10 frags                                     -> 10 done v4=0,0 v6=0,0
 //! ```
 //!
 //! The words after the verb are `key=value` options; see `tcp.rs` and
@@ -86,6 +87,8 @@ fn run(reply: &Reply, verb: &str, kind: &str, options: &Options) {
     match (verb, kind) {
         ("sysctl", _) => reply.send(&boot::sysctl(options)),
         ("mtu", _) => reply.send(&boot::mtu(options)),
+        ("frags", _) => reply.send(&boot::frags()),
+        ("iface", _) => reply.send(&boot::iface(options)),
         ("ping", _) => reply.send("done pong"),
         ("tcp", "listen") => tcp::listen(reply, options),
         ("tcp", "late") => tcp::late(reply, options),

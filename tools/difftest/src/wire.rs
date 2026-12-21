@@ -583,10 +583,24 @@ pub fn build_tcp4(
     frame
 }
 
-/// Marks an IPv4 frame from [`build_tcp4`] Congestion Experienced: the
-/// ECN field of the IP header is set to 11 (RFC 3168 section 5), and the
+/// The ECN field of an Ethernet frame's IP header (RFC 3168 section 5).
+#[must_use]
+pub const fn ecn(frame: &[u8]) -> u8 {
+    if frame[14] >> 4 == 4 {
+        frame[15] & 3
+    } else {
+        (frame[15] >> 4) & 3
+    }
+}
+
+/// Marks an Ethernet frame with an IP packet Congestion Experienced: the
+/// ECN field of the IP header is set to 11 (RFC 3168 section 5), and IPv4's
 /// header checksum written again.
 pub fn mark_ce(frame: &mut [u8]) {
+    if frame[14] >> 4 == 6 {
+        frame[15] |= 0x30;
+        return;
+    }
     let ip = &mut frame[14..34];
     ip[1] |= 0b11;
     ip[10..12].copy_from_slice(&[0, 0]);

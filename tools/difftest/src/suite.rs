@@ -137,12 +137,18 @@ const CONGESTION_RULES: [&str; 7] = [
     "idle-restart-window",
 ];
 
+/// Whether `rule` is one of congestion control's (RFC 5681 3.1, 4.1).
+#[must_use]
+pub fn congestion_rule(rule: &str) -> bool {
+    CONGESTION_RULES.contains(&rule)
+}
+
 /// `v` as it applies to a stack: a rule of congestion control broken by a
 /// build with none ([`Kind::congestion_control`]) is not applicable, a
 /// note that names the rule.
 #[must_use]
 pub fn applicable(v: Violation, congestion_control: bool) -> Violation {
-    if congestion_control || !CONGESTION_RULES.contains(&v.rule) {
+    if congestion_control || !congestion_rule(v.rule) {
         return v;
     }
     Violation {
@@ -463,6 +469,11 @@ impl Cell {
 pub struct Options {
     /// Run the Linux pairings (needs QEMU, KVM and the guest).
     pub linux: Option<VmConfig>,
+    /// Guests per pairing at once, in the part `configs`.
+    pub linux_jobs: usize,
+    /// Every combination of settings against Linux, each with every one of
+    /// Linux's own sets, and not the pairwise set (`configs`).
+    pub every_setting: bool,
     /// Run the in-process pairings.
     pub sim: bool,
     /// Only scenarios whose name contains this.

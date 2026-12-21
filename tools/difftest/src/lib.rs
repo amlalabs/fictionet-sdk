@@ -33,6 +33,8 @@ pub mod gvisor;
 #[cfg(any(feature = "lwip", feature = "freertos"))]
 pub mod library;
 pub mod link;
+pub mod linux_setup;
+pub mod long;
 #[cfg(feature = "lwip")]
 pub mod lwip;
 pub mod monitor;
@@ -41,6 +43,7 @@ pub mod nohangs;
 #[cfg(feature = "packetdrill")]
 pub mod packetdrill;
 pub mod probe;
+pub mod reassemble;
 pub mod run;
 pub mod scenarios;
 pub mod sendcases;

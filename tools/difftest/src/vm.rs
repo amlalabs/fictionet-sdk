@@ -8,6 +8,7 @@
 //! network. Optionally a second link reaches QEMU's user-mode network
 //! (its DHCP server and DNS forwarder) the same way.
 
+use std::cell::Cell;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixDatagram, UnixStream};
@@ -19,10 +20,14 @@ use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::GUEST_MAC;
 
+use crate::linux_setup::LinuxSetup;
+
 /// Where the guest's parts come from.
 #[derive(Debug, Clone)]
 pub struct VmConfig {
-    /// The kernel image (bzImage).
+    /// The kernel: an image (bzImage) with its modules in the host's
+    /// `/lib/modules`, or a folder a distribution's kernel package was
+    /// unpacked in (`boot/vmlinuz*` and `lib/modules/<release>`).
     pub kernel: PathBuf,
     /// The guest program, built for x86_64-unknown-linux-musl.
     pub guest: PathBuf,
@@ -30,6 +35,8 @@ pub struct VmConfig {
     pub dir: PathBuf,
     /// Whether to add the user-mode network link.
     pub user_net: bool,
+    /// How the guest is set up; `None`: as each run's seed draws it.
+    pub setup: Option<LinuxSetup>,
 }
 
 /// A running guest.
@@ -43,6 +50,102 @@ pub struct Vm {
     replies: Receiver<String>,
     pending: Vec<String>,
     next_id: u64,
+    kernel: PathBuf,
+    release: String,
+    traffic: Cell<Traffic>,
+    /// How the next runs' sockets and kernel are set up.
+    pub setup: LinuxSetup,
+    /// Each of the setups' kernel settings, as the kernel started and as
+    /// it is now; none where this kernel has no such setting.
+    pub(crate) sysctls: Vec<(Option<String>, Option<String>)>,
+    /// The interface's words as last set.
+    pub(crate) iface: String,
+}
+
+/// What crossed a guest's network card: that it was driven at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Traffic {
+    /// Frames and octets given to the guest.
+    pub to_guest: (u64, u64),
+    /// Frames and octets the guest sent.
+    pub from_guest: (u64, u64),
+}
+
+impl Traffic {
+    /// Adds another guest's.
+    pub const fn add(&mut self, other: Self) {
+        self.to_guest.0 += other.to_guest.0;
+        self.to_guest.1 += other.to_guest.1;
+        self.from_guest.0 += other.from_guest.0;
+        self.from_guest.1 += other.from_guest.1;
+    }
+
+    /// What crossed since `before`.
+    #[must_use]
+    pub const fn since(self, before: Self) -> Self {
+        Self {
+            to_guest: (
+                self.to_guest.0 - before.to_guest.0,
+                self.to_guest.1 - before.to_guest.1,
+            ),
+            from_guest: (
+                self.from_guest.0 - before.from_guest.0,
+                self.from_guest.1 - before.from_guest.1,
+            ),
+        }
+    }
+}
+
+/// The kernels `path` names: itself, or, for a folder of unpacked kernel
+/// packages, each of them, oldest release first.
+///
+/// # Errors
+///
+/// When `path` cannot be read, or is a folder that holds no kernel.
+pub fn kernels(path: &Path) -> io::Result<Vec<PathBuf>> {
+    if !path.is_dir() || path.join("boot").is_dir() {
+        return Ok(vec![path.to_owned()]);
+    }
+    let mut found = Vec::new();
+    for entry in fs::read_dir(path)? {
+        let folder = entry?.path();
+        if folder.join("boot").is_dir() {
+            let release = kernel_release(&kernel_image(&folder)?)?;
+            found.push((version(&release), folder));
+        }
+    }
+    if found.is_empty() {
+        return Err(io::Error::other(format!(
+            "{}: no unpacked kernel (a folder with boot/vmlinuz*)",
+            path.display()
+        )));
+    }
+    found.sort();
+    Ok(found.into_iter().map(|(_, folder)| folder).collect())
+}
+
+/// The numbers of a release, to order by: `5.10.180-0-virt` is
+/// `[5, 10, 180, 0]`.
+fn version(release: &str) -> Vec<u64> {
+    release
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|n| n.parse().ok())
+        .collect()
+}
+
+/// The image of the kernel `path` names ([`VmConfig::kernel`]).
+fn kernel_image(path: &Path) -> io::Result<PathBuf> {
+    if !path.is_dir() {
+        return Ok(path.to_owned());
+    }
+    fs::read_dir(path.join("boot"))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|file| {
+            file.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("vmlinuz"))
+        })
+        .ok_or_else(|| io::Error::other(format!("{}: no boot/vmlinuz*", path.display())))
 }
 
 /// The release string in a bzImage's header (Linux boot protocol 2.00+).
@@ -58,6 +161,23 @@ fn kernel_release(kernel: &Path) -> io::Result<String> {
     let end = text.iter().position(|b| *b == b' ' || *b == 0).unwrap_or(0);
     Ok(String::from_utf8_lossy(&text[..end]).into_owned())
 }
+
+/// The modules the guest needs, where a kernel has them as modules: the
+/// network card and the command port, IPv6, and what its setups ask for
+/// (congestion controllers, netem).
+const MODULES: [&str; 11] = [
+    "virtio_pci",
+    "virtio_console",
+    "failover",
+    "net_failover",
+    "virtio_net",
+    "ipv6",
+    "tcp_bbr",
+    "tcp_dctcp",
+    "tcp_cubic",
+    "sch_fq",
+    "sch_netem",
+];
 
 fn decompress(path: &Path) -> io::Result<Vec<u8>> {
     let name = path.to_string_lossy();
@@ -85,8 +205,13 @@ fn decompress(path: &Path) -> io::Result<Vec<u8>> {
 /// A kernel passed with `--kernel` that has no `/lib/modules/<release>` on
 /// the host (one built with `virtio_net` and its dependencies =y, such as the
 /// latest-stable guest kernel) loads no modules.
-fn module_files(release: &str, wanted: &[&str]) -> io::Result<Vec<PathBuf>> {
-    let root = PathBuf::from(format!("/lib/modules/{release}"));
+fn module_files(kernel: &Path, release: &str, wanted: &[&str]) -> io::Result<Vec<PathBuf>> {
+    let modules = if kernel.is_dir() {
+        kernel.join("lib/modules")
+    } else {
+        PathBuf::from("/lib/modules")
+    };
+    let root = modules.join(release);
     if !root.exists() {
         return Ok(Vec::new());
     }
@@ -166,7 +291,7 @@ fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
     cpio.entry("dev/console", 0o020_600, (5, 1), &[]);
     cpio.entry("init", 0o100_755, (0, 0), &fs::read(&config.guest)?);
     let mut order = String::new();
-    for path in module_files(release, &["failover", "net_failover", "virtio_net"])? {
+    for path in module_files(&config.kernel, release, &MODULES)? {
         let file = path
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
@@ -203,7 +328,7 @@ fn qemu_acceleration() -> (&'static str, &'static str) {
     }
 }
 
-fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
+fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
     let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
     let (machine, cpu) = qemu_acceleration();
@@ -227,7 +352,7 @@ fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
     .collect();
     args.extend([
         "-kernel".into(),
-        config.kernel.to_string_lossy().into_owned(),
+        image.to_string_lossy().into_owned(),
         "-initrd".into(),
         p("initramfs"),
         "-append".into(),
@@ -279,6 +404,47 @@ fn connect_retry(path: &Path, limit: Duration) -> io::Result<UnixStream> {
     }
 }
 
+/// Sends a frame to the socket at `peer`, waiting for room in its queue,
+/// so a guest behind with its frames loses none; gives whether it went.
+fn send(socket: &UnixDatagram, frame: &[u8], peer: &Path) -> bool {
+    let start = Instant::now();
+    loop {
+        match socket.send_to(frame, peer) {
+            Ok(_) => return true,
+            Err(e)
+                if e.kind() == io::ErrorKind::WouldBlock
+                    && start.elapsed() < Duration::from_secs(10) =>
+            {
+                thread::sleep(Duration::from_micros(50));
+            }
+            Err(_) => return false,
+        }
+    }
+}
+
+/// A frame from `socket`, waiting up to `wait`.
+///
+/// One that is there is taken without a wait, and a short wait is a sleep:
+/// the kernel rounds a socket's own timeout up to its tick, 1 to 4 ms,
+/// which a look for a frame must not cost.
+fn receive(socket: &UnixDatagram, wait: Duration) -> Option<Vec<u8>> {
+    const SHORT: Duration = Duration::from_micros(100);
+    let mut buffer = [0u8; 16_384];
+    let until = Instant::now() + wait;
+    loop {
+        match socket.recv(&mut buffer) {
+            Ok(n) => return Some(buffer[..n].to_vec()),
+            Err(e) if e.kind() != io::ErrorKind::WouldBlock => return None,
+            Err(_) => {}
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left <= Duration::from_micros(1) {
+            return None;
+        }
+        thread::sleep(left.min(SHORT));
+    }
+}
+
 impl Vm {
     /// Boots the guest and waits until it answers.
     ///
@@ -289,16 +455,20 @@ impl Vm {
         let dir = config.dir.clone();
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir)?;
-        let release = kernel_release(&config.kernel)?;
+        let image = kernel_image(&config.kernel)?;
+        let release = kernel_release(&image)?;
         fs::write(dir.join("initramfs"), initramfs(config, &release)?)?;
         let frames = UnixDatagram::bind(dir.join("h0"))?;
+        frames.set_nonblocking(true)?;
         let user = if config.user_net {
-            Some((UnixDatagram::bind(dir.join("h1"))?, dir.join("g1")))
+            let socket = UnixDatagram::bind(dir.join("h1"))?;
+            socket.set_nonblocking(true)?;
+            Some((socket, dir.join("g1")))
         } else {
             None
         };
         let child = Command::new("qemu-system-x86_64")
-            .args(qemu_args(config, &dir))
+            .args(qemu_args(config, &image, &dir))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create(dir.join("qemu.log"))?)
@@ -323,6 +493,12 @@ impl Vm {
             replies,
             pending: Vec::new(),
             next_id: 0,
+            kernel: config.kernel.clone(),
+            release,
+            traffic: Cell::default(),
+            setup: config.setup.clone().unwrap_or_default(),
+            sysctls: Vec::new(),
+            iface: String::new(),
         };
         vm.wait_alive()?;
         Ok(vm)
@@ -344,6 +520,24 @@ impl Vm {
         Err(io::Error::other(format!(
             "the guest never answered; console:\n{console}"
         )))
+    }
+
+    /// The kernel the guest was booted from ([`VmConfig::kernel`]).
+    #[must_use]
+    pub fn kernel(&self) -> &Path {
+        &self.kernel
+    }
+
+    /// The release of the guest's kernel.
+    #[must_use]
+    pub fn release(&self) -> &str {
+        &self.release
+    }
+
+    /// What crossed the guest's network card since it booted.
+    #[must_use]
+    pub const fn traffic(&self) -> Traffic {
+        self.traffic.get()
     }
 
     /// Sends a command; gives its id.
@@ -392,25 +586,30 @@ impl Vm {
 
     /// Sends a frame to the guest's network card.
     pub fn send_frame(&self, frame: &[u8]) {
-        let _ = self.frames.send_to(frame, &self.guest_frames);
+        if send(&self.frames, frame, &self.guest_frames) {
+            let mut t = self.traffic.get();
+            t.to_guest.0 += 1;
+            t.to_guest.1 += frame.len() as u64;
+            self.traffic.set(t);
+        }
     }
 
-    /// A frame from the guest, waiting up to `wait` (at least 1 µs).
+    /// A frame from the guest, waiting up to `wait`.
     #[must_use]
     pub fn recv_frame(&self, wait: Duration) -> Option<Vec<u8>> {
-        let mut buffer = vec![0u8; 65536];
-        let _ = self
-            .frames
-            .set_read_timeout(Some(wait.max(Duration::from_micros(1))));
-        let n = self.frames.recv(&mut buffer).ok()?;
-        buffer.truncate(n);
+        let buffer = receive(&self.frames, wait)?;
+        let n = buffer.len();
+        let mut t = self.traffic.get();
+        t.from_guest.0 += 1;
+        t.from_guest.1 += n as u64;
+        self.traffic.set(t);
         Some(buffer)
     }
 
     /// Sends a frame to the user-mode network.
     pub fn send_user_frame(&self, frame: &[u8]) {
         if let Some((socket, peer)) = &self.user {
-            let _ = socket.send_to(frame, peer);
+            let _ = send(socket, frame, peer);
         }
     }
 
@@ -418,11 +617,7 @@ impl Vm {
     #[must_use]
     pub fn recv_user_frame(&self, wait: Duration) -> Option<Vec<u8>> {
         let (socket, _) = self.user.as_ref()?;
-        let mut buffer = vec![0u8; 65536];
-        let _ = socket.set_read_timeout(Some(wait.max(Duration::from_micros(1))));
-        let n = socket.recv(&mut buffer).ok()?;
-        buffer.truncate(n);
-        Some(buffer)
+        receive(socket, wait)
     }
 
     /// Drops every frame the guest sent that nobody read.
@@ -437,5 +632,17 @@ impl Drop for Vm {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version;
+
+    #[test]
+    fn releases_order_by_number_not_by_text() {
+        assert!(version("5.10.180-0-virt") < version("5.15.208-0-virt"));
+        assert!(version("6.6.142-0-virt") < version("6.12.122-0-virt"));
+        assert!(version("6.18.68-0-virt") < version("7.3.9-0-virt"));
     }
 }

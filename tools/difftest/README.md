@@ -224,6 +224,17 @@ DNS clients are not built.
   every seed's in-process peer that stack instead of the drawn one (the
   draw depends on the features built in), so a seed's scenario can be
   replayed against each peer.
+  Against Linux, `--kernel` may name a folder of kernel packages: the seeds
+  go over all of them, and each seed sets its guest up its own way (sysctls,
+  route settings, socket options; `src/linux_setup.rs`). `--linux-setup
+  "cc=bbr sack=0"` gives that by hand, `plain` leaves the guest as it
+  starts. `--seed-list N,N,..` runs those seeds. `--plans late-reader` runs
+  peers that read late, `two-falls` a path whose MTU falls twice.
+  `--ours` ends with one line per finding per run (`EACH`), `dst-runs.tsv`
+  has a line per run (seed, pairing, frames, octets, kernel, setup, how it
+  ended), and the frames of a run against Linux with a finding are kept in
+  `frames`. A run that reaches a cap on its work ends there as the finding
+  `stopped-at-cap`.
   With the `trace` feature, Fictionet's hosts are recorded for the clause
   checker as `difftest.dst.<pairing>.seed<S>.<side>`.
 
@@ -232,6 +243,14 @@ DNS clients are not built.
   cargo run --release -p fictionet-difftest --bin difftest -- --sim-only \
     --part dst --seed 441 --seeds 1 --verbose
   ```
+
+- `long` runs two Fictionet hosts for 3 to 30 simulated minutes each seed:
+  several flows on one path, a clock that wraps, a stranger's flood. No flow
+  may stand still for 5 s (`long-silence`), and every octet is compared. A
+  silence after a host used every IPv4 Identification is
+  `long-silence-identifications`.
+- `--every-setting` makes `configs` run every combination of settings
+  against Linux, with each of Linux's own settings.
 
 ## The verdict
 

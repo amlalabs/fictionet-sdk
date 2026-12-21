@@ -67,6 +67,24 @@ impl ServiceTiming for Services {
 }
 
 impl Host {
+    /// The path MTU a Fragmentation Needed or Packet Too Big about a
+    /// datagram of UDP socket `socket` gave since this was last asked
+    /// (RFC 1122 4.1.3.3: the program is told).
+    pub fn udp_path_mtu(&mut self, socket: usize) -> Option<usize> {
+        let Socket::Udp(Some(s)) = &self.handles[socket] else {
+            return None;
+        };
+        let message = self.net.udp_mut(s).take_error().ok()??;
+        match (message.kind, message.code) {
+            (3, 4) => {
+                let [_, _, mtu @ ..] = message.rest;
+                Some(usize::from(u16::from_be_bytes(mtu)))
+            },
+            (2, 0) => usize::try_from(u32::from_be_bytes(message.rest)).ok(),
+            _ => None,
+        }
+    }
+
     fn service_dhcp_socket(&mut self) -> usize {
         let net = &mut self.net;
         let socket = net.bind_udp(68).expect("the host's network binds port 68");

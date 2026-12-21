@@ -342,7 +342,13 @@ impl Peer for LinuxPeer<'_> {
                 )
                 .ok_or("sysctl: no answer")?;
         }
-        let id = self.vm.command(&guest_command(spec, 60_000));
+        let setup = self.vm.setup.clone();
+        let unknown = setup.apply(self.vm, spec.tcp.timestamps)?;
+        if !unknown.is_empty() {
+            return Err(format!("this kernel has no {}", unknown.join(", ")));
+        }
+        let command = setup.socket(&guest_command(spec, 60_000), spec.mode, spec.role);
+        let id = self.vm.command(&command);
         self.id = Some(id);
         if let Role::Listen(_) = spec.role {
             let start = Instant::now();

@@ -256,8 +256,12 @@ pub fn run_sim(options: &Options, threads: usize) -> Vec<Cell> {
     })
 }
 
-/// Runs the settings: in-process the full product on every base scenario
-/// (both ways round with smoltcp), and against Linux the pairwise set.
+/// Runs the settings.
+///
+/// In-process the full product on every base scenario (both ways round with
+/// smoltcp), and against Linux the pairwise set, or with
+/// [`Options::every_setting`] every combination with each of Linux's own
+/// sets.
 #[must_use]
 pub fn run_all(options: &Options) -> Vec<Cell> {
     // Two link seeds per setting: the product is large already.
@@ -275,9 +279,19 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
     };
     if let Some(config) = &options.linux {
         let base = bases().into_iter().next();
-        let list: Vec<Scenario> = pairwise_settings()
+        let rows: Vec<(Setting, [(&str, &str); 3])> = if options.every_setting {
+            every_setting()
+                .into_iter()
+                .flat_map(|s| LINUX_SETS.map(|linux| (s, linux)))
+                .collect()
+        } else {
+            pairwise_settings()
+                .into_iter()
+                .zip(LINUX_SETS.into_iter().cycle())
+                .collect()
+        };
+        let list: Vec<Scenario> = rows
             .iter()
-            .zip(LINUX_SETS.iter().cycle())
             .filter_map(|(s, linux)| {
                 let mut sc = apply(base.as_ref()?, s);
                 sc.name = format!(
@@ -289,15 +303,20 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
                 Some(sc)
             })
             .collect();
-        let mut config = config.clone();
-        config.dir = config.dir.join("c");
+        let chunk = list.len().div_ceil(options.linux_jobs).max(1);
         thread::scope(|scope| {
             let handles: Vec<_> = Pairing::against_linux()
                 .into_iter()
-                .map(|pairing| {
-                    let config = &config;
-                    let list = &list;
-                    scope.spawn(move || suite::run_linux(pairing, options, config, list))
+                .flat_map(|pairing| {
+                    list.chunks(chunk).enumerate().map(move |(job, part)| {
+                        let mut config = config.clone();
+                        config.dir = config.dir.join(format!("c{job}"));
+                        let options = Options {
+                            seed: options.seed + (job * chunk) as u64,
+                            ..options.clone()
+                        };
+                        scope.spawn(move || suite::run_linux(pairing, &options, &config, part))
+                    })
                 })
                 .collect();
             for h in handles {
