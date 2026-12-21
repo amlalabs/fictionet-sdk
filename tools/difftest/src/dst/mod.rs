@@ -31,6 +31,7 @@ pub mod plan;
 pub mod world;
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,6 +40,7 @@ use std::time::Instant;
 use judge::{Class, Finding, Judged, Level, Who, judge};
 use plan::{DrawSettings, Net, Rng, Scenario, generate};
 
+use crate::monitor::Flight;
 use crate::scenarios::{peer_host, subject_host};
 use crate::suite::{Kind, Turns};
 use crate::vm::{Vm, VmConfig};
@@ -254,6 +256,7 @@ fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world:
         who,
         item: "run".into(),
         detail: format!("{stack} panicked: {message}"),
+        flight: None,
     });
     (world::Outcome::default(), judged)
 }
@@ -379,17 +382,25 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
         for f in &j.findings {
             let mut detail = format!("{}: {}", f.item, f.detail);
             // RFC 6928 (Experimental) lets the initial window be up to 10
-            // segments, Linux's default: an allowed choice for Linux.
-            if p.peer == PeerKind::Linux
-                && f.who == Who::Peer
-                && matches!(f.rule, "initial-window" | "initial-window-segments")
-                && iw10(&f.detail)
+            // segments, Linux's default, and recommends keeping it after one
+            // SYN or SYN,ACK sent again: Linux cuts it to one segment only
+            // after more than one (tcp_init_transfer). An allowed choice for
+            // a stack that starts at Linux's window, on either end.
+            let sender = match f.who {
+                Who::Peer => Some((p.peer, stack_of_peer(p.peer))),
+                Who::Subject => Some((PeerKind::Sim(p.subject), stack_name(p.subject))),
+                Who::Either => None,
+            };
+            if let Some((kind, stack)) = sender
+                && linux_initial_window(kind)
+                && f.flight
+                    .is_some_and(|flight| within_linux_window(f.rule, flight))
             {
                 found.push(Classified {
-                    stack: "linux",
+                    stack,
                     verdict: Verdict::Allowed,
                     rule: format!("{}-iw10", f.rule),
-                    rfc: "RFC 6928 2 (IW up to 10 segments; Linux's initcwnd)".into(),
+                    rfc: "RFC 6928 2 (IW up to 10 segments, kept after one SYN sent again; Linux's initcwnd)".into(),
                     level: f.level,
                     pairing: p.name(),
                     detail: format!("{}: {}", f.item, f.detail),
@@ -511,16 +522,29 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
 
 /// Whether an initial-window finding's flight was at most 10 segments of
 /// at most 1460 octets (RFC 6928's IW).
-fn iw10(detail: &str) -> bool {
-    let number = |key: &str| {
-        detail
-            .split(key)
-            .next()
-            .and_then(|head| head.split_whitespace().last())
-            .and_then(|n| n.parse::<u64>().ok())
-    };
-    number(" segments of new data").is_some_and(|n| n <= 10)
-        || number(" octets of data sent").is_some_and(|n| n <= 10 * 1460)
+/// Whether the stack starts at Linux's initial window of 10 segments and
+/// keeps it after one SYN sent again: Linux, and gVisor (`InitialCwnd` 10 in
+/// tcp/snd.go, never cut after a SYN sent again).
+const fn linux_initial_window(p: PeerKind) -> bool {
+    match p {
+        PeerKind::Linux => true,
+        #[cfg(feature = "gvisor")]
+        PeerKind::Sim(Kind::Gvisor) => true,
+        PeerKind::Sim(_) => false,
+    }
+}
+
+/// Whether an initial flight that broke `rule` is one Linux sends: at most
+/// 10 segments and 10 full-sized segments' octets (RFC 6928 2), and for the
+/// lost-SYN rule after exactly one SYN sent again (Linux cuts to one
+/// segment after more than one).
+const fn within_linux_window(rule: &str, flight: Flight) -> bool {
+    let window = flight.segments <= 10 && flight.octets <= 10 * 1460;
+    match rule.as_bytes() {
+        b"initial-window" | b"initial-window-segments" => window,
+        b"initial-window-syn-lost" => window && flight.syn_resends == 1,
+        _ => false,
+    }
 }
 
 /// A distinct finding over every seed.
@@ -579,21 +603,33 @@ impl Summary {
                 continue;
             }
             counted.push(k.clone());
-            self.distinct
-                .entry(k)
-                .and_modify(|d| {
+            // Seeds finish in any order across the worker threads: the
+            // lowest seed is the first, and the list keeps the lowest 40,
+            // so the output does not depend on which thread was faster.
+            match self.distinct.entry(k) {
+                Entry::Occupied(mut found) => {
+                    let d = found.get_mut();
                     d.seeds += 1;
-                    if d.seed_list.len() < 40 {
-                        d.seed_list.push(seed);
+                    let at = d.seed_list.partition_point(|s| *s < seed);
+                    if at < 40 {
+                        d.seed_list.insert(at, seed);
+                        d.seed_list.truncate(40);
                     }
-                })
-                .or_insert_with(|| Distinct {
-                    first: c,
-                    seed,
-                    seeds: 1,
-                    seed_list: vec![seed],
-                    shrunk: None,
-                });
+                    if seed < d.seed {
+                        d.seed = seed;
+                        d.first = c;
+                    }
+                }
+                Entry::Vacant(new) => {
+                    new.insert(Distinct {
+                        first: c,
+                        seed,
+                        seeds: 1,
+                        seed_list: vec![seed],
+                        shrunk: None,
+                    });
+                }
+            }
         }
     }
 }

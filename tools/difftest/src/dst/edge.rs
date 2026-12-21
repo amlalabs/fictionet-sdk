@@ -105,7 +105,7 @@ struct ConnEdge {
     /// When the peer first sent, and every `TSval` it sent stepped
     /// forward (it may resend a segment with an older one after the step).
     peer_first_at: Option<i64>,
-    jumped: std::collections::HashSet<u32>,
+    jumped: std::collections::BTreeSet<u32>,
     /// When the peer's first RST went.
     rst_first_at: Option<i64>,
     /// The sequence numbers already carried as overlapping fragments.
@@ -368,7 +368,7 @@ impl Edge {
                     shrink_from: None,
                     subject_max: None,
                     peer_first_at: None,
-                    jumped: std::collections::HashSet::new(),
+                    jumped: std::collections::BTreeSet::new(),
                     rst_first_at: None,
                     overlapped: Vec::new(),
                     lose: c.extra.lose,

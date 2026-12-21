@@ -225,12 +225,12 @@ fn cell(case: &Case, pairing: Pairing, got: Result<String, String>, expected: &s
     let mut problems = Vec::new();
     let mut notes = Vec::new();
     match got {
-        Ok(reads) if reads == expected => notes.push(Violation {
-            rule: "read-after-end",
-            sender: Direction::Out,
-            time_us: 0,
-            detail: format!("the four reads gave {reads}"),
-        }),
+        Ok(reads) if reads == expected => notes.push(Violation::new(
+            "read-after-end",
+            Direction::Out,
+            0,
+            format!("the four reads gave {reads}"),
+        )),
         Ok(reads) => problems.push(format!("the four reads gave {reads}, not {expected}")),
         Err(e) => problems.push(e),
     }

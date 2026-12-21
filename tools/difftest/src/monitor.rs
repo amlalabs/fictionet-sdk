@@ -5,7 +5,7 @@
 //! run's log after the run: frames as each side sent them, and as the link
 //! delivered them to the other side.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use crate::link::Direction;
@@ -26,6 +26,18 @@ pub struct Event {
     pub dropped: bool,
 }
 
+/// What a sender sent before its first acknowledgment: the initial-window
+/// rules' numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flight {
+    /// Segments of new data.
+    pub segments: u64,
+    /// Octets of new data.
+    pub octets: u64,
+    /// How many times the sender sent its SYN or SYN,ACK again.
+    pub syn_resends: u32,
+}
+
 /// A rule a frame broke.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
@@ -37,9 +49,23 @@ pub struct Violation {
     pub time_us: i64,
     /// What happened.
     pub detail: String,
+    /// For the initial-window rules: the sender's initial flight.
+    pub flight: Option<Flight>,
 }
 
 impl Violation {
+    /// A violation with no initial-window numbers.
+    #[must_use]
+    pub const fn new(rule: &'static str, sender: Direction, time_us: i64, detail: String) -> Self {
+        Self {
+            rule,
+            sender,
+            time_us,
+            detail,
+            flight: None,
+        }
+    }
+
     /// Whether the rule is an RFC requirement (else a divergence worth a
     /// look, as a FIN held back for a retransmission timeout).
     #[must_use]
@@ -146,7 +172,7 @@ struct Side {
     last_tsval: Option<u32>,
     reset: bool,
     /// The earliest delivery of each timestamp value from the peer.
-    heard_tsvals: HashMap<u32, i64>,
+    heard_tsvals: BTreeMap<u32, i64>,
     /// The timestamp this side last echoed, with its earliest delivery time.
     echoed_timestamp: Option<(u32, i64)>,
     /// A window update may have refreshed TS.Recent before the receiver echoed it.
@@ -166,7 +192,7 @@ struct Side {
     own_right_edge: Option<u32>,
     /// Sends of each starting sequence number: times, and the
     /// [`Side::generation`] each went in.
-    sends: HashMap<u32, Vec<(i64, u32)>>,
+    sends: BTreeMap<u32, Vec<(i64, u32)>>,
     /// The send window as RFC 9293 section 3.10.7.4 keeps it from the
     /// segments delivered to this side: SND.WL1, SND.WL2 and the right
     /// edge SND.UNA + SND.WND of the segment that last set it.
@@ -190,7 +216,7 @@ struct Side {
     loss_segments: Vec<(u32, u64)>,
     /// Each starting sequence number's first send: the segments delivered
     /// to this side by then, and the segment's end.
-    first_sent: HashMap<u32, (u64, u32)>,
+    first_sent: BTreeMap<u32, (u64, u32)>,
     /// Whether nothing this side sent has been acknowledged yet.
     initial_open: bool,
     /// The least SMSS a Packet Too Big delivered to this side during its
@@ -201,8 +227,9 @@ struct Side {
     /// it went and where its last segment ended. A resend split over
     /// segments at one instant (a lowered MSS) is one resend.
     first_resend: Option<(i64, u32)>,
-    /// Whether this side retried its SYN or SYN,ACK without a new request.
-    syn_resent: bool,
+    /// How many times this side sent its SYN or SYN,ACK again without a
+    /// new request.
+    syn_resends: u32,
     /// The ACK number that answers the latest delivered SYN without ACK.
     syn_reply_ack: Option<u32>,
     /// How many SYNs delivered with that ACK are still unanswered.
@@ -299,7 +326,7 @@ pub struct SendWindow {
 /// The rules' state over a run.
 #[derive(Default)]
 pub struct Monitor {
-    sides: HashMap<Key, Side>,
+    sides: BTreeMap<Key, Side>,
     /// The link address each side sends from: the stack under test's
     /// (`Out`) and the peer's (`In`), from the first frame each sent.
     macs: [Option<[u8; 6]>; 2],
@@ -506,6 +533,17 @@ fn scaled(both: bool, shift: Option<u8>, window: u16) -> u32 {
 
 impl Monitor {
     fn flag(&mut self, rule: &'static str, sender: Direction, time_us: i64, detail: String) {
+        self.flag_flight(rule, sender, time_us, detail, None);
+    }
+
+    fn flag_flight(
+        &mut self,
+        rule: &'static str,
+        sender: Direction,
+        time_us: i64,
+        detail: String,
+        flight: Option<Flight>,
+    ) {
         if self
             .violations
             .iter()
@@ -518,6 +556,7 @@ impl Monitor {
                 sender,
                 time_us,
                 detail,
+                flight,
             });
         }
     }
@@ -915,6 +954,11 @@ impl Monitor {
             // SMSS, RFC 5681 3.1). Fan-out 2026-11-30, 13820285: 229, 42
             // and 1460 octets at SMSS 1460, a Packet Too Big of 1000, then
             // a fourth segment of 960.
+            let flight = Flight {
+                segments: side.initial_flight.iter().filter(|f| !f.3).count() as u64,
+                octets: side.initial_flight.iter().map(|f| f.1).sum(),
+                syn_resends: side.syn_resends,
+            };
             let max_segments = iw_segments(lo).max(side.initial_ptb_smss.map_or(0, iw_segments));
             let max_octets = initial_window_max(lo, hi);
             let mut octets = 0;
@@ -937,12 +981,12 @@ impl Monitor {
                 }
             }
             if let Some((at, count)) = over_segments {
-                found.push((who, key.1, at, "initial-window-segments", format!(
+                found.push((who, key.1, at, flight, "initial-window-segments", format!(
                     "{count} segments of new data sent before any was acknowledged, for an {smss}: over the {max_segments} RFC 5681 3.1 allows (\"MUST NOT be more than {max_segments} segments\")"
                 )));
             }
             if let Some((at, octets)) = over_octets {
-                found.push((who, key.1, at, "initial-window", format!(
+                found.push((who, key.1, at, flight, "initial-window", format!(
                     "{octets} octets of data sent before any was acknowledged, for an {smss}: over IW = {max_octets} (RFC 5681 3.1 MUST: 2, 3 or 4 SMSS by SMSS)"
                 )));
             }
@@ -951,16 +995,17 @@ impl Monitor {
             // transmitted SYN MUST be one segment consisting of at most
             // SMSS bytes." A side that sent its SYN again took the first
             // as lost; the segment's size is the "mss" rule's.
-            if side.syn_resent
+            if side.syn_resends > 0
                 && let Some((at, ..)) = side
                     .initial_flight
                     .iter()
                     .skip(1)
                     .find(|(_, _, dupacks, from_first)| *dupacks == 0 && !from_first)
             {
-                found.push((who, key.1, *at, "initial-window-syn-lost", format!(
-                    "{} segments of new data sent before any was acknowledged, after this side retried its handshake: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
-                    side.initial_flight.iter().filter(|f| !f.3).count()
+                found.push((who, key.1, *at, flight, "initial-window-syn-lost", format!(
+                    "{} segments of new data sent before any was acknowledged, after this side retried its handshake (SYN resends: {}): over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
+                    side.initial_flight.iter().filter(|f| !f.3).count(),
+                    side.syn_resends
                 )));
             }
             if !exact
@@ -968,7 +1013,7 @@ impl Monitor {
                 && over_octets.is_none()
                 && let Some((at, count, octets)) = over_peer
             {
-                found.push((who, key.1, at, "initial-window-unknown-smss", format!(
+                found.push((who, key.1, at, flight, "initial-window-unknown-smss", format!(
                     "{count} segments, {octets} octets sent before any was acknowledged: within RFC 5681 3.1 for some {smss}, over it if SMSS were the peer's MSS {hi} ({} segments, IW {}); the sender's SMSS is not known",
                     iw_segments(hi),
                     initial_window(hi)
@@ -976,8 +1021,14 @@ impl Monitor {
             }
         }
         found.sort_by_key(|f| f.2);
-        for (who, port, at, rule, detail) in found {
-            self.flag(rule, who, at, format!("port {port}: {detail}"));
+        for (who, port, at, flight, rule, detail) in found {
+            self.flag_flight(
+                rule,
+                who,
+                at,
+                format!("port {port}: {detail}"),
+                Some(flight),
+            );
         }
     }
 
@@ -1022,7 +1073,7 @@ impl Monitor {
             side.ooo.clear();
             side.last_ack = None;
         }
-        side.syn_resent |= resent;
+        side.syn_resends += u32::from(resent);
         side.syn_flags = t.flags & flag::ACK;
         side.syn = Some(t.options.clone());
         if side.syn_tsval.is_none() {
@@ -1981,9 +2032,9 @@ mod tests {
         monitor.delivered(0, &ip, &syn);
         monitor.sent_syn(server, &syn_ack);
         monitor.sent_syn(server, &syn_ack);
-        assert!(!monitor.sides[&server].syn_resent);
+        assert_eq!(monitor.sides[&server].syn_resends, 0);
         monitor.sent_syn(server, &syn_ack);
-        assert!(monitor.sides[&server].syn_resent);
+        assert_eq!(monitor.sides[&server].syn_resends, 1);
     }
 
     #[test]
@@ -2003,10 +2054,10 @@ mod tests {
         monitor.sent_syn(server, &syn_ack);
         monitor.delivered(100, &ip, &syn);
         monitor.sent_syn(server, &syn_ack);
-        assert!(!monitor.sides[&server].syn_resent);
+        assert_eq!(monitor.sides[&server].syn_resends, 0);
 
         monitor.sent_syn(server, &syn_ack);
-        assert!(monitor.sides[&server].syn_resent);
+        assert_eq!(monitor.sides[&server].syn_resends, 1);
     }
 
     /// A Fragmentation Needed for `t` sent by `ip.src`, naming `mtu`.

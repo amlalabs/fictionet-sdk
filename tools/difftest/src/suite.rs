@@ -560,22 +560,17 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
         .map(|v| applicable(v.clone(), subject_cc))
         .collect();
     if outcome.timed_out && outcome.still_moving {
-        violations.push(Violation {
-            rule: "slow",
-            sender: Direction::Out,
-            time_us: outcome.elapsed_us,
-            detail: format!("the limit of {} s came while data still moved: slow, not hung (read and sent {:?})", outcome.elapsed_us / 1_000_000, outcome.last_progress),
-        });
+        violations.push(Violation::new("slow", Direction::Out, outcome.elapsed_us, format!("the limit of {} s came while data still moved: slow, not hung (read and sent {:?})", outcome.elapsed_us / 1_000_000, outcome.last_progress)));
     }
     for (seq, times) in &outcome.flat_backoff {
-        violations.push(Violation {
-            rule: "backoff",
-            sender: Direction::Out,
-            time_us: times[0],
-            detail: format!(
+        violations.push(Violation::new(
+            "backoff",
+            Direction::Out,
+            times[0],
+            format!(
                 "retransmissions of {seq} at {times:?} us: the gaps did not double (RFC 6298 5.5)"
             ),
-        });
+        ));
     }
     let peer_cc = pairing.peer().congestion_control();
     let peer_violations: Vec<Violation> = outcome

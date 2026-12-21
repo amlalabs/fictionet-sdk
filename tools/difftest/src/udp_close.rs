@@ -420,12 +420,12 @@ fn run(case: &Case, subject: &mut dyn Subject) -> Run {
     let _ = r.collect(subject, case, 200);
     match subject.told() {
         Ok(told) => {
-            r.notes.push(Violation {
-                rule: "told",
-                sender: Direction::Out,
-                time_us: 0,
-                detail: format!("the port's new socket was given error {}", told.error),
-            });
+            r.notes.push(Violation::new(
+                "told",
+                Direction::Out,
+                0,
+                format!("the port's new socket was given error {}", told.error),
+            ));
             r.check(
                 told.datagrams == 1,
                 "the new socket did not get the arrival",

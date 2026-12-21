@@ -3371,21 +3371,15 @@ fn cell(
         .map(|v| crate::suite::applicable(v.clone(), subject_cc))
         .collect();
     for (seq, times) in monitor.flat_backoff(IpAddr::from(GUEST_V4)) {
-        violations.push(Violation {
-            rule: "backoff",
-            sender: Direction::Out,
-            time_us: times[0],
-            detail: format!(
+        violations.push(Violation::new("backoff", Direction::Out, times[0], format!(
                 "resends of {seq} at {times:?} us: the gaps did not grow (RFC 6298 5.5 for the retransmission timer; RFC 9293 3.8.6.1 SHLD-30 for zero-window probes)"
-            ),
-        });
+            )));
     }
-    violations.extend(notes.into_iter().map(|(rule, detail)| Violation {
-        rule,
-        sender: Direction::Out,
-        time_us: 0,
-        detail,
-    }));
+    violations.extend(
+        notes
+            .into_iter()
+            .map(|(rule, detail)| Violation::new(rule, Direction::Out, 0, detail)),
+    );
     let peer_violations: Vec<Violation> = monitor
         .violations
         .iter()

@@ -647,14 +647,9 @@ fn stalled(
         return;
     };
     let (una, last_sent) = (window.una, window.last_sent_us);
-    monitor.violations.push(Violation {
-        rule: "zero-window-stall",
-        sender: who,
-        time_us: last_sent.unwrap_or(0),
-        detail: format!(
+    monitor.violations.push(Violation::new("zero-window-stall", who, last_sent.unwrap_or(0), format!(
             "stalled: RFC 9293 MUST-36 (3.8.6.1): holds {queued} queued octets with a zero send window at SND.UNA {una}, sent nothing after {:.3} s and has no timer armed at {:.3} s (poll_at none), so it never probes the window",
             last_sent.unwrap_or(0) as f64 / 1e6,
             end as f64 / 1e6
-        ),
-    });
+        )));
 }

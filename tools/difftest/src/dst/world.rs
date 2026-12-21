@@ -6,7 +6,7 @@
 //! errors and crafted UDP datagrams injected on time. Every application of
 //! the stack under test runs its script; the peer's run their modes.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
@@ -383,8 +383,8 @@ pub trait Peer {
 pub struct SimPeer {
     stack: Box<dyn Stack>,
     apps: Vec<Option<App>>,
-    udp: HashMap<usize, usize>,
-    got: HashMap<usize, Vec<Vec<u8>>>,
+    udp: BTreeMap<usize, usize>,
+    got: BTreeMap<usize, Vec<Vec<u8>>>,
 }
 
 impl SimPeer {
@@ -394,8 +394,8 @@ impl SimPeer {
         Self {
             stack,
             apps: Vec::new(),
-            udp: HashMap::new(),
-            got: HashMap::new(),
+            udp: BTreeMap::new(),
+            got: BTreeMap::new(),
         }
     }
 }
@@ -511,8 +511,8 @@ pub struct LinuxPeer<'a> {
     vm: &'a mut Vm,
     ids: Vec<Option<u64>>,
     reports: Vec<Option<Report>>,
-    udp_ids: HashMap<usize, u64>,
-    udp_reports: HashMap<usize, Report>,
+    udp_ids: BTreeMap<usize, u64>,
+    udp_reports: BTreeMap<usize, Report>,
     inbox: Vec<Vec<u8>>,
     timeout_ms: u64,
 }
@@ -525,8 +525,8 @@ impl<'a> LinuxPeer<'a> {
             vm,
             ids: Vec::new(),
             reports: Vec::new(),
-            udp_ids: HashMap::new(),
-            udp_reports: HashMap::new(),
+            udp_ids: BTreeMap::new(),
+            udp_reports: BTreeMap::new(),
             inbox: Vec::new(),
             timeout_ms: 10_000,
         }
@@ -1571,7 +1571,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         return out;
     }
     // The UDP sockets of the stack under test that take inbound datagrams.
-    let mut subject_udp: HashMap<usize, usize> = HashMap::new();
+    let mut subject_udp: BTreeMap<usize, usize> = BTreeMap::new();
     let mut udp_started = vec![false; scenario.udp.len()];
     let mut peer_started: Vec<bool> = scenario
         .conns
@@ -2320,9 +2320,9 @@ fn flood_syn(
 )]
 pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
     let mut found = Vec::new();
-    let mut isn: HashMap<(u16, u16), u32> = HashMap::new();
-    let mut offered: HashMap<(u16, u16), Vec<u32>> = HashMap::new();
-    let mut sent_end: HashMap<(u16, u16), u32> = HashMap::new();
+    let mut isn: BTreeMap<(u16, u16), u32> = BTreeMap::new();
+    let mut offered: BTreeMap<(u16, u16), Vec<u32>> = BTreeMap::new();
+    let mut sent_end: BTreeMap<(u16, u16), u32> = BTreeMap::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
@@ -2382,16 +2382,11 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
             continue;
         }
         if let Some(at) = mismatch(seed, offset, &t.payload) {
-            found.push(Violation {
-                rule: "stream-octets",
-                sender: e.direction,
-                time_us: e.time_us,
-                detail: format!(
+            found.push(Violation::new("stream-octets", e.direction, e.time_us, format!(
                     "octet {} of the stream sent on port {} is not the one the application wrote (RFC 9293 3.4: each octet has one sequence number)",
                     offset + at as u64,
                     t.sport
-                ),
-            });
+                )));
             break;
         }
     }

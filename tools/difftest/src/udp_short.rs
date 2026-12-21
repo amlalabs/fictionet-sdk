@@ -104,16 +104,16 @@ fn cell(name: &str, pairing: Pairing, got: Result<Reads, String>, expected: Read
     let mut problems = Vec::new();
     let mut notes = Vec::new();
     match got {
-        Ok(reads) if reads == expected => notes.push(Violation {
-            rule: "short-buffer",
-            sender: Direction::Out,
-            time_us: 0,
-            detail: format!(
+        Ok(reads) if reads == expected => notes.push(Violation::new(
+            "short-buffer",
+            Direction::Out,
+            0,
+            format!(
                 "the reads gave {} and {} octets; Linux loses what did not fit, Fictionet \
                  refuses the read and keeps the datagram",
                 reads.0, reads.1
             ),
-        }),
+        )),
         Ok(reads) => problems.push(format!("the reads gave {reads:?}, not {expected:?}")),
         Err(e) => problems.push(e),
     }

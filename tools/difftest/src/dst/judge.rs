@@ -12,6 +12,7 @@ use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, To, Udp, UdpItem};
 use super::world::{Outcome, SubjectSide, stream_rule, udp_fragment_id, udp_port};
 use crate::app::Mode;
 use crate::link::Direction;
+use crate::monitor::Flight;
 use crate::stack::{AckDelay, TcpSetting, TcpState};
 use crate::wire::{self, Packet, Tcp, Transport, flag};
 
@@ -51,6 +52,8 @@ pub struct Finding {
     pub item: String,
     /// What happened.
     pub detail: String,
+    /// For the initial-window rules: the sender's initial flight.
+    pub flight: Option<Flight>,
 }
 
 /// How a connection ended, as the differential compares it.
@@ -94,6 +97,7 @@ const fn finding(
         who,
         item,
         detail,
+        flight: None,
     }
 }
 
@@ -1577,8 +1581,8 @@ fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
     let mut flagged = [[false; 2]; 2];
     // Per (sender_is_in, sport, dport): (SND.UNA, SND.NXT) as seen by that
     // sender, used for the RFC 5927 4.1 in-window sequence check on quoted ICMP errors.
-    let mut flight: std::collections::HashMap<(bool, u16, u16), FlightWindow> =
-        std::collections::HashMap::new();
+    let mut flight: std::collections::BTreeMap<(bool, u16, u16), FlightWindow> =
+        std::collections::BTreeMap::new();
     for e in &out.events {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
@@ -1756,8 +1760,8 @@ fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
 /// it "discouraged, but may be used if the receiver runs out of buffer
 /// space". Gives the senders that did.
 fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
-    let mut blocks: std::collections::HashMap<(u16, u16), Vec<(u32, u32)>> =
-        std::collections::HashMap::new();
+    let mut blocks: std::collections::BTreeMap<(u16, u16), Vec<(u32, u32)>> =
+        std::collections::BTreeMap::new();
     let mut found = Vec::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
@@ -2457,23 +2461,26 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
             continue;
         }
         if v.must() {
-            j.findings.push(finding(
-                v.rule,
-                "monitor.rs (the rule's RFC is in its text)",
-                // RFC 9293 3.8.6 SHLD-15: a SHOULD.
-                if v.rule == "window-now" {
-                    Level::Should
-                } else {
-                    Level::Must
-                },
-                if v.sender == Direction::Out {
-                    Who::Subject
-                } else {
-                    Who::Peer
-                },
-                "wire".into(),
-                format!("at {} us: {}", v.time_us, v.detail),
-            ));
+            j.findings.push(Finding {
+                flight: v.flight,
+                ..finding(
+                    v.rule,
+                    "monitor.rs (the rule's RFC is in its text)",
+                    // RFC 9293 3.8.6 SHLD-15: a SHOULD.
+                    if v.rule == "window-now" {
+                        Level::Should
+                    } else {
+                        Level::Must
+                    },
+                    if v.sender == Direction::Out {
+                        Who::Subject
+                    } else {
+                        Who::Peer
+                    },
+                    "wire".into(),
+                    format!("at {} us: {}", v.time_us, v.detail),
+                )
+            });
         } else {
             j.notes.push(v.rule);
         }
