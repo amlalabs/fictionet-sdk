@@ -92,7 +92,7 @@ theorem filter_head {α : Type} (P : α → Bool) :
     · rw [List.filter_cons_of_neg hx] at e
       obtain ⟨pre, post, hres⟩ := filter_head P xs h rest e
       obtain rfl := hres.split
-      refine ⟨x :: pre, post, { split := rfl, before := ?_, head := hres.head, after := hres.after }⟩
+      refine ⟨x :: pre, post, { hres with split := rfl, before := ?_ }⟩
       intro y hy
       rcases List.mem_cons.1 hy with rfl | hy
       · simpa using hx
@@ -254,7 +254,6 @@ theorem receive_sim
     have h0 := hg hd s0 hn hro
     obtain ⟨es, met, pay, hrq⟩ := h0.rx
     have hv := hrq.view
-    have hcap := hrq.cap
     have hdg := hrq.datagrams
     have hes0 := hrq.unbound
     have hheld := hrq.held
@@ -355,14 +354,12 @@ theorem receive_sim
           rw [hs.ports p]
           constructor
           · rintro ⟨j, sj, hbj, rfl⟩
-            have hj := hbj.lt
             have hsj := hbj.row
-            have hpj := hbj.bound
             by_cases e : j = hd
             · subst e
               rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
               exact ⟨j, s1, { lt := hn, row := (by rw [hrow']; simp), bound := hp0 }, rfl⟩
-            · exact ⟨j, sj, { lt := hj, row := (by rw [hrow', ite_eq_right e]; exact hsj), bound := hpj }, rfl⟩
+            · exact ⟨j, sj, { hbj with row := (by rw [hrow', ite_eq_right e]; exact hsj) }, rfl⟩
           · rintro ⟨j, sj, hbj, rfl⟩
             have hj := hbj.lt
             have hsj := hbj.row
@@ -372,7 +369,7 @@ theorem receive_sim
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
               exact ⟨j, s0, { lt := hn, row := hro, bound := hp0 }, rfl⟩
             · rw [ite_eq_right e] at hsj
-              exact ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩
+              exact ⟨j, sj, { hbj with row := hsj }, rfl⟩
         case apart =>
           intro i j si sj hi hj hsi hsj hpi hpj hij
           rw [hrow'] at hsi hsj
@@ -399,23 +396,19 @@ theorem receive_sim
               hrow'] at hsj
             by_cases e : j = hd
             · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
-              refine { handle := (by rw [hup]; exact h0.handle),
-                       rx := ⟨rest, met, pay, { view := hv', cap := hcap, datagrams := (fun m' hm' => hdg m' (List.mem_cons_of_mem _ hm')), unbound := (fun h => absurd h hp0), held := (fun _ => ?_) }⟩,
-                       tx := h0.tx }
+              refine { h0 with
+                       handle := (by rw [hup]; exact h0.handle),
+                       rx := ⟨rest, met, pay, { hrq with view := hv', datagrams := (fun m' hm' => hdg m' (List.mem_cons_of_mem _ hm')), unbound := (fun h => absurd h hp0), held := (fun _ => ?_) }⟩ }
               show (pre ++ post).filter (fun h => decide (h.port = portOfSock s0)) =
                 rest.map (heldOfEntry s0 pay.val)
               rw [List.filter_append, List.filter_eq_nil_iff.2 (fun x hx => by
                 simp [hpre x hx]), List.nil_append, hpost]
             · rw [ite_eq_right e] at hsj
               have hr := hg j sj hj hsj
-              refine { handle := (by rw [hup]; exact hr.handle), rx := ?_, tx := hr.tx }
+              refine { hr with handle := (by rw [hup]; exact hr.handle), rx := ?_ }
               obtain ⟨es', met', pay', hrq''⟩ := hr.rx
-              have hv'' := hrq''.view
-              have hcap' := hrq''.cap
-              have hdg' := hrq''.datagrams
-              have hes0' := hrq''.unbound
               have hheld' := hrq''.held
-              refine ⟨es', met', pay', { view := hv'', cap := hcap', datagrams := hdg', unbound := hes0', held := (fun hpj => ?_) }⟩
+              refine ⟨es', met', pay', { hrq'' with held := (fun hpj => ?_) }⟩
               show (pre ++ post).filter (fun h => decide (h.port = portOfSock sj)) = _
               have h1 := hheld' hpj
               rw [hheldSplit, List.filter_append, List.filter_cons_of_neg (by

@@ -114,11 +114,9 @@ theorem sim_bind_free
         refine { handle := (by rw [hupF, hs1p]; simp [h0, hp1]), rx := ?_, tx := h1tx _ h0'.tx }
         obtain ⟨es, met, pay, hrq⟩ := h0'.rx
         have hv := hrq.view
-        have hcap := hrq.cap
-        have hdg := hrq.datagrams
         have hes0 := hrq.unbound
         rw [← h1rx] at hv
-        refine ⟨es, met, pay, { view := hv, cap := hcap, datagrams := hdg, unbound := (fun e => absurd e (by rw [hs1p]; exact h0)), held := (fun _ => ?_) }⟩
+        refine ⟨es, met, pay, { hrq with view := hv, unbound := (fun e => absurd e (by rw [hs1p]; exact h0)), held := (fun _ => ?_) }⟩
         rw [hes0 hp0, List.map_nil]
         show q.host.held.filter (fun h => decide (h.port = portOfSock s1)) = []
         rw [List.filter_eq_nil_iff]
@@ -153,7 +151,7 @@ theorem sim_bind_free
         have hj := hbj.lt
         have hsj := hbj.row
         have hpj := hbj.bound
-        refine ⟨j, sj, { lt := hj, row := ?_, bound := hpj }, rfl⟩
+        refine ⟨j, sj, { hbj with row := ?_ }, rfl⟩
         rw [hrow', ite_eq_right (hold j hj sj hsj hpj)]; exact hsj
     · rintro ⟨j, sj, hbj, rfl⟩
       have hj := hbj.lt
@@ -164,7 +162,7 @@ theorem sim_bind_free
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; exact Or.inl hp1
       · rw [ite_eq_right e] at hsj
-        exact Or.inr ((hs.ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩)
+        exact Or.inr ((hs.ports _).2 ⟨j, sj, { hbj with row := hsj }, rfl⟩)
   case nodup => exact List.nodup_cons.2 ⟨hnotin, hs.nodup⟩
   case apart =>
     intro i j si sj hi hj hsi hsj hpi hpj hij
@@ -203,21 +201,17 @@ theorem sim_bind_free
         have hj := hbat'.lt
         have hsj := hbat'.row
         have hpj := hbat'.bound
-        have hb := hbat'.acquiring
-        have hc := hbat'.boot
-        refine ⟨j, sj, { lt := hj, row := ?_, bound := hpj, acquiring := hb, boot := hc }, rfl⟩
+        refine ⟨j, sj, { hbat' with row := ?_ }, rfl⟩
         rw [hrow', ite_eq_right (hold j hj sj hsj hpj)]; exact hsj
       · rintro ⟨j, sj, hbat, rfl⟩
         have hj := hbat.lt
         have hsj := hbat.row
-        have hpj := hbat.bound
         have hb := hbat.acquiring
-        have hc := hbat.boot
         rw [hrow'] at hsj
         by_cases e : j = F
         · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
           subst hsj; rw [h1b] at hb; cases hb
-        · rw [ite_eq_right e] at hsj; exact ⟨j, sj, { lt := hj, row := hsj, bound := hpj, acquiring := hb, boot := hc }, rfl⟩
+        · rw [ite_eq_right e] at hsj; exact ⟨j, sj, { hbat with row := hsj, acquiring := hb }, rfl⟩
     · rw [hrow'] at hsj
       by_cases e : j = F
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj

@@ -117,9 +117,8 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
 
 /-- Whether IP took a datagram only for the host's address acquisition. -/
 theorem acquiring_false {x : fictionet_interface_datagrams.Specific} (h : x ≠ .Acquiring) :
-    acquiring x = ok false := by
-  rw [UdpEffect.acquiring_eq]
-  cases x <;> first | rfl | exact absurd rfl h
+    acquiring x = ok false :=
+  UdpEffect.acquiring_ne h
 
 /-- A header read from a prefix of at least eight octets is the header of
 the whole. -/

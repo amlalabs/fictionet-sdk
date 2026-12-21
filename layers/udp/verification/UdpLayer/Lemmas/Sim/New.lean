@@ -190,11 +190,9 @@ theorem new_loop_spec
       obtain ⟨rows', hnl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
       have hloop := hnl'.loop
-      have hcnt' := hnl'.row_count
-      have hslots' := hnl'.slots
       have hpre := hnl'.before
       have hpost := hnl'.after
-      refine ⟨rows', { loop := (by rw [Udp.new_loop]; simp [hlt, hrm, hback, hat1, hloop]), row_count := hcnt', slots := hslots', before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
+      refine ⟨rows', { hnl' with loop := (by rw [Udp.new_loop]; simp [hlt, hrm, hback, hat1, hloop]), before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
       by_cases e : i = at'
       · subst e
         exact ⟨fun _ => (hpre i (by omega)).trans hro, fun sock hs => by rw [hro] at hs; simp at hs⟩
@@ -212,11 +210,10 @@ theorem new_loop_spec
       obtain ⟨rows', hnl⟩ :=
         ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
       have hloop := hnl.loop
-      have hcnt' := hnl.row_count
       have hslots' := hnl.slots
       have hpre := hnl.before
       have hpost := hnl.after
-      refine ⟨rows', { loop := ?_, row_count := hcnt', slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
+      refine ⟨rows', { hnl with loop := ?_, slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
       · rw [Udp.new_loop]
         simp [hlt, hrm, hclose, UdpQueue.clear_eq, hat1]
         exact hloop

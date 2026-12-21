@@ -131,7 +131,6 @@ theorem prepare_sim
       obtain ⟨g, hg, hgn, hperm⟩ := hsim0.rows
       obtain ⟨es, met, pay, htq⟩ := (hg at' sock hatn hsock).tx
       have hv := htq.view
-      have hcap := htq.cap
       have hfa := htq.sends
       cases es with
       | nil =>
@@ -189,7 +188,7 @@ theorem prepare_sim
                     { s0 with chosen := core.num.Usize.MAX } at' = ok (some m) := hfirst
                 have hb' : Udp.sendable_unspecified mem { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                  { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
+                  { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { htq with view := hv', sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
                 obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at'
                 have hr2 := hrowAt.row
                 have hrm2 := hrowAt.row_mut
@@ -317,7 +316,7 @@ theorem prepare_sim
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m = ok false :=
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-                { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
+                { sock with tx := q', wait_v6 := .None } ⟨rest, met, pay, { htq with view := hv', sends := hrestfa }⟩ mem.AddressListInst s0.addresses hA0 s0.source4 s0.source6 hs4 hs6
               obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q', wait_v6 := .None })) at'
               have hr2 := hrowAt.row
               have hrm2 := hrowAt.row_mut

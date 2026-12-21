@@ -119,18 +119,13 @@ theorem queue_anywhere_loop_spec
         ih at1 t (by omega) (by omega) hcnt
           (fun i s hi1 hi2 hs => hviews i s (by omega) hi2 hs)
       have hloop := hqa'.loop
-      have hcnt' := hqa'.row_count
       have hbm := hqa'.queued
-      refine ⟨t', b, { loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hat1, hback, hloop]), row_count := hcnt', queued := ?_ }⟩
+      refine ⟨t', b, { hqa' with loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hat1, hback, hloop]), queued := ?_ }⟩
       cases b with
       | true =>
         obtain ⟨j', s0', q', hqat'⟩ := hbm
         have hj'1 := hqat'.ge
-        have hj'2 := hqat'.lt
-        have hj'r := hqat'.row
-        have hj'p := hqat'.push
-        have hrows' := hqat'.rows
-        exact ⟨j', s0', q', { ge := (by omega), lt := hj'2, row := hj'r, push := hj'p, rows := hrows' }⟩
+        exact ⟨j', s0', q', { hqat' with ge := (by omega) }⟩
       | false =>
         obtain ⟨hsame', hfull'⟩ := hbm
         refine ⟨hsame', fun i s hi1 hi2 hs => ?_⟩
@@ -154,18 +149,15 @@ theorem queue_anywhere_loop_spec
           ih at1 (back (some s0)) (by omega) (by omega) (by rw [hcnt1, hcnt])
             (fun i s hi1 hi2 hs => by rw [hsame] at hs; exact hviews i s (by omega) hi2 hs)
         have hloop := hqa.loop
-        have hcnt' := hqa.row_count
         have hbm := hqa.queued
-        refine ⟨t', b', { loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush, hat1, hloop]), row_count := hcnt', queued := ?_ }⟩
+        refine ⟨t', b', { hqa with loop := (by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush, hat1, hloop]), queued := ?_ }⟩
         cases b' with
         | true =>
           obtain ⟨j', s0', q'', hqat⟩ := hbm
           have hj'1 := hqat.ge
-          have hj'2 := hqat.lt
           have hj'r := hqat.row
-          have hj'p := hqat.push
           have hrows' := hqat.rows
-          exact ⟨j', s0', q'', { ge := (by omega), lt := hj'2, row := (by rw [← hsame]; exact hj'r), push := hj'p, rows := (fun i => by rw [hrows', hsame]) }⟩
+          exact ⟨j', s0', q'', { hqat with ge := (by omega), row := (by rw [← hsame]; exact hj'r), rows := (fun i => by rw [hrows', hsame]) }⟩
         | false =>
           obtain ⟨hsame', hfull'⟩ := hbm
           refine ⟨fun i => by rw [hsame', hsame], fun i s hi1 hi2 hs => ?_⟩

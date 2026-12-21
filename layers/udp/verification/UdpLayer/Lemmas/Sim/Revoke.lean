@@ -85,8 +85,8 @@ theorem sendOf_revoke {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta} {t :
             source := Or.inr (Or.inr
               { revoked := rfl
                 boot :=
-                  { unspecified := rfl, acquiring := hbs.acquiring, v4 := hbs.v4, zero := hbs.zero
-                    boot_send := hbs.boot_send, asked := hbs.asked } }) }⟩
+                  { hbs with
+                    unspecified := rfl } }) }⟩
         ended := rfl }
     · have hkeep : revokeMeta port m = m := by
         unfold revokeMeta
@@ -213,12 +213,10 @@ theorem rows_revoke
         mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM htq.view port
       have hq := Library.ok_inj (hro.call.symm.trans call)
       subst hq
-      exact {
-        handle := r0.handle
+      exact { r0 with
         rx := RxQueue.socket r0.rx rfl rfl rfl rfl
-        tx := ⟨_, met', pay, {
+        tx := ⟨_, met', pay, { htq with
           view := hro.view
-          cap := htq.cap
           sends := forall₂_sendOf_revoke hs.config.cfg_ok hp hnot htq.sends }⟩ }
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok none at hsk
     cases hout.revoked i (Nat.zero_le _) hi with
@@ -256,11 +254,11 @@ theorem sim_revoke
     constructor
     · rintro ⟨i, si, hb, rfl⟩
       obtain ⟨s1, h1, e⟩ := hout.fw i si hb.lt hb.row
-      exact ⟨i, s1, { lt := hb.lt, row := h1, bound := by rw [e.port]; exact hb.bound },
+      exact ⟨i, s1, { hb with row := h1, bound := by rw [e.port]; exact hb.bound },
         e.portOfSock.symm⟩
     · rintro ⟨i, s1, hb, rfl⟩
       obtain ⟨s0, h0, e⟩ := hout.bw i s1 hb.lt hb.row
-      exact ⟨i, s0, { lt := hb.lt, row := h0, bound := by rw [← e.port]; exact hb.bound },
+      exact ⟨i, s0, { hb with row := h0, bound := by rw [← e.port]; exact hb.bound },
         e.portOfSock⟩
   case apart =>
     intro i j si sj hi hj hsi hsj hpi hpj hij

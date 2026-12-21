@@ -332,7 +332,6 @@ theorem sim_tx_pop_from_rows
   have hr0 := hg at' sock hatn hrow
   obtain ⟨es0, met0, pay0, htq0⟩ := hr0.tx
   have hv0 := htq0.view
-  have hcap0 := htq0.cap
   have hfa0 := htq0.sends
   obtain ⟨hes, hmet, hpay⟩ := view_det hv0 hv
   rcases hes with rfl; rcases hmet with rfl; rcases hpay with rfl
@@ -359,7 +358,7 @@ theorem sim_tx_pop_from_rows
         by_cases e : i = at'
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
           simp only [↓reduceIte]
-          exact { handle := hr0.handle, rx := RxQueue.socket hr0.rx rfl rfl rfl rfl, tx := ⟨rest, met0, pay0, { view := hv', cap := hcap0, sends := hrest }⟩ }
+          exact { hr0 with rx := RxQueue.socket hr0.rx rfl rfl rfl rfl, tx := ⟨rest, met0, pay0, { htq0 with view := hv', sends := hrest }⟩ }
         · have hev : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
           rw [ite_eq_right e] at hsi
           simp only [hev, ↓reduceIte]
@@ -384,22 +383,18 @@ theorem sim_tx_pop_from_rows
       rw [hs.ports p]
       constructor
       · rintro ⟨i, si, hb_i, rfl⟩
-        have hi := hb_i.lt
         have hsi := hb_i.row
-        have hpi := hb_i.bound
         by_cases e : i = at'
         · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-          exact ⟨i, sock1, { lt := hatn, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow']; simp), bound := hpi }, rfl⟩
-        · exact ⟨i, si, { lt := hi, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow', ite_eq_right e]; exact hsi), bound := hpi }, rfl⟩
+          exact ⟨i, sock1, { hb_i with lt := hatn, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow']; simp) }, rfl⟩
+        · exact ⟨i, si, { hb_i with row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _; rw [hrow', ite_eq_right e]; exact hsi) }, rfl⟩
       · rintro ⟨i, si, hb_i, rfl⟩
-        have hi := hb_i.lt
         have hsi := hb_i.row
-        have hpi := hb_i.bound
         rw [hrow'] at hsi
         by_cases e : i = at'
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-          exact ⟨i, sock, { lt := hatn, row := hrow, bound := hpi }, rfl⟩
-        · rw [ite_eq_right e] at hsi; exact ⟨i, si, { lt := hi, row := hsi, bound := hpi }, rfl⟩
+          exact ⟨i, sock, { hb_i with lt := hatn, row := hrow }, rfl⟩
+        · rw [ite_eq_right e] at hsi; exact ⟨i, si, { hb_i with row := hsi }, rfl⟩
     case apart =>
       intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
       dsimp only at hs1 hs2
@@ -499,13 +494,11 @@ theorem sim_check_source_from_rows
       · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
         obtain ⟨es, met, pay, hrq⟩ := hr0.rx
         have hv := hrq.view
-        have hcap := hrq.cap
-        have hdg := hrq.datagrams
         have h0 := hrq.unbound
         have hheld := hrq.held
         have hent : heldOfEntry sock' pay.val = heldOfEntry sock pay.val := by
           funext m; simp [heldOfEntry, hpo, hp]
-        refine { handle := by rw [hr0.handle, hp, hpo], rx := ⟨es, met, pay, { view := (by rw [hrx]; exact hv), cap := hcap, datagrams := hdg, unbound := (fun e => h0 (by rw [← hp]; exact e)), held := (fun e => ?_) }⟩, tx := htx }
+        refine { handle := by rw [hr0.handle, hp, hpo], rx := ⟨es, met, pay, { hrq with view := (by rw [hrx]; exact hv), unbound := (fun e => h0 (by rw [← hp]; exact e)), held := (fun e => ?_) }⟩, tx := htx }
         rw [hent, hpo]
         exact hheld (by rw [← hp]; exact e)
       · rw [ite_eq_right e] at hsj
@@ -525,19 +518,18 @@ theorem sim_check_source_from_rows
   · rw [hs.ports p]
     constructor
     · rintro ⟨i, si, hb_i, rfl⟩
-      have hi := hb_i.lt
       have hsi := hb_i.row
       have hpi := hb_i.bound
       by_cases e : i = at'
       · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-        exact ⟨i, sock', { lt := hi, row := by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow']; simp, bound := by rw [hp]; exact hpi }, hpo.symm⟩
-      · exact ⟨i, si, { lt := hi, row := by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow', ite_eq_right e]; exact hsi, bound := hpi }, rfl⟩
+        exact ⟨i, sock', { hb_i with row := by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow']; simp, bound := by rw [hp]; exact hpi }, hpo.symm⟩
+      · exact ⟨i, si, { hb_i with row := by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) i = _; rw [hrow', ite_eq_right e]; exact hsi }, rfl⟩
     · rintro ⟨i, si, hb_i, rfl⟩
       have hi := hb_i.lt
       have hsi := hb_i.row
       have hpi := hb_i.bound
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
-      exact ⟨i, si0, { lt := hi, row := hsi0, bound := by rw [← hpi']; exact hpi }, hpoi⟩
+      exact ⟨i, si0, { hb_i with row := hsi0, bound := by rw [← hpi']; exact hpi }, hpoi⟩
   case' apart => refine fun i j si sj hi hj hsi hsj hpi hpj hij => ?_
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi

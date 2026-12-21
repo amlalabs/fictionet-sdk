@@ -66,19 +66,17 @@ theorem sim_set_boot
     rw [hs.ports p]
     constructor
     · rintro ⟨i, si, hbi, rfl⟩
-      have hi := hbi.lt
       have hsi := hbi.row
-      have hpi := hbi.bound
       by_cases e : i = at'
       · subst e; rw [hrow, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-        exact ⟨i, s1, { lt := hi, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp), bound := hpi }, hpo.symm⟩
-      · exact ⟨i, si, { lt := hi, row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi), bound := hpi }, rfl⟩
+        exact ⟨i, s1, { hbi with row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows]; simp) }, hpo.symm⟩
+      · exact ⟨i, si, { hbi with row := (by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) i = _; rw [hrows, ite_eq_right e]; exact hsi) }, rfl⟩
     · rintro ⟨i, si, hbi, rfl⟩
       have hi := hbi.lt
       have hsi := hbi.row
       have hpi := hbi.bound
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
-      exact ⟨i, si0, { lt := hi, row := hsi0, bound := (by rw [← hpi']; exact hpi) }, hpoi⟩
+      exact ⟨i, si0, { hbi with row := hsi0, bound := (by rw [← hpi']; exact hpi) }, hpoi⟩
   case' apart => refine fun i j si sj hi hj hsi hsj hpi hpj hij => ?_
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
@@ -360,13 +358,11 @@ theorem permit_sim
         subst hro1
         have hpp : p.port = s0.port.val := rfl
         have hAeq : A = permitAfter q.host p := by simp only [hA, permitTaken, permitAfter, hhd]
-        refine ⟨{ s with rows := t' }, s0'', back1, {
+        refine ⟨{ s with rows := t' }, s0'', back1, { hat1 with
           native := (by simp [hb0, hrev])
           sim := ?_
           rows := ?_
           shape := hout.shape hRows.law
-          row := hat1.row
-          row_mut := hat1.row_mut
           same_socket := hsame
           rest := rfl
           others := fun j sj hj h => hout.bw j sj hj h }⟩
@@ -410,15 +406,12 @@ theorem permit_sim
       · rintro ⟨j, sj, hbat', rfl⟩
         have hj := hbat'.lt
         have hsj := hbat'.row
-        have hsj0 := hbat'.bound
-        have hsjb := hbat'.acquiring
         rw [hrows] at hsj
         by_cases e : j = hd
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
           exact Or.inl hpo
         · rw [ite_eq_right e] at hsj
-          have hat : BootAt mem c s1.rows n j sj := {
-            lt := hj, row := hsj, bound := hsj0, acquiring := hsjb, boot := hcb }
+          have hat : BootAt mem c s1.rows n j sj := { hbat' with row := hsj, boot := hcb }
           refine Or.inr ⟨(hBp1 _).2 ⟨j, sj, hat, rfl⟩, fun hpe => ?_⟩
           obtain ⟨sj0, hsj00, hsame0⟩ := prep.others j sj hj hsj
           exact hother j hj sj0 hsj00 e (by rw [← hsame0.port]; exact hpv sj (by rw [hpe]))

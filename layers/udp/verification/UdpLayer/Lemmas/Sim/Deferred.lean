@@ -64,11 +64,9 @@ theorem clear_deferred_loop_spec
       obtain ⟨rows', hcl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
       have hloop := hcl'.loop
-      have hcnt' := hcl'.row_count
-      have hslots' := hcl'.slots
       have hpre := hcl'.before
       have hpost := hcl'.after
-      refine ⟨rows', { loop := (by rw [Udp.clear_deferred_loop]; simp [hlt, hrm, hback, hat1, hloop]), row_count := hcnt', slots := hslots', before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
+      refine ⟨rows', { hcl' with loop := (by rw [Udp.clear_deferred_loop]; simp [hlt, hrm, hback, hat1, hloop]), before := (fun i hi => hpre i (by omega)), after := (fun i hi1 hi2 => ?_) }⟩
       by_cases e : i = at'
       · subst e
         exact ⟨fun _ => (hpre i (by omega)).trans hro, fun sock hs => by rw [hro] at hs; simp at hs⟩
@@ -84,11 +82,10 @@ theorem clear_deferred_loop_spec
       obtain ⟨rows', hcl⟩ :=
         ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
       have hloop := hcl.loop
-      have hcnt' := hcl.row_count
       have hslots' := hcl.slots
       have hpre := hcl.before
       have hpost := hcl.after
-      refine ⟨rows', { loop := ?_, row_count := hcnt', slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
+      refine ⟨rows', { hcl with loop := ?_, slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
       · rw [Udp.clear_deferred_loop]
         simp [hlt, hrm, hat1, hsock1]
         exact hloop
@@ -179,14 +176,12 @@ theorem clear_deferred_spec
       · rintro ⟨i, s0, hb_i, hp⟩
         have hi := hb_i.lt
         have hro := hb_i.row
-        have hp0 := hb_i.bound
-        exact ⟨i, { s0 with deferred := false }, { lt := hi, row := (hrow_rel i hi).2 s0 hro, bound := hp0 }, hp⟩
+        exact ⟨i, { s0 with deferred := false }, { hb_i with row := (hrow_rel i hi).2 s0 hro }, hp⟩
       · rintro ⟨i, s', hb_i, hp⟩
         have hi := hb_i.lt
         have hro' := hb_i.row
-        have hp0 := hb_i.bound
         obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-        exact ⟨i, s0, { lt := hi, row := hro, bound := hp0 }, hp⟩
+        exact ⟨i, s0, { hb_i with row := hro }, hp⟩
     case apart =>
       intro i j si sj hi hj hsi hsj hpi hpj hij
       obtain ⟨si0, hsi0, rfl⟩ := hrow_back i si hi hsi

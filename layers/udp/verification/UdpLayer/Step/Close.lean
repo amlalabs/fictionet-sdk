@@ -88,7 +88,6 @@ theorem close_sim
     have h0 := hg hd s0 hn hro
     obtain ⟨es, met, pay, hrq⟩ := h0.rx
     have hv := hrq.view
-    have hcap := hrq.cap
     have hdg := hrq.datagrams
     have hes0 := hrq.unbound
     have hheld := hrq.held
@@ -105,9 +104,9 @@ theorem close_sim
     have hrowd : ∀ q' : Udp.Host.Run,
         Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q' (ups ++ [.answer (some (.Closed hd), out)]) hd s1 (g hd.val) := by
       intro q'
-      refine { handle := (by rw [hupd]; simp [s1]),
-               rx := ⟨[], met, pay, { view := hv', cap := hcap, datagrams := (by simp), unbound := (fun _ => rfl), held := (fun h => absurd rfl h) }⟩,
-               tx := h0.tx }
+      refine { h0 with
+               handle := (by rw [hupd]; simp [s1]),
+               rx := ⟨[], met, pay, { hrq with view := hv', datagrams := (by simp), unbound := (fun _ => rfl), held := (fun h => absurd rfl h) }⟩ }
     by_cases hp0 : s0.port = 0#u16
     · -- An unbound socket: the host does not change.
       have hnull : handlePort ups hd = nullPort := by rw [h0.handle]; simp [hp0]
@@ -123,7 +122,6 @@ theorem close_sim
       · rw [hs.ports p']
         constructor
         · rintro ⟨j, sj, hbj, rfl⟩
-          have hj := hbj.lt
           have hsj := hbj.row
           have hpj := hbj.bound
           have e : j ≠ hd := by
@@ -132,7 +130,7 @@ theorem close_sim
             rw [hro, Result.ok.injEq, Option.some.injEq] at hsj
             subst hsj
             exact hpj hp0
-          refine ⟨j, sj, { lt := hj, row := ?_, bound := hpj }, rfl⟩
+          refine ⟨j, sj, { hbj with row := ?_ }, rfl⟩
           rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
             from rfl, hrow', ite_eq_right e]
           exact hsj
@@ -144,7 +142,7 @@ theorem close_sim
             from rfl, hrow'] at hsj
           by_cases e : j = hd
           · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
-          · rw [ite_eq_right e] at hsj; exact ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩
+          · rw [ite_eq_right e] at hsj; exact ⟨j, sj, { hbj with row := hsj, bound := hpj }, rfl⟩
       case apart =>
         intro i j si sj hi hj hsi hsj hpi hpj hij
         rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
@@ -204,12 +202,10 @@ theorem close_sim
         constructor
         · rintro ⟨hne, hin⟩
           obtain ⟨j, sj, hbj, rfl⟩ := (hs.ports p').1 hin
-          have hj := hbj.lt
           have hsj := hbj.row
-          have hpj := hbj.bound
           have e : j ≠ hd := fun e => by
             subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
-          refine ⟨j, sj, { lt := hj, row := ?_, bound := hpj }, rfl⟩
+          refine ⟨j, sj, { hbj with row := ?_ }, rfl⟩
           rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
             from rfl, hrow', ite_eq_right e]
           exact hsj
@@ -222,7 +218,7 @@ theorem close_sim
           by_cases e : j = hd
           · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
           · rw [ite_eq_right e] at hsj
-            exact ⟨hother j sj hj hsj hpj e, (hs.ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩⟩
+            exact ⟨hother j sj hj hsj hpj e, (hs.ports _).2 ⟨j, sj, { hbj with row := hsj, bound := hpj }, rfl⟩⟩
       case nodup => exact hs.nodup.erase p
       case apart =>
         intro i j si sj hi hj hsi hsj hpi hpj hij
@@ -247,14 +243,10 @@ theorem close_sim
           exact hrowd _
         · rw [ite_eq_right e] at hsj
           have hr := hg j sj hj hsj
-          refine { handle := (by rw [hupj j e]; exact hr.handle), rx := ?_, tx := hr.tx }
+          refine { hr with handle := (by rw [hupj j e]; exact hr.handle), rx := ?_ }
           obtain ⟨es', met', pay', hrq''⟩ := hr.rx
-          have hv'' := hrq''.view
-          have hcap' := hrq''.cap
-          have hdg' := hrq''.datagrams
-          have hes0' := hrq''.unbound
           have hheld' := hrq''.held
-          refine ⟨es', met', pay', { view := hv'', cap := hcap', datagrams := hdg', unbound := hes0', held := (fun hpj => ?_) }⟩
+          refine ⟨es', met', pay', { hrq'' with held := (fun hpj => ?_) }⟩
           show (q.host.held.filter (fun h => h.port != p)).filter
             (fun h => decide (h.port = portOfSock sj)) = _
           rw [← hheld' hpj, List.filter_filter]

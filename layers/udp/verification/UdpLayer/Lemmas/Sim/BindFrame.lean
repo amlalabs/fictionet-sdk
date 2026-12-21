@@ -54,7 +54,7 @@ theorem bind_at_frame (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketI
   | named _ _ _ _ _ write => exact write.frame rows
   | drawn _ _ _ _ _ _ write =>
     have kept := write.frame rows
-    refine { fields := ?_, count := kept.count, others := kept.others }
+    refine { kept with fields := ?_ }
     have fields := kept.fields
     cases s'
     simpa [drewPort] using fields

@@ -60,7 +60,7 @@ theorem take_acquiring_sim
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific = .Acquiring) :
     ∃ s', TakeAcquiringOut mem c q ups n s dg s' := by
   have hacq : acquiring dg.specific = ok true := by
-    rw [hspec, UdpEffect.acquiring_eq]; rfl
+    rw [hspec]; exact UdpEffect.acquiring_acquiring
   have hB := hs.boot.mode
   have hBp := hs.boot.ports
   have hBa := hs.boot.acquiring
@@ -436,13 +436,11 @@ theorem take_acquiring_sim
             rw [hs.ports p']
             constructor
             · rintro ⟨i, si, hb_i, rfl⟩
-              have hi := hb_i.lt
               have hsi := hb_i.row
-              have hpi := hb_i.bound
               by_cases e : i = j
               · subst e; rw [hsj, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                exact ⟨i, sj1, { lt := hjn, row := by rw [hrow']; simp, bound := hpi }, rfl⟩
-              · exact ⟨i, si, { lt := hi, row := by rw [hrow', ite_eq_right e]; exact hsi, bound := hpi }, rfl⟩
+                exact ⟨i, sj1, { hb_i with lt := hjn, row := by rw [hrow']; simp }, rfl⟩
+              · exact ⟨i, si, { hb_i with row := by rw [hrow', ite_eq_right e]; exact hsi }, rfl⟩
             · rintro ⟨i, si, hb_i, rfl⟩
               have hi := hb_i.lt
               have hsi := hb_i.row
@@ -450,8 +448,8 @@ theorem take_acquiring_sim
               rw [hrow'] at hsi
               by_cases e : i = j
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                exact ⟨i, sj, { lt := hjn, row := hsj, bound := hpi }, rfl⟩
-              · rw [ite_eq_right e] at hsi; exact ⟨i, si, { lt := hi, row := hsi, bound := hpi }, rfl⟩
+                exact ⟨i, sj, { hb_i with lt := hjn, row := hsj }, rfl⟩
+              · rw [ite_eq_right e] at hsi; exact ⟨i, si, { hb_i with row := hsi }, rfl⟩
           case apart =>
             intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
             rw [hrow'] at hs1 hs2
@@ -476,7 +474,7 @@ theorem take_acquiring_sim
                 from rfl, hrow'] at hsi
               by_cases e : i = j
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
-                refine { handle := hrj.handle, rx := ⟨es ++ [m1], met', pay', { view := hv', cap := (by rw [hpaylen]; exact hpaycap), datagrams := ?_, unbound := (fun h => absurd h hsj0), held := (fun _ => ?_) }⟩, tx := hrj.tx }
+                refine { hrj with rx := ⟨es ++ [m1], met', pay', { view := hv', cap := (by rw [hpaylen]; exact hpaycap), datagrams := ?_, unbound := (fun h => absurd h hsj0), held := (fun _ => ?_) }⟩ }
                 · intro m' hm'
                   rcases List.mem_append.1 hm' with h1 | h2
                   · exact hdg m' h1
@@ -496,12 +494,8 @@ theorem take_acquiring_sim
                 have hri := hg i si hi hsi
                 refine ⟨hri.handle, ?_, hri.tx⟩
                 obtain ⟨es', met'', pay'', hrq''⟩ := hri.rx
-                have hv'' := hrq''.view
-                have hcap'' := hrq''.cap
-                have hdg'' := hrq''.datagrams
-                have hes0'' := hrq''.unbound
                 have hheld'' := hrq''.held
-                refine ⟨es', met'', pay'', { view := hv'', cap := hcap'', datagrams := hdg'', unbound := hes0'', held := (fun hpi => ?_) }⟩
+                refine ⟨es', met'', pay'', { hrq'' with held := (fun hpi => ?_) }⟩
                 show (q.host.held ++ [(⟨p, D, a.options, none⟩ : Udp.Host.Held)]).filter
                   (fun h => decide (h.port = portOfSock si)) = _
                 rw [List.filter_append, hheld'' hpi]

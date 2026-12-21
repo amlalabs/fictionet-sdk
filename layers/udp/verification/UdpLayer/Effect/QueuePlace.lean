@@ -96,50 +96,6 @@ inductive QueuePlaceRun {M P : Type}
       (body : QueuePlaceBody s_meta s_pay q len out) :
       QueuePlaceRun refM refP q len out
 
-/-- What `Queue::place` does on a non-empty queue, once the head entry is read. -/
-private def placeNonempty (cap tail off len : Usize) : Result (Option Usize) :=
-  if tail ≥ off then do
-    let i ← cap - tail
-    if len ≤ i then ok (some tail)
-    else if len < off then ok (some 0#usize) else ok none
-  else do
-    let i ← off - tail
-    if len < i then ok (some tail) else ok none
-
-private theorem place_nonempty_run {cap tail off len : Usize} {out : Option Usize}
-    (h : placeNonempty cap tail off len = ok out) : QueuePlaceNonempty cap tail off len out := by
-  unfold placeNonempty at h
-  split at h
-  · rename_i ge
-    obtain ⟨room, sub, h⟩ := Library.bind_ok_inv h
-    obtain ⟨inside, value⟩ := Library.sub_ok_val sub
-    split at h
-    · rename_i fits
-      have : len.val ≤ room.val := fits
-      obtain rfl := Library.ok_inj h
-      exact .tail_ge_fits ge (by omega)
-    · rename_i over
-      have : ¬ len.val ≤ room.val := over
-      split at h
-      · rename_i wrap
-        obtain rfl := Library.ok_inj h
-        exact .tail_ge_wrap ge inside (by omega) wrap
-      · rename_i noWrap
-        obtain rfl := Library.ok_inj h
-        exact .tail_ge_full ge inside (by omega) noWrap
-  · rename_i lt
-    obtain ⟨room, sub, h⟩ := Library.bind_ok_inv h
-    obtain ⟨inside, value⟩ := Library.sub_ok_val sub
-    split at h
-    · rename_i fits
-      have : len.val < room.val := fits
-      obtain rfl := Library.ok_inj h
-      exact .tail_lt_fits lt (by omega)
-    · rename_i noFit
-      have : ¬ len.val < room.val := noFit
-      obtain rfl := Library.ok_inj h
-      exact .tail_lt_full lt (by omega)
-
 theorem queue_place_to_run {M P : Type}
     {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)}
@@ -167,69 +123,37 @@ theorem queue_place_to_run {M P : Type}
         exact .mk (.mk hpay hmeta) (.empty_full hfull hzero hfits)
     · simp only [hzero, ↓reduceIte] at h2
       obtain ⟨m, hm, h3⟩ := Library.bind_ok_inv h2
-      exact .mk (.mk hpay hmeta) (.nonempty hfull hzero hm (place_nonempty_run h3))
-
-private theorem place_nonempty_eval {cap tail off len : Usize} {out : Option Usize}
-    (h : QueuePlaceNonempty cap tail off len out) : placeNonempty cap tail off len = ok out := by
-  unfold placeNonempty
-  cases h with
-  | tail_ge_fits hge hfit =>
-    obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := cap) (y := tail) (by omega))
-    have hle : len ≤ room := by show len.val ≤ room.val; omega
-    simp only [hge, hsub, hle, bind_ok, ↓reduceIte]
-  | tail_ge_wrap hge inside hover hwrap =>
-    obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := cap) (y := tail) inside)
-    have hle : ¬ len ≤ room := by show ¬ len.val ≤ room.val; omega
-    simp only [hge, hsub, hle, hwrap, bind_ok, ↓reduceIte]
-  | tail_ge_full hge inside hover hnw =>
-    obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := cap) (y := tail) inside)
-    have hle : ¬ len ≤ room := by show ¬ len.val ≤ room.val; omega
-    simp only [hge, hsub, hle, hnw, bind_ok, ↓reduceIte]
-  | tail_lt_fits hlt hfit =>
-    obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := off) (y := tail) (by omega))
-    have hle : len < room := by show len.val < room.val; omega
-    simp only [hlt, hsub, hle, bind_ok, ↓reduceIte]
-  | tail_lt_full hlt hnf =>
-    have before : ¬ off.val ≤ tail.val := hlt
-    obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := off) (y := tail) (by omega))
-    have hle : ¬ len < room := by show ¬ len.val < room.val; omega
-    simp only [hlt, hsub, hle, bind_ok, ↓reduceIte]
-
-private theorem place_body_eval {M P : Type} {sm : Slice Meta} {sp : Slice U8}
-    {q : Queue M P} {len : Usize} {out : Option Usize}
-    (h : QueuePlaceBody sm sp q len out) :
-    (if q.len = Slice.len sm then ok none
-    else if q.len = 0#usize then
-      if len ≤ Slice.len sp then ok (some 0#usize) else ok none
-    else do
-      let m ← Slice.index_usize sm q.start
-      placeNonempty (Slice.len sp) q.tail m.offset len) = ok out := by
-  match h with
-  | .full (ring_full := hf) => simp only [hf, ↓reduceIte]
-  | .empty_fits (not_full := hnf) (is_empty := hz) (fits := hle) =>
-    rw [ite_eq_right hnf, ite_eq_left hz]
-    simp only [hle, ↓reduceIte]
-  | .empty_full (not_full := hnf) (is_empty := hz) (over := ho) =>
-    rw [ite_eq_right hnf, ite_eq_left hz]
-    simp only [ho, ↓reduceIte]
-  | .nonempty (not_full := hnf) (not_empty := hnz) (head_entry := hm) (decision := hd) =>
-    simp only [hnf, hnz, ↓reduceIte]
-    rw [hm, bind_ok]
-    exact place_nonempty_eval hd
-
-private theorem queue_views_eval {M P : Type}
-    {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)}
-    {q : Queue M P} {sm : Slice Meta} {sp : Slice U8} {α : Type}
-    {f : Slice Meta → Slice U8 → Result α}
-    (h : QueueViews refM refP q sm sp) :
-    (do
-      let s ← refP.as_ref q.payload
-      let s1 ← refM.as_ref q.meta
-      f s1 s) = f sm sp := by
-  match h with
-  | .mk (pay_ref := hp) (meta_ref := hm) =>
-    rw [hp, bind_ok, hm, bind_ok]
+      refine .mk (.mk hpay hmeta) (.nonempty hfull hzero hm ?_)
+      split at h3
+      · rename_i ge
+        obtain ⟨room, sub, h⟩ := Library.bind_ok_inv h3
+        obtain ⟨inside, value⟩ := Library.sub_ok_val sub
+        split at h
+        · rename_i fits
+          have : len.val ≤ room.val := fits
+          obtain rfl := Library.ok_inj h
+          exact .tail_ge_fits ge (by omega)
+        · rename_i over
+          have : ¬ len.val ≤ room.val := over
+          split at h
+          · rename_i wrap
+            obtain rfl := Library.ok_inj h
+            exact .tail_ge_wrap ge inside (by omega) wrap
+          · rename_i noWrap
+            obtain rfl := Library.ok_inj h
+            exact .tail_ge_full ge inside (by omega) noWrap
+      · rename_i lt
+        obtain ⟨room, sub, h⟩ := Library.bind_ok_inv h3
+        obtain ⟨inside, value⟩ := Library.sub_ok_val sub
+        split at h
+        · rename_i fits
+          have : len.val < room.val := fits
+          obtain rfl := Library.ok_inj h
+          exact .tail_lt_fits lt (by omega)
+        · rename_i noFit
+          have : ¬ len.val < room.val := noFit
+          obtain rfl := Library.ok_inj h
+          exact .tail_lt_full lt (by omega)
 
 theorem queue_place_of_run {M P : Type}
     {refM : core.convert.AsRef M (Slice Meta)}
@@ -241,8 +165,41 @@ theorem queue_place_of_run {M P : Type}
     Queue.place refM mutM refP mutP q len = ok out := by
   unfold Queue.place
   match run with
-  | .mk (views := hv) (body := hb) =>
-    exact Eq.trans (queue_views_eval hv) (place_body_eval hb)
+  | .mk (s_pay := sp) (views := .mk hpay hmeta) (body := hb) =>
+  rw [hpay, bind_ok, hmeta, bind_ok]
+  cases hb with
+  | full hf => simp only [hf, ↓reduceIte]
+  | empty_fits hnf hz hle =>
+    rw [ite_eq_right hnf, ite_eq_left hz]
+    simp only [hle, ↓reduceIte]
+  | empty_full hnf hz ho =>
+    rw [ite_eq_right hnf, ite_eq_left hz]
+    simp only [ho, ↓reduceIte]
+  | @nonempty m _ hnf hnz hm hd =>
+    simp only [hnf, hnz, ↓reduceIte]
+    rw [hm, bind_ok]
+    cases hd with
+    | tail_ge_fits hge hfit =>
+      obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len sp) (y := q.tail) (by omega))
+      have hle : len ≤ room := by show len.val ≤ room.val; omega
+      simp only [hge, hsub, hle, bind_ok, ↓reduceIte]
+    | tail_ge_wrap hge inside hover hwrap =>
+      obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len sp) (y := q.tail) inside)
+      have hle : ¬ len ≤ room := by show ¬ len.val ≤ room.val; omega
+      simp only [hge, hsub, hle, hwrap, bind_ok, ↓reduceIte]
+    | tail_ge_full hge inside hover hnw =>
+      obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := Slice.len sp) (y := q.tail) inside)
+      have hle : ¬ len ≤ room := by show ¬ len.val ≤ room.val; omega
+      simp only [hge, hsub, hle, hnw, bind_ok, ↓reduceIte]
+    | tail_lt_fits hlt hfit =>
+      obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := m.offset) (y := q.tail) (by omega))
+      have hle : len < room := by show len.val < room.val; omega
+      simp only [hlt, hsub, hle, bind_ok, ↓reduceIte]
+    | tail_lt_full hlt hnf =>
+      have before : ¬ m.offset.val ≤ q.tail.val := hlt
+      obtain ⟨room, hsub, hval⟩ := Library.ok_of_spec (Usize.sub_spec (x := m.offset) (y := q.tail) (by omega))
+      have hle : ¬ len < room := by show ¬ len.val < room.val; omega
+      simp only [hlt, hsub, hle, bind_ok, ↓reduceIte]
 
 /-- `Queue::place` returns `out` if and only if a `QueuePlaceRun` yields `out`. -/
 theorem queue_place_effect {M P : Type}

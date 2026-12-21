@@ -6,8 +6,9 @@ import FictionetLayerUdp.Groups.udp_addresses
 `some (datagram.Addresses.V4 ...)` or `some (datagram.Addresses.V6 ...)`, and
 returns `none` when their families differ.
 
-`udp_addresses_eq` states its exact result. This is the only file that unfolds
-`udp_addresses`. -/
+`udp_addresses_v4`, `udp_addresses_v6`, `udp_addresses_v4_v6`, and
+`udp_addresses_v6_v4` state its exact result. This is the only file that
+unfolds `udp_addresses`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp
@@ -16,18 +17,20 @@ set_option autoImplicit false
 
 namespace UdpEffect
 
-/-- The protocol-level address pair for `source` and `destination`, or `none` on mismatch. -/
-def udpAddressesOf (source destination : fictionet_core.addresses.Address) :
-    Option fictionet_proto_udp.datagram.Addresses :=
-  match source, destination with
-  | .V4 s, .V4 d => some (.V4 s d)
-  | .V6 s, .V6 d => some (.V6 s d)
-  | _, _ => none
+/-- `udp_addresses` pairs two IPv4 addresses. -/
+theorem udp_addresses_v4 (s d : Std.Array U8 4#usize) :
+    udp_addresses (.V4 s) (.V4 d) = ok (some (.V4 s d)) := rfl
 
-/-- `udp_addresses` always returns `udpAddressesOf source destination`. -/
-theorem udp_addresses_eq (source destination : fictionet_core.addresses.Address) :
-    udp_addresses source destination = ok (udpAddressesOf source destination) := by
-  unfold udp_addresses udpAddressesOf
-  cases source <;> cases destination <;> rfl
+/-- `udp_addresses` pairs two IPv6 addresses. -/
+theorem udp_addresses_v6 (s d : Std.Array U8 16#usize) :
+    udp_addresses (.V6 s) (.V6 d) = ok (some (.V6 s d)) := rfl
+
+/-- `udp_addresses` returns `none` on an IPv4 source and IPv6 destination. -/
+theorem udp_addresses_v4_v6 (s : Std.Array U8 4#usize) (d : Std.Array U8 16#usize) :
+    udp_addresses (.V4 s) (.V6 d) = ok none := rfl
+
+/-- `udp_addresses` returns `none` on an IPv6 source and IPv4 destination. -/
+theorem udp_addresses_v6_v4 (s : Std.Array U8 16#usize) (d : Std.Array U8 4#usize) :
+    udp_addresses (.V6 s) (.V4 d) = ok none := rfl
 
 end UdpEffect

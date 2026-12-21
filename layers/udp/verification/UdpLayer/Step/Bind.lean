@@ -206,7 +206,7 @@ theorem bind_loop_generic
           subst this
           exact nf hc
         · exact hnc j (by omega) hj' hc
-      refine ⟨r, { returns := hres.returns, after := ?_ }⟩
+      refine ⟨r, { hres with after := ?_ }⟩
       cases hres.after with
       | clash j hc => exact .clash j { hc with scanned := by have := hc.scanned; omega }
       | full hnc hnf heq => exact .full (ext hnc) hnf heq
@@ -225,7 +225,7 @@ theorem bind_loop_generic
         | first hl hF hfirst =>
           exact .first (by omega) hF hfirst
       obtain ⟨r, hres⟩ := step free nf inv
-      refine ⟨r, { returns := ?_, after := hres.after }⟩
+      refine ⟨r, { hres with returns := ?_ }⟩
       rw [hunfold]
       simp only [hlt, ↓reduceIte, hro, bind_ok, hat1, hres.returns]
     · by_cases hp0 : s.port = 0#u16
@@ -241,7 +241,7 @@ theorem bind_loop_generic
             | first hl _ _ =>
               have := max_val; rw [hmx] at hl; scalar_tac
           obtain ⟨r, hres⟩ := step at' nf inv
-          refine ⟨r, { returns := ?_, after := hres.after }⟩
+          refine ⟨r, { hres with returns := ?_ }⟩
           rw [hunfold]
           simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hmx, hat1, hres.returns]
         · have inv : FreeSoFar rowsI t free at1 := by
@@ -251,7 +251,7 @@ theorem bind_loop_generic
             | first hl hF hfirst =>
               exact .first (by omega) hF hfirst
           obtain ⟨r, hres⟩ := step free nf inv
-          refine ⟨r, { returns := ?_, after := hres.after }⟩
+          refine ⟨r, { hres with returns := ?_ }⟩
           rw [hunfold]
           simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hmx, hat1, hres.returns]
       · obtain ⟨b, hb, hbv⟩ := overlaps_spec (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) req
@@ -274,7 +274,7 @@ theorem bind_loop_generic
             | first hl hF hfirst =>
               exact .first (by omega) hF hfirst
           obtain ⟨r, hres⟩ := step free nf inv
-          refine ⟨r, { returns := ?_, after := hres.after }⟩
+          refine ⟨r, { hres with returns := ?_ }⟩
           rw [hunfold]
           simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hrp, hb, hat1, hres.returns, Bool.false_eq_true]
         · refine ⟨_, { returns := ?_,
@@ -592,8 +592,8 @@ theorem bind_sim_from_rows
           bind_ephemeral_sim mem hM hRows hs rowView (UdpBuild.bindRequest 0#u16) out rfl
             (fun a h => by simp [bindOf] at h) (fun _ _ h => by simp [bindOf, remoteOf] at h)
         exact ⟨some x, s',
-            { returns := hcall _ _ (by unfold Udp.bind; simp [he.returns]),
-              after := he.after }⟩
+            { he with
+              returns := hcall _ _ (by unfold Udp.bind; simp [he.returns]) }⟩
       · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
           (UdpBuild.bindRequest port) n hs.count
           (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
@@ -626,8 +626,8 @@ theorem bind_sim_from_rows
               (fun a' h => by simp [bindOf] at h; subst h; exact haloc)
               (fun _ _ h => by simp [bindOf, remoteOf] at h)
           exact ⟨some x, s',
-              { returns := hcall _ _ (by unfold Udp.bind; simp [hown, he.returns]),
-                after := he.after }⟩
+              { he with
+                returns := hcall _ _ (by unfold Udp.bind; simp [hown, he.returns]) }⟩
         · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
             (UdpBuild.bindRequest port (address := some a)) n hs.count
             (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
@@ -665,9 +665,9 @@ theorem bind_sim_from_rows
                 obtain ⟨rfl, rfl⟩ := hrem
                 exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla⟩)
           exact ⟨some x, s',
-              { returns := hcall _ _ (by
-                  rw [udp_bind_some_ne_zero _ s none 0#u16 ra rp hrp0]; simp [he.returns]),
-                after := he.after }⟩
+              { he with
+                returns := hcall _ _ (by
+                  rw [udp_bind_some_ne_zero _ s none 0#u16 ra rp hrp0]; simp [he.returns]) }⟩
         · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
             (UdpBuild.bindRequest port (remote := some (ra, rp))) n hs.count
             (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
@@ -723,10 +723,10 @@ theorem bind_sim_from_rows
                     obtain ⟨rfl, rfl⟩ := hrem
                     exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla; subst hla; exact hsfv⟩)
               exact ⟨some x, s',
-                  { returns := hcall _ _ (by
+                  { he with
+                    returns := hcall _ _ (by
                       rw [udp_bind_some_ne_zero _ s (some a) 0#u16 ra rp hrp0]
-                      simp [hown, hsf, he.returns]),
-                    after := he.after }⟩
+                      simp [hown, hsf, he.returns]) }⟩
             · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
                 (UdpBuild.bindRequest port (address := some a) (remote := some (ra, rp))) n hs.count
                 (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6

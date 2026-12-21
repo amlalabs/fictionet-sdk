@@ -210,7 +210,7 @@ theorem check_source_row
   exact ⟨s', hck,
     { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,
       tx_len := hcso.tx_len, wait_v6 := hcso.wait_v6,
-      tx := ⟨es', met', pay, { view := v', cap := ht.cap, sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
+      tx := ⟨es', met', pay, { ht with view := v', sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
 
 
 theorem udp_bind_some_ne_zero
