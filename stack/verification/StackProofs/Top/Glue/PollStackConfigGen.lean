@@ -3,12 +3,12 @@ import StackProofs.Effect.Stack.Configure
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.SetLoopback
-import StackProofs.Top.Glue.PollReceivePrepBootstrap
+import StackProofs.Top.Glue.PollConfigGenCount
 
 /-! # The configuration generation of the stack
 
-Every generation `Stack::copied` writes has its lowest bit set and the auxiliary
-bit clear, so it differs from the generation of a new socket set. -/
+`Stack.configure` counts one copy when it applies and none when it refuses, so an
+interface always holds a count that a new socket set does not. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -16,88 +16,47 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section ConfigGenLowBit
+section ConfigGen
 
 variable {R MB : Usize}
 
-/-- A stack configuration generation always keeps bit 0 set (`≠ 0`) and clears
-`AUX_GEN_BIT`, distinguishing it from a fresh `SocketSet`'s `config_gen = 0`
-even after `AUX_GEN_BIT` is toggled by IPv4 bootstrap registration. -/
-def StackConfigGenMarked (g : U64) : Prop :=
-  g.bv.getLsbD 0 = true ∧ facade.has_aux_flag g = ok false
-
-/-- Any socket-set generation whose low bit is clear (`0#u64` or
-`0#u64 ||| AUX_GEN_BIT`) differs from every marked stack generation and forces
-`needs_config_sync = ok true`. -/
-theorem cold_config_gen_needs_sync {ssGen stackGen : U64}
-    (hCold : ssGen.bv.getLsbD 0 = false) (hStack : StackConfigGenMarked stackGen) :
-    ssGen ≠ stackGen ∧
-    (ssGen != stackGen) = true ∧
-    facade.needs_config_sync ssGen stackGen = ok true := by
-  have hNe : ssGen ≠ stackGen := by
-    intro hEq
-    have hb := congrArg (fun v : U64 => v.bv.getLsbD 0) hEq
-    rw [hCold, hStack.1] at hb
-    cases hb
-  have hMaskNe : ssGen &&& ~~~9223372036854775808#u64 ≠ stackGen := by
-    intro hEq
-    have hb := congrArg (fun v : U64 => v.bv.getLsbD 0) hEq
-    have h0 : (ssGen &&& ~~~9223372036854775808#u64).bv.getLsbD 0 = false := by
-      change (ssGen.bv &&& ~~~9223372036854775808#64).getLsbD 0 = false
-      simp only [BitVec.getLsbD_and, BitVec.getLsbD_not, hCold, Bool.false_and]
-    rw [h0, hStack.1] at hb
-    cases hb
-  refine ⟨hNe, bne_iff_ne.mpr hNe, ?_⟩
-  unfold facade.needs_config_sync
-  simp only [aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq]
-  exact bne_iff_ne.mpr hMaskNe
-
-/-- Toggling `AUX_GEN_BIT` via `facade.aux_gen_set` preserves low bit 0. -/
-theorem aux_gen_set_keeps_low_bit {g g' : U64} {active : Bool}
-    (hSet : facade.aux_gen_set g active = ok g') :
-    g'.bv.getLsbD 0 = g.bv.getLsbD 0 := by
-  unfold facade.aux_gen_set at hSet
-  cases active with
-  | true =>
-    simp only [↓reduceIte, aux_gen_bit_ok, Std.bind_ok, ok.injEq] at hSet
-    subst hSet
-    change (g.bv ||| 9223372036854775808#64).getLsbD 0 = g.bv.getLsbD 0
-    simp
+/-- `Stack.configure` counts one copy when it applies and changes nothing when it refuses. -/
+theorem stack_configure_counts {st st' : Stack R MB} {applied : Bool}
+    {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
+    {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
+    {routing : fictionet_layer_ip.given.Routing}
+    (hCfg : Stack.configure st v4 n4 v6 n6 routing = ok (applied, st')) :
+    if applied then next_config_gen st.config_gen = ok st'.config_gen else st' = st := by
+  unfold Stack.configure at hCfg
+  iterate 4 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+  obtain ⟨valid, _, hCfg⟩ := Library.bind_ok_inv hCfg
+  cases valid with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, aux_gen_bit_ok, Std.bind_ok, lift, ok.injEq] at hSet
-    subst hSet
-    change (g.bv &&& ~~~9223372036854775808#64).getLsbD 0 = g.bv.getLsbD 0
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
+    obtain ⟨rfl, rfl⟩ := hCfg
     simp
+  | true =>
+    simp only [↓reduceIte] at hCfg
+    iterate 2 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    obtain ⟨stCop, hCop, hCfg⟩ := Library.bind_ok_inv hCfg
+    have counted := stack_copied_counts hCop
+    rw [StackEffect.sync_link_due_eq] at hCfg
+    split at hCfg <;>
+    · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
+      obtain ⟨rfl, rfl⟩ := hCfg
+      simpa using counted
 
-/-- `Stack.copied` produces a marked `config_gen` (bit 0 set, `AUX_GEN_BIT` clear). -/
-theorem stack_copied_config_gen_marked {st st' : Stack R MB}
-    (hCopied : Stack.copied st = ok st') :
-    StackConfigGenMarked st'.config_gen := by
-  unfold Stack.copied at hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied; obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i11, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i12, hi12, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i13, hi13, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i14, hi14, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i15, hi15, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain rfl := Library.ok_inj hCopied
-  rw [aux_gen_bit_ok, ok.injEq] at hi13
-  subst hi13
-  simp only [lift, ok.injEq] at hi12 hi14 hi15
-  subst hi12 hi14 hi15
-  refine ⟨?_, has_aux_flag_mask_aux (i11 ||| 1#u64)⟩
-  change (((i11.bv : BitVec 64) ||| (1#u64.bv : BitVec 64)) &&&
-    ~~~(9223372036854775808#u64.bv : BitVec 64)).getLsbD 0 = true
-  simp
+/-- An applied `Stack.configure` changes `config_gen`. -/
+theorem stack_configure_config_gen_changes {st st' : Stack R MB}
+    {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
+    {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
+    {routing : fictionet_layer_ip.given.Routing}
+    (hCfg : Stack.configure st v4 n4 v6 n6 routing = ok (true, st')) :
+    st'.config_gen ≠ st.config_gen := by
+  obtain ⟨_, run, _, changed⟩ := next_config_gen_spec st.config_gen
+  rwa [← Library.ok_inj (run.symm.trans (stack_configure_counts hCfg))]
 
 /-- `Stack.configure` preserves `StackConfigGenMarked` on both applied and
 rejected returns. -/
@@ -108,34 +67,12 @@ theorem stack_configure_preserves_config_gen_marked {st st' : Stack R MB} {appli
     (hBefore : StackConfigGenMarked st.config_gen)
     (hCfg : Stack.configure st v4 n4 v6 n6 routing = ok (applied, st')) :
     StackConfigGenMarked st'.config_gen := by
-  unfold Stack.configure at hCfg
-  obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-  obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-  obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-  obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-  obtain ⟨valid, _, hCfg⟩ := Library.bind_ok_inv hCfg
-  cases valid with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
-    obtain ⟨_, rfl⟩ := hCfg
-    exact hBefore
+  have counted := stack_configure_counts hCfg
+  cases applied with
+  | false => exact (show st' = st from counted) ▸ hBefore
   | true =>
-    simp only [↓reduceIte] at hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg; obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨stCop, hCop, hCfg⟩ := Library.bind_ok_inv hCfg
-    have hMarked := stack_copied_config_gen_marked hCop
-    rw [StackEffect.sync_link_due_eq] at hCfg
-    split at hCfg
-    · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
-      rw [← hCfg.2]; exact hMarked
-    · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
-      rw [← hCfg.2]; exact hMarked
+    obtain ⟨_, run, marked, _⟩ := next_config_gen_spec st.config_gen
+    rwa [← Library.ok_inj (run.symm.trans counted)]
 
 /-- Every interface created by `InterfaceOf.new` starts with a marked
 `stack.config_gen`. -/
@@ -231,11 +168,9 @@ theorem iface_routes_due_preserves_config_gen_marked {s s' : iface.InterfaceOf R
   cases Library.ok_inj hTail
   exact ⟨rfl, rfl, rfl, applied, hCfg, stack_configure_preserves_config_gen_marked hBefore hCfg⟩
 
-end ConfigGenLowBit
+end ConfigGen
 
-#print axioms cold_config_gen_needs_sync
-#print axioms aux_gen_set_keeps_low_bit
-#print axioms stack_copied_config_gen_marked
+#print axioms stack_configure_config_gen_changes
 #print axioms stack_configure_preserves_config_gen_marked
 #print axioms iface_new_config_gen_marked
 #print axioms iface_configure_preserves_config_gen_marked

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.rotl64
+public import FictionetStack.Groups.next_config_gen
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.Stack_clamped_now
 public import FictionetStack.Groups.NoTransports

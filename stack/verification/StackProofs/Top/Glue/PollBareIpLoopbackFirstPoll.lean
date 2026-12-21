@@ -19,13 +19,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem marked_generation_nonzero (raw : U64) :
-    (raw ||| 1#u64) &&& ~~~9223372036854775808#u64 ≠ 0#u64 := by
-  intro same
-  have low := congrArg (fun v : U64 => v.bv.getLsbD 0) same
-  change ((raw.bv ||| 1#64) &&& ~~~9223372036854775808#64).getLsbD 0 = (0#64).getLsbD 0 at low
-  simp at low
-
 private theorem empty_loopback_receive_frames {R MB : Usize} (s : iface.InterfaceOf R MB)
     (ss : AppVecSockets) (stamp : time.Instant) :
     iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
@@ -41,7 +34,7 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
     (queued synced : AppVecSockets) (stamp : time.Instant)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (unconfigured : queued.config_gen = 0#u64)
-    (generation : ∃ raw : U64, s.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64)
+    (generation : StackConfigGenMarked s.stack.config_gen)
     (sync : iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s queued = ok synced) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
       (do
@@ -54,10 +47,9 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, time.Instant.total_micros]
-  obtain ⟨raw, gen⟩ := generation
   have unequal : (queued.config_gen != s.stack.config_gen) = true := by
-    rw [unconfigured, gen]
-    exact bne_iff_ne.mpr (Ne.symm (marked_generation_nonzero raw))
+    rw [unconfigured]
+    exact bne_iff_ne.mpr (Ne.symm generation.1)
   have notAcquiring : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory
       udpMemory queued = ok false := by
     unfold sockets.upper.SocketSet.has_ipv4_bootstrap

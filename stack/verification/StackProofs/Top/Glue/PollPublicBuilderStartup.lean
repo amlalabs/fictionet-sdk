@@ -241,7 +241,7 @@ theorem native_tcp_startup_then_recorded_calls_at_reached_clock
     (live : (RoutedLive bundle laws.linkLaws deviceMtu) initial before.ifaceState
       (withTcpMtu before.sockets deviceMtu) ctrl j)
     (marked : StackConfigGenMarked before.ifaceState.stack.config_gen)
-    (coldGen : before.sockets.config_gen.bv.getLsbD 0 = false)
+    (coldGen : before.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (installed : InstalledRoutesFrom before.ifaceState applied)
     (startup : NativeMixedDeferredCalls driver tcp udp deviceMtu before ready)
     (startupShape : startup.IsTcpStartup)

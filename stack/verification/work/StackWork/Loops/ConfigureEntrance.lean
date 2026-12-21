@@ -97,7 +97,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (V + (T + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
-        (8 * ipv4RoundWork + (B + (Q + (8 * (9 + R) + (51 + (I + (K + (F + (C + (40 +
+        (8 * ipv4RoundWork + (B + (Q + (8 * (9 + R) + (51 + (I + (K + (F + (C + (11 +
         Stack.sync_link_due.cost)))))))))))))))) := by
   unfold Stack.configure
   apply Bounded.bind_tick
@@ -253,7 +253,7 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
             self.ip.host.route_limits.1.val +
         (configureRevalidate4Work self N +
         ((5 + (13 + self.ip.host.six.len.val) * 8 + configureRevalidateWork self N) +
-          (40 + Stack.sync_link_due.cost)))))))))))))))) := by
+          (11 + Stack.sync_link_due.cost)))))))))))))))) := by
   apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153
     (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val self.ip.host.routes4_len.val)
     B R Q configuredIpWork

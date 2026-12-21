@@ -90,7 +90,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       Queue.front_run metaRead metaWrite payloadRead payloadWrite rowA.tx = ok read ∧
       read.val = data.val ∧ read.val ≠ [] ∧
       queued.config_gen = 0#u64 ∧ s.now = stamp ∧ s.changed = false ∧
-      (∃ raw : U64, s.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
+      StackConfigGenMarked s.stack.config_gen ∧
       synced.config_gen = s.stack.config_gen ∧
       iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s synced =
         ok (false, s, { synced with udp_quiet := false }) ∧
@@ -150,7 +150,7 @@ theorem bare_ip_loopback_owned_send_and_sync
             ok (final.udp.udp, udpWire) ∧
           udpWire.val = frame.val.drop 20) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
-    now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
+    now, unchanged, generation, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
@@ -196,9 +196,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite view
     have first := Result.ok_injective (firstCall.symm.trans frontRead)
     exact heldOctets.trans (firstOctets.symm.trans (congrArg Slice.val first))
-  have cleanGen : facade.has_aux_flag s.stack.config_gen = ok false := by
-    rw [generation]
-    exact has_aux_flag_mask_aux _
+  have cleanGen : facade.has_aux_flag s.stack.config_gen = ok false := generation.2
   have syncedGen : synced.config_gen = s.stack.config_gen :=
     (config_gen_eq_iff cleanGen).2 ⟨needs_config_sync_aux_gen_self false cleanGen genCall, auxFlag⟩
   have fit : fits_family held.remote held.len synced.udp.udp.size4_max synced.udp.udp.size6_max = ok true := by
@@ -398,7 +396,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     exact ⟨positive, owned_udp_recv_empty readied a 0#usize sender buffer
       ((handleRead a).trans lookupA) otherRead senderEmpty⟩
   have pollRun := bare_ip_loopback_first_poll s queued synced stamp now unchanged medium idle.generation
-    ⟨raw, generation⟩ sync
+    generation sync
   simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, held, met', pay, read,
     makeIface, configure, addressing, mtu, source, limits, medium, start, pair, bindA, bindB, send,
@@ -406,7 +404,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     (syncedLookup a).trans lookupA, (syncedLookup b).trans lookupB, ?_, ?_, ?_, ?_, ?_,
     loc, remote, toPort, len, ⟨packetLen, total, rfl, packetLength, frameLength, prepare, plan⟩,
     syncedView, heldRead, sameOctets.trans octets,
-    sameOctets ▸ bytes, idle.generation, now, unchanged, ⟨raw, generation⟩, syncedGen, maintenance,
+    sameOctets ▸ bytes, idle.generation, now, unchanged, generation, syncedGen, maintenance,
     pollRun, turn, lower, lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false, sizedIdle, due, input,
     tcpStep, ⟨afterSend, sent, final, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
       rfl, genPreserved, finalMtu, nextFrame, pollRun.trans complete,

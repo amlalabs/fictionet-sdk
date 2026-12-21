@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.rotl64
+public import FictionetStack.Groups.next_config_gen
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

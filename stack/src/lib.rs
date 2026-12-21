@@ -185,43 +185,12 @@ pub const fn select_source6(addrs: &[Cidr6], len: usize, destination: u128) -> O
     fictionet_layer_ip::select_source6(addrs, len, destination)
 }
 
-/// Left-rotates `x` by `bits` (`0 < bits < 64`).
-#[allow(
-    clippy::manual_rotate,
-    reason = "pure shift-and-or avoids Aeneas rotate_left intrinsic"
-)]
-const fn rotl64(x: u64, bits: u32) -> u64 {
-    (x << bits) | (x >> (64 - bits))
-}
-
-/// Computes the non-zero configuration generation stamp with [`AUX_GEN_BIT`]
-/// cleared.
-#[must_use]
-pub const fn config_gen_hash(v4: u32, v6: u128, s4: usize, s6: usize) -> u64 {
-    (((v4 as u64)
-        ^ rotl64(s4 as u64, 32)
-        ^ (v6 as u64)
-        ^ rotl64((v6 >> 64) as u64, 17)
-        ^ rotl64(s6 as u64, 49))
-        | 1)
-        & !AUX_GEN_BIT
-}
-
-/// Mixes every address of `addresses` into one word, so a change of any
-/// address changes the configuration generation stamp.
-const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
-    let v4 = &addresses.v4;
-    let v6 = &addresses.v6;
-    let mut h = 0u64;
-    let mut at = 0;
-    while at < UDP_ADDRESSES {
-        h = rotl64(h, 13)
-            ^ (v4[at] as u64)
-            ^ rotl64(v6[at] as u64, 29)
-            ^ rotl64((v6[at] >> 64) as u64, 47);
-        at += 1;
-    }
-    h ^ (addresses.any_ip as u64)
+/// The count after `count` copies of the configuration: one more, with
+/// [`AUX_GEN_BIT`] cleared, and never 0, the count of sockets that have
+/// taken no copy.
+const fn next_config_gen(count: u64) -> u64 {
+    let next = count.wrapping_add(1) & !AUX_GEN_BIT;
+    if next == 0 { 1 } else { next }
 }
 
 /// Builds the stack's link layer on arrays of the default sizes.
@@ -296,7 +265,8 @@ pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDAR
     /// Cached earliest link timer (`min(link.due, link.arp_due)`), refreshed
     /// whenever a cold link operation may update ND or ARP timers.
     link_due: u64,
-    /// Generation stamp updated whenever `sources` or `sizes` change.
+    /// Counts the copies made of IP's addresses and sizes, so that sockets see
+    /// each one: up by one at every `copied`, never 0, [`AUX_GEN_BIT`] clear.
     config_gen: u64,
     /// IP's count of changes to its IPv6 addresses and default router
     /// (`Configured6::changes`) when `sources`, `addresses` and `sizes`
@@ -664,7 +634,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// `config_gen`).
     #[cold]
     #[inline(never)]
-    fn copied(&mut self) {
+    const fn copied(&mut self) {
         self.generation = self.ip.host.configured6().changes;
         self.sources = self.first_addresses();
         self.addresses = self.all_addresses();
@@ -677,17 +647,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 mtu.saturating_sub(fictionet_layer_ip::HEADER6)
             },
         );
-        let (v4, v6) = self.sources;
-        let (s4, s6) = self.sizes;
-        let base = config_gen_hash(v4, v6, s4, s6);
-        let gw4 = u64::from(self.ip.host.config.gateway4);
-        let gw6 = self.ip.host.config.gateway6;
-        let extra = rotl64(gw4, 11)
-            ^ rotl64(gw6 as u64, 23)
-            ^ rotl64((gw6 >> 64) as u64, 41)
-            ^ rotl64(self.generation, 7)
-            ^ addresses_hash(&self.addresses);
-        self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
+        self.config_gen = next_config_gen(self.config_gen);
     }
 
     /// Copies IP's IPv6 addresses and default router again once IP took a
@@ -697,7 +657,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         reason = "generation check runs at the end of egress_loop and stays a single compare"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn sync6(&mut self) -> bool {
+    pub const fn sync6(&mut self) -> bool {
         if self.ip.host.configured6().changes == self.generation {
             return false;
         }

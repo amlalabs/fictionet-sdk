@@ -105,6 +105,6 @@ structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p
   crossed : PublicCrossed p m
   /-- TCP has the interface's device MTU, or the sockets have never synced with the
   interface. Then the next poll syncs them first. -/
-  synced : state.sockets.tcp.host.device_mtu = m.base.mtu ∨ state.sockets.config_gen.bv.getLsbD 0 = false
+  synced : state.sockets.tcp.host.device_mtu = m.base.mtu ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
 
 end StackGlue.Poll

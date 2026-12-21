@@ -46,7 +46,7 @@ theorem copied_unlimited {before after : Stack R MB} (run : Stack.copied before 
     simp only [Std.bind_assoc, bind_tc_eq]
     refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun ⟨v4, v6⟩ => ?_
     iterate 4 refine LinkMarkFree.bind_congr' fun _ => ?_
-    simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok]
+    simp only [Std.bind_ok]
   refine ⟨by rw [same, run]; exact Std.bind_ok _ _, ?_⟩
   rw [(copied_preserves_layers run).1]
 

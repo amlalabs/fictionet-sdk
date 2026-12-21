@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.ReportDispatch
 import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive
 import FictionetStack.Groups.Stack_poll_maintenance
 import FictionetStack.Groups.deliver_link_up_notice
-import FictionetStack.Groups.rotl64
+import FictionetStack.Groups.next_config_gen
 
 /-! # The empty report drain at the Stack and join boundary -/
 

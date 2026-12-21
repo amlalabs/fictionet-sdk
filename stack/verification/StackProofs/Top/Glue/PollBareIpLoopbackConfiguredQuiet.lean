@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.Configure
@@ -109,6 +110,7 @@ private theorem stack_copied_gen_facts {s out : Stack R0 MB0}
     out.generation = s.ip.host.six.changes ∧
     out.config_gen ≠ 0#u64 ∧
     (out.config_gen &&& 9223372036854775808#u64) = 0#u64 := by
+  have marked := stack_copied_config_gen_marked hCopy
   unfold Stack.copied at hCopy
   obtain ⟨c, hc, hCopy⟩ := Library.bind_ok_inv hCopy
   have hcEq : c = s.ip.host.six := by
@@ -120,43 +122,11 @@ private theorem stack_copied_gen_facts {s out : Stack R0 MB0}
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨i11, _, hCopy⟩ := Library.bind_ok_inv hCopy
-  obtain ⟨i12, hi12, hCopy⟩ := Library.bind_ok_inv hCopy
-  simp only [lift] at hi12
-  obtain rfl := Result.ok_injective hi12
-  rw [aux_gen_bit_eq, Std.bind_ok] at hCopy
-  simp only [lift, Std.bind_ok] at hCopy
   obtain rfl := Result.ok_injective hCopy
-  let b11 : BitVec 64 := i11.bv
-  let b1 : BitVec 64 := (1#u64).bv
-  let mb : BitVec 64 := (9223372036854775808#u64).bv
-  let xb : BitVec 64 := (b11 ||| b1) &&& ~~~mb
-  refine ⟨rfl, ?_, ?_⟩
-  · intro h0
-    have hVal : xb = 0#64 := BitVec.eq_of_toNat_eq (congrArg UScalar.val h0)
-    have hLsb : xb.getLsbD 0 = true := by
-      simp [xb, b1, mb]
-    rw [hVal] at hLsb; cases hLsb
-  · apply UScalar.eq_of_val_eq
-    change (xb &&& mb).toNat = 0
-    have hZ : xb &&& mb = 0#64 := by
-      dsimp only [xb]
-      rw [BitVec.and_assoc, BitVec.and_comm (~~~mb) mb, BitVec.and_not_self,
-        show (0 : BitVec 64) = 0#64 from rfl, BitVec.and_zero]
-    rw [hZ]; rfl
+  refine ⟨rfl, marked.1, ?_⟩
+  have clear := marked.2
+  unfold facade.has_aux_flag at clear
+  simpa [aux_gen_bit_eq, lift] using clear
 
 private theorem payload_limits_1500 :
     payload_limits 1500#usize = ok (1480#u32, 1460#u32) := by

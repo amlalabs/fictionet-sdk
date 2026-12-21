@@ -195,7 +195,7 @@ theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
       stages.copied.last_now = before.last_now ∧ stages.copied.turn = before.turn := by
     have ran := stages.copy
     unfold Stack.copied at ran
-    iterate 25 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 7 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← Library.ok_inj ran]
     exact ⟨rfl, rfl, rfl, rfl⟩
   have due := stages.deadline

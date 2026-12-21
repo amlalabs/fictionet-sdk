@@ -6,8 +6,6 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerUdp.Groups.memory_ADDRESSES
-public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.AUX_GEN_BIT
 public import FictionetStack.Groups.IpArena
@@ -39,76 +37,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::rotl64]:
+/-- [fictionet_stack::next_config_gen]:
     Source: 'stack/src/lib.rs' -/
-def rotl64 (x : Std.U64) (bits : Std.U32) : Result Std.U64 := do
-  let i ← x <<< bits
-  let i1 ← 64#u32 - bits
-  let i2 ← x >>> i1
-  ok (i ||| i2)
-
-/-- [fictionet_stack::addresses_hash]: loop 0:
-    Source: 'stack/src/lib.rs' -/
-@[rust_loop]
-def addresses_hash_loop
-  (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize) (h : Std.U64)
-  («at» : Std.Usize) :
-  Result Std.U64
-  := do
-  if «at» < fictionet_layer_udp.memory.ADDRESSES
-  then
-    let i ← rotl64 h 13#u32
-    let i1 ← Array.index_usize v4 «at»
-    let i2 ← lift (UScalar.cast .U64 i1)
-    let i3 ← lift (i ^^^ i2)
-    let i4 ← Array.index_usize v6 «at»
-    let i5 ← lift (UScalar.cast .U64 i4)
-    let i6 ← rotl64 i5 29#u32
-    let i7 ← lift (i3 ^^^ i6)
-    let i8 ← i4 >>> 64#i32
-    let i9 ← lift (UScalar.cast .U64 i8)
-    let i10 ← rotl64 i9 47#u32
-    let h1 ← lift (i7 ^^^ i10)
-    let at1 ← «at» + 1#usize
-    addresses_hash_loop v4 v6 h1 at1
-  else ok h
-partial_fixpoint
-
-/-- [fictionet_stack::addresses_hash]:
-    Source: 'stack/src/lib.rs' -/
-def addresses_hash
-  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
-  (Array Std.U128 4#usize)) :
-  Result Std.U64
-  := do
-  let h ← addresses_hash_loop addresses.v4 addresses.v6 0#u64 0#usize
-  let i ← lift (UScalar.cast_fromBool .U64 addresses.any_ip)
-  ok (h ^^^ i)
-
-/-- [fictionet_stack::config_gen_hash]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-def config_gen_hash
-  (v4 : Std.U32) (v6 : Std.U128) (s4 : Std.Usize) (s6 : Std.Usize) :
-  Result Std.U64
-  := do
-  let i ← lift (UScalar.cast .U64 v4)
-  let i1 ← lift (UScalar.cast .U64 s4)
-  let i2 ← rotl64 i1 32#u32
-  let i3 ← lift (i ^^^ i2)
-  let i4 ← lift (UScalar.cast .U64 v6)
-  let i5 ← lift (i3 ^^^ i4)
-  let i6 ← v6 >>> 64#i32
-  let i7 ← lift (UScalar.cast .U64 i6)
-  let i8 ← rotl64 i7 17#u32
-  let i9 ← lift (i5 ^^^ i8)
-  let i10 ← lift (UScalar.cast .U64 s6)
-  let i11 ← rotl64 i10 49#u32
-  let i12 ← lift (i9 ^^^ i11)
-  let i13 ← lift (i12 ||| 1#u64)
-  let i14 ← AUX_GEN_BIT
-  let i15 ← lift (~~~ i14)
-  ok (i13 &&& i15)
+def next_config_gen (count : Std.U64) : Result Std.U64 := do
+  let i ← lift (core.num.U64.wrapping_add count 1#u64)
+  let i1 ← AUX_GEN_BIT
+  let i2 ← lift (~~~ i1)
+  let next ← lift (i &&& i2)
+  if next = 0#u64
+  then ok 1#u64
+  else ok next
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::copied]:
     Source: 'stack/src/lib.rs' -/
@@ -123,49 +61,29 @@ def Stack.copied
   let p ← Stack.first_addresses { self with generation := c.changes }
   let a ←
     Stack.all_addresses { self with generation := c.changes, sources := p }
-  let s4 ←
+  let i ←
     lift (core.num.Usize.saturating_sub self.ip.host.config.mtu
       fictionet_layer_ip.v4.HEADER)
   let b ←
     fictionet_layer_link.Link.ipv6_disabled
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link
-  let s6 ←
+  let i1 ←
     if b
     then ok 0#usize
     else
       ok (core.num.Usize.saturating_sub self.ip.host.config.mtu
         fictionet_layer_ip.v6.HEADER)
-  let (v4, v6) := p
-  let base ← config_gen_hash v4 v6 s4 s6
-  let gw4 ←
-    lift (core.convert.num.FromU64U32.from self.ip.host.config.gateway4)
-  let i ← rotl64 gw4 11#u32
-  let i1 ← lift (UScalar.cast .U64 self.ip.host.config.gateway6)
-  let i2 ← rotl64 i1 23#u32
-  let i3 ← lift (i ^^^ i2)
-  let i4 ← self.ip.host.config.gateway6 >>> 64#i32
-  let i5 ← lift (UScalar.cast .U64 i4)
-  let i6 ← rotl64 i5 41#u32
-  let i7 ← lift (i3 ^^^ i6)
-  let i8 ← rotl64 c.changes 7#u32
-  let i9 ← lift (i7 ^^^ i8)
-  let i10 ← addresses_hash a
-  let extra ← lift (i9 ^^^ i10)
-  let i11 ← lift (base ^^^ extra)
-  let i12 ← lift (i11 ||| 1#u64)
-  let i13 ← AUX_GEN_BIT
-  let i14 ← lift (~~~ i13)
-  let i15 ← lift (i12 &&& i14)
+  let i2 ← next_config_gen self.config_gen
   ok
     {
       self
         with
-        config_gen := i15,
+        config_gen := i2,
         generation := c.changes,
         sources := p,
         addresses := a,
-        sizes := (s4, s6)
+        sizes := (i, i1)
     }
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync6]:

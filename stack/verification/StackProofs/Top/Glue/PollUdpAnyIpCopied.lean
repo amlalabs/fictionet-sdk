@@ -40,7 +40,7 @@ theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied bef
   obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
   obtain ⟨⟨_, _⟩, _, copied⟩ := Library.bind_ok_inv copied
   obtain ⟨addresses, all, copied⟩ := Library.bind_ok_inv copied
-  iterate 22 obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
+  iterate 4 obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
   cases Library.ok_inj copied
   unfold Stack.all_addresses at all
   obtain ⟨⟨host, _, _⟩, loop, all⟩ := Library.bind_ok_inv all

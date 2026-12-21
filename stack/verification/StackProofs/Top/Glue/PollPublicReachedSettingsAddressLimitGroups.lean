@@ -147,7 +147,7 @@ theorem stack_set_any_ip_keeps_address_limits {before after : Stack R MB} {any_i
   have second := (native_revalidate_owed_keeps_six_fit (before := { before with ip := { before.ip with host } })
     (after := { before with ip := { before.ip with host := host1 } }) six).2.1
   unfold Stack.copied at ran
-  iterate 25 pop ran
+  iterate 7 pop ran
   cases Library.ok_inj ran
   exact second.trans first
 

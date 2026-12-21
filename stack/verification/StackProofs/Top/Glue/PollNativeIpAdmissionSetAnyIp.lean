@@ -44,7 +44,7 @@ theorem stack_set_any_ip_admission {Id : Type} {before out : Stack R MB} {anyIp 
   obtain rfl := Library.ok_inj (run6.symm.trans ran6)
   have kept : out.ip.host = host6 ∧ out.last_now = before.last_now := by
     unfold Stack.copied at run
-    iterate 25 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     rw [← Library.ok_inj run]
     exact ⟨rfl, rfl⟩
   have now4 : host4.now = before.ip.host.now := by rw [frame4]

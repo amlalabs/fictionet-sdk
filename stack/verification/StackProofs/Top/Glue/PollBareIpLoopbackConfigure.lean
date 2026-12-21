@@ -204,7 +204,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       next.ip.host.v4_len = 1#usize ∧ next.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
       next.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
       next.sizes = (1480#usize, 1460#usize) ∧
-      (∃ raw : U64, next.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
+      StackConfigGenMarked next.config_gen ∧
       next.link.owed_up_len = 0#usize ∧ next.last_now < next.link_due ∧
       next.ip.host.six.changes = next.generation ∧ BareIpLoopbackIpv4Ready next.ip.host ∧
       next.turn = .First ∧ BareIpLoopbackLowerIdle next ∧
@@ -448,7 +448,7 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       next.stack.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
       next.stack.sizes = (1480#usize, 1460#usize) ∧
       next.now = stamp ∧ next.changed = false ∧
-      (∃ raw : U64, next.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
+      StackConfigGenMarked next.stack.config_gen ∧
       next.stack.link.owed_up_len = 0#usize ∧ next.stack.last_now < next.stack.link_due ∧
       next.stack.ip.host.six.changes = next.stack.generation ∧ BareIpLoopbackIpv4Ready next.stack.ip.host ∧
       next.stack.turn = .First ∧ BareIpLoopbackLowerIdle next.stack ∧

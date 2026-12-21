@@ -3,7 +3,7 @@ import Library
 import StorageLaws
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TransportReportDrain
-import FictionetStack.Groups.rotl64
+import FictionetStack.Groups.next_config_gen
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
 import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
 import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop

@@ -97,7 +97,7 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   sources : s.sources = (bareIpLoopbackCidr.address, 0#u128)
   addresses : s.addresses.v4.val[0]? = some bareIpLoopbackCidr.address
   sizes : s.sizes = (1480#usize, 1460#usize)
-  generation : ∃ raw : U64, s.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64
+  generation : StackConfigGenMarked s.config_gen
   noNotices : s.link.owed_up_len = 0#usize
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
@@ -151,11 +151,6 @@ structure RoutedRestackReady (s : Stack R0 MB0) : Prop where
   addresses6 : s.addresses.v6.val = [0#u128, 0#u128, 0#u128, 0#u128]
   anyIp : s.addresses.any_ip = s.ip.host.config.any_ip
   payload : s.ip.host.payload_max = (1480#u32, 1460#u32)
-  /-- The `Stack.copied` run that computed the generation: its input has this
-  stack's host configuration and its output this stack's copied fields. -/
-  copiedFrom : ∃ t t' : Stack R0 MB0, t.ip.host.config = s.ip.host.config ∧ Stack.copied t = ok t' ∧
-    t'.config_gen = s.config_gen ∧ t'.sources = s.sources ∧ t'.sizes = s.sizes ∧
-    t'.addresses = s.addresses ∧ t'.generation = s.generation
 
 /-- The stack and link-after-withdrawal readbacks one routed `Stack.configure`
 uses: `configure_loop0` has withdrawn every link IPv4 address and left the
@@ -390,7 +385,6 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       addresses4 := copiedAddresses
       addresses6 := copiedAddresses6
       anyIp := by change out.addresses.any_ip = out.ip.host.config.any_ip; rw [copiedAny, copyIp]
-      copiedFrom := ⟨beforeCopy, out, by rw [copyIp], copied, rfl, rfl, rfl, rfl, rfl⟩
       payload := by rw [← same]; exact framePayload }
   refine ⟨next, linkPlaces, ?_, ?_, restack, frameLink, frameNow, frameReasm, frameIpNow, framePayload,
     frameChanges⟩

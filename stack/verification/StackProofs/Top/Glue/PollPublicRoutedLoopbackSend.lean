@@ -146,9 +146,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
     have first := Result.ok_injective (firstCall.symm.trans frontRead)
     exact heldOctets.trans (firstOctets.symm.trans (congrArg Slice.val first))
   have cleanGen : facade.has_aux_flag configured.stack.config_gen = ok false := by
-    obtain ⟨raw, generation⟩ := ready.generation
-    rw [generation]
-    exact has_aux_flag_mask_aux _
+    exact ready.generation.2
   have syncedGen : synced.config_gen = configured.stack.config_gen :=
     (config_gen_eq_iff cleanGen).2 ⟨needs_config_sync_aux_gen_self false cleanGen genCall, auxFlag⟩
   have size4 : synced.udp.udp.size4_max = 1480#usize := congrArg Udp.size4_max native

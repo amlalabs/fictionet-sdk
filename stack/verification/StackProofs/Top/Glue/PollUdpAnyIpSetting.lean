@@ -1,14 +1,14 @@
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateAnyIp
+import FictionetStack.Groups.Stack_set_any_ip
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollConfigGenCount
 
-/-! # `set_any_ip` reaches the sockets only with the next synchronization
+/-! # `set_any_ip` reaches UDP with the next synchronization
 
-Today `set_any_ip` changes the stack's copy of the setting at once and UDP's
-copy not at all: the stamp the sockets compare does not change, so no poll
-synchronizes them (`set_any_ip_leaves_sockets`). UDP gets the setting with the
-next synchronization, which an address change brings
-(`set_any_ip_stack_copy`: that synchronization copies it from the stack).
-Until then UDP may hold a source IP does not, or refuse one IP would take. -/
+`set_any_ip` changes the stack's copy of the setting at once and counts that copy, so
+sockets in step with the stack are out of step after it (`set_any_ip_needs_sync`). The
+next poll synchronizes them and UDP takes the setting from the stack's copy
+(`set_any_ip_stack_copy`). -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
@@ -16,21 +16,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {R MB : Usize}
 
-/-- On sockets in step with the interface, the synchronization after
-`set_any_ip` alone does nothing: the very same sockets come back, so every
-check UDP made and its copy of `any_ip` stay. -/
-theorem set_any_ip_leaves_sockets (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) {s : iface.InterfaceOf R MB} {after : Stack R MB}
-    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {anyIp : Bool}
-    (fresh : Stack.copied s.stack = ok s.stack)
-    (inStep : facade.needs_config_sync ss.config_gen s.stack.config_gen = ok false)
-    (ran : Stack.set_any_ip s.stack anyIp = ok after) :
-    iface.InterfaceOf.sync_sockets tcp udp { s with stack := after } ss = ok ss := by
-  have stamp := (stack_set_any_ip_keeps_stamp fresh ran).1
-  unfold iface.InterfaceOf.sync_sockets Stack.impl.config_gen
-  simp only [Std.bind_ok, stamp, inStep, Bool.false_eq_true, ↓reduceIte]
+/-- Sockets in step with the stack need a synchronization after `set_any_ip`,
+whatever the setting was before. -/
+theorem set_any_ip_needs_sync {before after : Stack R MB} {ssGen : U64} {anyIp : Bool}
+    (inStep : facade.needs_config_sync ssGen before.config_gen = ok false)
+    (ran : Stack.set_any_ip before anyIp = ok after) :
+    facade.needs_config_sync ssGen after.config_gen = ok true := by
+  unfold Stack.set_any_ip at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  have changed := stack_copied_config_gen_changes ran
+  exact needs_config_sync_of_changed inStep changed
 
 /-- The stack's own copy has the new setting after `set_any_ip`, and its
 addresses are still ones UDP can have. The next synchronization installs this
@@ -66,7 +64,7 @@ theorem set_any_ip_stack_copy {before after : Stack R MB} {anyIp : Bool}
     (by simpa only [same4, len4] using v4) (by simpa only [same6, len6] using v6) ran
   exact ⟨read.1, read.2.trans setting⟩
 
-#print axioms set_any_ip_leaves_sockets
+#print axioms set_any_ip_needs_sync
 #print axioms set_any_ip_stack_copy
 
 end StackGlue.Poll

@@ -43,7 +43,7 @@ def RoutedFirstPoll (r0 r1 : routes.Route4) (sources : fictionet_layer_link.Sour
   configured.stack.ip.host.last4 = (0#u32, none) ∧ configured.stack.ip.host.last4_until = core.num.U64.MAX ∧
   configured.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧
   configured.stack.sizes = (1480#usize, 1460#usize) ∧
-  (∃ raw : U64, configured.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
+  StackConfigGenMarked configured.stack.config_gen ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
       configured stamp ⟨[], none⟩ ss =
     ok (.None, routedPolled configured, ⟨[], none⟩, out) ∧

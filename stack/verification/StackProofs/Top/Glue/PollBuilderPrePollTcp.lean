@@ -73,7 +73,7 @@ structure ColdBuilderTcpLive
     (initial : Layers) (allowTcp : Bool)
     (s : iface.InterfaceOf R MB) (ss : Socks) (control : Control) (joinedShadow : Layers) : Prop where
   coldTcpMtu : ss.tcp.host.device_mtu = 0#u32
-  coldGen : ss.config_gen.bv.getLsbD 0 = false
+  coldGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
   stackGenMarked : StackConfigGenMarked s.stack.config_gen
   ctxMtu : s.cx.device_ip_mtu = deviceMtu
   shadowLive : Live bundle linkLaws initial deviceMtu allowTcp s (withTcpMtu ss deviceMtu) control joinedShadow

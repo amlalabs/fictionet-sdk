@@ -39,7 +39,7 @@ theorem public_cold_udp_sends_first_poll
     (native : PublicColdUdpSendRun udp start.sockets.udp calls queued)
     (udpLive : RetainedUdpBundleRel (udpMemOf udp) c₀ facts₀ n start.sockets.udp.udp l h)
     (facts : LayerFactsOf c₀ facts₀)
-    (cold : start.sockets.config_gen.bv.getLsbD 0 = false)
+    (cold : start.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (marked : StackConfigGenMarked start.ifaceState.stack.config_gen)
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor start.ifaceState.stack.ip ipLog ipHistory)
     (valid : StackUdpSourcesValid start.ifaceState.stack)

@@ -4,9 +4,9 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 
 /-! # The next native recheck leaves no late entry
 
-`configure` and a change of an IPv6 address change the stack's stamp. The next poll then
-runs `sync_sockets_slow`, which ends in `Udp.check_sources` over the whole table.
-`set_any_ip` alone does not change the stamp: see `stack_set_any_ip_keeps_stamp`. -/
+`configure`, `set_any_ip` and a change of an IPv6 address each change the stack's stamp.
+The next poll then runs `sync_sockets_slow`, which ends in `Udp.check_sources` over the
+whole table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpQueue UdpEffect Machines.Storage StackEffect.StorageSliceVec

@@ -144,24 +144,6 @@ theorem stack_copied_udp_address_validity {st st' : Stack R MB}
   obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
   obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
   obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
   cases Library.ok_inj hCopied
   have hv4Spec : (st.ip.host.v4_len.val = 0 → v4 = 0#u32) ∧
       (0 < st.ip.host.v4_len.val → v4 ≠ 0#u32 ∧ group4 v4 = ok false) ∧
@@ -407,24 +389,6 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
               unfold Stack.copied at hc
               obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
               obtain ⟨⟨_, _⟩, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
-              obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
               obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
               obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc
               obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc

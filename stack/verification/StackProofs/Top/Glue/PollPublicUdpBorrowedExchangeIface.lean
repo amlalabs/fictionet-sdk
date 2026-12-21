@@ -45,6 +45,7 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
     next.config_gen ≠ 0#u64 ∧
     facade.aux_gen_set next.config_gen false = ok next.config_gen ∧
     next.generation = next.ip.host.six.changes := by
+  have marked := stack_copied_config_gen_marked hCopied
   unfold Stack.copied at hCopied
   rw [fictionet_layer_ip.Host.configured6, Std.bind_ok] at hCopied
   obtain ⟨p, _, hCopied⟩ := Library.bind_ok_inv hCopied
@@ -53,14 +54,7 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
   have hNotLt : decide (1500#u32 < fictionet_layer_link.nd.MIN_LINK_MTU) = false := by
     unfold fictionet_layer_link.nd.MIN_LINK_MTU; decide
   simp only [hNotLt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hCopied
-  obtain ⟨base, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i2, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i4, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i6, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i8, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨i10, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  simp only [aux_gen_bit_eq, Std.bind_ok] at hCopied
+  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
   obtain rfl := Library.ok_inj hCopied
   have hS4 : core.num.Usize.saturating_sub 1500#usize fictionet_layer_ip.v4.HEADER = 1480#usize := by
     apply UScalar.eq_of_val_eq
@@ -72,28 +66,7 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
     unfold fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
     change (max 0 ((1500#usize : Usize).val - (40#usize : Usize).val)) % 2 ^ UScalarTy.Usize.numBits = _
     rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := (1500#usize : Usize).hmax; omega)]; rfl
-  let x : U64 := base ^^^ ((i ^^^ i2 ^^^ i6 ^^^ i8) ^^^ i10)
-  let mask : U64 := ~~~ (9223372036854775808#u64 : U64)
-  have hBit0 : (((x ||| 1#u64) &&& mask).bv).getLsbD 0 = true := by
-    have h1 : (U64.bv 1#u64).getLsbD 0 = true := by decide
-    have hM : (U64.bv mask).getLsbD 0 = true := by decide
-    change ((U64.bv x ||| U64.bv 1#u64) &&& U64.bv mask).getLsbD 0 = true
-    rw [BitVec.getLsbD_and, BitVec.getLsbD_or, h1, hM]
-    simp
-  have hNz : (x ||| 1#u64) &&& mask ≠ 0#u64 := by
-    intro h0
-    have hEq := congrArg (fun u : U64 => u.bv.getLsbD 0) h0
-    rw [hBit0] at hEq
-    exact (by decide : true ≠ (0#u64 : U64).bv.getLsbD 0) hEq
-  have hIdem : ((x ||| 1#u64) &&& mask) &&& mask = (x ||| 1#u64) &&& mask := by
-    apply UScalar.eq_of_val_eq
-    change (((U64.bv x ||| U64.bv 1#u64) &&& U64.bv mask) &&& U64.bv mask).toNat =
-      ((U64.bv x ||| U64.bv 1#u64) &&& U64.bv mask).toNat
-    rw [BitVec.and_assoc, BitVec.and_self]
-  refine ⟨by rw [hS4, hS6], hNz, ?_, rfl⟩
-  unfold facade.aux_gen_set
-  simp only [Bool.false_eq_true, ↓reduceIte, aux_gen_bit_eq, lift, Std.bind_ok]
-  exact congrArg ok hIdem
+  exact ⟨by rw [hS4, hS6], marked.1, aux_gen_set_marked marked, rfl⟩
 
 /-- Complete state readback of the bare-IP loopback interface after public
 `InterfaceOf.new` and `InterfaceOf.set_ip_addrs` installing `192.0.2.1/32`. -/

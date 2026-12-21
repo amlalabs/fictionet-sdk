@@ -3,7 +3,7 @@ import FictionetStack.Groups.Upper
 import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive
 import FictionetStack.Groups.Stack_poll_maintenance
 import FictionetStack.Groups.deliver_link_up_notice
-import FictionetStack.Groups.rotl64
+import FictionetStack.Groups.next_config_gen
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
 
 /-! # Stack pull with the network idle

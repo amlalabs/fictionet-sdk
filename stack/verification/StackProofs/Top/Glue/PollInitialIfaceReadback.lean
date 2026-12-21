@@ -295,7 +295,7 @@ private theorem stack_copied_preserves {R MB : Usize} (s self1 : Stack R MB)
     (hc : Stack.copied s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now ∧ self1.turn = s.turn := by
   unfold Stack.copied at hc
-  iterate 25 obtain ⟨_, _, hc⟩ := bindOk hc
+  iterate 7 obtain ⟨_, _, hc⟩ := bindOk hc
   rw [← Library.ok_inj hc]
   exact ⟨rfl, rfl, rfl, rfl⟩
 

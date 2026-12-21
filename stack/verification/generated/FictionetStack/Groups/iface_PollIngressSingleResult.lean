@@ -11,7 +11,7 @@ public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 public import FictionetStack.Groups.Stack_impl_sources
 public import FictionetStack.Groups.Upper
-public import FictionetStack.Groups.rotl64
+public import FictionetStack.Groups.next_config_gen
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.Stack_clamped_now
 public import FictionetStack.Groups.is_error

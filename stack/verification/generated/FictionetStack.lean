@@ -92,7 +92,7 @@ public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.deliver_link_up_notice
 public import FictionetStack.Groups.Stack_all_addresses_loop
 public import FictionetStack.Groups.Stack_first_addresses
-public import FictionetStack.Groups.rotl64
+public import FictionetStack.Groups.next_config_gen
 public import FictionetStack.Groups.contains_addr6_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count

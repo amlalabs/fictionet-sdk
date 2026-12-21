@@ -195,3 +195,58 @@ fn only_what_is_taken_in_is_a_source<TM: TcpMemory, UM: UdpMemory>(mut h: Host<T
 fn an_address_no_route_gives_the_host_is_no_source() {
     both_on_each_link!(only_what_is_taken_in_is_a_source());
 }
+
+/// `any_ip` turned on or off after the sockets took the host's addresses
+/// reaches them at the next poll: UDP sends from an address the host takes
+/// in while it is on, and from none while it is off.
+fn a_later_change_reaches_the_sockets<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    h.addresses(&[cidr(V4, OWN)]);
+    h.routes(&[ours(SITE, 24)]);
+    h.run(20);
+    let u = h.net.bind_udp(4000).unwrap();
+    let peer = near(V4, PEER);
+    assert!(send(&mut h, &u, near(V4, OWN), peer).is_some());
+    let mut seen = vec![send(&mut h, &u, SITE, peer).is_some()];
+    for on in [true, false, true] {
+        h.net.set_any_ip(on);
+        h.run(20);
+        seen.push(send(&mut h, &u, SITE, peer).is_some());
+    }
+    assert_eq!(seen, [false, true, false, true]);
+}
+
+#[test]
+fn any_ip_changed_after_the_sockets_synced_reaches_udp() {
+    both_on_each_link!(a_later_change_reaches_the_sockets());
+}
+
+/// The last of four IPv4 addresses goes from 10.0.0.100/16 to 10.0.3.228/16: the
+/// sockets follow, and UDP sends from the new address and not from the old one.
+fn the_last_of_four_addresses_changes<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    let v4 = |c: u8, d: u8| IpAddress::v4(10, 0, c, d);
+    let table = |last: IpAddress| {
+        [v4(0, 11), v4(0, 12), v4(0, 13), last].map(|at| IpCidr::new(at, 16).unwrap())
+    };
+    let (old, new, peer) = (v4(0, 100), v4(3, 228), v4(0, PEER));
+    h.addresses(&table(old));
+    h.run(20);
+    let u = h.net.bind_udp(4000).unwrap();
+    let mut seen = Vec::new();
+    // Whatever count of address changes the host is at, the next one reaches UDP.
+    for _ in 0..8 {
+        for (held, gone) in [(new, old), (old, new)] {
+            h.addresses(&table(held));
+            h.run(20);
+            seen.push((
+                send(&mut h, &u, held, peer).is_some(),
+                send(&mut h, &u, gone, peer).is_some(),
+            ));
+        }
+    }
+    assert_eq!(seen, [(true, false); 16]);
+}
+
+#[test]
+fn a_change_of_the_last_of_four_addresses_reaches_udp() {
+    both_on_each_link!(the_last_of_four_addresses_changes());
+}

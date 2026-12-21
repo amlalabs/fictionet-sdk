@@ -203,7 +203,7 @@ theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
   obtain ⟨last, run6, run⟩ := Library.bind_ok_inv run
   have kept : out.ip.host = last := by
     unfold Stack.copied at run
-    iterate 25 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     rw [← Library.ok_inj run]
   let changed : StackDifftest.StackHost R MB :=
     { before.ip.host with config := { before.ip.host.config with any_ip := anyIp } }

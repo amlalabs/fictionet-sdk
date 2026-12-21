@@ -206,7 +206,7 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
     (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp handle data to_ =
       ok (.Ok (), us'))
     (afterEq : after = { before with udp := us' })
-    (cold : before.config_gen.bv.getLsbD 0 = false)
+    (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}
     {answer : iface.PollResult} {out : State}
     (marked : StackConfigGenMarked s.stack.config_gen)
@@ -277,7 +277,7 @@ theorem coldWildcardAdmission_of_first_public_poll
     (send : sockets.udp_calls.UdpSockets.send_slice udp before.udp handle data to_ =
       ok (.Ok (), us'))
     (afterEq : after = { before with udp := us' })
-    (cold : before.config_gen.bv.getLsbD 0 = false)
+    (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}
     {answer : iface.PollResult} {out : State}
     (marked : StackConfigGenMarked s.stack.config_gen)
@@ -327,7 +327,7 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     (send : publicUdpSend vecTcpSocketsMemory (vecUdpSocketsMemory boot) before handle data to_ =
       ok (.Ok (), after))
-    (cold : before.config_gen.bv.getLsbD 0 = false)
+    (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}
     {answer : iface.PollResult} {out : AppVecState R MB D}
     (marked : StackConfigGenMarked s.stack.config_gen)
@@ -367,7 +367,7 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     (send : publicUdpSend borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) before handle data to_ =
       ok (.Ok (), after))
-    (cold : before.config_gen.bv.getLsbD 0 = false)
+    (cold : before.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D}
     {answer : iface.PollResult} {out : AppBorrowState R MB D}
     (marked : StackConfigGenMarked s.stack.config_gen)

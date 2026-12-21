@@ -119,7 +119,7 @@ marked, `InterfaceOf.prepare_sockets_bootstrap` always takes the
 on cold `ss` produces the exact same result as on `withTcpMtu ss m`. -/
 theorem prepare_sockets_bootstrap_eq_withTcpMtu
     (s : iface.InterfaceOf R MB) (ss : Socks) (m : U32)
-    (hColdGen : ss.config_gen.bv.getLsbD 0 = false)
+    (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (hMarked : StackConfigGenMarked s.stack.config_gen) :
     iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss =
       iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s (withTcpMtu ss m) := by
@@ -140,7 +140,7 @@ set with cold `ss.config_gen` (low bit `0`, including `0#u64` and
 calling `InterfaceOf.poll` on `withTcpMtu ss m`. -/
 theorem builder_first_poll_eq_with_device_mtu
     (s : iface.InterfaceOf R MB) (timestamp : time.Instant) (dev : D) (ss : Socks) (m : U32)
-    (hColdGen : ss.config_gen.bv.getLsbD 0 = false)
+    (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (hMarked : StackConfigGenMarked s.stack.config_gen) :
     iface.InterfaceOf.poll driver tcp udp s timestamp dev ss =
       iface.InterfaceOf.poll driver tcp udp s timestamp dev (withTcpMtu ss m) := by
@@ -240,7 +240,7 @@ theorem builder_first_poll_forces_sync_slow
     (udpRows : RowsLawful (udpRowsOf udp))
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D} {ss : Socks}
     {answer : iface.PollResult} {out : State} {n : Usize}
-    (hColdGen : ss.config_gen.bv.getLsbD 0 = false)
+    (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (hMarked : StackConfigGenMarked s.stack.config_gen)
     (hCount : (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev ss = ok (answer, out.toTuple)) :
@@ -362,7 +362,7 @@ and four-layer `AdmittedLayerStatesLive` as starting from `withTcpMtu ss deviceM
 theorem builder_cold_first_poll_reduces_to_device_mtu
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D} {ss : Socks}
     {answer : iface.PollResult} {out : State}
-    (hColdGen : ss.config_gen.bv.getLsbD 0 = false)
+    (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (hMarked : StackConfigGenMarked s.stack.config_gen)
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev ss = ok (answer, out.toTuple)) :
     iface.InterfaceOf.poll driver tcp udp s timestamp dev (withTcpMtu ss s.cx.device_ip_mtu) =

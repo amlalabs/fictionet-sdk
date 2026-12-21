@@ -40,7 +40,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.rotl64
+public import FictionetStack.Groups.next_config_gen
 public import FictionetStack.Groups.contains_addr6_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count

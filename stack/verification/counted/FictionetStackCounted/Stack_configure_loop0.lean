@@ -16,7 +16,7 @@ public import FictionetStackCounted.IpArena
 public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr6_loop
 public import FictionetStackCounted.install_routes_loop0
-public import FictionetStackCounted.rotl64
+public import FictionetStackCounted.next_config_gen
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

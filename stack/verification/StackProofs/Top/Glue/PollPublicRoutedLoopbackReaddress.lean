@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
 import StackProofs.Top.Glue.PollRoutedLoopbackRestack
-import StackProofs.Top.Glue.PollRoutedLoopbackGeneration
+import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 
 /-! # Routed bare-IP loopback: reversing the equal-prefix rows
@@ -10,8 +10,8 @@ From the reached tie state (builder, configure with
 first poll), the actual `InterfaceOf.set_addressing` with the reversed rows
 records the change, and the next actual `InterfaceOf.poll` at the same clock
 runs `routes_due`: `Stack.configure` on the reached stack withdraws and
-reinstalls `192.0.2.1` and installs the reversed rows. The IPv6 change count
-moves by one, so the generation changes, and the poll runs the slow socket
+reinstalls `192.0.2.1` and installs the reversed rows. The copy counts one up,
+so the generation changes, and the poll runs the slow socket
 synchronization, the empty receive, the pull phase and the frame cycle and
 answers `PollResult.None`. Before, the native lookup for `198.51.100.7` picks
 `203.0.113.1`; after, at the same IP clock, `203.0.113.3`; outside the rows,
@@ -76,23 +76,6 @@ private theorem hops_of_ready (r0 r1 : routes.Route4) (hop : U32) (nonzero : hop
 
 end Hops
 
-private theorem bv_and_mask_mask (a b : BitVec 64) : (a &&& b) &&& b = a &&& b := by
-  ext i hi; cases hb : b[i] <;> simp [hb]
-
-private theorem u64_and_mask_mask (a b : U64) : (a &&& b) &&& b = a &&& b := by
-  have bits : ((a &&& b) &&& b).bv = (a &&& b).bv := bv_and_mask_mask a.bv b.bv
-  cases h : (a &&& b) &&& b; cases h' : a &&& b
-  rw [h, h'] at bits
-  simp only [UScalar.mk.injEq]
-  exact bits
-
-private theorem aux_gen_set_masked (raw : U64) :
-    facade.aux_gen_set ((raw ||| 1#u64) &&& ~~~9223372036854775808#u64) false =
-      ok ((raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
-  unfold facade.aux_gen_set
-  simp only [Bool.false_eq_true, ↓reduceIte, aux_gen_bit_ok, Std.bind_ok, lift]
-  rw [u64_and_mask_mask]
-
 private theorem addresses_ext (a b : fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize))
     (v4 : a.v4.val = b.v4.val) (v6 : a.v6.val = b.v6.val) (any : a.any_ip = b.any_ip) : a = b := by
   obtain ⟨a4, a6, aa⟩ := a
@@ -156,7 +139,7 @@ theorem routed_loopback_readdress_tie_settled
   obtain ⟨fresh, configured, ss, out, first, ready, restack, settled⟩ :=
     routed_first_poll_ready routedRowWide routedRowTwin sources ports stamp id tcpKey udpKey initialTcpMtu
   have first' := first
-  obtain ⟨_, _, _, _, mtu, now, _, medium, _, _, _, _, _, _, _, _, _, _, ⟨raw, generation⟩, _, genFirst,
+  obtain ⟨_, _, _, _, mtu, now, _, medium, _, _, _, _, _, _, _, _, _, _, generation, _, genFirst,
     _⟩ := first'
   let reached := routedPolled configured
   let addressing := routedLoopbackAddressing routedRowTwin routedRowWide
@@ -180,26 +163,11 @@ theorem routed_loopback_readdress_tie_settled
       (Or.inl rfl) routed_tie_reversed_order (routed_static_hop _ (Or.inr (Or.inr rfl))) reconfigured ready'
     rwa [polledSame] at hops
   have outGen : out.config_gen = configured.stack.config_gen := by
-    rw [generation, aux_gen_set_masked] at genFirst
-    rw [generation]
+    rw [aux_gen_set_marked generation] at genFirst
     exact (Library.ok_inj genFirst).symm
-  obtain ⟨t, t', tConfig, tCopied, tGen, tSources, tSizes, tAddresses, tGeneration⟩ := restack.copiedFrom
-  obtain ⟨u, u', uConfig, uCopied, uGen, uSources, uSizes, uAddresses, uGeneration⟩ := restack'.copiedFrom
-  have configs : u.ip.host.config = t.ip.host.config := by
-    rw [uConfig, tConfig, ready'.config, ready.config]
   have moved : next.config_gen ≠ configured.stack.config_gen := by
-    rw [← uGen, ← tGen]
-    apply routed_copied_generation_moves t t' u u' tCopied uCopied
-    · rw [uSources, tSources, ready'.sources, ready.sources]
-    · rw [uSizes, tSizes, ready'.sizes, ready.sizes]
-    · rw [uAddresses, tAddresses]
-      apply addresses_ext
-      · rw [restack'.addresses4, restack.addresses4]
-      · rw [restack'.addresses6, restack.addresses6]
-      · rw [restack'.anyIp, restack.anyIp, ready'.config, ready.config]
-    · rw [configs]
-    · rw [configs]
-    · rw [uGeneration, tGeneration, ← ready'.sixCurrent, frameChanges, ← ready.sixCurrent]
+    have changed := stack_configure_config_gen_changes run
+    exact changed
   obtain ⟨out', pollRun, settled', genCall, entries, rows, host, synced, count⟩ :=
     routed_readdress_poll_synced restaged reconfigured routedRowTwin routedRowWide out stamp now rfl medium dueRun
       ready' mtu settled (by rw [outGen]; exact Ne.symm moved)
@@ -208,10 +176,7 @@ theorem routed_loopback_readdress_tie_settled
   have unused' : RoutedUnusedUdp out' :=
     ⟨by rw [entries]; exact unused.entries, count.trans unused.count, by rw [rows]; exact unused.rows⟩
   have sameGen : out'.config_gen = reconfigured.stack.config_gen := by
-    obtain ⟨raw', generation'⟩ := ready'.generation
-    have gen : reconfigured.stack.config_gen = (raw' ||| 1#u64) &&& ~~~9223372036854775808#u64 := generation'
-    rw [gen, aux_gen_set_masked] at genCall
-    rw [gen]
+    rw [aux_gen_set_marked ready'.generation] at genCall
     exact (Library.ok_inj genCall).symm
   refine ⟨fresh, configured, restaged, reconfigured, ss, out, out', ⟨first,
     hops_of_ready routedRowWide routedRowTwin routedHopWide (by decide) (Or.inl rfl) (Or.inr (Or.inr rfl))

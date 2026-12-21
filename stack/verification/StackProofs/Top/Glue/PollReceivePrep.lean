@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollClockClamp
 import Library
 import StackProofs.Top.Glue.PollRelation
@@ -105,6 +106,7 @@ theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s')
     s'.link = s.link ∧ s'.ip = s.ip ∧ s'.turn = s.turn ∧
     s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧
     facade.has_aux_flag s'.config_gen = ok false := by
+  have marked := stack_copied_config_gen_marked h
   unfold Stack.copied at h
   obtain ⟨c, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨p, _, h⟩ := Library.bind_ok_inv h
@@ -112,32 +114,9 @@ theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s')
   obtain ⟨s4, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨s6, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨base, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨gw4, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i2, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i3, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i4, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i5, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i6, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i7, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i8, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i9, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i10, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨extra, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i11, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i12, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i13, hi13, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i14, hi14, h⟩ := Library.bind_ok_inv h
-  obtain ⟨i15, hi15, h⟩ := Library.bind_ok_inv h
+  obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  rw [aux_gen_bit_ok, ok.injEq] at hi13
-  subst hi13
-  simp only [lift, ok.injEq] at hi14 hi15
-  subst hi14 hi15
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
-  exact has_aux_flag_mask_aux i12
+  exact ⟨rfl, rfl, rfl, rfl, rfl, marked.2⟩
 
 /-- `Stack.sync6` is a pure stutter on `Poll.Related`, keeps `last_now`,
 `link_due`, and `turn`, and produces a clean `config_gen` whenever it reports

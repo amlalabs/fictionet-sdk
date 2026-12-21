@@ -21,7 +21,7 @@ private theorem copied_generation {before out : Stack R MB} {conf : fictionet_la
   unfold Stack.copied at copy
   obtain ⟨found, again, copy⟩ := Library.bind_ok_inv copy
   obtain rfl := Library.ok_inj (again.symm.trans read)
-  iterate 24 obtain ⟨_, _, copy⟩ := Library.bind_ok_inv copy
+  iterate 6 obtain ⟨_, _, copy⟩ := Library.bind_ok_inv copy
   cases Library.ok_inj copy
   rfl
 

@@ -54,9 +54,8 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_stack::{
-    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES,
-    STANDARD_REASSEMBLY, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep, Upper,
-    config_gen_hash,
+    IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
+    Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep, Upper,
 };
 
 // ---------------------------------------------------------------------
@@ -215,21 +214,6 @@ fn routing() -> Routing {
 
 // ---------------------------------------------------------------------
 // The layers called one at a time.
-
-const fn rotl64(x: u64, bits: u32) -> u64 {
-    x.rotate_left(bits)
-}
-
-fn addresses_hash(addresses: &Addresses) -> u64 {
-    let mut h = 0u64;
-    for at in 0..addresses.v4.len() {
-        h = rotl64(h, 13)
-            ^ (addresses.v4[at] as u64)
-            ^ rotl64(addresses.v6[at] as u64, 29)
-            ^ rotl64((addresses.v6[at] >> 64) as u64, 47);
-    }
-    h ^ (addresses.any_ip as u64)
-}
 
 /// A plan of the layered copy: the link's header and IP's.
 #[derive(Clone, Copy, Debug)]
@@ -453,15 +437,7 @@ impl Layers {
                 mtu.saturating_sub(fictionet_layer_ip::HEADER6)
             },
         );
-        let base = config_gen_hash(self.sources.0, self.sources.1, self.sizes.0, self.sizes.1);
-        let gw4 = u64::from(host.config.gateway4);
-        let gw6 = host.config.gateway6;
-        let extra = rotl64(gw4, 11)
-            ^ rotl64(gw6 as u64, 23)
-            ^ rotl64((gw6 >> 64) as u64, 41)
-            ^ rotl64(self.generation, 7)
-            ^ addresses_hash(&self.addresses);
-        self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
+        self.config_gen += 1;
     }
 
     fn sync6(&mut self) -> bool {
