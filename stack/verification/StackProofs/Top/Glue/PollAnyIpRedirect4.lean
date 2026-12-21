@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpRedirect4Model
 import StackProofs.Top.Glue.PollAnyIpNextHopWithin4
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
+import StackProofs.Top.Glue.RedirectLowGateway
 
 /-! # An IPv4 Redirect, with `any_ip` on or off
 
@@ -292,14 +293,17 @@ theorem native_v4_redirect_taking {times : IpTimes}
   let redirBody : Result (StackHost R MB) := do
     let b ← v4.on_arrival_net mem s.host gw
     if b then
-      let b2 ← v4.broadcast_hop4 mem s.host gw
-      if b2 then ok s.host else
-        let q_tos ← Slice.index_usize qs 1#usize
-        let i13 ← Slice.index_usize qs 12#usize; let i14 ← Slice.index_usize qs 13#usize; let i15 ← Slice.index_usize qs 14#usize; let i16 ← Slice.index_usize qs 15#usize
-        let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
-        let i17 ← Slice.index_usize qs 16#usize; let i18 ← Slice.index_usize qs 17#usize; let i19 ← Slice.index_usize qs 18#usize; let i20 ← Slice.index_usize qs 19#usize
-        let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
-        let b1 ← Host.is_direct4 mem s.host q_src q_dst; if b1 then ok s.host else redirTail q_src q_dst q_tos
+      let i13a ← gw >>> 24#i32
+      let i14a ← gw >>> 28#i32
+      if (i13a = 0#u32) || (i14a = 14#u32) then ok s.host else
+        let b2 ← v4.broadcast_hop4 mem s.host gw
+        if b2 then ok s.host else
+          let q_tos ← Slice.index_usize qs 1#usize
+          let i13 ← Slice.index_usize qs 12#usize; let i14 ← Slice.index_usize qs 13#usize; let i15 ← Slice.index_usize qs 14#usize; let i16 ← Slice.index_usize qs 15#usize
+          let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
+          let i17 ← Slice.index_usize qs 16#usize; let i18 ← Slice.index_usize qs 17#usize; let i19 ← Slice.index_usize qs 18#usize; let i20 ← Slice.index_usize qs 19#usize
+          let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
+          let b1 ← Host.is_direct4 mem s.host q_src q_dst; if b1 then ok s.host else redirTail q_src q_dst q_tos
     else ok s.host
   have hpre_eq : v4.handle_redirect mem s.host sender msg =
       (if (((Slice.len qs < 20#usize) || (qver != 4#u8)) || ((qb0 &&& 15#u8) < 5#u8)) || (Slice.len qs < qhl)
@@ -392,7 +396,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
   -- On-link at the wider host, the Redirect is not acceptable there, and any outcome is allowed.
   have update : ∀ paths, (paths = q.paths ∨ Redirected q.paths (source4 w) kq (natBytes 4 gw.val) paths) →
       (direct4 (wide sg quoted) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = true ∨ bcastHop4 e4 gw = true ∨
-        Redirected q.paths (source4 w) kq (natBytes 4 gw.val) paths) →
+        (gw.val / 2 ^ 24 = 0 ∨ gw.val / 2 ^ 28 = 14) ∨ Redirected q.paths (source4 w) kq (natBytes 4 gw.val) paths) →
       Answer4 (wide sg quoted) ipChoices t q.paths w link
         (.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv (code.bv.toNat = 1 ∨ code.bv.toNat = 3)) []
         paths := by
@@ -400,12 +404,12 @@ theorem native_v4_redirect_taking {times : IpTimes}
     refine hanswer qsrc qdst _ paths code gw hmean5 (.inr ⟨rfl, hcode_le3, hqp_some, ?_⟩) hno_err
     rw [keyIs, gwIs]
     refine ⟨fun acceptable => ?_, fun _ => either⟩
-    rcases why with near | wideGateway | done
+    rcases why with near | wideGateway | low | done
     · have far := acceptable.2.2.1
       change direct4 (wide sg quoted) _ _ = false at far
       rw [near] at far; cases far
     · have far := acceptable.2.2.1
-      have legal := acceptable.2.2.2.2
+      have legal := acceptable.2.2.2.2.1
       have heldFar : direct4 cfg (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
         refine Bool.eq_false_iff.mpr fun near => ?_
         have one : direct4 (hostConfigTaking (hostConfigWithStatic cfg sg none) quoted) (natBytes 4 qsrc.val)
@@ -421,6 +425,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
       have quiet := bcastHop4_false_of_legal (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
         (k := ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩) (g := gw) legal rfl heldFar
       rw [quiet] at wideGateway; cases wideGateway
+    · exact absurd acceptable (StackGlue.Redirect.low_gateway_unacceptable (by scalar_tac) low)
     · exact done
   have quoteIs : view.takenFrom4 qsrc qdst = {} ∨
       source4 ((payload4 w).drop 8) = natBytes 4 qsrc.val ∧ v4Dst ((payload4 w).drop 8) = qdst.val :=
@@ -440,11 +445,24 @@ theorem native_v4_redirect_taking {times : IpTimes}
       exact hbon_spec rfl
     · exact hkept qsrc qdst quoteIs .discard run (.inr ⟨not_and_or.mp plain, rfl, rfl, gw, hgw_val, hbon_spec rfl⟩)
   | true =>
+  obtain ⟨top, htop, htopv⟩ := ok_of_spec (show gw >>> 24#i32 ⦃ v => v.val = gw.val >>> 24 ⦄ by
+    step as ⟨v, hv, _⟩; exact hv)
+  obtain ⟨nib, hnib, hnibv⟩ := ok_of_spec (show gw >>> 28#i32 ⦃ v => v.val = gw.val >>> 28 ⦄ by
+    step as ⟨v, hv, _⟩; exact hv)
+  by_cases hlow : top = 0#u32 ∨ nib = 14#u32
+  · have low : gw.val / 2 ^ 24 = 0 ∨ gw.val / 2 ^ 28 = 14 := by
+      rw [Nat.shiftRight_eq_div_pow] at htopv hnibv
+      rcases hlow with h | h <;> subst h
+      · exact .inl (by rw [← htopv]; rfl)
+      · exact .inr (by rw [← hnibv]; rfl)
+    exact keepPath _ (by rcases hlow with h | h <;> simp [hpre_eq, redirBody, hbon, htop, hnib, h])
+      (update q.paths (.inl rfl) (.inr (.inr (.inl low))))
+  simp only [not_or] at hlow
   obtain ⟨bb, hbb, hbb_eq⟩ := ok_of_spec (broadcast_hop4_spec mem s.host s4 hs4 hs4le gw)
   rw [hs4eq] at hbb_eq
   cases bb with
   | true =>
-    exact keepPath _ (by rw [hpre_eq, hbadq_f]; simp [redirBody, hbon, hbb]) (update q.paths (.inl rfl) (.inr (.inl hbb_eq.symm)))
+    exact keepPath _ (by rw [hpre_eq, hbadq_f]; simp [redirBody, hbon, htop, hnib, hbb]) (update q.paths (.inl rfl) (.inr (.inl hbb_eq.symm)))
   | false =>
   have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
   obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_taken_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
@@ -453,7 +471,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
   replace hbdir_eq : bdir = (direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) ||
       (view.takes4 qsrc && takenDirect4 e4 qsrc qdst)) := hbdir_eq
   have hstep_dir : v4.handle_redirect mem s.host sender msg = if bdir then ok s.host else redirTail qsrc qdst qtos := by
-    rw [hpre_eq, hbadq_f]; simp only [Bool.false_eq_true, ↓reduceIte, redirBody, hbon, hbb, hqtos, hs0, hs1, hs2, hs3,
+    rw [hpre_eq, hbadq_f]; simp only [Bool.false_eq_true, ↓reduceIte, redirBody, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hqtos, hs0, hs1, hs2, hs3,
       hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
   -- What is on-link natively is on-link at the wider host.
   have offLink : direct4 (wide sg quoted) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false →
@@ -680,7 +698,7 @@ theorem native_v4_redirect_taking {times : IpTimes}
             rw [rerouteFrame_of _ _ _ on1, frameKey_of_onPath4_routed on1]
             exact firstAfter _ _ _ _ (oldHop back other is)
           · exact .inl (by rw [rerouteFrame_of_not _ _ _ on1])
-  exact ⟨h', _, st', owed', qsrc, qdst, followed, rfl, rfl, quoteIs, .inl (update st' (.inr hred_ok) (.inr (.inr hred_ok))), hinv',
+  exact ⟨h', _, st', owed', qsrc, qdst, followed, rfl, rfl, quoteIs, .inl (update st' (.inr hred_ok) (.inr (.inr (.inr hred_ok)))), hinv',
     rerouted, .inr hno_stale', fun e there six => by
       simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at there
       rcases there with rfl | ⟨old, _⟩

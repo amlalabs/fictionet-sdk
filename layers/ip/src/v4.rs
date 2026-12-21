@@ -514,6 +514,12 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if !on_arrival_net(host, gateway) {
         return;
     }
+    // RFC 1122 3.2.1.3: an address in 0.0.0.0/8 is only ever a source, and
+    // a multicast address names no one gateway; Linux's ip_rt_redirect drops
+    // both.
+    if ((gateway >> 24) == 0) | ((gateway >> 28) == 0xe) {
+        return;
+    }
     // RFC 1122 3.3.6: a broadcast address as the gateway would send unicast
     // datagrams to the link-layer broadcast address.
     if broadcast_hop4(host, gateway) {

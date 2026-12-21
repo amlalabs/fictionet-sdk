@@ -221,7 +221,8 @@ inductive Redirected (call : IpCallAt R MB) : StackDifftest.StackHost R MB → U
       (kind : Slice.index_usize message 0#usize = ok 5#u8) : Redirected call middle.host header.source message
 
 /-- The tests of `v4::handle_redirect`, in its order: whether the host learns this Redirect. One
-that it does not learn writes nothing. -/
+that it does not learn writes nothing. A gateway in 0.0.0.0/8 or a multicast one is never
+learned, like a broadcast one. -/
 def redirectLearned (host : StackDifftest.StackHost R MB) (sender : U32) (message : Slice U8) : Result Bool := do
   if Slice.len message < 28#usize then ok false
   else
@@ -245,7 +246,13 @@ def redirectLearned (host : StackDifftest.StackHost R MB) (sender : U32) (messag
         ok false
       else
         let near ← v4.on_arrival_net (ipMem R MB) host gateway
-        let broadcast ← if near then v4.broadcast_hop4 (ipMem R MB) host gateway else ok true
+        let broadcast ←
+          if near then do
+            let top ← gateway >>> 24#i32
+            let nibble ← gateway >>> 28#i32
+            if (top = 0#u32) || (nibble = 14#u32) then ok true
+            else v4.broadcast_hop4 (ipMem R MB) host gateway
+          else ok true
         if broadcast then ok false
         else
           let tos ← Slice.index_usize quote 1#usize

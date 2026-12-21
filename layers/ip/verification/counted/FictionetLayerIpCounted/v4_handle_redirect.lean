@@ -80,72 +80,77 @@ def v4.handle_redirect
         let b ← v4.on_arrival_net memoryMemoryInst host gateway
         if b
         then
-          let b1 ← v4.broadcast_hop4 memoryMemoryInst host gateway
-          if b1
+          let i13 ← _root_.Counted.lift (gateway >>> 24#i32)
+          let i14 ← _root_.Counted.lift (gateway >>> 28#i32)
+          if (i13 = 0#u32) || (i14 = 14#u32)
           then _root_.Counted.C.pure host
           else
-            let q_tos ← _root_.Counted.lift (Slice.index_usize q 1#usize)
-            let i13 ← _root_.Counted.lift (Slice.index_usize q 12#usize)
-            let i14 ← _root_.Counted.lift (Slice.index_usize q 13#usize)
-            let i15 ← _root_.Counted.lift (Slice.index_usize q 14#usize)
-            let i16 ← _root_.Counted.lift (Slice.index_usize q 15#usize)
-            let q_src ←
-              _root_.Counted.lift (lift (core.num.U32.from_be_bytes
-                (Array.make 4#usize [ i13, i14, i15, i16 ])))
-            let i17 ← _root_.Counted.lift (Slice.index_usize q 16#usize)
-            let i18 ← _root_.Counted.lift (Slice.index_usize q 17#usize)
-            let i19 ← _root_.Counted.lift (Slice.index_usize q 18#usize)
-            let i20 ← _root_.Counted.lift (Slice.index_usize q 19#usize)
-            let q_dst ←
-              _root_.Counted.lift (lift (core.num.U32.from_be_bytes
-                (Array.make 4#usize [ i17, i18, i19, i20 ])))
-            let b2 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
-            if b2
+            let b1 ← v4.broadcast_hop4 memoryMemoryInst host gateway
+            if b1
             then _root_.Counted.C.pure host
             else
-              let o ←
-                Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
-                  host.now
-              match o with
-              | none => _root_.Counted.C.pure host
-              | some hop =>
-                if hop != sender
-                then _root_.Counted.C.pure host
-                else
-                  let i21 ←
-                    if host.redirect4_set && (((host.redirect4_src != q_src) ||
-                      (host.redirect4_dst != q_dst)) || (host.redirect4_tos !=
-                      q_tos))
-                    then
-                      counted_do
-                      let o1 ←
-                        Host.next_hop4_for_at memoryMemoryInst
-                          { host with redirect4_set := false }
-                          host.redirect4_src host.redirect4_dst
-                          host.redirect4_tos host.now
-                      match o1 with
-                      | none => _root_.Counted.C.pure host.icmp
-                      | some back =>
-                        icmp.Icmp.reroute4 memoryMemoryInst host.icmp
-                          host.redirect4_src host.redirect4_dst
-                          host.redirect4_tos back
-                    else _root_.Counted.C.pure host.icmp
-                  let i22 ←
-                    icmp.Icmp.reroute4 memoryMemoryInst i21 q_src q_dst q_tos
-                      gateway
-                  _root_.Counted.C.pure
-                    {
-                      host
-                        with
-                        last4 := (0#u32, none),
-                        icmp := i22,
-                        last4_until := core.num.U64.MAX,
-                        redirect4_src := q_src,
-                        redirect4_dst := q_dst,
-                        redirect4_tos := q_tos,
-                        redirect4_set := true,
-                        redirect4_gw := gateway
-                    }
+              let q_tos ← _root_.Counted.lift (Slice.index_usize q 1#usize)
+              let i15 ← _root_.Counted.lift (Slice.index_usize q 12#usize)
+              let i16 ← _root_.Counted.lift (Slice.index_usize q 13#usize)
+              let i17 ← _root_.Counted.lift (Slice.index_usize q 14#usize)
+              let i18 ← _root_.Counted.lift (Slice.index_usize q 15#usize)
+              let q_src ←
+                _root_.Counted.lift (lift (core.num.U32.from_be_bytes
+                  (Array.make 4#usize [ i15, i16, i17, i18 ])))
+              let i19 ← _root_.Counted.lift (Slice.index_usize q 16#usize)
+              let i20 ← _root_.Counted.lift (Slice.index_usize q 17#usize)
+              let i21 ← _root_.Counted.lift (Slice.index_usize q 18#usize)
+              let i22 ← _root_.Counted.lift (Slice.index_usize q 19#usize)
+              let q_dst ←
+                _root_.Counted.lift (lift (core.num.U32.from_be_bytes
+                  (Array.make 4#usize [ i19, i20, i21, i22 ])))
+              let b2 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
+              if b2
+              then _root_.Counted.C.pure host
+              else
+                let o ←
+                  Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
+                    host.now
+                match o with
+                | none => _root_.Counted.C.pure host
+                | some hop =>
+                  if hop != sender
+                  then _root_.Counted.C.pure host
+                  else
+                    let i23 ←
+                      if host.redirect4_set && (((host.redirect4_src != q_src)
+                        || (host.redirect4_dst != q_dst)) ||
+                        (host.redirect4_tos != q_tos))
+                      then
+                        counted_do
+                        let o1 ←
+                          Host.next_hop4_for_at memoryMemoryInst
+                            { host with redirect4_set := false }
+                            host.redirect4_src host.redirect4_dst
+                            host.redirect4_tos host.now
+                        match o1 with
+                        | none => _root_.Counted.C.pure host.icmp
+                        | some back =>
+                          icmp.Icmp.reroute4 memoryMemoryInst host.icmp
+                            host.redirect4_src host.redirect4_dst
+                            host.redirect4_tos back
+                      else _root_.Counted.C.pure host.icmp
+                    let i24 ←
+                      icmp.Icmp.reroute4 memoryMemoryInst i23 q_src q_dst q_tos
+                        gateway
+                    _root_.Counted.C.pure
+                      {
+                        host
+                          with
+                          last4 := (0#u32, none),
+                          icmp := i24,
+                          last4_until := core.num.U64.MAX,
+                          redirect4_src := q_src,
+                          redirect4_dst := q_dst,
+                          redirect4_tos := q_tos,
+                          redirect4_set := true,
+                          redirect4_gw := gateway
+                      }
         else _root_.Counted.C.pure host
 
 def v4.reassembled

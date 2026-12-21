@@ -391,3 +391,41 @@ fn rfc1122_redirect_to_a_broadcast_gateway_is_dropped() {
     ));
     assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
 }
+
+/// Linux's ip_rt_redirect drops a Redirect naming a gateway in 0.0.0.0/8:
+/// such an address is only ever a source (RFC 1122 3.2.1.3). A host on
+/// 10.0.0.2/1 has 0.0.0.5 on its connected subnet; the Redirect leaves the
+/// path on its gateway.
+#[test]
+fn a_redirect_naming_a_this_network_gateway_is_dropped() {
+    let limits = Limits::new(1500, 1504);
+    let mut cfg = Config::new(1500);
+    cfg.gateway4 = GW4;
+    let mut ip = Ip::build(
+        cfg,
+        &limits,
+        heap(&limits),
+        &[Cidr4 {
+            address: ME4,
+            prefix: 1,
+        }],
+        &[],
+        &[],
+        &[],
+    )
+    .expect("10.0.0.2/1 builds");
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 0), Some(GW4));
+    let pkt = redirect4(remote, 0x0000_0005); // 0.0.0.5
+    assert!(matches!(
+        ip.arrive(
+            100,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Unicast,
+            })
+        ),
+        Arrival::Done
+    ));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(GW4));
+}

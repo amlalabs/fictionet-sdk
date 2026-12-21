@@ -246,6 +246,12 @@ theorem addr4_natBytes (x : U32) : addr4 (natBytes 4 x.val) = x.bv := by
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt x)]
   rfl
 
+/-- The first octet of a 32-bit address holds its top eight bits. -/
+theorem natBytes4_head_toNat (x : U32) : ((natBytes 4 x.val).headD 0).toNat = x.val >>> 24 := by
+  have hlt := u32_lt x
+  simp [natBytes, List.range_succ, Nat.shiftRight_eq_div_pow]
+  omega
+
 theorem addr6_natBytes (x : U128) : addr6 (natBytes 16 x.val) = x.bv := by
   unfold addr6
   rw [beNat_natBytes]

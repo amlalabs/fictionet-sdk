@@ -565,7 +565,7 @@ spec Ip.Spec.Transport FictionetSpec.Ip.Host.Recv4WithAcquiring 2044405509635769
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.Recv6 17059401024175082467
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.RecvIcmp4 15592723285247724274
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.RecvIcmp6 7727029108972967689
-spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.RedirectAcceptable4 6986040230949650003
+spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.RedirectAcceptable4 13655432433743366758
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.RedirectReceived4 6209121996363428662
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.Redirected 14613803608935593127
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.Replaceable 15428341402644959823

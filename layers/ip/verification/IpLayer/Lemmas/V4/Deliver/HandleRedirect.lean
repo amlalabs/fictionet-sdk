@@ -190,36 +190,40 @@ theorem handle_redirect_spec
        else do
          let b ← v4.on_arrival_net mem s.host gw
          if b then
-           let b2 ← v4.broadcast_hop4 mem s.host gw
-           if b2 then ok s.host
+           let i13a ← gw >>> 24#i32
+           let i14a ← gw >>> 28#i32
+           if (i13a = 0#u32) || (i14a = 14#u32) then ok s.host
            else
-             let q_tos ← Slice.index_usize qs 1#usize
-             let i13 ← Slice.index_usize qs 12#usize
-             let i14 ← Slice.index_usize qs 13#usize
-             let i15 ← Slice.index_usize qs 14#usize
-             let i16 ← Slice.index_usize qs 15#usize
-             let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
-             let i17 ← Slice.index_usize qs 16#usize
-             let i18 ← Slice.index_usize qs 17#usize
-             let i19 ← Slice.index_usize qs 18#usize
-             let i20 ← Slice.index_usize qs 19#usize
-             let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
-             let b1 ← Host.is_direct4 mem s.host q_src q_dst
-             if b1 then ok s.host
+             let b2 ← v4.broadcast_hop4 mem s.host gw
+             if b2 then ok s.host
              else
-               let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
-               match o with
-               | none => ok s.host
-               | some hop =>
-                 if hop != sender then ok s.host
-                 else do
-                   let i21 ←
-                     redirStage1 mem s.host q_src q_dst q_tos
-                   let i22 ← icmp.Icmp.reroute4 mem i21 q_src q_dst q_tos gw
-                   ok { s.host with
-                     last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
-                     redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
-                     redirect4_set := true, redirect4_gw := gw }
+               let q_tos ← Slice.index_usize qs 1#usize
+               let i13 ← Slice.index_usize qs 12#usize
+               let i14 ← Slice.index_usize qs 13#usize
+               let i15 ← Slice.index_usize qs 14#usize
+               let i16 ← Slice.index_usize qs 15#usize
+               let q_src ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i13, i14, i15, i16]))
+               let i17 ← Slice.index_usize qs 16#usize
+               let i18 ← Slice.index_usize qs 17#usize
+               let i19 ← Slice.index_usize qs 18#usize
+               let i20 ← Slice.index_usize qs 19#usize
+               let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
+               let b1 ← Host.is_direct4 mem s.host q_src q_dst
+               if b1 then ok s.host
+               else
+                 let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
+                 match o with
+                 | none => ok s.host
+                 | some hop =>
+                   if hop != sender then ok s.host
+                   else do
+                     let i21 ←
+                       redirStage1 mem s.host q_src q_dst q_tos
+                     let i22 ← icmp.Icmp.reroute4 mem i21 q_src q_dst q_tos gw
+                     ok { s.host with
+                       last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
+                       redirect4_src := q_src, redirect4_dst := q_dst, redirect4_tos := q_tos,
+                       redirect4_set := true, redirect4_gw := gw }
          else ok s.host) := by
     unfold v4.handle_redirect
     simp only [hlt28, hcode, hcode3, hg0, hg1, hg2, hg3, hqs, hqb0, hqver, hqhl, lift, bind_ok, ↓reduceIte, gw]
@@ -300,6 +304,34 @@ theorem handle_redirect_spec
           outcome := ⟨rfl, rfl⟩ },
       fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
   | true =>
+    obtain ⟨top, htop, htopv⟩ := ok_of_spec (show gw >>> 24#i32 ⦃ v => v.val = gw.val >>> 24 ⦄ by
+      step as ⟨v, hv, _⟩; exact hv)
+    obtain ⟨nib, hnib, hnibv⟩ := ok_of_spec (show gw >>> 28#i32 ⦃ v => v.val = gw.val >>> 28 ⦄ by
+      step as ⟨v, hv, _⟩; exact hv)
+    by_cases hlow : top = 0#u32 ∨ nib = 14#u32
+    · -- RFC 1122 3.2.1.3: a gateway in 0.0.0.0/8 or a multicast one is dropped (`¬ RedirectAcceptable4`)
+      refine ⟨s.host, { run := by rcases hlow with h | h <;> simp [hpre_eq, hbon, htop, hnib, h], reply := ?_ }⟩
+      exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
+          (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
+        ⟨fun _ => ⟨d_m, hdm, fun _ =>
+          Answer4ResponseFields.spec (now := t) {
+              x := _, dest_spec := spec_c, meaning := hmean5,
+              spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none,
+              received_clock := 0, transmitted_clock := 0,
+              allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
+              outcome := ⟨rfl, ⟨fun hacc => (by
+              exfalso
+              obtain ⟨_, _, _, _, _, h0, h14⟩ := hacc
+              rw [UScalar.bv_toNat, natBytes4_head_toNat] at h0 h14
+              rw [Nat.shiftRight_eq_div_pow] at htopv hnibv h0 h14
+              rcases hlow with h | h <;> subst h
+              · exact h0 (by rw [← htopv]; rfl)
+              · rw [Nat.div_div_eq_div_mul] at h14; exact h14 (by have : (14#u32 : U32).val = 14 := rfl; omega)),
+              fun _ => Or.inl rfl⟩⟩ },
+          fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
+          fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
+            unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
+    simp only [not_or] at hlow
     obtain ⟨qtos, hqtos, hqtosv⟩ := slice_idx_ok qs 1#usize 1 rfl (by omega)
     obtain ⟨s0, hs0, hs0v⟩ := slice_idx_ok qs 12#usize 12 rfl (by omega)
     obtain ⟨s1, hs1, hs1v⟩ := slice_idx_ok qs 13#usize 13 rfl (by omega)
@@ -347,7 +379,7 @@ theorem handle_redirect_spec
     cases bb
     case true =>
       -- RFC 1122 3.3.6: a broadcast gateway is dropped (`¬ RedirectAcceptable4`)
-      refine ⟨s.host, { run := by rw [hpre_eq, hbadq_f]; simp [hbon, hbb], reply := ?_ }⟩
+      refine ⟨s.host, { run := by rw [hpre_eq, hbadq_f]; simp [hbon, htop, hnib, hbb], reply := ?_ }⟩
       exact hdisc (fun hnoerr => ⟨.updateRoute (BitVec.ofNat 32 (v4Dst ((payload4 w).drop 8))) gw.bv
           (code.bv.toNat = 1 ∨ code.bv.toNat = 3),
         ⟨fun _ => ⟨d_m, hdm, fun _ =>
@@ -358,7 +390,7 @@ theorem handle_redirect_spec
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩,
               outcome := ⟨rfl, ⟨fun hacc => (by
               exfalso
-              obtain ⟨_, _, hrem, _, hleg⟩ := hacc
+              obtain ⟨_, _, hrem, _, hleg, -⟩ := hacc
               dsimp only at hrem hleg
               rw [UScalar.bv_toNat] at hleg
               have hnb := bcastHop4_false_of_legal hleg rfl hrem
@@ -389,7 +421,7 @@ theorem handle_redirect_spec
                  redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
                  redirect4_set := true, redirect4_gw := gw }) := by
       rw [hpre_eq, hbadq_f]
-      simp only [Bool.false_eq_true, ↓reduceIte, hbon, hbb, hqtos, hs0, hs1, hs2, hs3,
+      simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hqtos, hs0, hs1, hs2, hs3,
         hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
     cases bdir with
     | true =>

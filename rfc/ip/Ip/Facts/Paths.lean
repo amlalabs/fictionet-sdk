@@ -861,7 +861,7 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
     exact this
 
 theorem run_acceptable : RedirectAcceptable4 cfg0 st4 gw2 k0 gw3 := by
-  refine ⟨rfl, ⟨me4, by decide, by decide +kernel⟩, far_remote, ?_, by decide +kernel⟩
+  refine ⟨rfl, ⟨me4, by decide, by decide +kernel⟩, far_remote, ?_, by decide +kernel, by decide, by decide⟩
   have route : st4.route k0 = some ⟨k0, gw2⟩ := by decide +kernel
   exact .cached ⟨k0, gw2⟩ far_remote route (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
     (by decide +kernel)

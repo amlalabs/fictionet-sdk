@@ -201,12 +201,15 @@ interface, so the one the Redirect arrived through), and `sender` is a current
 first-hop gateway for the destination. A Redirect naming a gateway the path's
 datagrams may not go to under RFC 1122 3.3.6 (`LinkBroadcastLegal`: a
 broadcast address, for a destination that is no IP broadcast or multicast) is
-not acceptable: the host could not use the gateway it names. -/
+not acceptable: the host could not use the gateway it names. Nor is one
+naming an address in 0.0.0.0/8, which is only ever a source (RFC 1122 3.2.1.3
+(a), (b)), or a multicast address, which names no one gateway (Linux's
+`ip_rt_redirect` drops both). -/
 def RedirectAcceptable4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
     (g : List UInt8) : Prop :=
   k.ipv6 = false ∧ (∃ a, cfg.local4 a = true ∧ sameNet4 cfg a g = true) ∧
     direct cfg false k.source k.destination = false ∧ FirstHop cfg st k sender ∧
-    LinkBroadcastLegal cfg k g
+    LinkBroadcastLegal cfg k g ∧ (g.headD 0).toNat ≠ 0 ∧ (g.headD 0).toNat / 16 ≠ 14
 
 /-- A Redirect from `sender` processed: the route cache entry of the quoted
 datagram's path `k` names the new gateway `g`, created if there was none (RFC
