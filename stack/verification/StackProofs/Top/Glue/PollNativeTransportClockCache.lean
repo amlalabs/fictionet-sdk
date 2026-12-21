@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNativeLowerDrainCache
 import StackProofs.Top.Glue.PollNativeTransportSentCache
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 
 /-! Native poll-clock IPv6 route-cache freshness across every transport header
 read site (`tx_ip_header`, `prepare_udp_eth_unit`, and `Ip.want` after `Later`)
@@ -32,13 +31,6 @@ structure IpPollClockReady (s : Stack R MB) : Prop where
   lowerReady : LowerStackReady s
   clockBound : s.last_now.val < U64.max
   cacheFresh : IpLast6FreshAtPollClock s
-
-theorem IpPollClockReady.toLast6Fresh {s : Stack R MB} (h : IpPollClockReady s) :
-    Last6Fresh (liveRoutes6 s.ip) s.ip := by
-  intro hne hsome
-  rcases h.cacheFresh.2 hne with hnone | hlt
-  · exact (hsome hnone).elim
-  · exact hlt
 
 theorem IpPollClockReady.hostNowEq {s : Stack R MB} (h : IpPollClockReady s) :
     liveRoutes6 s.ip ≠ [] → s.ip.host.now.val = callTime s.last_now :=
@@ -117,10 +109,6 @@ structure NativeHeaderReadSite (R MB : Usize) where
   udpEthLayerEq : kind = .udpEthHeader →
     (ipLayer R MB).header stack.ip request = ok (answer, stack.ip)
   wantLaterEq : kind = .ipWantAfterLater → answer = .Later
-
-theorem NativeHeaderReadSite.last6Fresh (site : NativeHeaderReadSite R MB) :
-    Last6Fresh (liveRoutes6 site.stack.ip) site.stack.ip :=
-  site.ready.toLast6Fresh
 
 private def mkTxReadSite (kind : NativeHeaderReadKind)
     (hNotUdp : kind ≠ .udpEthHeader) (hNotWant : kind ≠ .ipWantAfterLater)

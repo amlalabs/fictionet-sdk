@@ -82,13 +82,13 @@ theorem admitted_staged_outer_udp_frame
     {bundleInitial : Layers} {deviceMtu : U32}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer}
-    {b₄ : Nat} {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    {b₄ : Nat}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄
-      al₄ ev₄ bundleInitial headerGuard}
+      al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {stack : Stack R MB} {j : Layers} {u' : fictionet_layer_udp.Udp UM U P Rows Addr}
     (st : AdmittedStagedOuter bundle linkLaws stack j)

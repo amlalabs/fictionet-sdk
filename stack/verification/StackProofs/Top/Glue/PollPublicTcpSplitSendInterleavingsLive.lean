@@ -47,7 +47,6 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 variable {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr} {deviceMtu : U32}
 variable {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
@@ -58,7 +57,7 @@ variable {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst tcpLaws tcpConfig tcpKey cookieKey deviceMtu)
       al₃ ev₃
       (udpConfiguredForm facts₀ c₀) UdpLayerTop.udpPullReading _root_.Udp.maxLength
-      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n) al₄ ev₄ bundleInitial headerGuard}
+      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n) al₄ ev₄ bundleInitial}
 variable {linkLaws : LinkStagedClockLaws R MB Rel₁}
 
 

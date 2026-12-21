@@ -52,7 +52,6 @@ local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-    (some (fun s => Last6Fresh (liveRoutes6 s) s))
 
 /-- Replay a native Full return through the admitted reservation law. The
 device trace records the denied grant and the returned state retains the

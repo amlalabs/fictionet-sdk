@@ -243,7 +243,6 @@ private theorem link_retry_after_want_at
 /-- Admitted-clock counterpart of `lower_live_ip_refused_to_call` at
 `tick = before.concrete.ifaceState.stack.last_now` (`tick.val < U64.max`). -/
 theorem lower_live_ip_refused_to_call_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
     {link headed : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
     {unit : layer.Header (Frame U32)} {why : fictionet_interface_datagrams.SendRefusal}
@@ -255,7 +254,7 @@ theorem lower_live_ip_refused_to_call_at
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : IpAdmittedClockSpec R MB ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival headerGuard)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (tickCap : before.concrete.ifaceState.stack.last_now.val < U64.max)
     (linkLive : linkRel before.concrete.ifaceState.stack.link linkLogs linkHistory)
     (ipLive : ipRel before.concrete.ifaceState.stack.ip ipLogs ipHistory)
@@ -304,7 +303,6 @@ theorem lower_live_ip_refused_to_call_at
 /-- Admitted-clock counterpart of `lower_live_ip_deferred_to_call` at
 `tick = before.concrete.ifaceState.stack.last_now` (`tick.val < U64.max`). -/
 theorem lower_live_ip_deferred_to_call_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {before : Point} {out : Stack R MB} {deviceOut : D} {answer : iface.Went}
     {link headed : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
     {unit : layer.Header (Frame U32)}
@@ -316,7 +314,7 @@ theorem lower_live_ip_deferred_to_call_at
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : IpAdmittedClockSpec R MB ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival headerGuard)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (tickCap : before.concrete.ifaceState.stack.last_now.val < U64.max)
@@ -374,7 +372,6 @@ theorem lower_live_ip_deferred_to_call_at
 /-- Full admitted-clock replay of `InterfaceOf.lower_step` under `RelatedByRows`
 at `tick = point.concrete.ifaceState.stack.last_now` (`tick.val < U64.max`). -/
 theorem lower_step_replay_by_rows_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {point : Point} {stack : Stack R MB} {dev : D} {answer : iface.Went}
     {LE LF LU LW LN LQ LA : Type} {linkApi : Api StackDriven.LinkState LQ LA}
     {linkRfc : Rfc LE LF LU LW LN}
@@ -384,7 +381,7 @@ theorem lower_step_replay_by_rows_at
     (linkSpec : MeetsRfc linkTakes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : IpAdmittedClockSpec R MB ipRfc
-      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival headerGuard)
+      ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
     (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (tickCap : point.concrete.ifaceState.stack.last_now.val < U64.max)
@@ -489,17 +486,15 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial guard
-local notation "Bundle" => BundleAt none
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
 
 /-- Replay a native `InterfaceOf.lower_step` and carry the ceiling Link/IP
 `ChainInv` (`IpRelAtCeiling Rel₂ T`) to its exact output at `T = stack.last_now`. -/
 theorem lower_step_replay_of_network_history_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {point : Point} {answer : iface.Went} {stack : Stack R MB} {dev : D}
+    {bundle : Bundle} {point : Point} {answer : iface.Went} {stack : Stack R MB} {dev : D}
     {history : _}
     (tickCap : point.concrete.ifaceState.stack.last_now.val < U64.max)
     (network : ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ log, Rel₁ s log h)
@@ -636,8 +631,7 @@ theorem outerChainInvAtIpCeiling_of_scheduledUpperRetry
 
 /-- Local single-step `OuterChainInvAtIpCeiling bundle T` preservation across an idle lower prepare. -/
 theorem outerChainInvAtIpCeiling_of_lower_prepare_none
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {T : U64} (hCap : T.val < U64.max)
+    {bundle : Bundle} {T : U64} (hCap : T.val < U64.max)
     {before : Layers} {lower : Network R MB}
     (inv : OuterChainInvAtIpCeiling bundle T before)
     (idle : (networkTakes R MB).LayerInst.prepare before.lower T = ok (none, lower)) :
@@ -648,8 +642,7 @@ theorem outerChainInvAtIpCeiling_of_lower_prepare_none
 
 /-- Local single-step `OuterChainInvAtIpCeiling bundle T` preservation across an idle TCP prepare. -/
 theorem outerChainInvAtIpCeiling_of_tcp_prepare_none
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {T tick : U64} {before : Layers} {written : fictionet_layer_tcp.Tcp TM B G C O}
+    {bundle : Bundle} {T tick : U64} {before : Layers} {written : fictionet_layer_tcp.Tcp TM B G C O}
     (inv : OuterChainInvAtIpCeiling bundle T before)
     (idle : (StackHeadlineJoin.tcpTakes Tcp).LayerInst.prepare before.upper.first tick = ok (none, written)) :
     OuterChainInvAtIpCeiling bundle T { before with upper := { before.upper with first := written } } := by
@@ -659,8 +652,7 @@ theorem outerChainInvAtIpCeiling_of_tcp_prepare_none
 
 /-- Local single-step `OuterChainInvAtIpCeiling bundle T` preservation across an idle UDP prepare. -/
 theorem outerChainInvAtIpCeiling_of_udp_prepare_none
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {T tick : U64} {before : Layers} {written : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {bundle : Bundle} {T tick : U64} {before : Layers} {written : fictionet_layer_udp.Udp UM U P Rows Addr}
     (inv : OuterChainInvAtIpCeiling bundle T before)
     (idle : (StackHeadlineJoin.udpTakes Udp).LayerInst.prepare before.upper.second tick = ok (none, written)) :
     OuterChainInvAtIpCeiling bundle T { before with upper := { before.upper with second := written } } := by

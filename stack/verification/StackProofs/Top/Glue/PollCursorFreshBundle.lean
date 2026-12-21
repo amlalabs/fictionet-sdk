@@ -40,16 +40,14 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
   r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial guard
-
-variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
 
 /-- The reached IP clock feeds the existing Link, IP, TCP and UDP chain
 without changing either of its recorded histories. -/
-def OuterChainInvAtIpFreshClock (bundle : BundleAt headerGuard) (tick : U64) (s : Layers) : Prop :=
+def OuterChainInvAtIpFreshClock (bundle : Bundle) (tick : U64) (s : Layers) : Prop :=
   let _ := bundle
   ∃ history, ChainInv (networkTakes R MB) (transportsTakes Tcp Udp)
     (Unlessoned ipLessonCall ipLessonAnswer
@@ -59,7 +57,7 @@ def OuterChainInvAtIpFreshClock (bundle : BundleAt headerGuard) (tick : U64) (s 
     s history
 
 theorem OuterChainInvAtIpFreshClock.of_ceiling
-    {bundle : BundleAt headerGuard} {tick : U64} {s : Layers}
+    {bundle : Bundle} {tick : U64} {s : Layers}
     (live : OuterChainInvAtIpCeiling bundle tick s)
     (ready : IpEgressClockReadyAt tick s.lower.upper) :
     OuterChainInvAtIpFreshClock bundle tick s := by
@@ -69,7 +67,7 @@ theorem OuterChainInvAtIpFreshClock.of_ceiling
     pair, outerFrame⟩
 
 theorem OuterChainInvAtIpFreshClock.to_ceiling
-    {bundle : BundleAt headerGuard} {tick : U64} {s : Layers}
+    {bundle : Bundle} {tick : U64} {s : Layers}
     (live : OuterChainInvAtIpFreshClock bundle tick s) :
     OuterChainInvAtIpCeiling bundle tick s := by
   obtain ⟨history, network, transports, ⟨raw, ⟨linkHistory, ipHistory, link, ip, lowerFrame⟩, removed⟩,
@@ -80,7 +78,7 @@ theorem OuterChainInvAtIpFreshClock.to_ceiling
 /-- Use the clock on the IP state returned by the actual successful native
 lower drain, including its equality to the joined IP state. -/
 theorem OuterChainInvAtIpFreshClock.of_lower_drain
-    {D : Type} {bundle : BundleAt headerGuard} {driver : device.Device D} {now : time.Instant}
+    {D : Type} {bundle : Bundle} {driver : device.Device D} {now : time.Instant}
     {before after : iface.InterfaceOf R MB} {dev outDev : D} {changed marked : Bool}
     {s : Layers} {control : Control} {rowOps : layer.Rows C (fictionet_layer_tcp.conn.Conn B G)}
     {sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
@@ -107,16 +105,14 @@ variable {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
 
 theorem IpAdmittedClockSpec.lawfulAtReachedClock
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
     Lawful (ipTakes R MB) (StackIpLessons.ipApi (ipMem R MB)) bound back backUp
       (IpRelAtFreshClock Rel tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev) :=
   spec.lawfulAtFresh tick bounded (fun ran ready => ready.of_arrive bounded ran)
 
 theorem IpAdmittedClockSpec.answersAtReachedClock
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
     Answers (ipTakes R MB) backUp (IpRelAtFreshClock Rel tick)
       (fun now => now = tick) (evidenceOk ev) :=

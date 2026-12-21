@@ -69,22 +69,21 @@ theorem ipNativeCleanRel_header_decision
   obtain ⟨headerBound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd ran
   exact ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
 
-/-- General `IpAdmittedClockSpec` assembly on `IpNativeCleanRel` with an
-optional header guard, wiring all clean provenance-lifted and operative
+/-- General `IpAdmittedClockSpec` assembly on `IpNativeCleanRel` from
+a header clause, wiring all clean provenance-lifted and operative
 transitions (`arrive`, `call`, `pull`, `header`, `want`, `prepare`, `emit`,
 `unsent`, `deferred`, `unblocked`, `wake`). -/
-theorem ipNativeCleanRel_admittedClockSpec_with_header_guard
+theorem ipNativeCleanRel_admittedClockSpec_of_header
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    {headerReady : Option (StackDriven.IpState R MB → Prop)}
     (flows : IpNativeCleanFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (header : ∀ {s l h} (rq : IpSend U32 Unit),
       IpNativeCleanRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      IpHeaderGuard headerReady s (IpNativeCleanHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
+      IpNativeCleanHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none headerReady where
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
   arriveAt := fun {s _ _} now b rel hclk => by
     have fit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
@@ -96,8 +95,8 @@ theorem ipNativeCleanRel_admittedClockSpec_with_header_guard
   call := fun now q adm rel => ipNativeCleanRel_call_spec now q rel adm
   pull := fun now rel => ipNativeCleanRel_pull_spec now rel
   headerDecision := fun rq rel => ipNativeCleanRel_header_decision rq rel
-  header := fun rq rel => IpHeaderGuard.map (fun raw => by
-    obtain ⟨o, hHead, ready, later, never⟩ := raw
+  header := fun rq rel => by
+    obtain ⟨o, hHead, ready, later, never⟩ := header rq rel
     have decision := layer_header_of_host hHead
     refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
     intro hd isReady
@@ -116,7 +115,7 @@ theorem ipNativeCleanRel_admittedClockSpec_with_header_guard
       change out.length - hd.len.val = rq.payload.val at sized
       rw [length, bytes]
       omega
-    · simpa only [noPadding] using live) (header rq rel)
+    · simpa only [noPadding] using live
   want := fun now rq rel => by
     obtain ⟨o, hHead⟩ := ipNativeEvolvedRel_header_totality rq rel.toEvolvedRel
     exact ipNativeCleanRel_want_of_header now rq rel ⟨o, _, layer_header_of_host hHead⟩
@@ -165,10 +164,9 @@ theorem ipNativeCleanRel_cursorFreshClockSpec_full_range
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)) :=
-  ipNativeCleanRel_admittedClockSpec_with_header_guard c₀ e4₀ g4 g6 six₀ ctor flows
-    (fun rq rel _ =>
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
+  ipNativeCleanRel_admittedClockSpec_of_header c₀ e4₀ g4 g6 six₀ ctor flows
+    (fun rq rel =>
       ipNativeCleanRel_header_at_last6Fresh rq rel (fun atC => flows.prepareClean atC))
 
 /-- Direct bridge supplying the `clean6` input to the unchanged
@@ -183,8 +181,7 @@ theorem ipNativeCursorFreshClockSpec_full_range_of_cleanLog
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)) :=
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
   ipNativeCursorFreshClockSpec_full_range c₀ e4₀ g4 g6 six₀ ctor flows
     (fun atSt => by
       rw [← atSt.routes6Eq]
@@ -194,7 +191,7 @@ end RouteCacheCleanSpec
 
 #print axioms IpNativeFullRangeFlowObligations.toClean
 #print axioms ipNativeCleanRel_header_decision
-#print axioms ipNativeCleanRel_admittedClockSpec_with_header_guard
+#print axioms ipNativeCleanRel_admittedClockSpec_of_header
 #print axioms ipNativeCleanRel_cursorFreshClockSpec_full_range
 #print axioms ipNativeCursorFreshClockSpec_full_range_of_cleanLog
 

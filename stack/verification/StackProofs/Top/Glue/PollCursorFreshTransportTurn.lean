@@ -53,16 +53,15 @@ local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "udpRowOps" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "FreshBundle" =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-    (some (fun s => Last6Fresh (liveRoutes6 s) s))
 
 /-- The active native scheduler carries the clock and IPv6 readiness through
 its actual transport wake, idle, send and retry operations. -/
 theorem admitted_egress_turn_at_reached_clock
-    {bundle : FreshBundle} {deviceMtu : U32} {isIp : Bool} {tick : U64} {now : time.Instant}
+    {bundle : Bundle} {deviceMtu : U32} {isIp : Bool} {tick : U64} {now : time.Instant}
     {initial : Layers} {dev0 : D} {start after : State} {due waits changed marked : Bool} {went : iface.Went}
     (tcpRows : RowsLawful rowOps)
     (udpRows : RowsLawful
@@ -173,8 +172,7 @@ theorem admitted_egress_history_at_reached_clock
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu) (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful rowOps) (udpRows : RowsLawful udpRowOps)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
     (ipHeaderBound : b₂ ≤ U32.max) (exactGrant : ExactTxGrant driver now)

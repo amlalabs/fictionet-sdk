@@ -491,8 +491,7 @@ theorem ipNativeEvolvedRel_want_of_header
 /-- The arrival, header and prepare continuations needed by native IP at the poll clock. -/
 structure IpNativeAdmittedOperations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    (headerReady : Option (StackDriven.IpState R MB → Prop) := none) : Prop where
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
   arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -517,7 +516,7 @@ structure IpNativeAdmittedOperations (R MB : Usize)
       let m := ipTakes R MB
       let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
       let Rel := IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
-      IpHeaderGuard headerReady s (∃ o, Host.header_for (ipMem R MB) s.host rq = ok o ∧
+      ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o ∧
         (∀ hd, o = .Now hd →
           (∀ (now : U64), s.host.now.val ≤ callTime now →
             ∀ (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.payload.val →
@@ -538,7 +537,7 @@ structure IpNativeAdmittedOperations (R MB : Usize)
             ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max) ∧
         (∀ f, o = .Never f → ∀ now : U64, ∃ es,
           Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   prepare : ∀ {s l h} (now : U64),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -558,33 +557,30 @@ structure IpNativeAdmittedOperations (R MB : Usize)
               r.Recoverable (l ++ es) (r.latest (l ++ es)) →
                 QuietEnd true m s' (r.Finished (l ++ es))))
 
-/-- Assemble native IP replay with separate header totality and an optional
-condition for the corresponding protocol transition. -/
-theorem ipNativeEvolvedRel_admittedClockSpec_with_header_guard
+/-- The native IP specification uses the ordinary native laws and the admitted
+protocol continuations. Header size and wrap length follow from the successful
+native operations at any supported device MTU. -/
+theorem ipNativeEvolvedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    {headerReady : Option (StackDriven.IpState R MB → Prop)}
-    (operations : IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor headerReady)
-    (headerTotal : ∀ {s l h} (rq : IpSend U32 Unit),
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o) :
+    (operations : IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none headerReady where
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
   arriveAt := fun now b rel hclk => operations.arrive now b rel hclk
   call := fun now q adm rel => ipNativeEvolvedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeEvolvedRel_pull_spec now rel
   headerDecision := fun rq rel => by
-    obtain ⟨o, ran⟩ := headerTotal rq rel
+    obtain ⟨o, ran, _⟩ := operations.header rq rel
     have decision := layer_header_of_host ran
     refine ⟨o, _, decision, rel, decision, fun hd isNow => ?_⟩
     subst o
     obtain ⟨headerBound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd ran
     exact ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
-  header := fun rq rel => IpHeaderGuard.map (fun raw => by
-    obtain ⟨o, header, ready, later, never⟩ := raw
+  header := fun rq rel => by
+    obtain ⟨o, header, ready, later, never⟩ := operations.header rq rel
     have decision := layer_header_of_host header
     refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
     intro hd isReady
@@ -603,9 +599,9 @@ theorem ipNativeEvolvedRel_admittedClockSpec_with_header_guard
       change out.length - hd.len.val = rq.payload.val at sized
       rw [length, bytes]
       omega
-    · simpa only [noPadding] using live) (operations.header rq rel)
+    · simpa only [noPadding] using live
   want := fun now rq rel => by
-    obtain ⟨o, header⟩ := headerTotal rq rel
+    obtain ⟨o, header, _⟩ := operations.header rq rel
     exact ipNativeEvolvedRel_want_of_header now rq rel ⟨o, _, layer_header_of_host header⟩
   prepareAt := fun {_ l h} now rel hclk => by
     obtain ⟨offer, written, events, prepare, reached, atTime, ready, idle⟩ :=
@@ -639,22 +635,6 @@ theorem ipNativeEvolvedRel_admittedClockSpec_with_header_guard
         (by simpa only [List.append_assoc] using nextRel), moreAt, moreTime⟩
   unblocked := fun rel => ipNativeEvolvedRel_unblocked_spec rel
   wake := fun rel => ipNativeEvolvedRel_wake_spec rel
-
-/-- The native IP specification uses the ordinary native laws and the admitted
-protocol continuations. Header size and wrap length follow from the successful
-native operations at any supported device MTU. -/
-theorem ipNativeEvolvedRel_admittedClockSpec
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    (operations : IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-      (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
-  ipNativeEvolvedRel_admittedClockSpec_with_header_guard c₀ e4₀ g4 g6 six₀ ctor operations
-    (fun rq rel => by
-      obtain ⟨o, header, _⟩ := operations.header rq rel
-      exact ⟨o, header⟩)
 
 end NativeOrdinaryAndAdmitted
 

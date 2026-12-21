@@ -65,13 +65,12 @@ local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
 private theorem routedMixed_staged_outer_tcp_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {stack : Stack R MB} {j : Layers}
     (st : AdmittedStagedOuter bundle linkLaws stack j) :
@@ -93,14 +92,13 @@ private theorem socketOp_obs_of_ifaceEq {before after : State}
 addressing update is pending. When the immediate configuration invariant
 holds, it also supplies the original public step observation. -/
 theorem admitted_routed_mixed_step_with_poll
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {lawSocketPred : Socks → Prop} {pollAdmission : State → time.Instant → Prop}
     {bundleInitial initial j : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -390,8 +388,7 @@ theorem admitted_routed_mixed_sequence_at_reached_clock
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -470,8 +467,7 @@ theorem admitted_empty_routes_interleaved_at_reached_clock
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

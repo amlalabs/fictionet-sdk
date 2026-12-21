@@ -26,7 +26,6 @@ variable {backUp : PollIpRefusal → PollIpUp → Prop}
 variable {Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
 variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
-variable {ready : Option (StackDriven.IpState R MB → Prop)}
 
 theorem LayerSince.grown {S Bl Ab Rq Ur Rd Rf Q A N F : Type}
     {Rel : S → List F → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop} {s : S} {l₀ l es : List F}
@@ -65,7 +64,7 @@ private theorem HeldThen.sinceAt {s : StackDriven.IpState R MB} {l : List E} {h 
 
 /-- Every call of IP but the reading of its header, at the time `T`. -/
 theorem IpAdmittedClockSpec.lawful_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev ready)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (cap : T.val < U64.max) :
     Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpSinceAt Rel l₀ h₀ T)
       sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) (some (fun _ => False)) := by
@@ -117,7 +116,7 @@ theorem IpAdmittedClockSpec.lawful_since
 
 /-- What IP does with a refusal from above, at the time `T`. -/
 theorem IpAdmittedClockSpec.answers_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev ready)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (cap : T.val < U64.max) :
     Answers (ipTakes R MB) backUp (IpSinceAt Rel l₀ h₀ T) (fun now => now = T) (evidenceOk ev) := by
   have time : callTime T = T.val := callTime_eq_val_of_lt_max cap
@@ -139,7 +138,7 @@ theorem IpAdmittedClockSpec.answers_since
 
 /-- The header IP would write. It changes nothing. -/
 theorem IpAdmittedClockSpec.header_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev ready)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     {s : StackDriven.IpState R MB} {h : List PollIpEv} (rq : IpSend U32 Unit) (at_ : IpSinceAt Rel l₀ h₀ T s h) :
     ∃ o, (ipTakes R MB).LayerInst.header s rq = ok (o, s) := by
   obtain ⟨⟨l, rel⟩, clock⟩ := at_

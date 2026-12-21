@@ -21,7 +21,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
 
-/-- Build the guarded initial layer state using the actual cold constructors,
+/-- Build the initial layer state using the actual cold constructors,
 the native medium's Link pack, and the reached IP arrival evidence. -/
 theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
@@ -36,7 +36,6 @@ theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
     {caps : sockets.Capacities} {ss : Socks} {IpEvent UdpEvent : Type}
     {ipRfc : Rfc IpEvent Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     {ipRel : StackDriven.IpState R MB → List IpEvent → List PollIpEv → Prop}
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
     (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
@@ -47,7 +46,7 @@ theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence headerGuard)
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -71,7 +70,7 @@ theorem admitted_joined_seed_of_builder_cold_at_ip_evidence
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link) headerGuard,
+      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
       linkCfg.deviceMtu = s.cx.device_ip_mtu.val ∧ linkPack.r₁ = linkConfigRfc linkCfg ∧
       linkPack.Rel₁ = configuredLinkRelForMedium linkCfg s.cx.device_ip_mtu s.stack.link.medium ∧

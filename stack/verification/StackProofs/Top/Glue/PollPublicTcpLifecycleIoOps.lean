@@ -75,22 +75,21 @@ private theorem io_related_first_host_eq
     joined.upper.first = { ss.tcp.host with rows := joined.upper.first.rows } :=
   congrArg (fun j : Layers => j.upper.first) rel.2
 
-local notation "TcpBundleAt" devMtu:max init:max guard:max =>
+local notation "TcpBundleAt" devMtu:max init:max =>
   AdmittedClockJoinedBundle R MB tcp udp
     (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst devMtu)
     (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
       (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
 
 local notation "IoLive" b:max ll:max i:max m:max a:max s:max ss:max c:max j:max =>
   PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp m a)
     (AdmittedNativeEmptyRoutesStagedLive b ll) i s ss c j
 
 private theorem tcp_free_if_settled_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts ts' : TcpSocks} {control : Control}
     {joined : Layers} {at_ : Usize}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts }) control joined)
@@ -115,9 +114,8 @@ private theorem tcp_free_if_settled_preserves_live (law : RowsLawful TcpRows)
   · cases Library.ok_inj run; exact ⟨j2, l2⟩
 
 private theorem tcp_remove_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts ts' : TcpSocks} {control : Control}
     {joined : Layers} {at_ : Usize}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts }) control joined)
@@ -140,9 +138,8 @@ private theorem tcp_remove_preserves_live (law : RowsLawful TcpRows)
 
 /-- `TcpSockets.close` preserves `PollLiveStateByRows` unconditionally. -/
 theorem public_tcp_close_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
     {joined : Layers} {h : sockets.TcpHandle}
     {res : core.result.Result Unit sockets.InvalidHandle}
@@ -184,9 +181,8 @@ theorem public_tcp_close_preserves_live (law : RowsLawful TcpRows)
 
 /-- `TcpSockets.abort` preserves `PollLiveStateByRows` unconditionally. -/
 theorem public_tcp_abort_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
     {joined : Layers} {h : sockets.TcpHandle}
     {res : core.result.Result Unit sockets.InvalidHandle}
@@ -220,9 +216,8 @@ theorem public_tcp_abort_preserves_live (law : RowsLawful TcpRows)
 
 /-- `SocketSet.remove_tcp` preserves `PollLiveStateByRows` unconditionally. -/
 theorem public_tcp_remove_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control} {joined : Layers}
     {h : sockets.TcpHandle} {res : core.result.Result Unit sockets.InvalidHandle}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
@@ -242,9 +237,8 @@ theorem public_tcp_remove_preserves_live (law : RowsLawful TcpRows)
 
 /-- `SocketSet.release_tcp` preserves `PollLiveStateByRows` unconditionally. -/
 theorem public_tcp_release_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control} {joined : Layers}
     {h : sockets.TcpHandle} {res : core.result.Result Unit sockets.InvalidHandle}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
@@ -281,9 +275,8 @@ theorem public_tcp_release_preserves_live (law : RowsLawful TcpRows)
 /-- `TcpSockets.consume` preserves `PollLiveStateByRows` unconditionally, matching
 `inPlaceCall (.ReceiveRead nm n, emptyByteSlice)` when bytes are consumed. -/
 theorem public_tcp_consume_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
     {joined : Layers} {h : sockets.TcpHandle} {n : Usize}
     {res : core.result.Result Unit sockets.tcp.RecvError}
@@ -335,9 +328,8 @@ theorem public_tcp_consume_preserves_live (law : RowsLawful TcpRows)
 via `writtenOver` -> `TcpSockets.send_written`) preserves `PollLiveStateByRows`,
 matching `inPlaceCall (.SendWritten nm (Slice.len payload) false, payload)`. -/
 theorem public_tcp_send_inplace_preserves_live (law : RowsLawful TcpRows)
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}

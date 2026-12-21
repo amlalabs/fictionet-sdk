@@ -99,8 +99,7 @@ theorem public_wake_observed_of_live
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} (udpLaws : UdpStorageLaws UdpMem)
     {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {joined : Layers}
     (live : (RoutedLive bundle linkLaws deviceMtu) initial s ss control joined)
@@ -115,8 +114,7 @@ theorem tcp_poll_ready_of_live
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpSound : ∀ {t g₃ h₃}, Rel₃ t g₃ h₃ → TcpHostSound TcpMem t)
     {s : State} {control : Control} {joined : Layers}
@@ -135,8 +133,7 @@ theorem public_wake_observed_after_calls
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -193,8 +190,7 @@ theorem public_wake_observed_after_startup
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -226,8 +222,7 @@ theorem public_wake_observed_after_first_poll
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

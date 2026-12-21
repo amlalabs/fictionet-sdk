@@ -19,7 +19,7 @@ theorem ipOwed_law {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : Li
     IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpOwedRel c₀ e4₀ g4 g6 six₀ ctor before) (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
-      (some (linkSixNoticeMtuOk deviceMtu)) (some (fun s => Last6Fresh (liveRoutes6 s) s)) :=
+      (some (linkSixNoticeMtuOk deviceMtu)) :=
   ipOwed_admittedClockSpec mtu (ipCallsKeep R MB) (fun live => live.reasmNamed6) before
 
 #print axioms ipOwed_law

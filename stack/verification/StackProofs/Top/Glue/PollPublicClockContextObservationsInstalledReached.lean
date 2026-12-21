@@ -58,8 +58,7 @@ theorem public_configure_accepted_of_live
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄
       (fun sk => UdpSocketTableInv udp sk.udp))
     {before after : iface.InterfaceOf R MB} {ss : Socks} {control : Control} {joined : Layers} {a : iface.Addressing}

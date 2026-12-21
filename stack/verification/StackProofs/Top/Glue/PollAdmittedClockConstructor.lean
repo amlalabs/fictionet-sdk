@@ -26,7 +26,6 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 /-- Build the admitted-clock layer bundle directly and seed its outer chain
 at the actual interface readback, with the reached Link arrival evidence. -/
 theorem admitted_joined_seed_at_ip_evidence
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {ipEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
@@ -54,7 +53,7 @@ theorem admitted_joined_seed_at_ip_evidence
     (linkHands : HandsOff (fun u h => ∃ l, linkPack.Rel₁ u l h) (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
       RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence headerGuard)
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -77,7 +76,7 @@ theorem admitted_joined_seed_at_ip_evidence
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength
       udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link0) headerGuard,
+      (preAdvanceView s ss link0),
       dev' = dev ∧
       68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
       AdmittedLayerStatesLive bundle (joinedView s ss initControl) := by
@@ -137,7 +136,6 @@ theorem admitted_joined_seed_at_ip_evidence
 /-- Build the admitted-clock layer bundle directly and seed its outer chain
 at the actual interface readback after the constructor's silent Link advance. -/
 theorem admitted_joined_seed_of_new
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
@@ -163,7 +161,7 @@ theorem admitted_joined_seed_of_new
     (advance : ∃ events, LinkSilentAdvance linkPack.r₁ linkPack.Rel₁ link0 s.stack.last_now events)
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
       RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none headerGuard)
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -186,7 +184,7 @@ theorem admitted_joined_seed_of_new
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength
       udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link0) headerGuard,
+      (preAdvanceView s ss link0),
       dev' = dev ∧
       68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
       AdmittedLayerStatesLive bundle (joinedView s ss initControl) := by
@@ -202,7 +200,6 @@ local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
 /-- Assemble the admitted-clock seed for the concrete native IP constructor.
 The IP spec builder receives the relation at the actual constructor readback. -/
 theorem admitted_native_joined_seed_of_new
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
@@ -230,7 +227,7 @@ theorem admitted_native_joined_seed_of_new
         RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
         (IpNativeEvolvedRel cfg [] [] [] initialSix ctor)
-        (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none headerGuard)
+        (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none)
     (udpPack : UdpBundlePack Udp udpState E₄) :
     ∃ (cfg : fictionet_layer_ip.Config) (ctor : FictionetSpec.Ip.Host.Whole.State → Prop),
     ∃ bundle : AdmittedClockJoinedBundle R MB tcp udp
@@ -249,7 +246,7 @@ theorem admitted_native_joined_seed_of_new
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength
       udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link0) headerGuard,
+      (preAdvanceView s ss link0),
       dev' = dev ∧
       68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
       AdmittedLayerStatesLive bundle (joinedView s ss initControl) := by

@@ -44,7 +44,7 @@ theorem ipNativeEvolvedRel_header_decision
   obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd decision
   exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
 
-/-- Full native RFC assembly with the IPv6 condition on the header replay.
+/-- Full native RFC assembly, with the header clause at every reached state.
 Arrival capacity, ordered-route preparation and path-cache cleanliness
 remain parameters of this intermediate specification. -/
 theorem ipNativeCursorFreshClockSpec_full_range
@@ -57,11 +57,10 @@ theorem ipNativeCursorFreshClockSpec_full_range
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)) := by
-  refine ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none := by
+  refine ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
     c₀ e4₀ g4 g6 six₀ ctor flows ?_
-  intro s log hist request rel _
+  intro s log hist request rel
   exact ipNativeEvolvedRel_header_of_static_obligation request rel
     (ipNativeStaticHeaderRouteObligation_of_clean
       (fun _ _ _ _ _ _ => flows.prepareClean) (fun _ _ _ _ _ _ => clean6))
@@ -76,26 +75,10 @@ variable {Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
 variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (ToIp (Slice U8) → Prop)}
 
-theorem IpAdmittedClockSpec.at_ipv6_header_guard
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev) :
-    IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)) where
-  kept := spec.kept
-  arriveAt := spec.arriveAt
-  call := spec.call
-  pull := spec.pull
-  headerDecision := spec.headerDecision
-  header := fun rq rel _ => spec.header rq rel
-  want := spec.want
-  prepareAt := spec.prepareAt
-  unblocked := spec.unblocked
-  wake := spec.wake
-
 /-- The header field of the fixed-tick IP call laws, supplied by the actual
 egress cursor. All wrapping and refusal outcomes preserve the relation. -/
 theorem IpAdmittedClockSpec.headerAtFresh
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     {tick : U64} (bounded : tick.val < U64.max)
     {s h} (rq : IpSend U32 Unit) (before : IpRelAtFreshClock Rel tick s h) :
     ∃ o prepared,
@@ -117,7 +100,7 @@ theorem IpAdmittedClockSpec.headerAtFresh
         IpRelAtFreshClock Rel tick prepared (h ++ [.above (.request rq), .up (.never f)]) := by
   obtain ⟨⟨log, rel⟩, ready⟩ := before
   obtain ⟨o, prepared, native, kept, stable, onNow, _, onNever⟩ :=
-    spec.header rq rel ready.last6Fresh
+    spec.header rq rel
   have exactState := ip_header_keeps_ip native
   subst prepared
   refine ⟨o, s, native, ⟨⟨log, kept⟩, ready⟩, stable, ?_, ?_⟩
@@ -157,8 +140,7 @@ private theorem heldThen_on_at_fresh_clock
 laws. Arrival readiness is supplied by the corresponding native arrival
 transition, independently of the header replay. -/
 theorem IpAdmittedClockSpec.lawfulAtFresh
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max)
     (arriveKeeps : ∀ {s next b answer},
       (ipTakes R MB).arrive s tick b = ok (answer, next) →
@@ -216,8 +198,7 @@ theorem IpAdmittedClockSpec.lawfulAtFresh
 /-- An upper-layer refusal after a fixed-tick IP arrival returns to the
 same reached clock and preserves its recorded history. -/
 theorem IpAdmittedClockSpec.answersAtFresh
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max)
     (arriveKeeps : ∀ {s next b answer},
       (ipTakes R MB).arrive s tick b = ok (answer, next) →
@@ -243,7 +224,6 @@ end HeaderAtCursor
 #print axioms IpRelAtFreshClock.to_ceiling
 #print axioms ipNativeEvolvedRel_header_decision
 #print axioms ipNativeCursorFreshClockSpec_full_range
-#print axioms IpAdmittedClockSpec.at_ipv6_header_guard
 #print axioms IpAdmittedClockSpec.headerAtFresh
 #print axioms IpAdmittedClockSpec.lawfulAtFresh
 #print axioms IpAdmittedClockSpec.answersAtFresh

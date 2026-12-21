@@ -46,7 +46,7 @@ theorem ipNativeUnifiedRel_arrive
   | Address report =>
     exact ipNativeUnifiedRel_notice_address now report (by rw [mtu]; exact evidence) rel
 
-/-- Assemble the IP specifications at the actual header read site and with
+/-- Assemble the IP specifications at every reached state, with
 the notice evidence supplied by the configured link. -/
 theorem ipNativeUnifiedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -56,7 +56,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
-      (some (linkSixNoticeMtuOk deviceMtu)) (some (fun s => Last6Fresh (liveRoutes6 s) s)) where
+      (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => rel.kept
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec now q rel adm
@@ -64,7 +64,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
   headerDecision := fun rq rel => by
     obtain ⟨o, ran, bounded⟩ := ipNativeUnifiedRel_header_decision rq rel
     exact ⟨o, _, ran, rel, ran, bounded⟩
-  header := fun rq rel _ => by
+  header := fun rq rel => by
     obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq
     have decision := layer_header_of_host hHead
     refine ⟨o, _, decision, rel, decision, ?_, later, never⟩

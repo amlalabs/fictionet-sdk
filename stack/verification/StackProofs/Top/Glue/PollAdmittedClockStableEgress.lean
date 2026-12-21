@@ -57,10 +57,9 @@ local notation "Bundle" =>
 /-- Stable egress carries the exact poll tick alongside rows, readiness, and
 the admitted outer history. -/
 abbrev AdmittedStableEgressPoint
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     (bundle : AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard) (tick : U64) (point : Point) : Prop :=
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial) (tick : U64) (point : Point) : Prop :=
   RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined ∧
   AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
   point.concrete.ifaceState.stack.last_now = tick ∧
@@ -69,7 +68,6 @@ abbrev AdmittedStableEgressPoint
 /-- The native UDP report API extends admitted history without touching IP's
 poll tick. The terminal empty read is recorded in the same way as other pulls. -/
 theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
     {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer} {b₄ : Nat}
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
@@ -78,7 +76,7 @@ theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
     {bundle : AdmittedClockJoinedBundle R MB tcp udp a₃
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {tick time : U64} {joined : Layers} {out : fictionet_layer_udp.Udp UM U P Rows Addr}
     (run : UdpPullRun Udp time joined.upper.second out)
     (outer : OuterChainInvAtIpCeiling bundle tick joined) :
@@ -110,7 +108,6 @@ theorem AdmittedClockJoinedBundle.udp_pull_run_keeps_outer_at
 returns. The caller proves only the selected active transport turn. -/
 theorem admitted_stable_egress_history_of_turn
     {phase : Option (State → Prop)}
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {deviceMtu : U32} {now : time.Instant} {tick : U64} {isIp udpEmpty tcpIdle : Bool} {initial : Layers}
     {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
     {rd₃ : PollTcpReading B₃ U₃ W₃ D₃ TcpSettleCall TcpSettleAnswer} {b₃ : Nat}
@@ -126,7 +123,7 @@ theorem admitted_stable_egress_history_of_turn
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)

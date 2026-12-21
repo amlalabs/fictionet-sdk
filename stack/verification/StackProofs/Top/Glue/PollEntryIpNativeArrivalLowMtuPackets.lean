@@ -44,8 +44,8 @@ theorem ipNativeLowMtuPacketObligation
     IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor :=
   ipNativeLowMtuPacketObligation_of_v4_fragment ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
 
-/-- The routed arrival, IPv6 capacity and prepare continuations. Header replay
-has its own condition at the reached egress state. -/
+/-- The routed arrival, IPv6 capacity and prepare continuations. The header
+clause is separate. -/
 structure IpNativeFullRangeFlowObligations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
@@ -60,20 +60,20 @@ structure IpNativeFullRangeFlowObligations (R MB : Usize)
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     IpNativeStaticRoutes4Clean e4 r4 s st.q.paths
 
-theorem ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard
+/-- The specification across the native MTU range, from the flow obligations and a header clause. -/
+theorem ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
     {R MB : Usize} (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
-    {headerReady : Option (StackDriven.IpState R MB → Prop)}
     (routes : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (header : ∀ {s l h} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      IpHeaderGuard headerReady s (IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
+      IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none headerReady := by
-  refine ipNativeEvolvedRel_admittedClockSpec_with_header_guard c₀ e4₀ g4 g6 six₀ ctor
-    { arrive := ?_, header := header, prepare := ?_ } ipNativeEvolvedRel_header_totality
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none := by
+  refine ipNativeEvolvedRel_admittedClockSpec c₀ e4₀ g4 g6 six₀ ctor
+    { arrive := ?_, header := header, prepare := ?_ }
   · intro s l h now b related clock
     have fit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
       cases b with
@@ -101,11 +101,11 @@ theorem ipNativeEvolvedRel_admittedClockSpec_full_range
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
-  ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard c₀ e4₀ g4 g6 six₀ ctor
+  ipNativeEvolvedRel_admittedClockSpec_full_range_of_header c₀ e4₀ g4 g6 six₀ ctor
     ⟨routes.arriveReady, routes.sixFit, routes.prepareClean⟩
     (fun rq related => ipNativeEvolvedRel_header_of_static_obligation rq related (routes.headerStatic rq related))
 
-#print axioms ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard
+#print axioms ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
 #print axioms ipNativeEvolvedRel_admittedClockSpec_full_range
 #print axioms ipNativeLowMtuPacketObligation
 #print axioms ipNativeLowMtuPacketObligation_of_v4_fragment

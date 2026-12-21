@@ -106,14 +106,13 @@ theorem PublicMixedDeferredObservations.appliedRoutesHistory
 completed poll records the native transmit trace and whether it accepted the
 staged addressing, refused it, or had no update pending. -/
 private theorem admitted_mixed_deferred_sequence_with_poll
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {lawSocketPred : Socks → Prop} {pollAdmission : State → time.Instant → Prop}
     {bundleInitial initial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -264,8 +263,7 @@ theorem admitted_mixed_deferred_sequence_at_reached_clock
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

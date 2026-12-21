@@ -36,8 +36,7 @@ variable {l₀ : List E} {h₀ : List PollIpEv}
 /-- The header field of the fixed-tick IP call laws, supplied by the actual
 egress cursor. All wrapping and refusal outcomes preserve the relation. -/
 theorem IpAdmittedClockSpec.header_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     {tick : U64} (bounded : tick.val < U64.max)
     {s h} (rq : IpSend U32 Unit) (before : IpTurnSince Rel l₀ h₀ tick s h) :
     ∃ o prepared,
@@ -59,7 +58,7 @@ theorem IpAdmittedClockSpec.header_turn
         IpTurnSince Rel l₀ h₀ tick prepared (h ++ [.above (.request rq), .up (.never f)]) := by
   obtain ⟨⟨log, rel⟩, ready⟩ := before
   obtain ⟨o, prepared, native, kept, stable, onNow, _, onNever⟩ :=
-    spec.header rq rel ready.last6Fresh
+    spec.header rq rel
   have exactState := ip_header_keeps_ip native
   subst prepared
   refine ⟨o, s, native, ⟨⟨log, kept⟩, ready⟩, stable, ?_, ?_⟩
@@ -99,8 +98,7 @@ private theorem heldThen_turn
 laws. Arrival readiness is supplied by the corresponding native arrival
 transition, independently of the header replay. -/
 theorem IpAdmittedClockSpec.lawful_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
     Lawful (ipTakes R MB) (StackIpLessons.ipApi (ipMem R MB)) bound back backUp
       (IpTurnSince Rel l₀ h₀ tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev) := by
@@ -156,8 +154,7 @@ theorem IpAdmittedClockSpec.lawful_turn
 /-- An upper-layer refusal after a fixed-tick IP arrival returns to the
 same reached clock and preserves its recorded history. -/
 theorem IpAdmittedClockSpec.answers_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
-      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
     Answers (ipTakes R MB) backUp (IpTurnSince Rel l₀ h₀ tick) (fun now => now = tick) (evidenceOk ev) := by
   refine ⟨?_, ?_⟩

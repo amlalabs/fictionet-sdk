@@ -140,13 +140,13 @@ local notation "TcpRows" =>
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "TcpBundleAt" devMtu:max init:max guard:max =>
+local notation "TcpBundleAt" devMtu:max init:max =>
   AdmittedClockJoinedBundle R MB tcp udp
     (tcpHostApiWithSettleOn TcpMem devMtu)
     (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
       (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
 local notation "IoLive" b:max ll:max i:max m:max a:max s:max ss:max c:max j:max =>
   PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp m a)
     (AdmittedNativeEmptyRoutesStagedLive b ll) i s ss c j
@@ -154,9 +154,8 @@ local notation "IoLive" b:max ll:max i:max m:max a:max s:max ss:max c:max j:max 
 /-- Helper: updating `ss.tcp` to a state whose host agrees with `ss.tcp.host`
 via `RowsAgree` preserves `PollLiveStateByRows` with `final = joined`. -/
 theorem tcp_rows_agree_update_preserves_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
     (hFields : ts'.host = { ss.tcp.host with rows := ts'.host.rows })
@@ -222,9 +221,8 @@ theorem tcp_send_room_refused_rows_agree
 or `Err .WouldBlock`) preserves `PollLiveStateByRows` on the actual returned
 socket state `back w` with `final = joined` (zero protocol step). -/
 theorem public_tcp_send_room_refused_preserves_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {bundle : TcpBundleAt deviceMtu bundleInitial headerGuard} {linkLaws : LinkStagedClockLaws R MB Rel₁}
+    {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (laws : TcpStorageLaws TcpMem)
     (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
     {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}

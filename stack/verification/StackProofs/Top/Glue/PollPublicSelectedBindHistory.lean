@@ -46,7 +46,6 @@ local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 variable {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr} {deviceMtu : U32}
 variable {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
@@ -55,7 +54,7 @@ variable {bundle : AdmittedClockJoinedBundle R MB tcp udp
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
       r₃ rd₃ b₃ Rel₃ al₃ ev₃
       (udpConfiguredForm facts₀ c₀) UdpLayerTop.udpPullReading _root_.Udp.maxLength
-      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n) al₄ ev₄ bundleInitial headerGuard}
+      (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n) al₄ ev₄ bundleInitial}
 variable {linkLaws : LinkStagedClockLaws R MB Rel₁}
 
 /-- The selected row writeback appends one actual configured bind call, with

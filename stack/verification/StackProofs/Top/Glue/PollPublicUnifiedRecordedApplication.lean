@@ -119,8 +119,7 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       (retainedUdpForm facts₀ c₀) UdpLayerTop.udpPullReading Udp.maxLength
       (RetainedUdpBundleRel UdpMem c₀ facts₀ n) false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
@@ -211,8 +210,7 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       (retainedUdpForm facts₀ c₀) UdpLayerTop.udpPullReading Udp.maxLength
       (RetainedUdpBundleRel UdpMem c₀ facts₀ n) false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s ss link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧

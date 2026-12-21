@@ -38,15 +38,6 @@ private theorem refusals_forall₂_snoc {α β : Type} {P : α → β → Prop}
   | nil => exact .cons hxy .nil
   | cons hab _ ih => exact .cons hab ih
 
-/-- Convert `IpLast6FreshAtPollClock` into `Last6Fresh` for the live IPv6
-static route list. -/
-theorem last6Fresh_of_pollClock {s : Stack R MB} {r6 : List routes.Route6}
-    (ready : IpLast6FreshAtPollClock s) (hRoutes6 : liveRoutes6 s.ip = r6) :
-    Last6Fresh r6 s.ip := by
-  intro nonempty hasHop
-  have live : liveRoutes6 s.ip ≠ [] := by rwa [hRoutes6]
-  exact (ready.2 live).resolve_left hasHop
-
 /-- Lift a routed `Whole.Step` into the still-operative `IpNativeEvolvedStep`. -/
 theorem IpNativeEvolvedAt.step_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -378,7 +369,6 @@ theorem ipNative_send4_no_fit_of_tooLarge
 
 end NativeHeaderRefusalsAux
 
-#print axioms last6Fresh_of_pollClock
 #print axioms IpNativeEvolvedAt.step_routed
 #print axioms ipNativeEvolvedRel_never_clause_of_step
 #print axioms ipNative_header_never_variant_cases

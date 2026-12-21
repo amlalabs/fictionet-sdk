@@ -69,13 +69,12 @@ local notation "UdpRows" =>
 /-- Any `Udp.call` step advances `AdmittedStagedOuter` (both stable and
 link-staged branches) without touching Link, IP, or TCP. -/
 theorem admitted_staged_outer_udp_call
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {stack : Stack R MB} {j : Layers} {now : U64}
     {cmd : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8)}
@@ -127,13 +126,12 @@ operation leaving `ss.udp.udp`, `ss.tcp`, `ifaceState`, and `dev` unchanged
 while maintaining `PrefixUdp.socketReady` preserves the complete staged
 poll-entry invariant verbatim. -/
 theorem pollLiveState_udp_stutter_step
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {ctrl : Control} {j : Layers}
     (hInv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp)
@@ -159,13 +157,12 @@ operation leaving `ss.tcp`, `ifaceState`, and `dev` unchanged whose `ss'.udp.udp
 matches `Udp.call` (keeping `too_big = none` and `PrefixUdp.socketReady`)
 advances `PollReach`, `RelatedByRows`, and `AdmittedNativeEmptyRoutesStagedLive`. -/
 theorem pollLiveState_udp_matched_call_step
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {ctrl : Control} {j : Layers} {now : U64}
     {cmd : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8)}

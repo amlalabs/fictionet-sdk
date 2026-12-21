@@ -49,11 +49,10 @@ local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "udpRowOps" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial guard
-local notation "Bundle" => BundleAt none
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
 
 /-- Native fields preserved through the closing sweep. -/
 structure AdmittedNativePollReady
@@ -114,8 +113,7 @@ theorem AdmittedNativePollReady.of_lower_step
 /-- The admitted outer chain replay preserves history through native lower idle,
 a denied reservation, and an emitted frame. -/
 theorem LowerCall.keeps_admitted_outer_at
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {before after : Point} {now : time.Instant} {answer : iface.Went}
+    {bundle : Bundle} {before after : Point} {now : time.Instant} {answer : iface.Went}
     {frame : Option (Slice U8)}
     (cap : before.concrete.ifaceState.stack.last_now.val < U64.max)
     (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)
@@ -165,8 +163,7 @@ theorem LowerCall.keeps_admitted_outer_at
 /-- Replay one stable native lower step and return its exact writeback with the
 native readiness and the original poll tick's admitted history. -/
 theorem lower_step_replay_of_admitted_native_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {before : Point} {now : time.Instant} {answer : iface.Went}
+    {bundle : Bundle} {before : Point} {now : time.Instant} {answer : iface.Went}
     {stack : Stack R MB} {dev : D}
     (ready : AdmittedNativePollReady udp before.concrete.ifaceState before.concrete.sockets)
     (outer : OuterChainInvAtIpCeiling bundle before.concrete.ifaceState.stack.last_now before.joined)

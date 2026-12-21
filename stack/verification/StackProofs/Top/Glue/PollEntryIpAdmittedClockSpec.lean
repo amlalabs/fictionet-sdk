@@ -89,22 +89,6 @@ end ClockCeilingHelpers
 
 /-! ## Section 1: Admitted-clock IP contract and `IpEvolvedRel` constructor -/
 
-/-- An optional condition on the IP state for replaying the protocol result
-of the native header decision. -/
-def IpHeaderGuard {R MB : Usize} (guard : Option (StackDriven.IpState R MB → Prop))
-    (s : StackDriven.IpState R MB) (clause : Prop) : Prop :=
-  match guard with
-  | none => clause
-  | some ready => ready s → clause
-
-theorem IpHeaderGuard.map {R MB : Usize}
-    {guard : Option (StackDriven.IpState R MB → Prop)} {s : StackDriven.IpState R MB}
-    {before after : Prop} (imp : before → after) (h : IpHeaderGuard guard s before) :
-    IpHeaderGuard guard s after := by
-  cases guard with
-  | none => exact imp h
-  | some ready => exact fun sat => imp (h sat)
-
 /-- Admitted-clock RFC specification for the native IP layer (`ipTakes R MB`).
 
 Keeps `kept`, `call`, `pull`, the clock-free `header` decision (`Now` length bounds,
@@ -121,8 +105,7 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
     (sized : IpSend U32 Unit → Nat → Prop)
     (sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop)
     (allowLowerWait : Bool := true)
-    (arrivalEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop) := none)
-    (headerReady : Option (StackDriven.IpState R MB → Prop) := none) : Prop where
+    (arrivalEvidence : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop) := none) : Prop where
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   arriveAt : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     Rel s l h → s.host.now.val ≤ callTime now →
@@ -157,7 +140,7 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
       (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound)
   /-- Clock-free `header` decision (`Now` length bounds, `headerRefusal`, `Later`, `Never`);
   ONLY the `wrap` execution arm requires `prepared.host.now.val ≤ callTime now`. -/
-  header : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h → IpHeaderGuard headerReady s (∃ o prepared,
+  header : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h → ∃ o prepared,
     (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧
     (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
@@ -183,7 +166,7 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
         ∃ w, (ipTakes R MB).LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
       Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   want : ∀ {s l h} (now : U64) (rq : IpSend U32 Unit), Rel s l h → ∃ s' es,
     (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
@@ -232,8 +215,7 @@ variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) �
 /-- Explicit clock-free `header` decision projection: returns the decision,
 preserved state, idempotence, and `.Now` header bounds with no clock premise. -/
 theorem IpAdmittedClockSpec.header_decision
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     {s l h} (rq : IpSend U32 Unit) (rel : Rel s l h) :
     ∃ o prepared, (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧
       Rel prepared l h ∧ (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
@@ -396,8 +378,7 @@ private theorem heldThen_on_at_ceiling
 /-- Native IP prefix operations at the clock ceiling. The full header
 protocol is reserved for the reached egress state. -/
 theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (T : U64) (hCap : T.val < U64.max) :
     Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpRelAtCeiling Rel T)
       sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) (some (fun _ => False)) := by
@@ -482,8 +463,7 @@ theorem IpAdmittedClockSpec.lawfulAt
 /-- Instantiate standard `Machines.Calls.Answers` on the literal native `ipTakes R MB`
 at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
 theorem IpAdmittedClockSpec.answersAt
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
     (T : U64) (hCap : T.val < U64.max) :
     Answers (ipTakes R MB) backUp (IpRelAtCeiling Rel T) (fun now => now = T) (evidenceOk ev) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap

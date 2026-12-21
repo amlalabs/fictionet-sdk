@@ -68,13 +68,12 @@ local notation "UdpRows" =>
 prior `changed` bit) preserves `PollLiveStateByRows` over
 `AdmittedRouteLifecycleStagedLive`. -/
 theorem deferredRoute_iface_configure_step
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {socketPred lawSocketPred : Socks → Prop}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄ lawSocketPred)
     {s after : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     {addressing : iface.Addressing} {applied : Bool}
@@ -134,13 +133,12 @@ theorem deferredRoute_iface_configure_step
 /-- Any native `InterfaceOf.set_addressing` call preserves `PollLiveStateByRows`
 over `AdmittedRouteLifecycleStagedLive` with the exact same reached joined state. -/
 theorem deferredRoute_iface_set_addressing_step
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {socketPred : Socks → Prop}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s after : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     {addressing : iface.Addressing}

@@ -68,13 +68,12 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "UdpRows" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "MixedBundleAt" devMtu:max init:max guard:max =>
+local notation "MixedBundle" devMtu:max init:max =>
   AdmittedClockJoinedBundle R MB tcp udp
     (tcpHostApiWithSettleOn Tcp devMtu)
     (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init guard
-local notation "MixedBundle" devMtu:max init:max => MixedBundleAt devMtu init none
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
 
 private theorem egressCursor_map_inv_m {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {now : time.Instant} {dev0 : D} {ready : State} {inv₁ inv₂ : Point → Prop}
@@ -150,10 +149,9 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
 predicate (with an optional slow-sync callback invoked only when
 `changed = true ∧ needs = true`). -/
 theorem mixed_staged_outer_pull_phase
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
-    {bundle : MixedBundleAt deviceMtu bundleInitial headerGuard}
+    {bundle : MixedBundle deviceMtu bundleInitial}
     (linkLaws : LinkStagedClockLaws R MB Rel₁)
     (hInvPred : PollFrameInvariant udp socketPred)
     (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)

@@ -151,8 +151,7 @@ theorem admitted_mixed_deferred_sequence_retained_at_reached_clock
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
     (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
@@ -223,8 +222,7 @@ theorem admitted_recorded_mixed_deferred_calls_retained_at_reached_clock
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
     (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
@@ -297,8 +295,7 @@ theorem admitted_recorded_mixed_deferred_calls_then_poll_retained_at_reached_clo
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial
-      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ (RetainedUdpBundleRel UdpMem c₀ facts₀ n) al₄ ev₄ bundleInitial}
     (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
     (udpAddresses : UdpAddressesLawful udp)
     (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
@@ -402,8 +399,7 @@ theorem admitted_cold_recorded_routed_application_retained
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -450,8 +446,7 @@ theorem admitted_cold_recorded_routed_application_retained
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
@@ -514,8 +509,7 @@ theorem admitted_warm_recorded_routed_application_retained
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -558,8 +552,7 @@ theorem admitted_warm_recorded_routed_application_retained
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s ss link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧

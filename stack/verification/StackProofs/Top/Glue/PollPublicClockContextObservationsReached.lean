@@ -122,12 +122,12 @@ local notation "TcpRows" =>
 
 /-- The IP, TCP and UDP relations of a reached state, staged or not. -/
 theorem AdmittedStagedOuter.upper_relations
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)} {bundleInitial : Layers} {deviceMtu : U32}
+    {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} {stack : Stack R MB} {j : Layers}
     (staged : AdmittedStagedOuter bundle linkLaws stack j) :
     (∃ g₂ h₂, Rel₂ j.lower.upper g₂ h₂) ∧ (∃ g₃ h₃, Rel₃ j.upper.first g₃ h₃) ∧
@@ -138,12 +138,12 @@ theorem AdmittedStagedOuter.upper_relations
 
 /-- At a reached state every layer answers a deadline. -/
 theorem AdmittedStagedOuter.layer_wakes
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)} {bundleInitial : Layers} {deviceMtu : U32}
+    {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (TcpLayerTopJoin.tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁} {s : iface.InterfaceOf R MB} {ss : Socks} {control : Control}
     {j : Layers} (related : RelatedByRows TcpRows s ss control j)
     (staged : AdmittedStagedOuter bundle linkLaws s.stack j) :

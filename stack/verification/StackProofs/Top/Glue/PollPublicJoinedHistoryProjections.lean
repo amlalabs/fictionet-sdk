@@ -69,8 +69,7 @@ theorem warm_builder_joined_history_at_middle
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -114,8 +113,7 @@ theorem warm_builder_joined_history_at_middle
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s ss link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s ss link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedMid appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧
@@ -211,8 +209,7 @@ theorem cold_builder_joined_history_at_middle
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -260,8 +257,7 @@ theorem cold_builder_joined_history_at_middle
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
       false (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence s.cx.device_ip_mtu))
       udpPack.r₄ UdpLayerTop.udpPullReading Udp.maxLength udpPack.Rel₄ false (some Udp.Host.udpArrivalEvidence)
-      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link)
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)),
+      (preAdvanceView s (withTcpMtu ss s.cx.device_ip_mtu) link),
     ∃ (linkLaws : LinkStagedClockLaws R MB linkPack.Rel₁) (ctrlOut : Control) (final : Layers)
       (appliedMid appliedAfter : iface.Addressing),
       dev' = dev ∧ 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 ∧

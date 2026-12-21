@@ -133,13 +133,12 @@ def AdmittedNativeEmptyRoutesPollLive
 /-- Staged live predicate preserved across both completed empty-route
 `InterfaceOf.configure` calls and public `InterfaceOf.poll` calls. -/
 def AdmittedNativeEmptyRoutesStagedLive
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     (bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard)
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial)
     (linkLaws : LinkStagedClockLaws R MB Rel₁)
     (s : iface.InterfaceOf R MB) (ss : Socks) (_ : Control) (j : Layers) : Prop :=
   AdmittedNativePollReady udp s ss ∧ s.cx.device_ip_mtu = deviceMtu ∧
@@ -159,13 +158,12 @@ theorem AdmittedNativeEmptyRoutesPollLive.toStaged
   ⟨h.1.1, h.1.2.1, h.2, Or.inl h.1.2.2⟩
 
 theorem emptyRoutes_staged_outer_ip_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {stack : Stack R MB} {joined : Layers}
     (staged : AdmittedStagedOuter bundle linkLaws stack joined)
@@ -345,13 +343,12 @@ theorem emptyRoutes_staged_outer_prepare_bootstrap
   exact ⟨joined', reached, byRows, ready', flag, tcpNotice, udpNotice, st'⟩
 
 private theorem emptyRoutes_ceiling_of_arrive_run
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {now : U64} {before after : Layers} {frames : List (Slice U8)}
     (cap : now.val < U64.max)
     (outer : OuterChainInvAtIpCeiling bundle now before)
@@ -363,7 +360,6 @@ private theorem emptyRoutes_ceiling_of_arrive_run
     exact ih (bundle.outerArriveAtCeiling now cap outer step)
 
 theorem emptyRoutes_staged_outer_receive_frames
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {isIp acquiring : Bool} {tick : time.Instant}
     {s next : iface.InterfaceOf R MB} {before after : Socks} {d d' : D}
@@ -372,7 +368,7 @@ theorem emptyRoutes_staged_outer_receive_frames
       (tcpHostApiWithSettleOn Tcp deviceMtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (linkLaws : LinkStagedClockLaws R MB Rel₁)
     (tcpRows : RowsLawful TcpRows) (tcpArrival : TcpArrivalRows tcp)
     (udpRows : RowsLawful UdpRows)

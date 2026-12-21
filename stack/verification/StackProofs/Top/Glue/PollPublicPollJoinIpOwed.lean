@@ -196,7 +196,7 @@ theorem ipOwed_admittedClockSpec {deviceMtu : U32} (mtu : c₀.mtu.val = deviceM
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpOwedRel c₀ e4₀ g4 g6 six₀ ctor before)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
-      (some (linkSixNoticeMtuOk deviceMtu)) (some (fun s => Last6Fresh (liveRoutes6 s) s)) := by
+      (some (linkSixNoticeMtuOk deviceMtu)) := by
   have base := ipNativeUnifiedRel_admittedClockSpec (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor deviceMtu mtu
   refine ⟨fun rel => rel.1.kept, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun rel => base.wake rel.1⟩
   · intro s l h now b rel clock evidence
@@ -243,8 +243,7 @@ theorem ipOwed_admittedClockSpec {deviceMtu : U32} (mtu : c₀.mtu.val = deviceM
     obtain rfl := ip_header_keeps_ip run
     exact ⟨o, _, run, rel, again, bounded⟩
   · intro s l h rq rel
-    refine IpHeaderGuard.map ?_ (base.header rq rel.1)
-    rintro ⟨o, prepared, run, _, again, ready, later, never⟩
+    obtain ⟨o, prepared, run, _, again, ready, later, never⟩ := base.header rq rel.1
     obtain rfl := ip_header_keeps_ip run
     refine ⟨o, _, run, rel, again, fun hd is => ?_, later, fun f is now => ?_⟩
     · obtain ⟨length, least, wraps, refusals⟩ := ready hd is

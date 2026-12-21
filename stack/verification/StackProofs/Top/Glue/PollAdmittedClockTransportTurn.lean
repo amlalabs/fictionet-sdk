@@ -52,16 +52,14 @@ local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "udpRowOps" =>
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial guard
-local notation "Bundle" => BundleAt none
+    r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
 
 /-- Replay the actual UDP no-send step without changing the outer network history. -/
 theorem admitted_udp_step_nothing_at_cursor
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {deviceMtu : U32} {isIp : Bool} {tick : U64} {now : time.Instant}
+    {bundle : Bundle} {deviceMtu : U32} {isIp : Bool} {tick : U64} {now : time.Instant}
     {initial : Layers} {dev0 : D} {start after : State}
     (udpRows : RowsLawful
       udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -106,8 +104,7 @@ theorem admitted_udp_step_nothing_at_cursor
 /-- Replay an idle TCP prepare at the actual row view and carry the final native
 egress bookkeeping into the stable point. -/
 theorem admitted_tcp_idle_at_cursor
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-    {bundle : BundleAt headerGuard} {deviceMtu : U32} {tick : U64} {now : time.Instant}
+    {bundle : Bundle} {deviceMtu : U32} {tick : U64} {now : time.Instant}
     {initial : Layers} {dev0 : D} {start : State} {active : Bool}
     {idleTcp : fictionet_layer_tcp.Tcp TM B G C O} {tcpDone : sockets.tcp.TcpSockets TM TE B G C O}
     (tcpRows : RowsLawful rowOps)

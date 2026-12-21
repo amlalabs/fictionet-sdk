@@ -27,13 +27,6 @@ theorem IpPollClockReady.toIpEgressClockReadyAt {stack : Stack R MB} (h : IpPoll
     IpEgressClockReadyAt stack.last_now stack.ip :=
   ⟨by rw [callTime_eq_val_of_lt_max h.clockBound]; exact h.lowerReady.ipClock, h.cacheFresh.1, h.cacheFresh.2⟩
 
-theorem IpEgressClockReadyAt.last6Fresh {tick : U64} {s : StackDriven.IpState R MB}
-    (h : IpEgressClockReadyAt tick s) : Last6Fresh (liveRoutes6 s) s := by
-  intro nonempty cached
-  rcases h.fresh nonempty with empty | untilFuture
-  · exact (cached empty).elim
-  · exact untilFuture
-
 private theorem IpEgressClockReadyAt.of_cache_fields {tick : U64}
     {s next : StackDriven.IpState R MB}
     (h : IpEgressClockReadyAt tick s)

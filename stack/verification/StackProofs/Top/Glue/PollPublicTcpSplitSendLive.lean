@@ -41,14 +41,13 @@ variable {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
 variable {rd₄ : PollUdpReading B₄ U₄ W₄ D₄ UdpLayerTop.UdpPullCall UdpLayerTop.UdpPullAnswer} {b₄ : Nat}
 variable {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
 variable {al₄ : Bool} {ev₄ : Option (PollIpUp → Prop)}
-variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
 variable {bundleInitial : Joined R MB TM UM B G C O U P Rows Addr} {deviceMtu : U32}
 variable {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
       (UdpLayerTop.udpApiWithPull udp.fictionet_layer_udpmemoryMemoryInst
         (StackDriven.udpApi udp.fictionet_layer_udpmemoryMemoryInst))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
 variable {linkLaws : LinkStagedClockLaws R MB Rel₁}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr

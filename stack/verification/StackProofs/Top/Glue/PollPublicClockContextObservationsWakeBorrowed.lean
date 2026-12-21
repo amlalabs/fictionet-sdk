@@ -51,8 +51,7 @@ theorem public_wake_observed_warm_borrowed
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -107,8 +106,7 @@ theorem public_wake_observed_cold_startup_borrowed
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →
@@ -160,8 +158,7 @@ theorem public_wake_observed_cold_borrowed
         (evidenceOk ipEvidence))
     (ipSpec : IpAdmittedClockSpec R MB ipRfc RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp ipRel
-      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence
-      (some (fun st => Last6Fresh (liveRoutes6 st) st)))
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true ipEvidence)
     (ipStart : ipRel s.stack.ip [] [])
     (ipBoundary : IpBoundaryWitness R MB ipRel)
     (v6FromBelow : s.cx.device_ip_mtu.val < 1280 →

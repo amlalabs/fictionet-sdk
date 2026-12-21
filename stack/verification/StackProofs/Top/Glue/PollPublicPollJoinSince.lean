@@ -183,7 +183,6 @@ def PublicIpSpec (p : PublicProfile) : Prop := ∀ m : PublicModel p,
   IpAdmittedClockSpec p.R p.MB (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp (PublicIpRel m)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true (some (linkSixNoticeMtuOk m.base.mtu))
-    (some (fun s => Last6Fresh (liveRoutes6 s) s))
 
 /-- What the composition asks of UDP, for any reached table. Lanes 171 to 173, 181 and
 185 have each native call; this puts them in the form the composition takes. -/

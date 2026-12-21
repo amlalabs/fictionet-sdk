@@ -354,14 +354,13 @@ theorem publicRoutedMixedStep_of_udp_recv_slice_truncated
 
 /-- Lift `TcpSockets.send_room` refusals onto `AdmittedRouteLifecycleStagedLive`. -/
 theorem public_routedMixed_tcp_send_room_refused_preserves_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
     (tcpBufInj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
@@ -386,14 +385,13 @@ theorem public_routedMixed_tcp_send_room_refused_preserves_live
 `InvalidHandle`, `n = 0`, `InvalidCount` with `drop_room`, `InvalidState`, and
 `Ok ()`) onto `AdmittedRouteLifecycleStagedLive`. -/
 theorem public_routedMixed_tcp_send_written_outcome_preserves_live
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {socketPred : Socks → Prop}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     {linkLaws : LinkStagedClockLaws R MB Rel₁}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
     (tcpBufInj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
@@ -470,14 +468,13 @@ theorem PublicSocketRefusalMixedSequence.of_deferred {deviceMtu : U32}
 `PublicMixedDeferredObservations`, `AppliedRoutesHistory`, and
 `InstalledRoutesFrom` across any `PublicSocketRefusalMixedSequence.WithPollAdmission`. -/
 theorem admitted_socket_refusal_mixed_sequence_with_poll
-    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
     {lawSocketPred : Socks → Prop} {pollAdmission : State → time.Instant → Prop}
     {bundleInitial initial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
       (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
       r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard}
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem) (udpLaws : UdpStorageLaws UdpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)

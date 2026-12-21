@@ -38,14 +38,10 @@ variable {initial : Joined R MB TM UM B G C O U P Rows Addr}
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → Prop)) =>
+local notation "Bundle" =>
   AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
   r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial guard
-
-variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-
-local notation "FreshBundle" => BundleAt (some (fun s => Last6Fresh (liveRoutes6 s) s))
+  r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial
 
 private theorem ip_deferred_preserves_host {s next : StackDriven.IpState R MB} {tick : U64}
     (ran : (ipLayer R MB).deferred s tick = ok next) : next.host = s.host := by
@@ -105,7 +101,7 @@ private theorem heldOn_network_ipFresh_to_base {T : U64} {s : Network R MB} {h} 
       let ⟨k', ek, s'', er', hi'⟩ := kr why hw; ⟨k', ek, s'', er', toBase hi'⟩⟩
 
 /-- Inner Link-IP `JoinCalls` at the reached IP clock. -/
-theorem AdmittedClockJoinedBundle.innerJoinCallsAtFresh (bundle : BundleAt headerGuard) (T : U64) :
+theorem AdmittedClockJoinedBundle.innerJoinCallsAtFresh (bundle : Bundle) (T : U64) :
     JoinCalls linkTakes.LayerInst (ipTakes R MB).LayerInst (IpRelAtFreshClock Rel₂ T) where
   want := bundle.insideRetry.want
   defer := fun hDef ⟨rel, hclk⟩ retry =>
@@ -118,7 +114,7 @@ theorem AdmittedClockJoinedBundle.innerJoinCallsAtFresh (bundle : BundleAt heade
     ⟨v, hrun, rel', hclk.of_lower_progress hrun⟩
 
 /-- Inner Link-IP `JoinResolution` at the reached IP clock and `okT := fun now => now = T`. -/
-theorem AdmittedClockJoinedBundle.innerResAtFresh (bundle : BundleAt headerGuard) (T : U64) :
+theorem AdmittedClockJoinedBundle.innerResAtFresh (bundle : Bundle) (T : U64) :
     JoinResolution linkTakes (ipTakes R MB)
       (fun s h => ∃ l, Rel₁ s l h) (IpRelAtFreshClock Rel₂ T) (fun now => now = T) where
   takeFailed := bundle.resi.takeFailed
@@ -136,7 +132,7 @@ theorem AdmittedClockJoinedBundle.innerResAtFresh (bundle : BundleAt headerGuard
 
 /-- Outer Network-Transports `JoinLessons` at the reached IP clock and
 `okT := fun now => now = T` (`T.val < U64.max`). -/
-theorem AdmittedClockJoinedBundle.outerJoinLessonsAtFresh (bundle : BundleAt headerGuard) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.outerJoinLessonsAtFresh (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
     JoinLessons (networkTakes R MB) (transportsTakes Tcp Udp)
       (networkTold R MB) (transportsLearns Tcp Udp)
       (Unlessoned ipLessonCall ipLessonAnswer
@@ -164,7 +160,7 @@ theorem AdmittedClockJoinedBundle.outerJoinLessonsAtFresh (bundle : BundleAt hea
 
 /-- Outer Network-Transports `JoinResolution` at the reached IP clock and
 `okT := fun now => now = T`. -/
-theorem AdmittedClockJoinedBundle.outerResAtFresh (bundle : BundleAt headerGuard) (T : U64) :
+theorem AdmittedClockJoinedBundle.outerResAtFresh (bundle : Bundle) (T : U64) :
     JoinResolution (networkTakes R MB) (transportsTakes Tcp Udp)
       (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtFreshClock Rel₂ T))
       (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
@@ -212,7 +208,7 @@ theorem AdmittedClockJoinedBundle.outerResAtFresh (bundle : BundleAt headerGuard
 
 /-- Instantiated inner Link-IP `Lawful` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_lawful` verbatim on the unmodified native `networkTakes R MB`. -/
-theorem AdmittedClockJoinedBundle.networkLawfulAtFresh (bundle : FreshBundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.networkLawfulAtFresh (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
     Lawful (networkTakes R MB) (chainApi (ipApi (ipMem R MB))) (b₁ + b₂)
       (fun _ _ => True) (pairBack bk₂)
       (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtFreshClock Rel₂ T))
@@ -229,7 +225,7 @@ theorem AdmittedClockJoinedBundle.networkLawfulAtFresh (bundle : FreshBundle) (T
 
 /-- Instantiated inner Link-IP `Answers` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_answers` verbatim on the unmodified native `networkTakes R MB`. -/
-theorem AdmittedClockJoinedBundle.networkAnswersAtFresh (bundle : FreshBundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.networkAnswersAtFresh (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
     Answers (networkTakes R MB) (pairBack bk₂)
       (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtFreshClock Rel₂ T))
       (fun now => now = T) :=
@@ -242,7 +238,7 @@ theorem AdmittedClockJoinedBundle.networkAnswersAtFresh (bundle : FreshBundle) (
 
 /-- Instantiated outer four-layer `Lawful` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_lawful` and `LayerJoin.pair_lawful` verbatim on the unmodified native stack. -/
-theorem AdmittedClockJoinedBundle.outerLawfulAtFresh (bundle : FreshBundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.outerLawfulAtFresh (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
     Lawful
       (chainT (transportsTakes Tcp Udp) (networkTakes R MB) (networkTold R MB) (transportsLearns Tcp Udp))
       (chainApi (pairApi a₃ a₄)) (b₁ + b₂ + max b₃ b₄)
@@ -273,7 +269,7 @@ theorem AdmittedClockJoinedBundle.outerLawfulAtFresh (bundle : FreshBundle) (T :
 
 /-- Instantiated outer four-layer `Answers` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_answers` and `LayerJoin.pair_answers` verbatim on the unmodified native stack. -/
-theorem AdmittedClockJoinedBundle.outerAnswersAtFresh (bundle : FreshBundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.outerAnswersAtFresh (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
     Answers
       (chainT (transportsTakes Tcp Udp) (networkTakes R MB) (networkTold R MB) (transportsLearns Tcp Udp))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))

@@ -28,11 +28,10 @@ structure LowerAt (m : PublicModel p) (s : Stack p.R p.MB) : Prop where
   link : m.base.link.Rel₁ s.link m.linkLog m.linkEvents
   ip : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip m.ipLog m.ipEvents
   clock : s.ip.host.now.val ≤ callTime s.last_now
-  fresh : Last6Fresh (liveRoutes6 s.ip) s.ip
 
 theorem PublicTurnReady.lowerAt {before : p.State} (ready : PublicTurnReady p before m) :
     LowerAt m (unlimitedStack before.ifaceState.stack) :=
-  ⟨ready.2.link, ready.2.ip, ready.2.clock, fun routes some_ => (ready.1.2 routes).resolve_left some_⟩
+  ⟨ready.2.link, ready.2.ip, ready.2.clock⟩
 
 theorem LowerAt.medium {s : Stack p.R p.MB} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
   have link := at_.link
@@ -57,7 +56,7 @@ theorem LowerAt.ip_carries {s : Stack p.R p.MB} (at_ : LowerAt m s)
     m.base.ipStart m.base.mtu m.base.ipMtu
   obtain ⟨answer, decides⟩ := ipNativeUnifiedRel_header_totality rq at_.ip
   have header := layer_header_of_host decides
-  obtain ⟨same, prepared, again, _, _, now_, _⟩ := spec.header rq at_.ip at_.fresh
+  obtain ⟨same, prepared, again, _, _, now_, _⟩ := spec.header rq at_.ip
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans header)
   obtain ⟨ip, _, want, _⟩ := spec.want s.last_now rq at_.ip
   have shape := fun hd (is : same = .Now hd) =>
