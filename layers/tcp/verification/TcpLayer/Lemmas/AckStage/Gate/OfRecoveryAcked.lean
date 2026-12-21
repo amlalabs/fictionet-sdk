@@ -530,10 +530,10 @@ theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
 
 /-- The gate's fields include the send state, resend, cold mask, congestion state,
 and the round's credit, budget, count, partial-ACK flag and timing. -/
-structure GateFields (x d : conn.Conn B E) : Prop where
+structure GateFields (x d : conn.Conn B E) (ack : U64) : Prop where
   send : d.send = x.send
-  /-- Kept, or cleared once everything sent is acknowledged. -/
-  resend : d.incarnation.resend = x.incarnation.resend ∨ d.incarnation.resend = .No
+  /-- Cleared when `ack` reaches SND.MAX, kept otherwise. -/
+  resend : d.incarnation.resend = if x.send.max.val ≤ ack.val then .No else x.incarnation.resend
   mask : d.cold_mask = x.cold_mask
   congestion : d.congestion = x.congestion
   credit : d.send_cold.limited_credit = x.send_cold.limited_credit
@@ -542,19 +542,34 @@ structure GateFields (x d : conn.Conn B E) : Prop where
   partial_ack : d.send_cold.ep_partial = x.send_cold.ep_partial
   timing : RoundTiming x d
 
-theorem Keeps.fields {x d : conn.Conn B E} (h : Keeps x d) : GateFields x d :=
-  { send := h.send, resend := .inl h.resend, mask := h.mask, congestion := h.cong,
+theorem Keeps.fields {x d : conn.Conn B E} {ack : U64} (h : Keeps x d)
+    (below : ack.val < x.send.max.val) : GateFields x d ack :=
+  { send := h.send, resend := by
+      simp only [show ¬ x.send.max.val ≤ ack.val from Nat.not_le.mpr below, ↓reduceIte]
+      exact h.resend,
+    mask := h.mask, congestion := h.cong,
     credit := by rw [h.cold], budget := by rw [h.cold],
     sent := by rw [h.cold], partial_ack := by rw [h.cold], timing := h.roundTiming }
 
-theorem GateFields.trans {x y z : conn.Conn B E} (h1 : GateFields x y) (h2 : GateFields y z) :
-    GateFields x z :=
+theorem GateFields.trans {x y z : conn.Conn B E} {ack : U64} (h1 : GateFields x y ack)
+    (h2 : GateFields y z ack) : GateFields x z ack :=
   { send := h2.send.trans h1.send,
-    resend := h2.resend.elim (fun e => h1.resend.imp e.trans e.trans) .inr,
+    resend := by
+      rw [h2.resend, h1.send, h1.resend]
+      by_cases c : x.send.max.val ≤ ack.val <;> simp [c],
     mask := h2.mask.trans h1.mask, congestion := h2.congestion.trans h1.congestion,
     credit := h2.credit.trans h1.credit, budget := h2.budget.trans h1.budget,
     sent := h2.sent.trans h1.sent, partial_ack := h2.partial_ack.trans h1.partial_ack,
     timing := h1.timing.trans h2.timing }
+
+/-- A `GateFields` step followed by a step that keeps the gate's fields. -/
+theorem GateFields.keeps {x y z : conn.Conn B E} {ack : U64} (h1 : GateFields x y ack)
+    (h2 : Keeps y z) : GateFields x z ack :=
+  { send := h2.send.trans h1.send, resend := h2.resend.trans h1.resend,
+    mask := h2.mask.trans h1.mask, congestion := h2.cong.trans h1.congestion,
+    credit := by rw [h2.cold]; exact h1.credit, budget := by rw [h2.cold]; exact h1.budget,
+    sent := by rw [h2.cold]; exact h1.sent, partial_ack := by rw [h2.cold]; exact h1.partial_ack,
+    timing := h1.timing.trans h2.roundTiming }
 
 theorem FastAcked.pre {x y d : conn.Conn B E} (h : FastAcked y d)
     (budget : y.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget)

@@ -2637,3 +2637,72 @@ mod clock_tests {
         assert_eq!(row.incarnation.send_cold.ep_seg_sent, 0);
     }
 }
+
+#[cfg(test)]
+mod hot_resend_tests {
+    use crate::assemble::Run;
+    use crate::congestion::Recovery;
+    use crate::conn::{COLD_LIMITED, COLD_RX, Conn, Resend, State};
+    use crate::seq::CYCLE;
+
+    /// A row with `sent` octets in flight of 4000 queued, whose peer has
+    /// closed its window, after the retransmission timeout at `now`.
+    fn timed_out_in_closed_window(sent: u64, now: u64) -> (Conn<[u8; 4096], [Run; 8]>, u64) {
+        let mut row = Conn::closed_with_flight(
+            [0; 4096],
+            [0; 4096],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+        );
+        let base = CYCLE + 100;
+        row.incarnation.state = State::Established;
+        row.incarnation.send.iss = base - 1;
+        row.incarnation.send.una = base;
+        row.incarnation.send.next = base + sent;
+        row.incarnation.send.max = base + sent;
+        row.incarnation.send.window = 0;
+        row.incarnation.agreed.send_mss = 600;
+        assert_eq!(row.send_buffer.write(&[7; 4000]), 4000);
+        row.flight.record(base, base + sent, base);
+        row.set_retransmit(now);
+        row.tick(now);
+        (row, base)
+    }
+
+    /// The retransmission timeout in a closed window with text unsent owes
+    /// the first segment again outside fast recovery (output.rs
+    /// `retransmit_timeout`). A partial ACK then takes the hot path of
+    /// `advance_una_inner` and keeps that resend owed; only an ACK reaching
+    /// SND.MAX clears it.
+    #[test]
+    fn hot_partial_ack_keeps_owed_resend() {
+        let mut kept = 0u32;
+        let mut cleared = 0u32;
+        for sent in (600..=3600).step_by(600) {
+            for acked in (1..=sent).step_by(37).chain([sent - 1, sent]) {
+                let (mut row, base) = timed_out_in_closed_window(sent, 1000);
+                assert_eq!(row.incarnation.resend, Resend::First);
+                assert!(!matches!(
+                    row.incarnation.congestion.recovery,
+                    Recovery::Fast
+                ));
+                assert_eq!(row.incarnation.cold_mask & (COLD_RX | COLD_LIMITED), 0);
+                let max = row.incarnation.send.max;
+                row.advance_una(base + acked, None);
+                if base + acked < max {
+                    assert_eq!(row.incarnation.resend, Resend::First);
+                    kept += 1;
+                } else {
+                    assert_eq!(row.incarnation.resend, Resend::No);
+                    cleared += 1;
+                }
+            }
+        }
+        std::eprintln!(
+            "hot partial ACK kept the owed resend {kept} times, full ACK cleared it {cleared} times"
+        );
+        assert!(kept > 0);
+        assert!(cleared > 0);
+    }
+}

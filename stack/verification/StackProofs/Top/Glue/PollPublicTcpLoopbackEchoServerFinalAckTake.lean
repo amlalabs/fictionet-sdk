@@ -10,6 +10,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
+import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 
 /-! # Native TCP take of the client's later advancing ACK on the server row
 
@@ -223,10 +224,12 @@ theorem loopback_echo_server_predict_final_ack_with_readback
   obtain ⟨wl1, wl2, tw⟩ := loopback_echo_take_window_less_six adv adv.incarnation.recv.next
     pre.incarnation.send.una endSeq before window advWin less positive (by rw [sf.sendUna]; exact sf.endVal)
   have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact sf.stampsOff
-  have advResend : adv.incarnation.resend = .No :=
-    (TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut advInner sf.coldHot
-      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)).elim
-      (·.trans sf.resend) id
+  have advResend : adv.incarnation.resend = .No := by
+    rw [TcpLayerTop.advance_una_inner_hot_resend bRef bMut eRef eMut advInner sf.coldHot
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)]
+    split
+    · rfl
+    · exact sf.resend
   have advKeep : adv.incarnation.keep_alive_owed = .No := advKeepOwed.trans sf.keepAliveOwed
   have advAck : adv.incarnation.ack_owed = false := advAckOwed.trans sf.ackOwed
   have advNextEq : adv.incarnation.send.next = endSeq := by

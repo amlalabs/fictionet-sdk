@@ -12,7 +12,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Lemmas.Acceptable
-import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckResend
+import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 
 /-! # Native predicted pure ACK on the reached client row -/
 
@@ -307,10 +307,12 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
   obtain ⟨wl1, wl2, tw⟩ := loopback_echo_take_window_six adv adv.incarnation.recv.next
     pre.incarnation.send.una endSeq advWin (by rw [cf.sendUna]; exact cf.endVal)
   have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact cf.stampsOff
-  have advResend : adv.incarnation.resend = .No :=
-    (TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut advInner cf.coldHot
-      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)).elim
-      (·.trans cf.resend) id
+  have advResend : adv.incarnation.resend = .No := by
+    rw [TcpLayerTop.advance_una_inner_hot_resend bRef bMut eRef eMut advInner cf.coldHot
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)]
+    split
+    · rfl
+    · exact cf.resend
   have advKeep : adv.incarnation.keep_alive_owed = .No := advKeepOwed.trans cf.keepAliveOwed
   have advAck : adv.incarnation.ack_owed = false := advAckOwed.trans cf.ackOwed
   have advNextEq : adv.incarnation.send.next = endSeq := by

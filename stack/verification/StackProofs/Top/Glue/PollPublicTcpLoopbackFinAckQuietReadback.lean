@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedSteps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuiet
-import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckResend
+import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackRtoPositive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
@@ -272,7 +272,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
   have last := TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive bRef bMut eRef eMut _ _ _ _ advance
   have warm := fin_advance_retains_warm inner before.warm before.hotRx before.nonFast
     (by change row.incarnation.send.iss.val + 1 < row.incarnation.send.max.val; omega)
-  have resend := TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut inner before.hotRx before.nonFast
+  have resend := TcpLayerTop.advance_una_inner_hot_resend bRef bMut eRef eMut inner before.hotRx before.nonFast
   have sendNext : out.incarnation.send.next = ack := by
     change out.incarnation.send.next = (if row.incarnation.send.next < ack then ack else row.incarnation.send.next) at next
     rw [next, ready.sendNext]
@@ -290,7 +290,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
   exact ⟨state, una, sendNext, max, kept, wl2, fin, iss, recv, rings.1, sendRing, agreed, ends, txSum, txMax, coldTxFalse,
     now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.trans before.owned, gen,
     positive, ackOwed.trans before.ackOwed, ackClock, persistClock, twClock, idleClock,
-    keepAlive.trans before.keepAlive, resend.elim (·.trans before.resend) id, warm, retry,
+    keepAlive.trans before.keepAlive, (by rw [resend]; split <;> first | rfl | exact before.resend), warm, retry,
     { iss, flight := sameFlight, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
       rto := fun positive => loopback_rto_positive_of_ack_observation (observed past) positive
       early := rings.2, noFar := far, ecn, settings, cold }⟩

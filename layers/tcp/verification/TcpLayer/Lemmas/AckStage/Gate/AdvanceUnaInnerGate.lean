@@ -262,8 +262,7 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM
         (TcpEffect.advanceUnaFlight x flight) issNext ack sendBuf y)
       (congStep : TcpEffect.AdvanceUnaCongestion iR iM eR eM x y ack acked stamps ece x1)
-      (tail : GateFields x1 d)
-      (cleared : d.incarnation.resend = x1.incarnation.resend ∨ x1.send.max.val ≤ ack.val) :
+      (tail : GateFields x1 d ack) :
       d.send.next = (if x.send.next < ack then ack else x.send.next) ∧ CB x d ∧
         (x.congestion.recovery = .Fast → x.congestion.recover.val + 1 ≤ x.send.max.val →
           ¬ x.congestion.recover.val < ack.val →
@@ -338,10 +337,11 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       obtain ⟨ackedFast, feedback⟩ := s1fast yfast ynot x1fast
       -- An ACK of everything sent ends fast recovery, as the recovery point is below SND.MAX.
       have kept : d.incarnation.resend = x1.incarnation.resend := by
-        rcases cleared with kept | reached
-        · exact kept
-        · rw [s1send, ym] at reached
+        have below : ¬ x1.send.max.val ≤ ack.val := by
+          intro reached
+          rw [s1send, ym] at reached
           exact absurd (by omega) notOver
+        simp only [tail.resend, below, ↓reduceIte]
       exact ⟨(ackedFast.post tail.budget tail.sent tail.partial_ack kept (by rw [tail.congestion])).pre (by rw [yc]) (by rw [yc]) (by rw [yc]) yr,
         (feedback.post tail.timing tail.sent).pre ⟨by rw [yc], by rw [yc]⟩ (by rw [yc]) yclock⟩
     · change d.cold_mask.val &&& conn.COLD_IW.val = conn.COLD_IW.val
@@ -350,17 +350,18 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
   match TcpEffect.advance_una_inner_to_run iR iM eR eM h with
   | .all_acked (self2 := row) (iss_next_ok := edgeRun)
       (edge_step := edge) (cong_step := cong) (reached_max := reached) (timer_step := timer) .. =>
-    refine finish edgeRun edge cong ?_ (.inr reached)
-    have before : GateFields row (TcpEffect.advanceUnaAllAcked row) :=
-      ⟨rfl, .inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
+    refine finish edgeRun edge cong ?_
+    have before : GateFields row (TcpEffect.advanceUnaAllAcked row) ack :=
+      ⟨rfl, by simp only [show row.send.max.val ≤ ack.val from reached, ↓reduceIte]; rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
     match timer with
     | .disarm (self3 := timed) (set_ok := run) .. | .hold_rearm (self3 := timed) (set_ok := run) .. =>
       have flipChanged : Keeps timed { timed with changed := true } := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact before.trans ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged).fields
-    | .hold_keep .. =>
-      exact ⟨rfl, .inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
+      exact before.keeps ((set_retransmit_keeps iR iM eR eM _ _ _ run).trans flipChanged)
+    | .hold_keep .. => exact before.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | .in_flight (self2 := row) (self3 := timed) (iss_next_ok := edgeRun)
-      (edge_step := edge) (cong_step := cong) (timer_step := timer) (idle_step := idle) .. =>
+      (edge_step := edge) (cong_step := cong) (below_max := below) (timer_step := timer)
+      (idle_step := idle) .. =>
     have before : Keeps row (TcpEffect.advanceUnaInFlight row) := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     have keepsTimer : Keeps row timed := by
       match timer with
@@ -371,7 +372,7 @@ theorem advance_una_inner_gate (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       match idle with
       | .on .. => exact keepsTimer.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
       | .off .. => exact keepsTimer.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    exact finish edgeRun edge cong keepsAll.fields (.inl keepsAll.resend)
+    exact finish edgeRun edge cong (keepsAll.fields below)
 
 /-- `enter_sack_recovery` (RFC 6675 section 5): SND.NXT kept, the credit in step with its bit,
 and a new fast recovery `Entered` (the credit cleared by `clear_limited_transmit`). -/
