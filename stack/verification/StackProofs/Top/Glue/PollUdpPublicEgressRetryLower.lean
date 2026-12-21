@@ -31,12 +31,11 @@ theorem TransportRetryCrossed.lower_return {isIp : Bool} {s s' : Stack R MB} {rq
     (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed)
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor s ll lh il ih)
-    (cache : IpLast6FreshAtPollClock s) (ready : LowerStackReady s') :
+    (ready : LowerStackReady s') :
     ∃ linkEvents ipEvents,
       ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor { s with turn := s'.turn } s' ll lh il ih
         linkEvents linkCrossed ipEvents ipCrossed := by
-  have fresh := cache.fresh_and_ahead.1
-  obtain ⟨o, hostHeader, ready_, _, never⟩ := lower.ip.header rq fresh
+  obtain ⟨o, hostHeader, ready_, _, never⟩ := lower.ip.header rq
   have ipHeader := layer_header_of_host hostHeader
   have clock := lower.ip.clock lower.clock
   have quietLink : pack.r₁.At (pack.r₁.clock ll s.last_now) [] ∧ OnTime pack.r₁ ll []

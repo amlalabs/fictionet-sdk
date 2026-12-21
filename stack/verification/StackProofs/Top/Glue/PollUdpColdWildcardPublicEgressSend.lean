@@ -90,7 +90,6 @@ theorem bare_udp_step_indexed_wildcard_of_run
     (phaseReady : phase.queuedCheck = some .Held ∨ phase = .unchecked)
     (selected : step.prepared.chosen = occ.slot)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor start.stack.ip l h)
-    (fresh : Last6Fresh (liveRoutes6 start.stack.ip) start.stack.ip)
     (admitted : start.stack.ip.host.now.val ≤ callTime start.stack.last_now) :
     let mem := udp.fictionet_layer_udpmemoryMemoryInst
     let resolved := coldWildcardResolvedAddr occ.family before.udp.udp.source4 before.udp.udp.source6
@@ -161,7 +160,7 @@ theorem bare_udp_step_indexed_wildcard_of_run
   have total := Counted.uscalar_add_ok step.size
   have head : step.header.len.val ≤ step.packet.length := by omega
   have body : step.packet.length - step.header.len.val = rq.payload.val := by omega
-  obtain ⟨decision, checked, wrap, _, _⟩ := live.header rq fresh
+  obtain ⟨decision, checked, wrap, _, _⟩ := live.header rq
   have exactAnswer := Library.ok_inj (checked.symm.trans ready)
   obtain ⟨ip, frame, es, native, suffix, reached, at_, onTime⟩ :=
     (wrap step.header exactAnswer).1 start.stack.last_now admitted step.packet head body

@@ -357,7 +357,6 @@ structure IpNativeRoutedStaticHeaderObligation
       IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
   routedV6 : ∀ da, rq.destination = .V6 da → (liveRoutes4 s ≠ [] ∨ liveRoutes6 s ≠ []) →
-    Last6Fresh (liveRoutes6 s) s ∧
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
@@ -388,10 +387,9 @@ theorem ipNativeRoutedRel_header_of_static_obligation
         by_cases h4 : liveRoutes4 s = []
         · exact Or.inr fun h6 => h46 ⟨h4, h6⟩
         · exact Or.inl h4
-      obtain ⟨hFresh, hLift⟩ := ob.routedV6 da hdst hne
+      have hLift := ob.routedV6 da hdst hne
       obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-      have hFresh6 : Last6Fresh r6 s := by rw [← atSt.inv.routes6Take]; exact hFresh
-      obtain ⟨o, hp⟩ := ipNativeRoutedInv_header_v6 atSt.inv hFresh6 atSt.aged hdst
+      obtain ⟨o, hp⟩ := ipNativeRoutedInv_header_v6 atSt.inv atSt.aged hdst
       exact hLift c e4 e6 r4 r6 st o atSt hp
 
 end RoutedLiftHeaderRel

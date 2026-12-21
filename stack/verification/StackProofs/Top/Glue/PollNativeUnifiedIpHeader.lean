@@ -55,7 +55,7 @@ theorem IpNativeUnifiedAt.header_v6
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (rq : IpSend U32 Unit) {da : Array U8 16#usize}
-    (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da) :
+    (destination : rq.destination = .V6 da) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   let live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h := ⟨c, e4, e6, r4, r6, st, atSt⟩
   obtain ⟨o, header⟩ := ipNativeUnifiedRel_header_totality rq live
@@ -67,17 +67,17 @@ theorem IpNativeUnifiedAt.header_v6
       obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
       obtain ⟨s', out', es, actual, _, same, _, _, _, reached, timed, onTime⟩ :=
-        atSt.wrap_v6 fresh destination header now admitted out length
+        atSt.wrap_v6 destination header now admitted out length
       exact ⟨s', out', es, actual, same, reached, timed, onTime⟩
     · intro f selected
-      obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v6 fresh destination header f selected
+      obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v6 destination header f selected
       exact ⟨g, actual, reached⟩
   · intro eq
     subst o
     exact ipNativeUnifiedRel_header_later live header
   · intro why eq now
     subst o
-    exact atSt.header_never_v6 fresh destination header now
+    exact atSt.header_never_v6 destination header now
 
 #print axioms IpNativeUnifiedAt.header_v6
 

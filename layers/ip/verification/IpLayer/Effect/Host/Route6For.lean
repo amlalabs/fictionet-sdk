@@ -9,9 +9,9 @@ Header, an unspecified, loopback or scope-0 multicast destination, or a
 loopback or multicast source is refused (`Arguments`). An unspecified source
 is allowed only for an initialization message (`initialization6`); then the
 next hop is the route table's. Otherwise the host's last-route cache answers
-when it names this source and destination; if not, a source the host holds,
-or one it accepts under its any-IP rule, gets the route table's next hop, and
-any other source is not usable yet (`Later`).
+when it names this source and destination and has not expired; if not, a
+source the host holds, or one it accepts under its any-IP rule, gets the route
+table's next hop, and any other source is not usable yet (`Later`).
 
 `route6_for_effect` states a run as `Route6ForRun`. It is the only proof that
 unfolds `Host.route6_for`. -/
@@ -46,10 +46,13 @@ right by 120 bits. -/
 def sourceRefused6 (source high8 : U128) : Prop :=
   (source = 1#u128 || high8 = 255#u128) = true
 
-/-- The next hop the last-route cache `last` holds for `source` and `destination`. -/
-def cachedHop6 (last : U128 × U128 × Option U128) (source destination : U128) : Option U128 :=
-  match last.2.2 with
-  | some hop => if last.1 = source ∧ last.2.1 = destination then some hop else none
+/-- The next hop the host's last-route cache holds for `source` and `destination`, while the
+host's clock is before the cache's expiry bound. -/
+def cachedHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destination : U128) : Option U128 :=
+  match host.last6.2.2 with
+  | some hop =>
+    if (host.last6.1 = source ∧ host.last6.2.1 = destination) ∧ host.now < host.last6_until then some hop
+    else none
   | none => none
 
 /-- The route table's next hop for a source the host holds or accepts. -/
@@ -84,12 +87,12 @@ inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       Pick6 host send source destination (.Err (.Never .Arguments))
   /-- The last-route cache names this source and destination. -/
   | cached {hop : U128} {address : fictionet_core.addresses.Address} (assigned : source ≠ 0#u128)
-      (cache : cachedHop6 host.last6 source destination = some hop)
+      (cache : cachedHop6 host source destination = some hop)
       (made : fictionet_core.addresses.Address.v6 hop = ok address) :
       Pick6 host send source destination (.Ok (some address))
   /-- The cache does not: the route table. -/
   | lookup {r : Answer6} (assigned : source ≠ 0#u128)
-      (cache : cachedHop6 host.last6 source destination = none)
+      (cache : cachedHop6 host source destination = none)
       (lookup : Lookup6 mem host source destination r) : Pick6 host send source destination r
 
 /-- What `Host.route6_for mem host send destination` answers. -/
@@ -268,7 +271,7 @@ theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
             cases lastHop with
             | none =>
               simp only [uncurry_apply_pair] at run
-              have cache : cachedHop6 host.last6 (core.num.U128.from_be_bytes s) destination = none := by
+              have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination = none := by
                 simp only [cachedHop6, last]
               refine .lookup assigned cache ?_
               lookup6_to_run
@@ -277,7 +280,7 @@ theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
               split at run
               next hit =>
                 simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
-                have cache : cachedHop6 host.last6 (core.num.U128.from_be_bytes s) destination =
+                have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination =
                     some hop := by
                   simp only [cachedHop6, last, hit, and_self, ↓reduceIte]
                 obtain ⟨address, made, run⟩ := CodecMeaning.bind_eq_ok run
@@ -286,7 +289,7 @@ theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
                 exact .cached assigned cache made
               next miss =>
                 simp only [Bool.and_eq_true, decide_eq_true_eq] at miss
-                have cache : cachedHop6 host.last6 (core.num.U128.from_be_bytes s) destination = none := by
+                have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination = none := by
                   simp only [cachedHop6, last, miss, ↓reduceIte]
                 refine .lookup assigned cache ?_
                 lookup6_to_run
@@ -355,33 +358,33 @@ theorem route6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         | cached assigned cache made =>
           simp only [assigned, ↓reduceIte]
           rcases last : host.last6 with ⟨lastSource, lastDestination, lastHop⟩
-          rw [last] at cache
+          simp only [cachedHop6, last] at cache
           cases lastHop with
-          | none => simp only [cachedHop6, reduceCtorEq] at cache
+          | none => simp only [reduceCtorEq] at cache
           | some hop =>
-            simp only [cachedHop6] at cache
+            dsimp only at cache
             split at cache
             · next hit =>
               simp only [Option.some.injEq] at cache
               subst cache
-              simp only [uncurry_apply_pair, hit.1, hit.2, decide_true, Bool.and_self, ↓reduceIte, made,
-                bind_ok]
+              simp only [uncurry_apply_pair, hit.1.1, hit.1.2, hit.2, decide_true, Bool.and_self, ↓reduceIte,
+                made, bind_ok]
             · simp only [reduceCtorEq] at cache
         | lookup assigned cache lookup =>
           simp only [assigned, ↓reduceIte]
           rcases last : host.last6 with ⟨lastSource, lastDestination, lastHop⟩
-          rw [last] at cache
+          simp only [cachedHop6, last] at cache
           cases lastHop with
           | none =>
             simp only [uncurry_apply_pair]
             lookup6_of_run
           | some hop =>
-            simp only [cachedHop6] at cache
+            dsimp only at cache
             split at cache
             · simp only [reduceCtorEq] at cache
             · next miss =>
-              have cond : (decide (lastSource = core.num.U128.from_be_bytes s) &&
-                  decide (lastDestination = destination)) = false := by
+              have cond : ((decide (lastSource = core.num.U128.from_be_bytes s) &&
+                  decide (lastDestination = destination)) && decide (host.now < host.last6_until)) = false := by
                 simpa only [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_and_or] using miss
               simp only [uncurry_apply_pair, cond, Bool.false_eq_true, ↓reduceIte]
               lookup6_of_run

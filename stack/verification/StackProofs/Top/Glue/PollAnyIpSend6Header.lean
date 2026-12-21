@@ -20,7 +20,7 @@ variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r
 
 theorem ipNative_header6_now_arguments_of_fresh {times : IpTimes} {q : Whole.State}
     (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
     let dst := core.num.U128.from_be_bytes da
@@ -37,7 +37,7 @@ theorem ipNative_header6_now_arguments_of_fresh {times : IpTimes} {q : Whole.Sta
       rq.payload.val ≤ 65535 := by
   dsimp only
   set dst := core.num.U128.from_be_bytes da
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv hFresh aged destination
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv aged destination
   have hEqO : o = .Now hd := Library.ok_inj (post.header_eq.symm.trans header)
   obtain ⟨_, _, _, hBytes, hTos, hNowDst, _, _⟩ := post.now hd hEqO
   simp only [destination] at hNowDst
@@ -101,14 +101,14 @@ theorem SendView.unsent6_step {times : IpTimes} {st : IpEvolvedState} {entries :
       hop6Of (selected.getD c.gateway6) e6 dst = some hop → ∀ (src : List UInt8) (tos : Nat),
       FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) st.q.paths
         ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val))
-    (fresh : Last6Fresh r6 s) (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
+    (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
     ∃ selected, ∀ (t : Nat) (why : StackBoundary.SendRefusal), IpNativeEvolvedStep c₀ st
       (sendEv (.send6Unsent t (RfcFormIpReading.ipRequestOf rq) why (addrOf hd.requested.next_hop)
           hd.requested.bytes.val hd.requested.tos.val) s.host.now
         (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by
   obtain ⟨sa, nh, args, _, bytes, tos, hop, ⟨selected, longest, chosen⟩, _, fits⟩ :=
-    ipNative_header6_now_arguments_of_fresh inv fresh aged destination header
+    ipNative_header6_now_arguments_of_fresh inv aged destination header
   refine ⟨selected, fun t why => view.send6_step (q' := st.q) (by simp [Whole.Ev.Reconfig]) rfl rfl aged
     (fun router h => by rw [h] at longest; exact longest)
     (Whole.StepSend6UnsentFacts.step ⟨fun pay length => ?_, rfl⟩)⟩

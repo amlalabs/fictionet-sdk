@@ -204,7 +204,6 @@ theorem network_header_length {lower prepared : Network p.R p.MB}
 
 /-- IP's wrap on a reached state keeps the body behind its header. -/
 theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    (fresh : IpLast6FreshAtPollClock state.ifaceState.stack)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)}
     (header : (ipTakes p.R p.MB).LayerInst.header state.ifaceState.stack.ip unit.requested =
@@ -228,9 +227,7 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
   have admitted : state.ifaceState.stack.ip.host.now.val ≤ Machines.callTime state.ifaceState.stack.last_now := by
     rw [(callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2]; exact at_.lower.ready.ipClock
   have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip _ _ ready).2.2
-  obtain ⟨_, _, _, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ =>
-    ⟨fun live some_ => (fresh.2 live).resolve_left some_, admitted⟩)
-    (by omega) ran
+  obtain ⟨_, _, _, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) ran
   exact behind
 
 #print axioms turn_unit_native

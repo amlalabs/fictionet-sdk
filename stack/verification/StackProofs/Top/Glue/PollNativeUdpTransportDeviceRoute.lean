@@ -29,7 +29,6 @@ theorem IpUdpSent.transport_device_route
     (requested : values.unit.requested.payload.val = values.unit.len.val)
     (link : pack.Rel₁ s.stack.link ll lh)
     (ip : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.stack.ip il ih)
-    (fresh : Last6Fresh (liveRoutes6 s.stack.ip) s.stack.ip)
     (admitted : s.stack.ip.host.now.val ≤ callTime s.stack.last_now) :
     let op : GrantFrameOp D :=
       ⟨dev, values.total, values.buf, values.ipWire, values.frame, dev'⟩
@@ -41,7 +40,7 @@ theorem IpUdpSent.transport_device_route
   have wroteLength := ip_wrap_length sent.ip
   have packetLength : values.packet.length = values.header.requested.bytes.val := by
     rw [← wroteLength, sent.ipLength, sent.size, headerLength, requested]
-  exact ⟨ip.transport_wrap_suffix sent.ipHeader (fun _ _ => ⟨fresh, admitted⟩) packetLength sent.ip,
+  exact ⟨ip.transport_wrap_suffix sent.ipHeader (fun _ _ => admitted) packetLength sent.ip,
     sent.link_device_transmit link⟩
 
 /-- For an Ethernet UDP output, the request-specific IP wrap uses the same
@@ -53,7 +52,6 @@ theorem EthernetUdpSent.transport_device_route
     (sent : EthernetUdpSent driver udp s s' now dev dev' before after values)
     (requested : values.unit.requested.payload.val = values.unit.len.val)
     (ip : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.stack.ip il ih)
-    (fresh : Last6Fresh (liveRoutes6 s.stack.ip) s.stack.ip)
     (admitted : s.stack.ip.host.now.val ≤ callTime s.stack.last_now)
     (link : EthernetUdpLowerReturn pack s.stack s'.stack values ll lh le) :
     NativeTransportWrapSuffix cfg e4 g4 g6 six ctor s.stack.ip s'.stack.ip il ih
@@ -71,7 +69,7 @@ theorem EthernetUdpSent.transport_device_route
   have packetLength : values.slices.packet.length = values.header.requested.bytes.val := by
     rw [sent.written.packetLength, sent.payloadRange, sent.headerRange, headerLength, requested]
     omega
-  exact ⟨ip.transport_wrap_suffix sent.ipHeader (fun _ _ => ⟨fresh, admitted⟩) packetLength nativeWrap,
+  exact ⟨ip.transport_wrap_suffix sent.ipHeader (fun _ _ => admitted) packetLength nativeWrap,
     sent.link_device_transmit link⟩
 
 #print axioms IpUdpSent.transport_device_route

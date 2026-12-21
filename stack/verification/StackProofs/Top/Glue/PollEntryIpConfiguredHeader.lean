@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
 
 /-! Exact configured IPv6 and unified `header` / `wrap` / `headerRefusal` /
 `Later` / `Never` specifications on `IpConfiguredSendInv` with nonempty live
-static routes `r4`/`r6`, exact `IpSendLast6Fresh r6` cache-read boundary, and
+static routes `r4`/`r6`, and
 unconditional `Host.header_for` totality. -/
 
 open Aeneas Aeneas.Std Result
@@ -23,15 +23,14 @@ section ConfiguredHeader
 variable {R MB : Usize}
 
 /-- Complete IPv6 `header` / `wrap` / `headerRefusal` / `Later` / `Never`
-specification on `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`
-and exact `IpSendLast6Fresh r6 s` cache-read boundary. -/
+specification on `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`. -/
 theorem ipConfiguredSendInv_header_v6
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (hFresh : IpSendLast6Fresh r6 s) (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
     ∃ o, ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
@@ -179,14 +178,14 @@ theorem ipConfiguredSendInv_header_v6
                 have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) :=
                   List.any_congr rfl fun e => by by_cases h : e.address = src128 <;> simp [h]
                 rw [heq]; exact hnotheld
-              have hcache : IpEffect.cachedHop6 s.host.last6 src128 dst128 = none := by
+              have hcache : IpEffect.cachedHop6 s.host src128 dst128 = none := by
                 rcases hlast6_eq : s.host.last6 with ⟨lsrc, ldst, lhop⟩
                 cases lhop with
-                | none => simp only [IpEffect.cachedHop6]
+                | none => simp only [IpEffect.cachedHop6, hlast6_eq]
                 | some nh0 =>
-                  simp only [IpEffect.cachedHop6]; split
+                  simp only [IpEffect.cachedHop6, hlast6_eq]; split
                   · next hhit =>
-                    obtain ⟨rfl, _⟩ := hhit
+                    obtain ⟨⟨rfl, _⟩, _⟩ := hhit
                     have hhh : e6.any (fun e => e.address == src128) = true := by
                       simpa [beq_iff_eq] using (hinv.cache.last6Cache src128 ldst nh0 hlast6_eq).1
                     rw [hnotheld] at hhh; cases hhh
@@ -232,11 +231,11 @@ theorem ipConfiguredSendInv_header_v6
                   | none =>
                     exact ⟨hopOpt, hConfHop, checked _ (.lookup hne (by simp only [IpEffect.cachedHop6, hlast6_eq]) (.held holds hnh6))⟩
                   | some nh0 =>
-                    by_cases hhit : lsrc = src128 ∧ ldst = dst128
-                    · obtain ⟨rfl, rfl⟩ := hhit
-                      have hConfCached := (hinv.cache.last6_hop_at_now hFresh hlast6_eq).2
+                    by_cases hhit : (lsrc = src128 ∧ ldst = dst128) ∧ s.host.now < s.host.last6_until
+                    · obtain ⟨⟨rfl, rfl⟩, live⟩ := hhit
+                      have hConfCached := (hinv.cache.last6_hop_at_now (fun _ => .inr live) hlast6_eq).2
                       exact ⟨some nh0, hConfCached, checked _ (.cached hne
-                        (by simp only [IpEffect.cachedHop6, hlast6_eq, and_self, ↓reduceIte]) (addrOf_v6 nh0).1)⟩
+                        (by simp only [IpEffect.cachedHop6, hlast6_eq, live, and_self, ↓reduceIte]) (addrOf_v6 nh0).1)⟩
                     · exact ⟨hopOpt, hConfHop, checked _ (.lookup hne
                         (by simp only [IpEffect.cachedHop6, hlast6_eq, hhit, ↓reduceIte]) (.held holds hnh6))⟩
               obtain ⟨hopRes, hConfRes, hhop6_ok⟩ := hroute6
@@ -338,12 +337,12 @@ theorem ipConfiguredSendInv_header_exact
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (hFresh : IpSendLast6Fresh r6 s) (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val)
     (rq : IpSend U32 Unit) :
     ∃ o, ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
   cases hdst : rq.destination with
   | V4 da => exact ipConfiguredSendInv_header_v4 hinv aged hdst
-  | V6 da => exact ipConfiguredSendInv_header_v6 hinv hFresh aged hdst
+  | V6 da => exact ipConfiguredSendInv_header_v6 hinv aged hdst
 
 private theorem header_v6_total
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -424,7 +423,7 @@ private theorem header_v6_total
             | true =>
               rw [hb] at hi
               exact hfinish _ (checked _ (.unspecified hz hi hnh6))
-          · cases hch : IpEffect.cachedHop6 s.host.last6 src128 dst128 with
+          · cases hch : IpEffect.cachedHop6 s.host src128 dst128 with
             | some nh0 =>
               exact hfinish _ (checked _ (.cached hz hch (addrOf_v6 nh0).1))
             | none =>

@@ -80,7 +80,7 @@ theorem tcp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (.Retry, s', dev', set'))
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor s.stack ll lh il ih)
-    (ready : LowerStackReady s.stack) (cache : IpLast6FreshAtPollClock s.stack) :
+    (ready : LowerStackReady s.stack) :
     ∃ unit offered told le lhe ie ihe,
       (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now =
         ok (some unit, offered) ∧
@@ -91,7 +91,7 @@ theorem tcp_step_retry_crossed_of_run {isIp : Bool} {driver : device.Device D}
         ll lh il ih le lhe ie ihe ∧
       linkDeviceFrames lhe = [] := by
   have ipTime := lower.ip.clock lower.clock
-  have clause (rq : IpSend U32 Unit) := lower.ip.header rq cache.fresh_and_ahead.1
+  have clause (rq : IpSend U32 Unit) := lower.ip.header rq
   have readyOut := (tcp_step_retry_ready isIp driver tcp udp step ready).1
   have linkQuiet := quiet_on_time (r := pack.r₁) ll (pack.r₁.clock ll s.stack.last_now)
   have ipQuiet := quiet_on_time (r := ipNativeRoutedRfc cfg e4 g4 g6 six) il (callTime s.stack.last_now)

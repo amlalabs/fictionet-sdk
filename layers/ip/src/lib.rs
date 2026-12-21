@@ -552,7 +552,8 @@ pub struct Host<M: Memory> {
     pub now: u64,
     /// Expiry bound for `last4` when static IPv4 routes are installed.
     pub last4_until: u64,
-    /// Expiry bound for `last6` when static IPv6 routes are installed.
+    /// Expiry bound for `last6` when static IPv6 routes are installed: `last6`
+    /// is used only while `now` is before it.
     pub last6_until: u64,
     /// Static IPv4 CIDR routes, first `routes4_len` (cold tail).
     pub routes4: M::Routes4,
@@ -1678,7 +1679,7 @@ impl<M: Memory> Host<M> {
         };
         let src = u128::from_be_bytes(s);
         if let Some(hop) = self.last6.2
-            && (self.last6.0 == src) & (self.last6.1 == destination)
+            && (self.last6.0 == src) & (self.last6.1 == destination) & (self.now < self.last6_until)
         {
             return Some(Address::v6(hop));
         }
@@ -1743,7 +1744,9 @@ impl<M: Memory> Host<M> {
             }
         } else {
             if let Some(hop) = self.last6.2
-                && (self.last6.0 == source) & (self.last6.1 == destination)
+                && (self.last6.0 == source)
+                    & (self.last6.1 == destination)
+                    & (self.now < self.last6_until)
             {
                 return Ok(Some(Address::v6(hop)));
             }

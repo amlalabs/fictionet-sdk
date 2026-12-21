@@ -15,7 +15,7 @@ import StackProofs.Top.Glue.PollNativeLowerQuietCache
    for arbitrary live static routes `r4`/`r6`;
 4. `IpNativeStaticHeaderRouteObligation`: exact symbolic obligations for the
    remaining static-route branches citing `IpNativeEvolvedInv.paths` (`ConfiguredPaths`),
-   `IpConfiguredRouteCache` (`Last6Fresh`), and `IpEvolvedStep.routed`. -/
+   `IpConfiguredRouteCache`, and `IpEvolvedStep.routed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -332,7 +332,6 @@ theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv} {rq : IpSend U32 Unit}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (ready : IpLast6FreshAtPollClock s)
     (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never .Arguments)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
@@ -340,11 +339,7 @@ theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
     cases destination : rq.destination with
     | V4 da => exact ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged destination
     | V6 da =>
-        have fresh : Last6Fresh r6 s.ip := by
-          intro nonempty hasHop
-          have live : liveRoutes6 s.ip ≠ [] := by rwa [atSt.inv.routes6Take]
-          exact (ready.2 live).resolve_left hasHop
-        exact ipNativeEvolvedInv_header_v6 atSt.inv fresh atSt.aged destination
+        exact ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged destination
   obtain ⟨o, post⟩ := post
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans header)
   exact ipNativeEvolvedRel_header_of_rfcPost atSt (ipNative_arguments_rfcPost atSt.inv post)
@@ -432,15 +427,13 @@ theorem ipNativeEvolvedRel_header_later
   exact ipNativeEvolvedInv_header_later_clause atSt.inv hLater
 
 /-- Full `68..65535` static-route `IpNativeHeaderPost` readback on
-`IpNativeEvolvedRel` for arbitrary live static routes `r4`/`r6` under
-`Last6Fresh (liveRoutes6 s) s`. -/
+`IpNativeEvolvedRel` for arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_exact_inv
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hFresh : Last6Fresh (liveRoutes6 s) s) :
+    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ c e4 e6 r4 r6 st o,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
       IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o := by
@@ -450,8 +443,7 @@ theorem ipNativeEvolvedRel_header_exact_inv
     obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst
     exact ⟨c, e4, e6, r4, r6, st, o, atSt, hp⟩
   | V6 da =>
-    have hFresh6 : Last6Fresh r6 s := by rw [← atSt.inv.routes6Take]; exact hFresh
-    obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh6 atSt.aged hdst
+    obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst
     exact ⟨c, e4, e6, r4, r6, st, o, atSt, hp⟩
 
 /-- Exact symbolic obligations for extending `IpNativeHeaderClause` from
@@ -462,10 +454,9 @@ theorem ipNativeEvolvedRel_header_exact_inv
    `IpNativeHeaderClause` across `IpEvolvedStep.routed` and
    `IpNativeEvolvedInv.paths` (`ConfiguredPaths` vs `CacheAfterSend` route insertion);
 2. `routedV6`: lifts a nonempty-`r6` IPv6 request from `IpNativeHeaderPost`
-   (already proved across `68..65535` under `Last6Fresh` with exact
+   (already proved across `68..65535` with exact
    `ConfiguredHop6`) into `IpNativeHeaderClause` across `IpEvolvedStep.routed`,
-   `IpNativeEvolvedInv.paths`, and `IpConfiguredRouteCache` (`Last6Fresh` vs
-   `Host.tick` clock advance). -/
+   `IpNativeEvolvedInv.paths`, and `IpConfiguredRouteCache`. -/
 structure IpNativeStaticHeaderRouteObligation
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
@@ -477,7 +468,6 @@ structure IpNativeStaticHeaderRouteObligation
       IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
   routedV6 : ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-    Last6Fresh (liveRoutes6 s) s ∧
     (∀ c e4 e6 r4 r6 st o,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
@@ -504,10 +494,9 @@ theorem ipNativeEvolvedRel_header_of_static_obligation
   | V6 da =>
     by_cases h6 : liveRoutes6 s = []
     · exact ipNativeEvolvedRel_header_v6_of_empty_r6 rel h6 hdst
-    · obtain ⟨hFresh, hLift⟩ := ob.routedV6 da hdst h6
+    · have hLift := ob.routedV6 da hdst h6
       obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-      have hFresh6 : Last6Fresh r6 s := by rw [← atSt.inv.routes6Take]; exact hFresh
-      obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh6 atSt.aged hdst
+      obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst
       exact hLift c e4 e6 r4 r6 st o atSt hp
 
 end NativeHeaderRel

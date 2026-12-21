@@ -98,7 +98,6 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (live : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
-    (fresh : Last6Fresh (liveRoutes6 s) s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
@@ -117,17 +116,13 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
           s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) after := by
   intro req frame
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
-  have fresh' : Last6Fresh r6 (withShadowSix s e6) := by
-    change Last6Fresh r6 s
-    have routeTable : liveRoutes6 s = r6 := atSt.inv.shadowRouted.routes6Take
-    rwa [← routeTable]
   have shadowHeader := transport_route_shadow_header (e6 := e6) header
   obtain ⟨_, hop, _, _, _, _, nextHop, chosen, _⟩ :=
-    ipNative_header6_now_arguments_of_fresh atSt.inv.shadowRouted.toEvolvedV6Only fresh'
+    ipNative_header6_now_arguments_of_fresh atSt.inv.shadowRouted.toEvolvedV6Only
       atSt.aged destination ((header_for_v6_eq_cleared (withShadowSix s e6) rq da destination).trans shadowHeader)
   obtain ⟨selected, shadow', bytes, wrap, _, _, _, _, _, _, step⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
-      atSt.inv.shadowRouted atSt.aged atSt.shadowSendView fresh'
+      atSt.inv.shadowRouted atSt.aged atSt.shadowSendView
       destination shadowHeader now admitted out size
   obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
@@ -255,8 +250,7 @@ theorem IpNativeUnifiedRel.transport_wrap_route
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
-    (v6Ready : ∀ da, rq.destination = .V6 da →
-      Last6Fresh (liveRoutes6 s) s ∧ s.host.now.val ≤ callTime now)
+    (v6Ready : ∀ da, rq.destination = .V6 da → s.host.now.val ≤ callTime now)
     (size : out.length = hd.requested.bytes.val)
     (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
@@ -273,9 +267,9 @@ theorem IpNativeUnifiedRel.transport_wrap_route
       live.transport_wrap_v4 destination header size actual
     exact ⟨st, after, _, atSt.runs, step, .v4 address selected dg (redirOf s.host) evicted, route⟩
   | V6 da =>
-    obtain ⟨fresh, admitted⟩ := v6Ready da destination
+    have admitted := v6Ready da destination
     obtain ⟨_, _, _, _, _, st, after, selected, _, atSt, _, _, route, step⟩ :=
-      live.transport_wrap_v6 fresh destination header admitted size actual
+      live.transport_wrap_v6 destination header admitted size actual
     exact ⟨st, after, _, atSt.runs, step, .v6 _ selected, route⟩
 
 #print axioms IpNativeUnifiedRel.transport_wrap_v4

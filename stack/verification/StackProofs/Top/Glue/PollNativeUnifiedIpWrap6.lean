@@ -27,7 +27,7 @@ theorem IpNativeUnifiedAt.wrap_v6
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
+    (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
@@ -46,7 +46,7 @@ theorem IpNativeUnifiedAt.wrap_v6
     rwa [host_header_for_sixLim]
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, freshSh, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      view fresh destination headerShadow now admitted out length
+      view destination headerShadow now admitted out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh

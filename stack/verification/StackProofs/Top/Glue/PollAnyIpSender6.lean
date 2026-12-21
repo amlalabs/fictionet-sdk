@@ -83,7 +83,7 @@ theorem IpNativeEvolvedInv.sendSource6_of_pick {times : IpTimes} (inv : IpNative
       simp only [IpEffect.cachedHop6, stored] at cache
       split at cache
       · next same =>
-        obtain ⟨rfl, rfl⟩ := same
+        obtain ⟨⟨rfl, rfl⟩, _⟩ := same
         simpa [beq_iff_eq] using (inv.routeCache.last6_valid _ _ next stored).1
       · cases cache
   | lookup set _ found =>
@@ -101,7 +101,7 @@ theorem IpNativeEvolvedInv.pick6_of_sendSource {times : IpTimes} (inv : IpNative
     (may : SendSource6 c e6 r6 s.host.now rq src) {hop : Option addresses.Address}
     (route : Host.next_hop6 (ipMem R MB) s.host (core.num.U128.from_be_bytes da) = ok hop)
     (noCache : src ≠ 0#u128 →
-      IpEffect.cachedHop6 s.host.last6 src (core.num.U128.from_be_bytes da) = none) :
+      IpEffect.cachedHop6 s.host src (core.num.U128.from_be_bytes da) = none) :
     IpEffect.Pick6 (ipMem R MB) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
   rcases may with ⟨zero, initialization⟩ | ⟨set, from_⟩
@@ -136,12 +136,12 @@ theorem IpNativeEvolvedInv.later6_of_not_sendSource {times : IpTimes} (inv : IpN
   refine .lookup set ?_ (.later holdsRun takesRun)
   rcases stored : s.host.last6 with ⟨source, target, found⟩
   cases found with
-  | none => simp only [IpEffect.cachedHop6]
+  | none => simp only [IpEffect.cachedHop6, stored]
   | some next =>
-    simp only [IpEffect.cachedHop6]
+    simp only [IpEffect.cachedHop6, stored]
     split
     · next same =>
-      obtain ⟨rfl, _⟩ := same
+      obtain ⟨⟨rfl, _⟩, _⟩ := same
       have held : e6.any (fun e => e.address == source) = true := by
         simpa [beq_iff_eq] using (inv.routeCache.last6_valid _ _ next stored).1
       rw [notHeld] at held; cases held

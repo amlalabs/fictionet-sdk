@@ -153,7 +153,8 @@ def Host.route6_for
                   _root_.Counted.C.pure (core.result.Result.Err
                     fictionet_core.layer.Sending.Later)
             | some hop =>
-              if (i4 = source) && (i5 = destination)
+              if ((i4 = source) && (i5 = destination)) && (self.now <
+                self.last6_until)
               then
                 let a ← fictionet_core.Counted.addresses.Address.v6 hop
                 _root_.Counted.C.pure (core.result.Result.Ok (some a))

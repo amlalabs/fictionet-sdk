@@ -336,11 +336,10 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
 /-- A header at the fixed reached clock uses the current native cache and the
 existing clean static-route invariant. -/
 theorem IpEgressClockReadyAt.header_clause
-    {tick : U64} {s : StackDriven.IpState R MB}
+    {s : StackDriven.IpState R MB}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {log : List IpEvolvedEv} {hist : List IpEv} {rq : IpSend U32 Unit}
-    (h : IpEgressClockReadyAt tick s)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s log hist)
     (v4Clean : ∀ c e4 e6 r4 r6 st,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s log hist st →
@@ -350,7 +349,7 @@ theorem IpEgressClockReadyAt.header_clause
       IpNativeStaticRoutes6Clean r6 st.q.paths) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s log hist rq :=
   ipNativeEvolvedRel_header_of_static_obligation rq rel
-    (ipNativeStaticHeaderRouteObligation_of_clean v4Clean v6Clean (fun _ => h.last6Fresh))
+    (ipNativeStaticHeaderRouteObligation_of_clean v4Clean v6Clean)
 
 #print axioms IpPollClockReady.toIpEgressClockReadyAt
 #print axioms IpEgressClockReadyAt.of_prepare

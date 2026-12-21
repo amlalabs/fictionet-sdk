@@ -24,7 +24,7 @@ theorem ip_wrap_routed_of_run {ip ip' : StackDriven.IpState R MB} {now : U64}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
-    (fresh : Last6Fresh (liveRoutes6 ip) ip) (admitted : ip.host.now.val ≤ callTime now)
+    (admitted : ip.host.now.val ≤ callTime now)
     (ready : Host.header_for (ipMem R MB) ip.host rq = ok (.Now header))
     (size : packet.length = header.len.val + rq.payload.val)
     (payload : packet.val.drop header.len.val = data.val)
@@ -35,7 +35,7 @@ theorem ip_wrap_routed_of_run {ip ip' : StackDriven.IpState R MB} {now : U64}
         (h ++ [.above (.unit rq data.val), .down (.unit header.requested out.val)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨o, checked, wrap, _, _⟩ := live.header rq fresh
+  obtain ⟨o, checked, wrap, _, _⟩ := live.header rq
   have answer : o = .Now header := Library.ok_inj (checked.symm.trans ready)
   obtain ⟨ip₁, out₁, es, actual, suffix, reached, timed, ordered⟩ :=
     (wrap header answer).1 now admitted packet (by omega) (by omega)

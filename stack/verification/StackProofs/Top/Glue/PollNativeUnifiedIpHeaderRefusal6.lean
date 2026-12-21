@@ -51,7 +51,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
+    (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -72,7 +72,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     (header_for_v6_eq_cleared sSh rq da destination).trans headerSh
   obtain ⟨selected, refused6⟩ := atSt.shadowSendView.unsent6_step atSt.inv.shadowRouted.toEvolvedV6Only
     (fun longest chosen src tos => firstHop6_of_routed_header atSt.inv.shadowRouted atSt.clean6 longest chosen)
-    fresh atSt.aged destination headerClear
+    atSt.aged destination headerClear
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀

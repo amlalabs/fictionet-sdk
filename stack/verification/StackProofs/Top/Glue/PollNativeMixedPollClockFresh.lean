@@ -9,10 +9,8 @@ Proves that every transport `Host.header_for` call reached during public
 `InterfaceOf.poll` and `InterfaceOf.poll_egress` (across ordinary, slow-sync,
 and IPv4-acquisition branches, with or without `routes_due` / `Stack.configure`)
 executes at the poll clock with `IpLast6FreshAtPollClock` and `LowerStackReady`.
-Extracts `Last6Fresh` directly from each reached egress cursor
-`NativeHeaderReadSite` to discharge `IpNativeHeaderClause` and
-`IpNativeStaticHeaderRouteObligation` without assuming `Last6Fresh` universally
-on every `IpNativeEvolvedRel` state.
+Discharges `IpNativeHeaderClause` and `IpNativeStaticHeaderRouteObligation` at each
+reached egress cursor `NativeHeaderReadSite`.
 
 Note on the remaining higher-level interface seam:
 `IpNativeHighMtuLiveRouteObligations` and `IpNativeAdmittedOperations.header`
@@ -408,8 +406,7 @@ theorem public_poll_egress_header_sites_clock_fresh
 
 /-! ## Section 3: Call-site routed header bridge, unmodified projections, and counterexample -/
 
-/-- Extract `Last6Fresh` from the reached cursor supplies the IPv6 header clause
-for device MTUs across `68..65535` with arbitrary route tables. -/
+/-- The IPv6 header clause at a reached cursor, for device MTUs across `68..65535` with arbitrary route tables. -/
 theorem nativeHeaderReadSite_v6_header_clause
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -420,13 +417,10 @@ theorem nativeHeaderReadSite_v6_header_clause
     (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (destination : site.request.destination = .V6 da) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor site.stack.ip l h site.request :=
-  ipNativeEvolvedAt_header_v6_of_clean atSt clean6
-    (by rw [← atSt.inv.routes6Take]; exact site.last6Fresh) destination
+  ipNativeEvolvedAt_header_v6_of_clean atSt clean6 destination
 
-/-- Extract `Last6Fresh` directly from a reached egress cursor `site` to
-discharge the complete `IpNativeStaticHeaderRouteObligation` (both `routedV4`
-and `routedV6`) from `(v4Clean, v6Clean)` alone, with zero `Last6Fresh`
-hypothesis. -/
+/-- The complete `IpNativeStaticHeaderRouteObligation` (both `routedV4` and
+`routedV6`) at a reached egress cursor `site`, from `(v4Clean, v6Clean)` alone. -/
 theorem nativeHeaderReadSite_static_header_obligation
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -440,12 +434,12 @@ theorem nativeHeaderReadSite_static_header_obligation
         site.stack.ip l h st →
       IpNativeStaticRoutes6Clean r6 st.q.paths) :
     IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor site.stack.ip l h site.request :=
-  ipNativeStaticHeaderRouteObligation_of_clean v4Clean v6Clean (fun _ => site.last6Fresh)
+  ipNativeStaticHeaderRouteObligation_of_clean v4Clean v6Clean
 
 /-- Direct mixed-poll bridge: every reached `NativeHeaderReadSite` produced by
 `public_poll_header_sites_clock_fresh` immediately discharges its routed
 `IpNativeStaticHeaderRouteObligation` on any `IpNativeEvolvedAt` witness at
-that read site, with freshness extracted directly from the egress cursor. -/
+that read site. -/
 theorem public_poll_header_sites_routed_obligations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -490,7 +484,7 @@ theorem ipNativeEvolvedRel_header_v6_empty_routes_projection
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
   ipNativeEvolvedRel_header_v6_of_empty_r6 rel empty6 destination
 
-/-- Unmodified established fresh-state IPv6 header projection. -/
+/-- Unmodified established IPv6 header projection. -/
 theorem ipNativeEvolvedAt_header_v6_established_fresh_projection
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -499,10 +493,9 @@ theorem ipNativeEvolvedAt_header_v6_established_fresh_projection
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
-  ipNativeEvolvedAt_header_v6_of_clean atSt clean6 hFresh destination
+  ipNativeEvolvedAt_header_v6_of_clean atSt clean6 destination
 
 /-- Preserved arbitrary-wrap counterexample showing why `Last6Fresh` is an
 egress call-site cursor property rather than an invariant of arbitrary

@@ -140,7 +140,7 @@ theorem bootstrapUdp_step_retry_of_run (storage : UdpStorageLaws (udpMemOf udp))
   obtain ⟨unit, ready, answer, linkCrossed, ipCrossed, calls, crossed⟩ := udp_step_retry_crossed_of_run step
   obtain ⟨_, deviceKept, _, interface, _, _, turn, _, sockets, keepsReady, _⟩ :=
     udp_step_retry_frame_and_handoff_state isIp driver tcp udp step
-  obtain ⟨linkEvents, ipEvents, reached⟩ := crossed.lower_return lower cache (keepsReady lowerReady)
+  obtain ⟨linkEvents, ipEvents, reached⟩ := crossed.lower_return lower (keepsReady lowerReady)
   rw [turn] at reached
   obtain ⟨_, _, _, _, fresh, _⟩ := crossed.keeps_native_cache
   obtain ⟨⟨_, prepared⟩, taken, table₁, plain₁, _⟩ := bootstrapUdp_prepare_some storage table plain calls.prepared

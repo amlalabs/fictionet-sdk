@@ -130,18 +130,17 @@ theorem ipConfiguredSend_header_clause
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (hFresh : IpSendLast6Fresh r6 s) (rq : IpSend U32 Unit) :
+    (rq : IpSend U32 Unit) :
     ∃ keep4 keep6 qa o,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age s.host.now.val keep4 keep6) qa ∧
       ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 s qa rq o := by
   obtain ⟨keep4, keep6, qa, hStep, hqaEq, hinvA⟩ :=
     ipConfiguredSendInv_age hinv s.host.now.val hinv.agedLe le_rfl
-  obtain ⟨o, hpost⟩ := ipConfiguredSendInv_header_exact hinvA hFresh (by rw [hqaEq]) rq
+  obtain ⟨o, hpost⟩ := ipConfiguredSendInv_header_exact hinvA (by rw [hqaEq]) rq
   exact ⟨keep4, keep6, qa, o, hStep, hpost⟩
 
 /-- Configured `header`/`wrap` immediately after a configured `prepare` step,
-requiring zero external `IpSendLast6Fresh` or `q.aged` precondition because
-`prepare` unconditionally establishes `IpSendLast6Fresh r6 s'`. -/
+with no `q.aged` precondition. -/
 theorem ipConfiguredSend_header_after_prepare
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -152,7 +151,7 @@ theorem ipConfiguredSend_header_after_prepare
     ∃ keep4 keep6 qa oh,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.age s'.host.now.val keep4 keep6) qa ∧
       ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 s' qa rq oh :=
-  ipConfiguredSend_header_clause hprep.post.inv hprep.post.last6_fresh rq
+  ipConfiguredSend_header_clause hprep.post.inv rq
 
 /-- Public-poll monotonic-clock helper: any `now` with `s.last_now.val ≤ now.val`
 at a `LowerStackReady` stack satisfies `s.ip.host.now.val ≤ Machines.callTime now`. -/
@@ -195,7 +194,7 @@ theorem ipConfiguredSend_header_at_poll_now
     (ready : LowerStackReady st) (publicTime : st.last_now ≤ facade.MAX_INSTANT_MS)
     (hnow : st.last_now.val ≤ now.val)
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 st.ip q)
-    (hFresh : IpSendLast6Fresh r6 st.ip) (rq : IpSend U32 Unit) :
+    (rq : IpSend U32 Unit) :
     ∃ keep4 keep6 qa o,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age st.ip.host.now.val keep4 keep6) qa ∧
       ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 st.ip qa rq o ∧
@@ -206,7 +205,7 @@ theorem ipConfiguredSend_header_at_poll_now
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           s'.host.now.val = max (Machines.callTime now) st.ip.host.now.val ∧
           IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s' q') := by
-  obtain ⟨keep4, keep6, qa, o, hStep, hpost⟩ := ipConfiguredSend_header_clause hinv hFresh rq
+  obtain ⟨keep4, keep6, qa, o, hStep, hpost⟩ := ipConfiguredSend_header_clause hinv rq
   refine ⟨keep4, keep6, qa, o, hStep, hpost, fun hd ho out hout => ?_⟩
   have hNow := hpost.now hd ho
   have hClock : st.ip.host.now.val ≤ Machines.callTime now :=
@@ -301,7 +300,7 @@ structure ConfiguredIpEgressBundle (R MB : Usize) : Prop where
       (rq : IpSend U32 Unit), ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o
   header_exact :
     ∀ {c e4 e6 r4 r6 g4 g6 s q} (_ : IpConfiguredSendInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-      (_ : IpSendLast6Fresh r6 s) (_ : q.aged = s.host.now.val) (rq : IpSend U32 Unit),
+      (_ : q.aged = s.host.now.val) (rq : IpSend U32 Unit),
       ∃ o, ConfiguredHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o
   header_later_want :
     ∀ {c e4 e6 r4 r6 g4 g6 s s' q rq now}
@@ -340,7 +339,7 @@ structure ConfiguredIpEgressBundle (R MB : Usize) : Prop where
 parameter pair `(R, MB)` with zero empty-route precondition. -/
 theorem configuredIpEgressBundle (R MB : Usize) : ConfiguredIpEgressBundle R MB := {
   header_totality := fun hinv rq => ipConfiguredSendInv_header_totality hinv rq
-  header_exact := fun hinv hFresh aged rq => ipConfiguredSendInv_header_exact hinv hFresh aged rq
+  header_exact := fun hinv aged rq => ipConfiguredSendInv_header_exact hinv aged rq
   header_later_want := fun hinv hLater hWant => ipConfiguredSendInv_header_later_want hinv hLater hWant
   prepare_action := fun now hinv hinv6 hMono => ipConfiguredSend_prepare_clause now hinv hinv6 hMono
   unblocked_ok := fun hinv => ipConfiguredSendInv_unblocked_native hinv

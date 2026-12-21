@@ -283,7 +283,6 @@ theorem ipNativeStaticHeaderRouteObligation_of_v4_clean
       Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4)) →
       IpNativeV4RefusalOperativeReady c e4 r4 st rq (.TooLarge most4))
     (routedV6 : ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-      Last6Fresh (liveRoutes6 s) s ∧
       (∀ c e4 e6 r4 r6 st o,
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
         IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
@@ -319,7 +318,6 @@ theorem ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap
     (routedV6 : ∀ {s l h} (rq : IpSend U32 Unit),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-        Last6Fresh (liveRoutes6 s) s ∧
         (∀ c e4 e6 r4 r6 st o,
           IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
           IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →

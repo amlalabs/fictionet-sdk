@@ -113,7 +113,6 @@ theorem coldWildcardMany_udp_step_ethernet_of_run (driver : device.Device D)
     (rel : ColdWildcardManyRel udp.fictionet_layer_udpmemoryMemoryInst cfg₀ facts₀ n set.udp.udp l h
       (before ++ ⟨occ, 0, phase⟩ :: after) refusal wcLog)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip li hi)
-    (fresh : Last6Fresh (liveRoutes6 s.stack.ip) s.stack.ip)
     (admitted : s.stack.ip.host.now.val ≤ callTime s.stack.last_now)
     (step : iface.egress.InterfaceOf.udp_step false driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set'))
@@ -157,7 +156,7 @@ theorem coldWildcardMany_udp_step_ethernet_of_run (driver : device.Device D)
     rw [List.length_append] at sizes
     rw [w.packet]
     exact List.drop_left' (by omega)
-  obtain ⟨o, header, wrap, _, _⟩ := live.header v.unit.requested fresh
+  obtain ⟨o, header, wrap, _, _⟩ := live.header v.unit.requested
   have answer : o = .Now v.header := Library.ok_inj (header.symm.trans sent.ipHeader)
   obtain ⟨ip, out, es, actual, suffix, reached, timed, ordered⟩ :=
     (wrap v.header answer).1 s.stack.last_now admitted v.slices.packet (by omega) (by omega)

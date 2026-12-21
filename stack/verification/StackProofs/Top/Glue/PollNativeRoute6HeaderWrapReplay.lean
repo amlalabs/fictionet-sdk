@@ -112,11 +112,7 @@ theorem ipNative_route6_wrap_of_header
       redirOf s'.host = redirOf s.ip.host ∧
       (IpNativeStaticRoutes4Clean e4 r4 s.ip q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) := by
   dsimp only
-  have fresh : Last6Fresh r6 s.ip := by
-    intro nonempty stored
-    have live : liveRoutes6 s.ip ≠ [] := by rwa [inv.routes6Take]
-    exact (ready.2 live).resolve_left stored
-  obtain ⟨_, post⟩ := ipNativeEvolvedInv_header_v6 inv fresh aged destination
+  obtain ⟨_, post⟩ := ipNativeEvolvedInv_header_v6 inv aged destination
   have same := Library.ok_inj (post.header_eq.symm.trans header)
   obtain ⟨_, _, _, bytes, _, _, _, _⟩ := post.now hd same
   obtain ⟨_, _, _, _, _, _, fitsLink, lenEq, _, _⟩ :=

@@ -61,7 +61,6 @@ theorem ipNativeRoutedInv_wrap6_of_header {times : IpTimes}
     (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (now : U64) (hMono : s.host.now.val ≤ callTime now) (out : Slice U8)
@@ -80,7 +79,7 @@ theorem ipNativeRoutedInv_wrap6_of_header {times : IpTimes}
       IpNativeRoutedStep c₀ st ev { st with q := after } := by
   set dst := core.num.U128.from_be_bytes da
   obtain ⟨sa, nh, args, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65⟩ :=
-    ipNative_header6_now_arguments_of_fresh inv.toEvolvedV6Only hFresh aged destination
+    ipNative_header6_now_arguments_of_fresh inv.toEvolvedV6Only aged destination
       ((header_for_v6_eq_cleared s rq da destination).trans header)
   obtain ⟨selected, hLongest, hHopEq⟩ := hConf
   have houtLen40 : out.length = 40 + rq.payload.val := outSize.trans hBytes40

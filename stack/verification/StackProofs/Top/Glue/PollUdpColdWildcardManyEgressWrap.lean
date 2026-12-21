@@ -73,7 +73,6 @@ theorem coldWildcard_wrap_emitted_of_run
     {input body wire : Slice U8} {put : Slice U8 → Slice U8}
     (prepared : ColdWildcardPrepared mem n before picked selected stack.last_now occ udpHeader)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor stack.ip l h)
-    (fresh : Last6Fresh (liveRoutes6 stack.ip) stack.ip)
     (ready : fictionet_layer_ip.Host.header_for (ipMem R MB) stack.ip.host udpHeader.requested = ok (.Now ipHeader))
     (admitted : stack.ip.host.now.val ≤ callTime stack.last_now)
     (grant : input.length = ipHeader.requested.bytes.val)
@@ -117,7 +116,7 @@ theorem coldWildcard_wrap_emitted_of_run
   have packetBody : packet.val.drop ipHeader.len.val = wire.val := by
     rw [assembled]
     exact List.drop_left' prefixLen
-  obtain ⟨o, header, wrap, _, _⟩ := live.header rq fresh
+  obtain ⟨o, header, wrap, _, _⟩ := live.header rq
   have answer : o = .Now ipHeader := Library.ok_inj (header.symm.trans ready)
   have fits : ipHeader.len.val ≤ packet.length := by rw [packetLen, packetSize]; omega
   have payload : packet.length - ipHeader.len.val = rq.payload.val := by
@@ -173,7 +172,6 @@ theorem coldWildcardMany_wrap_prepared_of_run
     (phaseReady : phase = .prepared (coldWildcardResolvedAddr occ.family before.source4 before.source6) ∨
       phase = .unchecked)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor stack.ip l h)
-    (fresh : Last6Fresh (liveRoutes6 stack.ip) stack.ip)
     (ready : Host.header_for (ipMem R MB) stack.ip.host udpHeader.requested = ok (.Now ipHeader))
     (admitted : stack.ip.host.now.val ≤ callTime stack.last_now)
     (grant : input.length = ipHeader.requested.bytes.val)
@@ -222,7 +220,7 @@ theorem coldWildcardMany_wrap_prepared_of_run
       rw [sameSource] at remaining
       exact ⟨noRefusal, emitted, positions, remaining⟩
   exact ⟨noRefusal, emitted, positions, remaining,
-    coldWildcard_wrap_emitted_of_run prepared live fresh ready admitted grant part udpRun emitted⟩
+    coldWildcard_wrap_emitted_of_run prepared live ready admitted grant part udpRun emitted⟩
 
 #print axioms coldWildcard_wrap_emitted_of_run
 #print axioms coldWildcardMany_wrap_prepared_of_run

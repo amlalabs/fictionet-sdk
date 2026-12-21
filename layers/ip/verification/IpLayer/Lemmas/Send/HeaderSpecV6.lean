@@ -391,15 +391,15 @@ private theorem header_spec_v6
                 have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) := by
                   apply List.any_congr rfl; intro e; by_cases h : e.address = src128 <;> simp [h]
                 rw [heq]; exact hnotheld
-              have hcache : IpEffect.cachedHop6 s.host.last6 src128 dst128 = none := by
+              have hcache : IpEffect.cachedHop6 s.host src128 dst128 = none := by
                 rcases hlast6_eq : s.host.last6 with ⟨lsrc, ldst, lhop⟩
                 cases lhop with
-                | none => simp only [IpEffect.cachedHop6]
+                | none => simp only [IpEffect.cachedHop6, hlast6_eq]
                 | some nh0 =>
-                  simp only [IpEffect.cachedHop6]
+                  simp only [IpEffect.cachedHop6, hlast6_eq]
                   split
                   · next hhit =>
-                    obtain ⟨rfl, _⟩ := hhit
+                    obtain ⟨⟨rfl, _⟩, _⟩ := hhit
                     have hh := (hinv.last6 src128 ldst nh0 hlast6_eq).1
                     have hhh : e6.any (fun e => e.address == src128) = true := by
                       simpa [beq_iff_eq] using hh
@@ -445,12 +445,12 @@ private theorem header_spec_v6
                   | none =>
                     exact .lookup hne (by simp only [IpEffect.cachedHop6, hlast6_eq]) (.held holds hnh6)
                   | some nh0 =>
-                    by_cases hhit : lsrc = src128 ∧ ldst = dst128
-                    · obtain ⟨rfl, rfl⟩ := hhit
+                    by_cases hhit : (lsrc = src128 ∧ ldst = dst128) ∧ s.host.now < s.host.last6_until
+                    · obtain ⟨⟨rfl, rfl⟩, live⟩ := hhit
                       have h6eq := (hinv.last6 src128 dst128 nh0 hlast6_eq).2
                       rw [h6eq, Option.map_some] at hhop_eq
                       subst hhop_eq
-                      exact .cached hne (by simp only [IpEffect.cachedHop6, hlast6_eq, and_self, ↓reduceIte])
+                      exact .cached hne (by simp only [IpEffect.cachedHop6, hlast6_eq, live, and_self, ↓reduceIte])
                         (addrOf_v6 nh0).1
                     · exact .lookup hne (by simp only [IpEffect.cachedHop6, hlast6_eq, hhit, ↓reduceIte])
                         (.held holds hnh6)

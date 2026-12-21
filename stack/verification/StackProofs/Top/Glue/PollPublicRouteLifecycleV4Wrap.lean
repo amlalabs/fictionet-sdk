@@ -60,7 +60,6 @@ structure IpNativeV4WrapRouteResidue (R MB : Usize)
   routedV6 : ∀ {s l h} (rq : IpSend U32 Unit),
     IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
     ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
-      Last6Fresh (liveRoutes6 s) s ∧
       (∀ c e4 e6 r4 r6 st o,
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
         IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →

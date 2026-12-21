@@ -61,20 +61,20 @@ theorem IpConfiguredRouteCache.last6_selectRoute6_of_fresh
     rw [selectRoute6_eq_before_deadline r6 dst hMonotone hFreshAtNow (hDeadline hEmpty).2]
     exact hHop
 
-private theorem cachedHop6_hit {entry : U128 × U128 × Option U128}
-    {src dst hop : U128} (hHit : IpEffect.cachedHop6 entry src dst = some hop) :
-    entry = (src, dst, some hop) := by
-  obtain ⟨foundSrc, foundDst, foundHop⟩ := entry
+private theorem cachedHop6_hit {host : StackIpHost R MB}
+    {src dst hop : U128} (hHit : IpEffect.cachedHop6 host src dst = some hop) :
+    host.last6 = (src, dst, some hop) := by
+  rcases entry : host.last6 with ⟨foundSrc, foundDst, foundHop⟩
   cases foundHop with
-  | none => cases hHit
+  | none => simp [IpEffect.cachedHop6, entry] at hHit
   | some gateway =>
-      change (if foundSrc = src ∧ foundDst = dst then some gateway else none) = some hop at hHit
-      by_cases same : foundSrc = src ∧ foundDst = dst
-      · simp only [same] at hHit
-        obtain ⟨rfl, rfl⟩ := same
+      simp only [IpEffect.cachedHop6, entry] at hHit
+      split at hHit
+      · next same =>
+        obtain ⟨⟨rfl, rfl⟩, _⟩ := same
         obtain rfl := Option.some.inj hHit
         rfl
-      · simp [same] at hHit
+      · cases hHit
 
 /-- A successful native IPv6 route lookup at the public transport handoff
 agrees with the ordered current route table. This covers both cached and

@@ -157,8 +157,7 @@ theorem ipNativeCleanRel_admittedClockSpec_with_header_guard
 
 /-- Headline full-range (`68..65535`) cursor-fresh `IpAdmittedClockSpec` on
 `IpNativeCleanRel` with **zero `clean6` and zero `cleanSteps` premise**:
-supplies IPv6 route-cache cleanliness directly from `IpNativeCleanAt.routes6Clean`
-and reads headers at real reached-clock freshness `Last6Fresh (liveRoutes6 s) s`. -/
+supplies IPv6 route-cache cleanliness directly from `IpNativeCleanAt.routes6Clean`. -/
 theorem ipNativeCleanRel_cursorFreshClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
@@ -169,8 +168,8 @@ theorem ipNativeCleanRel_cursorFreshClockSpec_full_range
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none
       (some (fun s => Last6Fresh (liveRoutes6 s) s)) :=
   ipNativeCleanRel_admittedClockSpec_with_header_guard c₀ e4₀ g4 g6 six₀ ctor flows
-    (fun rq rel ready =>
-      ipNativeCleanRel_header_at_last6Fresh rq rel (fun atC => flows.prepareClean atC) ready)
+    (fun rq rel _ =>
+      ipNativeCleanRel_header_at_last6Fresh rq rel (fun atC => flows.prepareClean atC))
 
 /-- Direct bridge supplying the `clean6` input to the unchanged
 `ipNativeCursorFreshClockSpec_full_range` for any clean-log family. -/

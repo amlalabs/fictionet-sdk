@@ -68,7 +68,7 @@ private theorem header_never_v6_event {times : IpTimes}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s shadow.q)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 shadow) (aged : shadow.q.aged = s.host.now.val)
-    (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
+    (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
     ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ shadow e shadow ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
@@ -79,7 +79,7 @@ private theorem header_never_v6_event {times : IpTimes}
     { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
   have headerClear : Host.header_for (ipMem R MB) sClear.host rq = ok (.Never why) :=
     (header_for_v6_eq_cleared s rq da destination).trans header
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv.toEvolvedV6Only fresh aged destination
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv.toEvolvedV6Only aged destination
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans headerClear)
   have hv6 (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, destination]
@@ -130,7 +130,7 @@ private theorem header_never_v6_event {times : IpTimes}
     · cases bad
   | TooLarge most6 =>
     obtain ⟨selected, step⟩ := view.tooLarge6_step inv.toEvolvedV6Only (firstHop_v6_filter_iff · |>.mp)
-      fresh aged destination headerClear
+      aged destination headerClear
     obtain ⟨below, above, up, down, time⟩ := sendEv_reads
     exact ⟨_, step, sendEv_preservesSix, below, above, up, down, time⟩
   | LocalNetwork =>
@@ -143,7 +143,7 @@ theorem IpNativeUnifiedAt.header_never_v6
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
-    (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
+    (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) (now : U64) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
@@ -154,7 +154,7 @@ theorem IpNativeUnifiedAt.header_never_v6
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Never why)
     rwa [host_header_for_sixLim]
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    header_never_v6_event (shadow := sh) atSt.inv.shadowRouted atSt.shadowSendView atSt.aged fresh destination shadow
+    header_never_v6_event (shadow := sh) atSt.inv.shadowRouted atSt.shadowSendView atSt.aged destination shadow
   exact atSt.record_header_never rq why now ev step six below above up down untimed
 
 #print axioms IpNativeUnifiedAt.header_never_v6

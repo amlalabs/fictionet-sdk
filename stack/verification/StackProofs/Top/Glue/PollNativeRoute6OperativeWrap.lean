@@ -10,8 +10,8 @@ connecting native `Host.header_for = ok (.Now hd)`, `Ip.wrap`, and
 device MTU range and arbitrary live static routes `r4`/`r6`:
 1. Step constructors and route-table persistence laws for `.routedWrap6`;
 2. `ipNativeEvolvedAt_wrap6_operative`: lifts any native IPv6 `.Now` wrap at
-   any monotonic clock `now` (`s.host.now.val ≤ callTime now`) under
-   `Last6Fresh r6 s` alone, retaining `.routed` (`.taken` from a source only
+   any monotonic clock `now` (`s.host.now.val ≤ callTime now`),
+   retaining `.routed` (`.taken` from a source only
    taken in, `sendEv`) on on-link sends with unchanged persistent routes and emitting `.routedWrap6` on off-link sends while
    preserving `IpNativeStaticRoutes4Clean`, `IpNativeStaticRoutes6Clean`,
    `IpNativeRoutes6CacheCleanStep`, and `Last6Fresh r6`;
@@ -22,7 +22,7 @@ device MTU range and arbitrary live static routes `r4`/`r6`:
    on the emitted frame, and the persistent cache still has no entry;
 4. `ipNativeEvolvedAt_headerRefusal_v6`: lifts native IPv6 `headerRefusal` into
    `IpNativeEvolvedRel` via `sendEv (.send6Unsent ...)` under
-   `IpNativeStaticRoutes6Clean` and `Last6Fresh r6 s`. -/
+   `IpNativeStaticRoutes6Clean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -84,7 +84,7 @@ theorem ipNativeEvolvedStep_routedWrap6_preserves_route_lookup
 
 /-- Operative native IPv6 `wrap` on `IpNativeEvolvedAt` for arbitrary live
 static routes `r4`/`r6` across the full `68..65535` device MTU range and any
-monotonic clock `now` (`s.host.now.val ≤ callTime now`) under `Last6Fresh r6 s`:
+monotonic clock `now` (`s.host.now.val ≤ callTime now`):
 - Retains `.routed (.send6 ...)`, or `.taken` from a source only taken in, on on-link
   sends with unchanged persistent routes;
 - Emits `.routedWrap6 (.send6 ...)` on off-link sends, binding the real selected
@@ -99,7 +99,6 @@ theorem ipNativeEvolvedAt_wrap6_operative
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (now : U64) (hMono : s.host.now.val ≤ callTime now) (out : Slice U8)
@@ -138,7 +137,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
             st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) := by
   set dst := core.num.U128.from_be_bytes da
   obtain ⟨sa, nh, args, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65⟩ :=
-    ipNative_header6_now_arguments_of_fresh atSt.inv hFresh atSt.aged destination header
+    ipNative_header6_now_arguments_of_fresh atSt.inv atSt.aged destination header
   obtain ⟨selected, hLongest, hHopEq⟩ := hConf
   have houtLen40 : out.length = 40 + rq.payload.val := outSize.trans hBytes40
   obtain ⟨out', hwb⟩ := args.write e4 st.groups4 st.groups6 r4 nh out (by omega) (by omega)
@@ -293,7 +292,6 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     {router : U128}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (hRemote : direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = false)
@@ -324,7 +322,7 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 after.paths) := by
   obtain ⟨selected, s', out', ev, hWrap, _, _, _, _, _, _, _, hClean6, _, hDstBytes, hStep, _,
       _, _, _, _, _, hBranch⟩ :=
-    ipNativeEvolvedAt_wrap6_operative atSt hFresh destination header now hMono out outSize
+    ipNativeEvolvedAt_wrap6_operative atSt destination header now hMono out outSize
   have hEvEq : ev = .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40)))
       [⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] .sent)
       st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected := by
@@ -354,7 +352,7 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
 
 /-- Lift a native IPv6 link refusal (`headerRefusal`) after `Host.header_for = ok (.Now hd)`
 into `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6` under
-`IpNativeStaticRoutes6Clean` and `Last6Fresh r6 s`, emitting
+`IpNativeStaticRoutes6Clean`, emitting
 `sendEv (.send6Unsent ...)` directly on unmodified `st.q.paths`. -/
 theorem ipNativeEvolvedAt_headerRefusal_v6
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -364,7 +362,6 @@ theorem ipNativeEvolvedAt_headerRefusal_v6
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (hFresh : Last6Fresh r6 s)
     (nonempty : r6 ≠ [])
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
@@ -381,7 +378,7 @@ theorem ipNativeEvolvedAt_headerRefusal_v6
       have first := ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
         (src := src) (tos := tos) atSt.inv.paths chosen
       rwa [clean6.staticRoutePathView_eq (redirOf s.host) nonempty] at first)
-    hFresh atSt.aged destination header
+    atSt.aged destination header
   obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, hRef, hSameReason, fun now => ?_⟩
   obtain ⟨below, above, up, down, time⟩ := sendEv_reads

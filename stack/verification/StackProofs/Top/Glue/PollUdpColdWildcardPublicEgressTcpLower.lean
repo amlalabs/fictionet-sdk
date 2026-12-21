@@ -186,8 +186,8 @@ theorem tcp_step_ethernet_sent_lower_of_run (driver : device.Device D)
   have opened : ((v.buf.val.take v.plan.hdr_len.val).drop 14).length = v.header.len.val := by
     have room : v.plan.frame_len.val ≤ v.buf.val.length := sent.room
     rw [List.length_drop, List.length_take]; omega
-  obtain ⟨fresh, ahead⟩ := cache.fresh_and_ahead
-  obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.slices.wire) live fresh
+  obtain ⟨_, ahead⟩ := cache.fresh_and_ahead
+  obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.slices.wire) live
     admitted ahead sent.ipHeader (by rw [w.packetLength]; omega) (by rw [w.packet]; exact List.drop_left' opened) wrapIp
   let bytes := v.slices.linkWire.val ++ List.replicate (v.plan.frame_len.val - v.plan.total.val) 0#u8
   have size : bytes.length = v.plan.frame_len.val := by
@@ -232,8 +232,8 @@ theorem tcp_step_ip_sent_lower_of_run (driver : device.Device D)
     rw [List.length_take]; omega
   have packetLength : v.packet.length = v.header.len.val + v.unit.len.val := by
     rw [← sent.size, ← sent.ipLength]; exact (ip_wrap_length sent.ip).symm
-  obtain ⟨fresh, ahead⟩ := cache.fresh_and_ahead
-  obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.wire) live fresh
+  obtain ⟨_, ahead⟩ := cache.fresh_and_ahead
+  obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.wire) live
     admitted ahead sent.ipHeader (by rw [packetLength, sent.payload]) (by rw [sent.packet]; exact List.drop_left' opened) sent.ip
   have stack := congrArg (fun i : iface.InterfaceOf R MB => i.stack) sent.interface
   have lastNow : s'.stack.last_now = s.stack.last_now := by rw [stack]

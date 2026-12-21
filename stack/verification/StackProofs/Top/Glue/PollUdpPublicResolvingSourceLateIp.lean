@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- IP sends nothing from `source` now: it is unspecified, or neither held nor taken in
-under `any_ip`. The IPv6 route cache does not name it. -/
+under `any_ip`. The IPv6 route cache gives no next hop for it. -/
 def IpNotSource (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     fictionet_core.addresses.Address → Prop
   | .V4 s => core.num.U32.from_be_bytes s = 0#u32 ∨
@@ -25,7 +25,7 @@ def IpNotSource (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Ho
   | .V6 s => core.num.U128.from_be_bytes s = 0#u128 ∨
       Host.holds6 mem host (core.num.U128.from_be_bytes s) = ok false ∧
         v6.Host.any_ip_ours6 mem host (core.num.U128.from_be_bytes s) = ok false ∧
-        ∀ d, IpEffect.cachedHop6 host.last6 (core.num.U128.from_be_bytes s) d = none
+        ∀ d, IpEffect.cachedHop6 host (core.num.U128.from_be_bytes s) d = none
 
 private theorem top_of_zero : (0#u32 >>> 24#i32) = ok 0#u32 := rfl
 

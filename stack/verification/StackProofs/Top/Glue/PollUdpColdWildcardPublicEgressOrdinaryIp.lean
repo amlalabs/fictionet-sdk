@@ -40,7 +40,6 @@ theorem coldWildcardMany_udp_step_ip_ordinary_of_run (driver : device.Device D)
       tracked refusal wcLog)
     (sendFacts : facts₀.sendFacts = sendFactsOf cfg₀)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip li hi)
-    (fresh : Last6Fresh (liveRoutes6 s.stack.ip) s.stack.ip)
     (admitted : s.stack.ip.host.now.val ≤ callTime s.stack.last_now)
     (step : iface.egress.InterfaceOf.udp_step true driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set'))
@@ -72,7 +71,7 @@ theorem coldWildcardMany_udp_step_ip_ordinary_of_run (driver : device.Device D)
     have size := sent.size
     rw [sent.packet]
     exact List.drop_left' (by rw [List.length_take]; omega)
-  obtain ⟨_, suffix, es, reached, timed, ordered⟩ := ip_wrap_routed_of_run live fresh admitted sent.ipHeader
+  obtain ⟨_, suffix, es, reached, timed, ordered⟩ := ip_wrap_routed_of_run live admitted sent.ipHeader
     (by rw [packetSize, asked]) payload sent.ip
   exact ⟨v, w, es, sent, none_, send, by rw [sent.ipLength, sent.size, send.selected.len], suffix, reached,
     timed, ordered⟩

@@ -87,12 +87,12 @@ theorem SendView.tooLarge6_step {times : IpTimes} {st : IpEvolvedState} {entries
       { st.q with paths := { st.q.paths with routes := entries } })
     (cache : ∀ {cfg : HostConfig} {k : PathKey} {hop : List UInt8}, k.ipv6 = true →
       FirstHop cfg { st.q.paths with routes := entries } k hop → FirstHop cfg st.q.paths k hop)
-    (fresh : Last6Fresh r6 s) (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
+    (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most6))) :
     ∃ selected, IpNativeEvolvedStep c₀ st
       (sendEv (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) s.host.now
         (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv fresh aged destination
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv aged destination
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans header)
   have refused := post.never (.TooLarge most6) rfl
   simp only [NativeHeaderRefusal, destination] at refused

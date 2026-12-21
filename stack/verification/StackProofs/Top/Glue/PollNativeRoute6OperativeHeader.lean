@@ -5,11 +5,11 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 `IpNativeHeaderClause`, `IpNativeStaticHeaderRouteObligation`, and
 `ipNativeEvolvedRel_admittedClockSpec_full_range`:
 1. `ipNativeEvolvedAt_header_never_v6`: lifts all 5 IPv6 `.Never f` variants
-   directly onto `IpNativeEvolvedAt` under `Last6Fresh r6 s` (no `Stack` wrapper
+   directly onto `IpNativeEvolvedAt` (no `Stack` wrapper
    required);
 2. `ipNativeEvolvedAt_header_v6_now` and `ipNativeEvolvedAt_header_v6_of_clean`:
    discharge every IPv6 `Host.header_for` outcome across `68..65535` and
-   arbitrary `r4`/`r6` under `IpNativeStaticRoutes6Clean` and `Last6Fresh r6 s`;
+   arbitrary `r4`/`r6` under `IpNativeStaticRoutes6Clean`;
 3. `ipNativeEvolvedAt_header_v4_of_clean_complete`: discharges every IPv4
    `Host.header_for` outcome across `68..65535` and arbitrary `r4`/`r6` under
    `IpNativeStaticRoutes4Clean` alone (eliminating the residual `.TooLarge _`
@@ -17,7 +17,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
 4. `ipNativeStaticHeaderRouteObligation_of_clean` and
    `ipNativeHighMtuLiveRouteObligations_of_clean_wraps`: close 100% of
    `IpNativeStaticHeaderRouteObligation` from `(IpNativeStaticRoutes4Clean,
-   IpNativeStaticRoutes6Clean, Last6Fresh)` alone. -/
+   IpNativeStaticRoutes6Clean)` alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -43,7 +43,7 @@ private theorem forall₂_snoc_wrap6 {α β : Type} {P : α → β → Prop}
   | cons hab _ ih => exact .cons hab ih
 
 /-- Complete IPv6 `.Never f` header clause on `IpNativeEvolvedAt` across
-`68..65535` and arbitrary `r4`/`r6` under `Last6Fresh r6 s` alone. -/
+`68..65535` and arbitrary `r4`/`r6`. -/
 theorem ipNativeEvolvedAt_header_never_v6
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -52,11 +52,10 @@ theorem ipNativeEvolvedAt_header_never_v6
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     {f : fictionet_interface_datagrams.SendRefusal}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never f)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh atSt.aged destination
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged destination
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans header)
   have hv6 (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, destination]
@@ -115,7 +114,7 @@ theorem ipNativeEvolvedAt_header_never_v6
     · cases bad
   | TooLarge most6 =>
     obtain ⟨selected, step⟩ := atSt.sendView.tooLarge6_step (entries := st.q.paths.routes) atSt.inv (fun _ h => h)
-      hFresh atSt.aged destination header
+      atSt.aged destination header
     obtain ⟨below, above, up, down, time⟩ := sendEv_reads
     exact ipNativeEvolvedRel_never_clause_of_step atSt header
       fun _ => ⟨_, step, below, above, up, down, time⟩
@@ -126,7 +125,7 @@ theorem ipNativeEvolvedAt_header_never_v6
 
 /-- Complete IPv6 `.Now` header clause (`wrap` + `age` and `headerRefusal`) on
 `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6` under
-`IpNativeStaticRoutes6Clean` and `Last6Fresh r6 s`. Empty `r6` retains existing
+`IpNativeStaticRoutes6Clean`. Empty `r6` retains existing
 `.normal` replay; nonempty `r6` retains `.routed` (or `.taken`) on on-link sends and emits
 `.routedWrap6` on off-link sends. -/
 theorem ipNativeEvolvedAt_header_v6_now
@@ -137,7 +136,6 @@ theorem ipNativeEvolvedAt_header_v6_now
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
@@ -149,7 +147,7 @@ theorem ipNativeEvolvedAt_header_v6_now
     have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     have hclk (now : U64) : r.clock l now = max (callTime now) s.host.now.val := by
       simp only [Machines.Rfc.clock, r, atSt.now_eq]
-    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh atSt.aged destination
+    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged destination
     have hEqO : o = .Now hd := Library.ok_inj (post.header_eq.symm.trans header)
     obtain ⟨_, _, _, hBytes, _, hNowDst, _, _⟩ := post.now hd hEqO
     simp only [destination] at hNowDst
@@ -165,7 +163,7 @@ theorem ipNativeEvolvedAt_header_v6_now
       have ht_eq : r.clock l now = max (callTime now) s.host.now.val := hclk now
       obtain ⟨_, s', out', ev, hwrap, _, hdrop40, hs'Now, _, _, hInv1, _, _, _, _,
           hStep1, _, hB1, hA1, hU1, hD1, hT1, _⟩ :=
-        ipNativeEvolvedAt_wrap6_operative atSt hFresh destination header now hMono out houtLen
+        ipNativeEvolvedAt_wrap6_operative atSt destination header now hMono out houtLen
       have hs'Clock : s'.host.now.val = r.clock l now := by rw [hs'Now, ht_eq]
       let frame : StackBoundary.Frame :=
         ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -248,12 +246,12 @@ theorem ipNativeEvolvedAt_header_v6_now
           (fun f hf => by rw [← hMtu]; exact hInv2.owedWire f hf) hAt⟩
     · intro f sel
       obtain ⟨g, hRef, _, hStepRef⟩ :=
-        ipNativeEvolvedAt_headerRefusal_v6 atSt clean6 hFresh empty destination header f sel
+        ipNativeEvolvedAt_headerRefusal_v6 atSt clean6 empty destination header f sel
       exact ⟨g, hRef, hStepRef⟩
 
 /-- Complete IPv6 header clause (`IpNativeHeaderClause`) on `IpNativeEvolvedRel`
-across `68..65535` and arbitrary `r4`/`r6` under `IpNativeStaticRoutes6Clean`
-and `Last6Fresh r6 s`, covering all 7 `Host.header_for` outcomes. -/
+across `68..65535` and arbitrary `r4`/`r6` under `IpNativeStaticRoutes6Clean`,
+covering all 7 `Host.header_for` outcomes. -/
 theorem ipNativeEvolvedAt_header_v6_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -262,14 +260,13 @@ theorem ipNativeEvolvedAt_header_v6_of_clean
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   obtain ⟨o, hHeader⟩ := ipNativeEvolvedInv_header_totality atSt.inv rq
   cases o with
-  | Now hd => exact ipNativeEvolvedAt_header_v6_now atSt clean6 hFresh destination hHeader
+  | Now hd => exact ipNativeEvolvedAt_header_v6_now atSt clean6 destination hHeader
   | Later => exact ipNativeEvolvedRel_header_later_clause ⟨c, e4, e6, r4, r6, st, atSt⟩ hHeader
-  | Never f => exact ipNativeEvolvedAt_header_never_v6 atSt hFresh destination hHeader
+  | Never f => exact ipNativeEvolvedAt_header_never_v6 atSt destination hHeader
 
 /-- Complete IPv4 header clause (`IpNativeHeaderClause`) on `IpNativeEvolvedRel`
 across `68..65535` and arbitrary `r4`/`r6` under `IpNativeStaticRoutes4Clean`
@@ -290,8 +287,8 @@ theorem ipNativeEvolvedAt_header_v4_of_clean_complete
       atSt clean4 destination).1)
 
 /-- Complete closure of `IpNativeStaticHeaderRouteObligation` (both `routedV4`
-and `routedV6`) from `IpNativeStaticRoutes4Clean`, `IpNativeStaticRoutes6Clean`,
-and `Last6Fresh` alone. -/
+and `routedV6`) from `IpNativeStaticRoutes4Clean` and
+`IpNativeStaticRoutes6Clean` alone. -/
 theorem ipNativeStaticHeaderRouteObligation_of_clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -302,20 +299,17 @@ theorem ipNativeStaticHeaderRouteObligation_of_clean
       IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     (v6Clean : ∀ c e4 e6 r4 r6 st,
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (fresh6 : liveRoutes6 s ≠ [] → Last6Fresh (liveRoutes6 s) s) :
+      IpNativeStaticRoutes6Clean r6 st.q.paths) :
     IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor s l h rq where
-  routedV4 := fun da hdst _ c e4 e6 r4 r6 st _ atSt _ =>
+  routedV4 := fun _ hdst _ c e4 e6 r4 r6 st _ atSt _ =>
     ipNativeEvolvedAt_header_v4_of_clean_complete atSt (v4Clean c e4 e6 r4 r6 st atSt) hdst
-  routedV6 := fun da hdst hne =>
-    ⟨fresh6 hne, fun c e4 e6 r4 r6 st _ atSt _ =>
-      ipNativeEvolvedAt_header_v6_of_clean atSt (v6Clean c e4 e6 r4 r6 st atSt)
-        (by rw [← atSt.inv.routes6Take]; exact fresh6 hne) hdst⟩
+  routedV6 := fun _ hdst _ c e4 e6 r4 r6 st _ atSt _ =>
+    ipNativeEvolvedAt_header_v6_of_clean atSt (v6Clean c e4 e6 r4 r6 st atSt) hdst
 
 /-- Direct assembly of `IpNativeHighMtuLiveRouteObligations` (consumed by
 `ipNativeEvolvedRel_admittedClockSpec_full_range`) with 100% of `headerStatic`
 discharged via `.routedWrap4` and `.routedWrap6` from route-cache cleanliness
-and `Last6Fresh` alone. -/
+alone. -/
 theorem ipNativeHighMtuLiveRouteObligations_of_clean_wraps
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
@@ -331,18 +325,14 @@ theorem ipNativeHighMtuLiveRouteObligations_of_clean_wraps
       IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     (clean6 : ∀ {c e4 e6 r4 r6 s l h st},
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (fresh6 : ∀ {s l h},
-      IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      liveRoutes6 s ≠ [] → Last6Fresh (liveRoutes6 s) s) :
+      IpNativeStaticRoutes6Clean r6 st.q.paths) :
     IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor where
   arriveReady := arriveReady
   sixFit := sixFit
-  headerStatic := fun _ rel =>
+  headerStatic := fun _ _ =>
     ipNativeStaticHeaderRouteObligation_of_clean
       (fun _ _ _ _ _ _ atSt => prepareClean atSt)
       (fun _ _ _ _ _ _ atSt => clean6 atSt)
-      (fresh6 rel)
   prepareClean := prepareClean
 
 end NativeRoute6OperativeHeader

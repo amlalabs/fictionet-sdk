@@ -56,7 +56,7 @@ theorem transport_ip_return_of_run {c₀ : Config} {e4₀ : List Cidr4} {g4 : Li
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)} {input packet data : Slice U8}
     {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (fresh : Last6Fresh (liveRoutes6 s) s) (admitted : s.host.now.val ≤ callTime now)
+    (admitted : s.host.now.val ≤ callTime now)
     (ahead : liveRoutes6 s ≠ [] → s.host.last6.2.2 ≠ none → callTime now < s.host.last6_until.val)
     (ready : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (size : input.length = hd.len.val + rq.payload.val) (payload : input.val.drop hd.len.val = data.val)
@@ -65,7 +65,7 @@ theorem transport_ip_return_of_run {c₀ : Config} {e4₀ : List Cidr4} {g4 : Li
       event age := by
   obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) s _ _ ready
   obtain ⟨event, k4, k6, sends, _, behind, reached, timed, ordered⟩ :=
-    live.transport_wrap_suffix ready (fun _ _ => ⟨fresh, admitted⟩) (by omega) run
+    live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) run
   rw [payload] at sends behind reached
   obtain ⟨clock, routes, kept⟩ := ip_wrap_last6Fresh_of_admitted admitted (fun _ => ahead) run
   exact ⟨event, _, {

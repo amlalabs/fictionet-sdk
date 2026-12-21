@@ -98,7 +98,7 @@ theorem ColdWildcardResolvingOrdinaryMedia.public_lower {isIp : Bool} {driver : 
       UdpPublicSentMedia driver udp s s' ts dev dev' set set' isIp unit ready wire header packet linkCrossed write ∧
       UdpPublicSentLower driver ts isIp pack cfg e4 g4 g6 six ctor s.stack s'.stack dev dev' ll lh il ih
         unit wire header packet linkEvents linkCrossed event age write := by
-  obtain ⟨fresh, ahead⟩ := cache.fresh_and_ahead
+  obtain ⟨_, ahead⟩ := cache.fresh_and_ahead
   have ipClock := live.ip.clock live.clock
   cases media with
   | @bareIp v sent =>
@@ -108,9 +108,9 @@ theorem ColdWildcardResolvingOrdinaryMedia.public_lower {isIp : Bool} {driver : 
       rw [List.length_take]; omega
     have packetLength : v.packet.length = v.header.len.val + v.unit.len.val := by
       rw [← sent.size, ← sent.ipLength]; exact (ip_wrap_length sent.ip).symm
-    obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.wire) live.ip fresh live.clock ahead
+    obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.wire) live.ip live.clock ahead
       sent.ipHeader (by rw [packetLength, payload]) (by rw [sent.packet]; exact List.drop_left' opened) sent.ip
-    obtain ⟨_, link, linkRel, device⟩ := sent.transport_device_route payload live.link live.ip fresh live.clock
+    obtain ⟨_, link, linkRel, device⟩ := sent.transport_device_route payload live.link live.ip live.clock
     have stack : s'.stack = { s.stack with ip := s'.stack.ip, turn := .First } :=
       congrArg (fun i : iface.InterfaceOf R MB => i.stack) sent.interface
     have lastNow : s'.stack.last_now = s.stack.last_now := by rw [stack]
@@ -145,9 +145,9 @@ theorem ColdWildcardResolvingOrdinaryMedia.public_lower {isIp : Bool} {driver : 
     have room : v.plan.frame_len.val ≤ v.buf.val.length := sent.room
     have opened : ((v.buf.val.take v.plan.hdr_len.val).drop 14).length = v.header.len.val := by
       rw [List.length_drop, List.length_take]; omega
-    obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.slices.wire) live.ip fresh live.clock
+    obtain ⟨event, age, network⟩ := transport_ip_return_of_run (data := v.slices.wire) live.ip live.clock
       ahead sent.ipHeader (by rw [w.packetLength]; omega) (by rw [w.packet]; exact List.drop_left' opened) wrapIp
-    obtain ⟨_, op, front, _, linkRel, _⟩ := sent.transport_device_route payload live.ip fresh live.clock below
+    obtain ⟨_, op, front, _, linkRel, _⟩ := sent.transport_device_route payload live.ip live.clock below
     have octets := sent.frame_octets_start_address medium
     have whole : v.frame.val.length = v.buf.val.length := (sent.frame_octets medium).2.2.1
     have emittedLength : op.emitted.length = v.plan.frame_len.val := by

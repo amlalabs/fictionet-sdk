@@ -541,20 +541,19 @@ theorem ipNativeRoutedInv_header_v4_rfc {times : IpTimes}
     never := hr.never }⟩
 
 /-- Full `68..65535` IPv6 `header` specification on `IpNativeRoutedInv` for
-arbitrary live static routes `r4`/`r6` under `Last6Fresh r6 s`. -/
+arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeRoutedInv_header_v6 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
+    (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
     ∃ o, IpNativeRoutedHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o := by
   let sV6 : StackDriven.IpState R MB := { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-  have hFreshV6 : Last6Fresh r6 sV6 := hFresh
-  obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 hinv.toEvolvedV6Only hFreshV6 aged hdst_eq
+  obtain ⟨o, hp⟩ := ipNativeEvolvedInv_header_v6 hinv.toEvolvedV6Only aged hdst_eq
   have hhf : Host.header_for (ipMem R MB) s.host rq = ok o := by
     rw [← header_for_v6_eq_cleared s rq da hdst_eq]; exact hp.header_eq
   refine ⟨o, {

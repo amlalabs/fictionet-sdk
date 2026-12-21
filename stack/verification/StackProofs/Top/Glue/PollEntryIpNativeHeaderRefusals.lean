@@ -8,7 +8,7 @@ packaging across the full native `68..65535` link MTU range and arbitrary
 installed IPv4 and IPv6 static route tables:
 1. Still-operative `IpNativeEvolvedRel` theorems:
    - IPv6 `.Never (.TooLarge _)` and `.Never .NoRoute` are unconditional across
-     arbitrary `r4`/`r6` under `IpLast6FreshAtPollClock`; together with
+     arbitrary `r4`/`r6`; together with
      `ipNativeEvolvedRel_header_arguments_at_poll_clock`, every IPv6 `.Never f`
      extends the still-operative trace unconditionally.
    - IPv4 `.Never (.TooLarge _)` and `.Never .NoRoute` extend the still-operative
@@ -62,41 +62,37 @@ theorem ipNativeEvolvedRel_header_later_clause
 
 /-- **Unconditional operative IPv6 `.Never (.TooLarge most6)` theorem**:
 extends the still-operative `IpNativeEvolvedRel` trace across `68..65535` and
-arbitrary installed route tables `r4`/`r6` under `IpLast6FreshAtPollClock s`. -/
+arbitrary installed route tables `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {most6 : U32}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (ready : IpLast6FreshAtPollClock s)
     (hdst_eq : rq.destination = .V6 da)
     (hHeader : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never (.TooLarge most6))) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have hFresh := last6Fresh_of_pollClock ready atSt.inv.routes6Take
   obtain ⟨selected, step⟩ := atSt.sendView.tooLarge6_step (entries := st.q.paths.routes) atSt.inv (fun _ h => h)
-    hFresh atSt.aged hdst_eq hHeader
+    atSt.aged hdst_eq hHeader
   obtain ⟨below, above, up, down, time⟩ := sendEv_reads
   exact ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     fun _ => ⟨_, step, below, above, up, down, time⟩
 
 /-- **Unconditional operative IPv6 `.Never .NoRoute` theorem**:
 extends the still-operative `IpNativeEvolvedRel` trace across `68..65535` and
-arbitrary installed route tables `r4`/`r6` under `IpLast6FreshAtPollClock s`. -/
+arbitrary installed route tables `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (ready : IpLast6FreshAtPollClock s)
     (hdst_eq : rq.destination = .V6 da)
     (hHeader : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never .NoRoute)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have hFresh := last6Fresh_of_pollClock ready atSt.inv.routes6Take
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh atSt.aged hdst_eq
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst_eq
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
   have refused := post.never .NoRoute rfl
   simp only [NativeHeaderRefusal, hdst_eq] at refused
@@ -136,7 +132,7 @@ for EVERY `f : SendRefusal` (`.Arguments`, `.NoRoute`, `.TooLarge _`, and the
 unreachable variants `.LocalNetwork`, `.AddressUnreachable6`), any IPv6
 `Host.header_for = ok (.Never f)` extends the still-operative
 `IpNativeEvolvedRel` trace unconditionally across `68..65535` and arbitrary
-installed `r4`/`r6` under `IpLast6FreshAtPollClock s`. -/
+installed `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_never_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -144,27 +140,24 @@ theorem ipNativeEvolvedRel_header_never_v6_at_poll_clock
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     {f : fictionet_interface_datagrams.SendRefusal}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (ready : IpLast6FreshAtPollClock s)
     (hdst_eq : rq.destination = .V6 da)
     (hHeader : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never f)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
   cases f with
   | Arguments =>
-    exact ipNativeEvolvedRel_header_arguments_at_poll_clock rel ready hHeader
+    exact ipNativeEvolvedRel_header_arguments_at_poll_clock rel hHeader
   | NoRoute =>
-    exact ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock rel ready hdst_eq hHeader
+    exact ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock rel hdst_eq hHeader
   | TooLarge most6 =>
-    exact ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock rel ready hdst_eq hHeader
+    exact ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock rel hdst_eq hHeader
   | LocalNetwork =>
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    have hFresh := last6Fresh_of_pollClock ready atSt.inv.routes6Take
-    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh atSt.aged hdst_eq
+    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst_eq
     obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
     exact False.elim ((ipNative_header_never_variant_cases post).2.1 rfl)
   | AddressUnreachable6 =>
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    have hFresh := last6Fresh_of_pollClock ready atSt.inv.routes6Take
-    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv hFresh atSt.aged hdst_eq
+    obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 atSt.inv atSt.aged hdst_eq
     obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
     exact False.elim ((ipNative_header_never_variant_cases post).2.2 rfl)
 
@@ -526,7 +519,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
 /-- **Unified operative pre-offer non-`.Now` packager**: combines `.Later` and
 all `.Never` variants (`.Arguments`, `.NoRoute`, `.TooLarge _`, and unreachable
 variants) into `IpNativeHeaderClause` on unmodified `IpNativeEvolvedRel` across
-`68..65535` and arbitrary `r4`/`r6`, under `IpLast6FreshAtPollClock s` and (for
+`68..65535` and arbitrary `r4`/`r6`, under (for
 IPv4 `.Never` only) `IpNativeV4RefusalOperativeReady`. -/
 theorem ipNativeEvolvedAt_header_non_now_operative_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -537,7 +530,6 @@ theorem ipNativeEvolvedAt_header_non_now_operative_at_poll_clock
     {rq : IpSend U32 Unit}
     {o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
-    (ready : IpLast6FreshAtPollClock s)
     (hHeader : Host.header_for (ipMem R MB) s.ip.host rq = ok o)
     (hNonNow : o = .Later ∨ ∃ f, o = .Never f)
     (hV4Ready : ∀ da f, rq.destination = .V4 da → o = .Never f →
@@ -551,10 +543,10 @@ theorem ipNativeEvolvedAt_header_non_now_operative_at_poll_clock
     | V4 da =>
       exact ipNativeEvolvedAt_header_never_v4 atSt hdst hHeader (hV4Ready da f hdst rfl)
     | V6 da =>
-      exact ipNativeEvolvedRel_header_never_v6_at_poll_clock rel ready hdst hHeader
+      exact ipNativeEvolvedRel_header_never_v6_at_poll_clock rel hdst hHeader
 
 /-- **Unconditional pre-offer non-`.Now` packager**: across `68..65535` and
-arbitrary installed `r4`/`r6` under `IpLast6FreshAtPollClock s`, every `.Later`
+arbitrary installed `r4`/`r6`, every `.Later`
 or `.Never f` answer either extends the still-operative `IpNativeEvolvedRel`
 directly (all `.Later`, all `.Arguments`, all IPv6 `.Never f`, and all IPv4
 operative-ready `.Never f`) or yields the candidate provisional static-route
@@ -568,7 +560,6 @@ theorem ipNativeEvolvedRel_header_non_now_at_poll_clock
     {rq : IpSend U32 Unit}
     {o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (ready : IpLast6FreshAtPollClock s)
     (hHeader : Host.header_for (ipMem R MB) s.ip.host rq = ok o)
     (hNonNow : o = .Later ∨ ∃ f, o = .Never f) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq ∨
@@ -581,11 +572,11 @@ theorem ipNativeEvolvedRel_header_non_now_at_poll_clock
   · exact Or.inl (ipNativeEvolvedRel_header_later_clause rel hHeader)
   · cases hdst : rq.destination with
     | V6 da =>
-      exact Or.inl (ipNativeEvolvedRel_header_never_v6_at_poll_clock rel ready hdst hHeader)
+      exact Or.inl (ipNativeEvolvedRel_header_never_v6_at_poll_clock rel hdst hHeader)
     | V4 da =>
       cases f with
       | Arguments =>
-        exact Or.inl (ipNativeEvolvedRel_header_arguments_at_poll_clock rel ready hHeader)
+        exact Or.inl (ipNativeEvolvedRel_header_arguments_at_poll_clock rel hHeader)
       | NoRoute =>
         obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
         exact Or.inr ⟨c, e4, e6, r4, r6, st, da, .NoRoute, rfl, rfl, Or.inl rfl, atSt,

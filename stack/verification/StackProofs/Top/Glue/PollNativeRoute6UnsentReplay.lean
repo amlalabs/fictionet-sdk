@@ -51,11 +51,7 @@ theorem ipNative_route6_headerRefusal_at_poll_clock
   let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway
   have clock (nonempty : r6 ≠ []) : s.ip.host.now.val = callTime s.last_now :=
     ready.1 (by rwa [inv.routes6Take])
-  have fresh : Last6Fresh r6 s.ip := by
-    intro nonempty stored
-    have live : liveRoutes6 s.ip ≠ [] := by rwa [inv.routes6Take]
-    exact (ready.2 live).resolve_left stored
-  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv fresh aged destination
+  obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv aged destination
   have same := Library.ok_inj (post.header_eq.symm.trans header)
   obtain ⟨_, _, _, bytes, traffic, offered, wrap, _⟩ := post.now hd same
   simp only [destination] at offered

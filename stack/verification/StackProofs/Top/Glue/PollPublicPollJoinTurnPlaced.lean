@@ -704,7 +704,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       exact ⟨now, _, front, padding, one, by rw [publicWriteOf_operation, same]; exact whole⟩
     · rw [one] at order
       exact (turn_unit_native medium step (all []) order listed asks ipHeader
-        (at_.wrap_behind ready.1 ipHeader sizes) (length.trans (long.trans (by rw [kind]; rfl))) octetsLen
+        (at_.wrap_behind ipHeader sizes) (length.trans (long.trans (by rw [kind]; rfl))) octetsLen
         (by rw [publicWriteOf_operation, same]; exact whole)).symm
     · obtain rfl := Option.some.inj is
       obtain ⟨id, only_, sent_⟩ := holds second

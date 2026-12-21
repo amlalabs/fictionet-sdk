@@ -61,10 +61,10 @@ theorem ipNativeCursorFreshClockSpec_full_range
       (some (fun s => Last6Fresh (liveRoutes6 s) s)) := by
   refine ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard
     c₀ e4₀ g4 g6 six₀ ctor flows ?_
-  intro s log hist request rel ready
+  intro s log hist request rel _
   exact ipNativeEvolvedRel_header_of_static_obligation request rel
     (ipNativeStaticHeaderRouteObligation_of_clean
-      (fun _ _ _ _ _ _ => flows.prepareClean) (fun _ _ _ _ _ _ => clean6) (fun _ => ready))
+      (fun _ _ _ _ _ _ => flows.prepareClean) (fun _ _ _ _ _ _ => clean6))
 
 section HeaderAtCursor
 

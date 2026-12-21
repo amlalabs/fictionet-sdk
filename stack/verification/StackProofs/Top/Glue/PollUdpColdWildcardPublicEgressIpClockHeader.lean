@@ -16,11 +16,11 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- The condition of one send: if the kept entry is for its source and
-destination, the kept next hop is the one the route table gives now. An entry
-for any other pair, expired or not, does not matter. -/
+destination and has not ended, the kept next hop is the one the route table
+gives now. An ended entry, or one for any other pair, does not matter. -/
 def LastRoute6Answers (host : StackIpHost R MB) (source destination : U128) : Prop :=
   ∀ hop, source ≠ 0#u128 → host.last6 = (source, destination, some hop) →
-    Host.next_hop6 (ipMem R MB) host destination =
+    host.now < host.last6_until → Host.next_hop6 (ipMem R MB) host destination =
       ok (some (.V6 (core.num.U128.to_be_bytes hop)))
 
 /-- Native `route6_for` gives the route table's next hop if and only if that
@@ -42,29 +42,27 @@ theorem route6_for_eq_table_iff {host : StackIpHost R MB} {request : IpSend U32 
         cases looked with
         | held _ table => exact table
         | anyIp _ _ table => exact table
-      refine ⟨fun _ kept _ entry => ?_, fun _ => table⟩
-      rw [entry] at missed
-      simp [IpEffect.cachedHop6] at missed
+      refine ⟨fun _ kept _ entry live => ?_, fun _ => table⟩
+      simp [IpEffect.cachedHop6, entry, live] at missed
     | cached given hit made =>
       rcases entry : host.last6 with ⟨cachedSource, cachedDestination, cachedHop⟩
-      rw [entry] at hit
       cases cachedHop with
-      | none => cases hit
+      | none => simp [IpEffect.cachedHop6, entry] at hit
       | some kept =>
-        simp only [IpEffect.cachedHop6] at hit
+        simp only [IpEffect.cachedHop6, entry] at hit
         split at hit
         · rename_i same
-          obtain ⟨rfl, rfl⟩ := same
+          obtain ⟨⟨rfl, rfl⟩, live⟩ := same
           obtain rfl := Option.some.inj hit
           simp only [addresses.Address.v6, lift, bind_ok, ok.injEq] at made
           subst made
           constructor
-          · intro table other _ named
+          · intro table other _ named _
             rw [entry] at named
             cases named
             exact table
           · intro answers
-            exact answers kept given entry
+            exact answers kept given entry live
         · cases hit
 
 /-- An entry that had ended by the poll clock is gone after the settling call,
@@ -81,7 +79,7 @@ theorem LastRoute6Settled.ended_entry_reads_table {tick : U64}
     rw [settled.entry installed, lastRoute6At]
     exact ite_eq_left (by change before.host.last6_until.val ≤ _; rw [callNow_val]; exact ended)
   refine ⟨gone, settled.clock installed, (route6_for_eq_table_iff source run).mpr ?_⟩
-  intro _ _ entry
+  intro _ _ entry _
   have none := congrArg (fun kept => kept.1) gone
   change after.host.last6 = _ at none
   rw [entry] at none
@@ -97,7 +95,7 @@ theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
     (fresh : IpLast6FreshAtPollClock s) (source destination : U128) :
     LastRoute6Answers s.ip.host source destination := by
-  intro hop _ entry
+  intro hop _ entry _
   obtain ⟨c, e4, e6, r4, r6, st, live⟩ := live
   have routed := live.inv.shadowRouted
   have take : liveRoutes6 s.ip = r6 := routed.routes6Take
@@ -116,20 +114,17 @@ theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
   rw [answered]
   rfl
 
-/-- The header, wrap and refusals of any IPv6 send at a fresh poll clock, in
-the reached IP model. -/
+/-- The header, wrap and refusals of any IPv6 send, in the reached IP model. -/
 theorem IpNativeUnifiedRel.header_v6_at_poll_clock {s : Stack R MB}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
-    (fresh : IpLast6FreshAtPollClock s) (request : IpSend U32 Unit) {da : Array U8 16#usize}
+    (request : IpSend U32 Unit) {da : Array U8 16#usize}
     (destination : request.destination = .V6 da) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h request := by
   obtain ⟨c, e4, e6, r4, r6, st, at_⟩ := live
-  have take : liveRoutes6 s.ip = r6 := at_.inv.shadowRouted.routes6Take
-  exact at_.header_v6 request
-    (fun installed kept => (fresh.2 (take ▸ installed)).resolve_left kept) destination
+  exact at_.header_v6 request destination
 
 #print axioms route6_for_eq_table_iff
 #print axioms LastRoute6Settled.ended_entry_reads_table

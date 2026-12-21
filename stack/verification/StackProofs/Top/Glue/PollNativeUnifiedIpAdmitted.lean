@@ -64,8 +64,8 @@ theorem ipNativeUnifiedRel_admittedClockSpec
   headerDecision := fun rq rel => by
     obtain ⟨o, ran, bounded⟩ := ipNativeUnifiedRel_header_decision rq rel
     exact ⟨o, _, ran, rel, ran, bounded⟩
-  header := fun rq rel fresh => by
-    obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq fresh
+  header := fun rq rel _ => by
+    obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq
     have decision := layer_header_of_host hHead
     refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
     intro hd isReady

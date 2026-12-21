@@ -134,13 +134,12 @@ theorem IpNativeUnifiedAt.header_v4
 theorem IpNativeUnifiedRel.header
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rq : IpSend U32 Unit)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (fresh : Last6Fresh (liveRoutes6 s) s) :
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   obtain ⟨_, _, _, _, atSt⟩ := rel.at_live_routes rfl
   cases destination : rq.destination with
   | V4 da => exact atSt.header_v4 rq destination
-  | V6 da => exact atSt.header_v6 rq fresh destination
+  | V6 da => exact atSt.header_v6 rq destination
 
 #print axioms IpNativeUnifiedAt.header_never_v4
 #print axioms IpNativeUnifiedAt.headerRefusal_v4
