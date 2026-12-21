@@ -52,7 +52,7 @@ spec WirePrelude Wire.onesSum 1502704709505938048
 spec WirePrelude Wire.words16 10815102886019134752
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChecksumVerifies 14100515734932224173
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes 1817915032789915765
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes 10973885029054123791
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error 9701747250992421905
 spec Ip.Spec.ExtWire FictionetSpec.Ip.Icmp4ExtendedEncodes 12108219884101889344
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4HasError 16959659665002334183
@@ -65,7 +65,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346
 spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
 spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
-spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4CodeZeroTypes 7905343592664845916
+spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4CodeZeroTypes 13361433603349068738
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4Extensible 16251652194477115778
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4FixedLength 14876432617380106619
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4Meaning 15499910305202846094
@@ -87,9 +87,9 @@ spec WirePrelude Wire.foldCarries._proof_1 3339395297273418586
 spec WirePrelude Wire.words16._f 10010099151649900550
 spec WirePrelude Wire.words16.match_1 7871691653917966926
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_1 18372219044039026846
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_4 12843282702040891055
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_4 12575335906468730167
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_1 8760894151471429137
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_4 7098048575529431689
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_4 9174696160315466817
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.badChecksum 5669973905833196271
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.casesOn 6335274521942423131
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.rec 15230285409671339999
@@ -133,10 +133,10 @@ spec WirePrelude Wire.words16 10815102886019134752
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChecksumVerifies 14100515734932224173
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6ChecksumVerifies 1046062582875738715
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Encodes 8518634513359389296
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Encodes 16614948753021373464
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Error 6426500366494972920
 spec Ip.Spec.ExtWire FictionetSpec.Ip.Icmp6ExtendedEncodes 7983337852166696628
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6HasError 3511263046830234948
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6HasError 9018038599288585614
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Message 11746752786932323148
 spec Ip.Spec.WireSpec FictionetSpec.Ip.IcmpExtension 7666023586811479368
 spec Ip.Spec.ExtWire FictionetSpec.Ip.IcmpExtensionEncodes 5331503709840059805

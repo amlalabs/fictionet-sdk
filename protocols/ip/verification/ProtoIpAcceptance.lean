@@ -320,7 +320,7 @@ theorem extTimeExceeded4_encodes :
     rw [WP.spec_ok] at h
     obtain ⟨_, hh, -⟩ := h
     cases hh)
-  (pin := 10392510679661794583)
+  (pin := 8627061244080933360)
 
 def router6U128 : U128 := ⟨FictionetSpec.Ip.IcmpExtRecv.router6⟩
 def host6U128 : U128 := ⟨FictionetSpec.Ip.IcmpExtRecv.host6⟩
@@ -372,7 +372,7 @@ theorem extTimeExceeded6_encodes :
     rw [WP.spec_ok] at h
     obtain ⟨_, hh, -⟩ := h
     cases hh)
-  (pin := 9196033324428351458)
+  (pin := 2241771712012598173)
 
 /-! The optional extensions (`IpExtWireSpec`), covered by `IpExtCodec`
 (`ipv6::esp_valid` on ESP plaintexts, `icmp::seal4` on extension structures,

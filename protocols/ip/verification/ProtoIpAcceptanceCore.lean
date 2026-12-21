@@ -91,7 +91,7 @@ def echoHeader4 : Slice U8 := sl [8#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8
       simp [echoHeader4, Icmp4HasError, icmp4MinLength, icmpType, byteAt]
       decide
     · cases e)
-  (pin := 10668392960594669906)
+  (pin := 16883822104625604140)
 
 /-- An ICMPv6 Echo Request header: type 128, code 0, identifier 1, sequence
 number 1. -/
@@ -109,7 +109,7 @@ def echoHeader6 : Slice U8 := sl [128#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#
       simp [echoHeader6, Icmp6HasError, icmp6IsKnown, icmpType, byteAt]
       decide
     · cases e)
-  (pin := 5754215191544757540)
+  (pin := 5892468202417998950)
 
 /-- `rfc/ip`'s `example4` (RFC 5737 documentation addresses): twenty
 octets, version 4, IHL 5, Total Length 20, TTL 64, protocol 17, from
@@ -425,7 +425,7 @@ def zero8 : Slice U8 := sl (List.replicate 8 0#u8) (by simp)
     have hmean := h.2.2.2.2.1
     unfold icmp4Meaning at hmean
     simp [icmpType, hb0, icmp4MinLength] at hmean)
-  (pin := 6981905085118084211)
+  (pin := 5232270780822563032)
 
 /-- An ICMPv6 Echo Request header to write. -/
 def echo6Hd : icmp.Header :=
@@ -449,7 +449,7 @@ def echo6Hd : icmp.Header :=
     have hmean := h.2.2.2.2.1
     unfold icmp6Meaning at hmean
     simp [icmpType, hb0, icmp6IsKnown] at hmean)
-  (pin := 12184221947964214968)
+  (pin := 14319678427698264908)
 
 /-- Twenty-eight octets (20-byte header + 8-byte fragment payload). -/
 def twentyEight : Slice U8 := sl (List.replicate 28 0#u8) (by simp)
@@ -668,7 +668,7 @@ def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 
     revert hbad
     simp [echo4Sealed, Icmp4HasError, ChecksumVerifies, toWire]
     decide +kernel)
-  (pin := 4798767354160543238)
+  (pin := 7693898742771852163)
 
 /-- RFC 3849 documentation addresses `2001:db8::1` and `2001:db8::2`. -/
 def doc6Src : U128 := 42540766411282592856903984951653826561#u128
@@ -690,7 +690,7 @@ def echo6Sealed : Slice U8 :=
     simp [doc6Src, doc6Dst, echo6Sealed, Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies,
       pseudoHeader6, natBytes, toWire, nhIcmpv6, List.range_succ]
     decide +kernel)
-  (pin := 14618177191040418659)
+  (pin := 4391883861385449994)
 
 /-- A 16-octet IPv4 header with version 4, IHL 4, Total Length 16, and a valid
 16-octet header checksum (RFC 1812 5.2.2). -/
@@ -738,7 +738,7 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
     obtain ⟨b, hb⟩ := hcon.2 (.echo 0 1 1 []) ⟨_, henc⟩
     rw [← hspec] at hb
     cases hb)
-  (pin := 2706459297255646867)
+  (pin := 4337628319000296916)
 
 #rfc_acceptance IcmpEncoder.icmp6_encoder_contract
   (witness := trivial)
@@ -764,7 +764,7 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
     obtain ⟨b, hb⟩ := hcon.2 doc6Src.bv doc6Dst.bv (.echoRequest 0 1 1 [104, 105]) ⟨_, henc⟩
     rw [← hspec] at hb
     cases hb)
-  (pin := 3428327120958153250)
+  (pin := 10552809983062653865)
 
 
 end IpAcceptance

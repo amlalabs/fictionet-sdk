@@ -83,7 +83,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.EspPacket 7718444992915738659
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp4Action 68658332962109358
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp4AllowedAction 9270986120624095644
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Cause 16197495527661428999
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes 1817915032789915765
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes 10973885029054123791
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error 9701747250992421905
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp4ErrorContext 10313070353524816005
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp4ErrorFor 15855086387342245900
@@ -98,12 +98,12 @@ spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6AllowedAction 15823005974112463814
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Cause 15944933566329749272
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6ChecksumVerifies 1046062582875738715
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6EchoReplyFor 5935041406134050752
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Encodes 8518634513359389296
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Encodes 16614948753021373464
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Error 6426500366494972920
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6ErrorFor 2725894233637274486
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6ErrorForbidden 9876405718808843159
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6ErrorResponse 11461677590407290778
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6HasError 3511263046830234948
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6HasError 9018038599288585614
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp6Message 11746752786932323148
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6MessageAction 10819404797071583202
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.Icmp6Quote 13428266014591827257
@@ -187,7 +187,7 @@ spec Ip.Spec.ProtoSpec FictionetSpec.Ip.extRank 5465559515604180220
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options 10671222384920854596
-spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4CodeZeroTypes 7905343592664845916
+spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4CodeZeroTypes 13361433603349068738
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4FixedLength 14876432617380106619
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4IsErrorType 3762662363094198423
 spec Ip.Spec.WireSpec FictionetSpec.Ip.icmp4Meaning 15499910305202846094
@@ -726,9 +726,9 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Cause.timestampOverflow 233837377460
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Cause.ttlExpired 5646407166136239266
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Cause.unreachableCode 11530204149769415754
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_1 18372219044039026846
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_4 12843282702040891055
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes._sparseCasesOn_4 12575335906468730167
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_1 8760894151471429137
-spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_4 7098048575529431689
+spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Encodes.match_4 9174696160315466817
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.badChecksum 5669973905833196271
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.casesOn 6335274521942423131
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Icmp4Error.rec 15230285409671339999
