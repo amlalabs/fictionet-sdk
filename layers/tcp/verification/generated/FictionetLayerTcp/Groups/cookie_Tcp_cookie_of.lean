@@ -20,6 +20,7 @@ public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
+public import FictionetLayerTcp.Groups.mapped_source
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -106,42 +107,46 @@ def cookie.Tcp.cookie_overflow
         then ok (some Arrived.Dropped, self)
         else ok (none, self)
       else
-        let route_mss ← conn.device_mss network mtu
-        if route_mss < 4#u64
-        then ok (none, self)
+        let b1 ← mapped_source network
+        if b1
+        then ok (some Arrived.Dropped, self)
         else
-          let i4 ←
-            match network with
-            | fictionet_proto_tcp.segment.Network.V4 _ _ =>
-              ok (UScalar.cast .U16 conn.DEFAULT_MSS_V4)
-            | fictionet_proto_tcp.segment.Network.V6 _ _ =>
-              ok (UScalar.cast .U16 conn.DEFAULT_MSS_V6)
-          let peer_mss ←
-            lift (core.option.Option.unwrap_or decoded.options.mss i4)
-          let i5 ← lift (core.convert.num.FromU64U16.from core.num.U16.MAX)
-          let i6 ← lift (core.cmp.impls.OrdU64.min route_mss i5)
-          let i7 ← lift (UScalar.cast .U16 i6)
-          let o1 ←
-            cookie.CookieCodec.syn_ack codec ends seg.seq peer_mss i7 now
-          match o1 with
-          | none => ok (none, self)
-          | some reply =>
-            match reply.options.mss with
+          let route_mss ← conn.device_mss network mtu
+          if route_mss < 4#u64
+          then ok (none, self)
+          else
+            let i4 ←
+              match network with
+              | fictionet_proto_tcp.segment.Network.V4 _ _ =>
+                ok (UScalar.cast .U16 conn.DEFAULT_MSS_V4)
+              | fictionet_proto_tcp.segment.Network.V6 _ _ =>
+                ok (UScalar.cast .U16 conn.DEFAULT_MSS_V6)
+            let peer_mss ←
+              lift (core.option.Option.unwrap_or decoded.options.mss i4)
+            let i5 ← lift (core.convert.num.FromU64U16.from core.num.U16.MAX)
+            let i6 ← lift (core.cmp.impls.OrdU64.min route_mss i5)
+            let i7 ← lift (UScalar.cast .U16 i6)
+            let o1 ←
+              cookie.CookieCodec.syn_ack codec ends seg.seq peer_mss i7 now
+            match o1 with
             | none => ok (none, self)
-            | some syn_mss =>
-              let (b1, self1) ←
-                Tcp.queue_owed memoryMemoryInst self
-                  {
-                    NO_RESET
-                      with
-                      ends,
-                      seq := reply.sequence,
-                      ack := reply.acknowledgment,
-                      flags := reply.flags,
-                      syn_mss
-                  }
-              if b1
-              then ok (some Arrived.Cookie, self1)
-              else ok (some Arrived.Untaken, self1)
+            | some reply =>
+              match reply.options.mss with
+              | none => ok (none, self)
+              | some syn_mss =>
+                let (b2, self1) ←
+                  Tcp.queue_owed memoryMemoryInst self
+                    {
+                      NO_RESET
+                        with
+                        ends,
+                        seq := reply.sequence,
+                        ack := reply.acknowledgment,
+                        flags := reply.flags,
+                        syn_mss
+                    }
+                if b2
+                then ok (some Arrived.Cookie, self1)
+                else ok (some Arrived.Untaken, self1)
 
 end fictionet_layer_tcp

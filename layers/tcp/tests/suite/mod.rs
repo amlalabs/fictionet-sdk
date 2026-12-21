@@ -54,6 +54,7 @@ mod limited_transmit_credit;
 mod listen_small_device_mtu;
 mod loss_entry_window;
 mod malformed_segments;
+mod mapped_source;
 mod min_send_mss;
 mod no_hangs;
 mod old_ack_sack_ends_round;

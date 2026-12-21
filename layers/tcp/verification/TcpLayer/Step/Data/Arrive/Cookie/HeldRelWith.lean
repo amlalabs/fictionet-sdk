@@ -86,20 +86,33 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
       { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := form.clock L now
+    let ev : HostForm.HostEv Msg :=
+      if TcpEffect.Cookie.synOnly sg = arrive.SYN then .dropped t arr .mappedSyn else .cookieHeld t arr
     s2 = { B with clock := eff } ∧
     TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu B cs { B with clock := eff }
-      (L ++ [.host (.cookieHeld t arr)]) (h ++ (.below (.Upward (.Transport proto dg)) :: answer .Done)) ∧
-    form.At t [.host (.cookieHeld t arr)] ∧
-    OnTime form L [.host (.cookieHeld t arr)] t t := by
-  intro arr form t
-  obtain ⟨same, codec, at_, ends, mss, keyed, slot, hends, notSyn, cookieRun⟩ := overflow_dropped hover
-  -- The facts of the clocked host, read on `B`.
-  have keyedB : B.cookies = some codec := keyed
-  have slotB : Tcp.persistent_listener_slot mem B net decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
-      rfl (fun _ => rfl) slot
-  have cookieB : cookie.Tcp.cookie_of mem B ends sg eff = ok (some mss) :=
-    TcpLayerCookieCongr.cookie_of_congr (s1 := { B with clock := eff }) (s2 := B) rfl rfl cookieRun
+      (L ++ [.host ev]) (h ++ (.below (.Upward (.Transport proto dg)) :: answer .Done)) ∧
+    form.At t [.host ev] ∧
+    OnTime form L [.host ev] t t := by
+  intro arr form t ev
+  obtain ⟨same, hdrop⟩ := overflow_dropped hover
+  have hcommon : ∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends),
+      B.cookies = some codec ∧
+      Tcp.persistent_listener_slot mem B net decoded.fields.destination_port = ok (some at_) ∧
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+      ((TcpEffect.Cookie.synOnly sg ≠ arrive.SYN ∧
+          ∃ mss, cookie.Tcp.cookie_of mem B ends sg eff = ok (some mss)) ∨
+        (TcpEffect.Cookie.synOnly sg = arrive.SYN ∧ mapped_source net = ok true)) := by
+    rcases hdrop with ⟨codec, at_, ends, mss, keyed, slot, hends, notSyn, cookieRun⟩ |
+      ⟨codec, at_, ends, keyed, slot, hends, syn, isMapped⟩
+    · exact ⟨codec, at_, ends, keyed,
+        TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
+          rfl (fun _ => rfl) slot, hends,
+        Or.inl ⟨notSyn, mss, TcpLayerCookieCongr.cookie_of_congr (s1 := { B with clock := eff }) (s2 := B)
+          rfl rfl cookieRun⟩⟩
+    · exact ⟨codec, at_, ends, keyed,
+        TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
+          rfl (fun _ => rfl) slot, hends, Or.inr ⟨syn, isMapped⟩⟩
+  obtain ⟨codec, at_, ends, keyedB, slotB, hends, hbranch⟩ := hcommon
   have keyIs : cookieKey = some codec.key := cookieKey_of_codec hRel.clock_inv keyedB
   -- The call's time is `eff`.
   have hteff : t = eff.val := by
@@ -194,23 +207,48 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨same, ?_⟩
   obtain ⟨hRel', hAt, hOT, hreads', hrows', hnb', hdue'⟩ := TcpLayerTopRowsInvPlusArrive.step_host_non_conn_with_rec_with
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
-    now eff (.cookieHeld t arr) hRel heff
-    (fun _ _ hc => by cases hc) rfl rfl
+    now eff ev hRel heff
+    (fun _ _ hc => by dsimp only [ev] at hc; split at hc <;> cases hc)
+    (by dsimp only [ev]; split <;> rfl)
+    (by dsimp only [ev]; split <;> rfl)
     (fun cs hreads hrows => by
       obtain ⟨hnt, hnl⟩ := hno_match cs hreads hrows
-      have ev := cookieHeld_evOk hreads hrows net decoded.fields.source_port
-        decoded.fields.destination_port ends sg eff codec hends slotB keyedB cookieB arr t hteff hpair
-        hnet (by dsimp only [arr]; rw [hseg_hdr, her]) (by dsimp only [arr]; rw [hseg_hdr, hel])
-        (by dsimp only [arr]; rw [hseg_hdr, gseq]) (by dsimp only [arr]; rw [hseg_hdr, gack])
-        (by dsimp only [arr]; rw [hseg_hdr, gfl]) hloc_eq hacc hdisc hnt hnl true
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
-      subst keyIs
-      exact ev)
-    (fun _ _ _ hc => by cases hc)
-    (by simp [arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
-    (by simp [CallsEv.above, HostEv.above, tookAbove, answer])
-    (by simp [CallsEv.up, HostEv.up, ups, answer])
-    (by simp [CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
+      rcases hbranch with ⟨notSyn, mss, cookieB⟩ | ⟨syn, isMapped⟩
+      · have hev : ev = .cookieHeld t arr := by dsimp only [ev]; rw [ite_eq_right notSyn]
+        rw [hev]
+        have okEv := cookieHeld_evOk hreads hrows net decoded.fields.source_port
+          decoded.fields.destination_port ends sg eff codec hends slotB keyedB cookieB arr t hteff hpair
+          hnet (by dsimp only [arr]; rw [hseg_hdr, her]) (by dsimp only [arr]; rw [hseg_hdr, hel])
+          (by dsimp only [arr]; rw [hseg_hdr, gseq]) (by dsimp only [arr]; rw [hseg_hdr, gack])
+          (by dsimp only [arr]; rw [hseg_hdr, gfl]) hloc_eq hacc hdisc hnt hnl true
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
+        subst keyIs
+        exact okEv
+      · have hev : ev = .dropped t arr .mappedSyn := by dsimp only [ev]; rw [ite_eq_left syn]
+        rw [hev]
+        have hmapped : mappedSource arr.source = true := by
+          rw [TcpEffect.mapped_source_eq] at isMapped
+          have hm := TcpLayerScoreboard.ok_inj isMapped
+          dsimp only [arr]
+          rw [← netOf_source_of_network hnet_of]
+          cases net with
+          | V4 _ _ => simp [TcpEffect.mappedOf] at hm
+          | V6 source destination =>
+            simp only [TcpEffect.mappedOf, decide_eq_true_eq] at hm
+            simp only [netOf, Network.localAddress, mappedSource, decide_eq_true_eq]
+            rw [← hm, Nat.shiftRight_eq_div_pow]
+            rfl
+        have okEv := cookieMapped_evOk hreads hrows net decoded.fields.source_port
+          decoded.fields.destination_port ends sg codec hends slotB syn arr t hpair
+          (by dsimp only [arr]; rw [hseg_hdr, gfl]) hmapped hloc_eq hacc hdisc hnt hnl true
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
+        subst keyIs
+        exact okEv)
+    (fun _ _ _ hc => by dsimp only [ev] at hc; split at hc <;> cases hc)
+    (by dsimp only [ev]; split <;> simp [arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
+    (by dsimp only [ev]; split <;> simp [CallsEv.above, HostEv.above, tookAbove, answer])
+    (by dsimp only [ev]; split <;> simp [CallsEv.up, HostEv.up, ups, answer])
+    (by dsimp only [ev]; split <;> simp [CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
   exact ⟨⟨hRel', rfl, fun _ => rfl, hreads', hrows', hnb', hdue'⟩, hAt, hOT⟩
 
 #print axioms arrive_cookie_held_rel_with

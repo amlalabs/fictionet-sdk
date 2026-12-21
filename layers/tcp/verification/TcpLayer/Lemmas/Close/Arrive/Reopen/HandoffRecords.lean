@@ -49,7 +49,8 @@ theorem handoff_fresh_of_native
     TcpLayerTopCloseArriveCommon.time_wait_freshness_history reads active timeWait
   have chosen := run.donor_fresh
   rw [TcpLayerTier1.may_hand_off_time_wait_eq] at chosen
-  obtain ⟨scope, fresh⟩ := Bool.and_eq_true_iff.mp (Result.ok_injective chosen)
+  obtain ⟨_, scopeFresh⟩ := Bool.and_eq_true_iff.mp (Result.ok_injective chosen)
+  obtain ⟨scope, fresh⟩ := Bool.and_eq_true_iff.mp scopeFresh
   obtain ⟨syn, noAck, noRst, _⟩ := TcpLayerTier1.timeWaitSynScope_flags scope
   have honor := TcpLayerTier1.timeWaitSynFresh_honor previous seg next.settings.offer_timestamps
     inc.agreed inc.proto wire rfl sequence peerFin timestamps oldTimestamp fresh

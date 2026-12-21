@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -101,7 +102,8 @@ MSS check at the device MTU (RFC 9293 section 3.7.1) through the native reset
 step on the general path at the device MTU (`AtRow`, read through `reach`). -/
 theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false)
+    (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (wire : Segment) (slot : Usize) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (echo : U32)
@@ -221,11 +223,19 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerArrive.ok_inj run']
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
     exact empty
+  have endsNet : ends.network = swapNet net := by
+    obtain ⟨ends', endsRead', _, _, endsNet'⟩ :=
+      ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
+    rw [endsRead] at endsRead'
+    obtain rfl := ok_inj endsRead'
+    cases net <;> exact endsNet'
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu offset (.ResetAck ack)
-      rstBit ackBit synBit finBit offsetRun acceptedRun acceptedState (opened.trans passive)
+      rstBit ackBit synBit finBit offsetRun
+      (TcpLayerMappedPeer.mapped_peer_of_source endsNet unmapped)
+      acceptedRun acceptedState (opened.trans passive)
       zero acceptedEmpty resetRun
   have step :
       arrive_row_with_mtu bR bM eR eM row clocked.key decoded sg bytes net

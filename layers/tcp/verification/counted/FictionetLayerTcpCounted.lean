@@ -208,6 +208,8 @@ public import FictionetLayerTcpCounted.icmp_MIN_PMTU_V4
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import FictionetLayerTcpCounted.icmp_Reading
 public import FictionetLayerTcpCounted.icmp_plateau_below
+public import FictionetLayerTcpCounted.mapped_peer
+public import FictionetLayerTcpCounted.mapped_source
 public import FictionetLayerTcpCounted.memory_Config
 public import FictionetLayerTcpCounted.memory_Layout
 public import FictionetLayerTcpCounted.memory_MAX_HALF

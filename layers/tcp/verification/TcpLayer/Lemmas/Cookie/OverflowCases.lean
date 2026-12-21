@@ -60,19 +60,22 @@ theorem overflow_some_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b s2 : Tcp M 
   | noKey _ => cases hr
   | unbound _ _ => cases hr
   | stray _ _ _ _ _ => cases hr
-  | noRoute _ _ _ _ _ _ => cases hr
-  | noBucket _ _ _ _ _ _ _ => cases hr
+  | mapped k sl e sy mp =>
+    cases hr
+    exact ⟨_, (eff _).mpr (.mapped (cookies.trans k) (slot sl) e sy mp)⟩
+  | noRoute _ _ _ _ _ _ _ => cases hr
+  | noBucket _ _ _ _ _ _ _ _ => cases hr
   | held k sl e ns c =>
     cases hr
     exact ⟨_, (eff _).mpr (.held (cookies.trans k) (slot sl) e ns (cookie_of_congr cookies sentAt c))⟩
-  | queued k sl e sy d rm sa q =>
+  | queued k sl e sy d rm sa q um =>
     cases hr
     obtain ⟨_, q'⟩ := queue_owed_congr owed start len q
-    exact ⟨_, (eff _).mpr (.queued (cookies.trans k) (slot sl) e sy d rm sa q')⟩
-  | full k sl e sy d rm sa q =>
+    exact ⟨_, (eff _).mpr (.queued (cookies.trans k) (slot sl) e sy d rm sa q' um)⟩
+  | full k sl e sy d rm sa q um =>
     cases hr
     obtain ⟨_, q'⟩ := queue_owed_congr owed start len q
-    exact ⟨_, (eff _).mpr (.full (cookies.trans k) (slot sl) e sy d rm sa q')⟩
+    exact ⟨_, (eff _).mpr (.full (cookies.trans k) (slot sl) e sy d rm sa q' um)⟩
 
 /-- The four answers. -/
 theorem overflow_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -88,11 +91,12 @@ theorem overflow_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
   | noKey _ => cases hr; exact .inl ⟨rfl, rfl⟩
   | unbound _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
   | stray _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
-  | noRoute _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
-  | noBucket _ _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
+  | mapped _ _ _ _ _ => cases hr; exact .inr (.inr (.inl ⟨rfl, rfl⟩))
+  | noRoute _ _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
+  | noBucket _ _ _ _ _ _ _ _ => cases hr; exact .inl ⟨rfl, rfl⟩
   | held _ _ _ _ _ => cases hr; exact .inr (.inr (.inl ⟨rfl, rfl⟩))
-  | queued _ _ _ _ _ _ _ _ => cases hr; exact .inr (.inl rfl)
-  | full _ _ _ _ _ _ _ q =>
+  | queued _ _ _ _ _ _ _ _ _ => cases hr; exact .inr (.inl rfl)
+  | full _ _ _ _ _ _ _ q _ =>
     cases hr
     refine .inr (.inr (.inr ⟨rfl, ?_⟩))
     obtain ⟨back', hmut, hback⟩ := (owedLaw laws).as_mut s.owed

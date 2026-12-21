@@ -435,7 +435,7 @@ theorem passive_syn_accept_after_1500_to_576_witness
       hrmss2, hother2, hrel2, hwit⟩ :=
     rel1.step_listen_syn_accept now proto dg srcA dstA (.V4 src4 dst4) bytes syns ce segIn
       decoded seg at_ row (by rw [heff576]; decide) (by simp [TcpEffect.V6Device])
-      hnet_of hdec hign hfind1 hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr
+      hnet_of hdec rfl hign hfind1 hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr
       hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret
       hdisc_false hnotGroup hloc_grp_false hbelow_eq (by rw [heff576]; exact usableMss) htake_arr
   rw [heff576] at hdev2 hrmss2

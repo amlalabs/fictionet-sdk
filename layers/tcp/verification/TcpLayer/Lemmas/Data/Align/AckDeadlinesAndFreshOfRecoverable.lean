@@ -115,6 +115,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
           | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
           | cookie _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | cookieHeld _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | dropped _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
         | queueReport n t0 rep =>
           simp only [toHostLog, subLog] at h
           by_cases hn : n = nm

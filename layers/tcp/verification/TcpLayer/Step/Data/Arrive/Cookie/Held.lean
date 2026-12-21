@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Cookie.CookieOverflow
+import TcpLayer.Effect.Tcp.MappedSource
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Dispatch.PersistentSlot
@@ -46,14 +47,24 @@ theorem overflow_dropped {mem : memory.Memory M Bf Rn Rw Ow} {s s2 : Tcp M Bf Rn
     {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {now : U64} {mtu : U32}
     (h : cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (some .Dropped, s2)) :
-    s2 = s ∧ ∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends) (mss : U16),
-      s.cookies = some codec ∧
-      Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
-      ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
-      TcpEffect.Cookie.synOnly seg ≠ arrive.SYN ∧
-      cookie.Tcp.cookie_of mem s ends seg now = ok (some mss) := by
+    s2 = s ∧
+      ((∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends) (mss : U16),
+        s.cookies = some codec ∧
+        Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
+        ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+        TcpEffect.Cookie.synOnly seg ≠ arrive.SYN ∧
+        cookie.Tcp.cookie_of mem s ends seg now = ok (some mss)) ∨
+      (∃ (codec : cookie.CookieCodec) (at_ : Usize) (ends : conn.Ends),
+        s.cookies = some codec ∧
+        Tcp.persistent_listener_slot mem s network decoded.fields.destination_port = ok (some at_) ∧
+        ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+        TcpEffect.Cookie.synOnly seg = arrive.SYN ∧
+        mapped_source network = ok true)) := by
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu _).mp h with
-  | held keyed slot endsOf notSyn cookie => exact ⟨rfl, _, _, _, _, keyed, slot, endsOf, notSyn, cookie⟩
+  | held keyed slot endsOf notSyn cookie =>
+    exact ⟨rfl, .inl ⟨_, _, _, _, keyed, slot, endsOf, notSyn, cookie⟩⟩
+  | mapped keyed slot endsOf syn isMapped =>
+    exact ⟨rfl, .inr ⟨_, _, _, keyed, slot, endsOf, syn, isMapped⟩⟩
 
 /-- A held confirmation: `take_general` answers `Dropped`, and the host is
 what the clock step made it. -/
@@ -146,5 +157,54 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         hsrc hdst hseq hack hfl flags validate
   exact ⟨hloc, hacc, hdisc, hnt, hnl, kept, ⟨tcpCookieTag codec.key, mmsR⟩,
     TcpSegmentRfc.netOf ends.network, rfl, hnet, by rw [confirms]; rfl⟩
+
+/-- The host form's rule for a bare `<SYN>` from an IPv4-mapped IPv6 source
+dropped on the cookie-overflow path (`HostForm.EvOk (.dropped t arr .mappedSyn)`). -/
+theorem cookieMapped_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      cookies)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (sg : arrive.Seg) (codec : cookie.CookieCodec) {at_ : Usize}
+    (hends : ends_of net sp dp = ok ends)
+    (hslot : Tcp.persistent_listener_slot mem s net dp = ok (some at_))
+    (hsyn : TcpEffect.Cookie.synOnly sg = arrive.SYN)
+    (arr : Arriving) (t : Nat)
+    (hpair : arr.pair = endsToPair ends)
+    (hfl : arr.seg.header.flags = Flags.ofNat sg.flags.val)
+    (hmapped : mappedSource arr.source = true)
+    (hloc : arr.s.ip.localAddress = arr.destination) (hacc : arr.Accepted)
+    (hdisc : discardsIngress arr.arrival = false)
+    (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
+    (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
+    (dropSynFin : Bool) (mmsR : Nat) :
+    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l)
+      (.dropped t arr .mappedSyn) dropSynFin (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
+  have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
+    rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with
+      k | ⟨lw, mem_lw, takes⟩
+    · rw [hpair]; exact k
+    · exact absurd (hpair ▸ takes) (hnl lw mem_lw)
+  have hval : sg.flags.val &&& 23 = 2 := by
+    have h := congrArg UScalar.val hsyn
+    simp only [TcpEffect.Cookie.synOnly, arrive.SYN_eq, arrive.ACK_eq, arrive.RST_eq, arrive.FIN_eq] at h
+    simpa using h
+  have hflags : arr.seg.header.flags.syn = true ∧ arr.seg.header.flags.ack = false ∧
+      arr.seg.header.flags.rst = false ∧ arr.seg.header.flags.fin = false := by
+    rw [hfl]
+    simp only [Flags.ofNat]
+    have h1 := congrArg (·.testBit 1) hval
+    have h4 := congrArg (·.testBit 4) hval
+    have h2 := congrArg (·.testBit 2) hval
+    have h0 := congrArg (·.testBit 0) hval
+    simp only [Nat.testBit_and] at h1 h4 h2 h0
+    exact ⟨by simpa [show Nat.testBit 23 1 = true by decide, show Nat.testBit 2 1 = true by decide] using h1,
+      by simpa [show Nat.testBit 23 4 = true by decide, show Nat.testBit 2 4 = false by decide] using h4,
+      by simpa [show Nat.testBit 23 2 = true by decide, show Nat.testBit 2 2 = false by decide] using h2,
+      by simpa [show Nat.testBit 23 0 = true by decide, show Nat.testBit 2 0 = false by decide] using h0⟩
+  exact ⟨hloc, hacc, hflags.1, hflags.2.1, hflags.2.2.1, hflags.2.2.2, hmapped,
+    Or.inr ⟨rfl, hdisc, hnt, hnl, kept⟩⟩
 
 end TcpLayerStepCookieHeld

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffPublic
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitPublicTake
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.LiveTickWithRecords
@@ -85,9 +86,24 @@ theorem public_handoff_of_selected_decoded
     (prefixRecords : RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws stepped cs)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
+  have unmapped : TcpEffect.mappedOf net = false := by
+    obtain ⟨routeEnds, routeCall, _, _, routeNetwork⟩ :=
+      TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
+    obtain ⟨_, _, _, read⟩ := donorActive.slot
+    obtain ⟨_, _, _, _, may, _⟩ := TcpEffect.time_wait_handoff_selected mem read timeWait selected
+    rw [TcpLayerTier1.may_hand_off_time_wait_eq] at may
+    have same := Result.ok_injective (routeCall.symm.trans donorRoute)
+    rw [← TcpLayerMappedPeer.mapped_of_swap (net := net) (ends := routeEnds) (by
+      cases net <;> exact routeNetwork), same]
+    have hmay := (Bool.and_eq_true_iff.mp (Result.ok_injective may)).1
+    cases hnet : previous.incarnation.ends.network with
+    | V4 _ _ => simp [TcpLayerMappedPeer.mapped, conn.Conn.ends, hnet]
+    | V6 _ peer =>
+      rw [hnet] at hmay
+      simpa [TcpLayerMappedPeer.mapped, conn.Conn.ends, hnet] using hmay
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
-    accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
+    accepted_handoff_of_selected (unmapped := unmapped) mem (ce := ce) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
   have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu := by
     simpa only [before.clock_inv.key_eq] using nativeReceive
@@ -131,7 +147,8 @@ theorem public_handoff_of_selected_decoded
   have wireFlags : wire.header.flags = Flags.ofNat seg.flags.val := by rw [flagRead, header]; rfl
   have freshnessRead := run.donor_fresh
   rw [TcpLayerTier1.may_hand_off_time_wait_eq] at freshnessRead
-  obtain ⟨scope, _⟩ := Bool.and_eq_true_iff.mp (Result.ok_injective freshnessRead)
+  obtain ⟨_, scopeFresh⟩ := Bool.and_eq_true_iff.mp (Result.ok_injective freshnessRead)
+  obtain ⟨scope, _⟩ := Bool.and_eq_true_iff.mp scopeFresh
   obtain ⟨syn, noAck, noRst, noFin⟩ := TcpLayerTier1.timeWaitSynScope_flags scope
   have syn : wire.header.flags.syn = true := by rw [wireFlags]; exact syn
   have noAck : wire.header.flags.ack = false := by rw [wireFlags]; exact noAck

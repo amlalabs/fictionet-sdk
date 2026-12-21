@@ -232,6 +232,13 @@ theorem evOk_congr_listen {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs
     unfold EvOk at h ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
     exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+  | dropped t a why =>
+    cases why with
+    | mappedSyn =>
+      intro h
+      unfold EvOk at h ⊢
+      rw [← hheld, ← hkept]
+      exact h
   | _ => simp only [EvOk, hheld, hholds, hts]; exact id
 
 /-! ## Pure `TcpProtoSpec` lemmas for `Listen + SYN` (`EndpointTraceUntimed`, `NoPending`, `receiveState`) -/

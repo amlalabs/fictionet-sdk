@@ -6,6 +6,7 @@ public import FictionetLayerTcpCounted.bound_to_peer
 public import FictionetLayerTcpCounted.conn_MSS_V6
 public import FictionetLayerTcpCounted.cookie_CookieCodec_encode
 public import FictionetLayerTcpCounted.ends_of
+public import FictionetLayerTcpCounted.mapped_source
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,43 +86,47 @@ def cookie.Tcp.cookie_overflow
         then _root_.Counted.C.pure (some Arrived.Dropped, self)
         else _root_.Counted.C.pure (none, self)
       else
-        let route_mss ← conn.device_mss network mtu
-        if route_mss < 4#u64
-        then _root_.Counted.C.pure (none, self)
+        let b1 ← mapped_source network
+        if b1
+        then _root_.Counted.C.pure (some Arrived.Dropped, self)
         else
-          let i4 ←
-            match network with
-            | fictionet_proto_tcp.segment.Network.V4 _ _ =>
-              _root_.Counted.C.pure (UScalar.cast .U16 conn.DEFAULT_MSS_V4)
-            | fictionet_proto_tcp.segment.Network.V6 _ _ =>
-              _root_.Counted.C.pure (UScalar.cast .U16 conn.DEFAULT_MSS_V6)
-          let peer_mss ←
-            _root_.Counted.lift (lift (core.option.Option.unwrap_or decoded.options.mss i4))
-          let i5 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from core.num.U16.MAX))
-          let i6 ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.min route_mss i5))
-          let i7 ← _root_.Counted.lift (lift (UScalar.cast .U16 i6))
-          let o1 ←
-            cookie.CookieCodec.syn_ack codec ends seg.seq peer_mss i7 now
-          match o1 with
-          | none => _root_.Counted.C.pure (none, self)
-          | some reply =>
-            match reply.options.mss with
+          let route_mss ← conn.device_mss network mtu
+          if route_mss < 4#u64
+          then _root_.Counted.C.pure (none, self)
+          else
+            let i4 ←
+              match network with
+              | fictionet_proto_tcp.segment.Network.V4 _ _ =>
+                _root_.Counted.C.pure (UScalar.cast .U16 conn.DEFAULT_MSS_V4)
+              | fictionet_proto_tcp.segment.Network.V6 _ _ =>
+                _root_.Counted.C.pure (UScalar.cast .U16 conn.DEFAULT_MSS_V6)
+            let peer_mss ←
+              _root_.Counted.lift (lift (core.option.Option.unwrap_or decoded.options.mss i4))
+            let i5 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from core.num.U16.MAX))
+            let i6 ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.min route_mss i5))
+            let i7 ← _root_.Counted.lift (lift (UScalar.cast .U16 i6))
+            let o1 ←
+              cookie.CookieCodec.syn_ack codec ends seg.seq peer_mss i7 now
+            match o1 with
             | none => _root_.Counted.C.pure (none, self)
-            | some syn_mss =>
-              let (b1, self1) ←
-                Tcp.queue_owed memoryMemoryInst self
-                  {
-                    NO_RESET
-                      with
-                      ends,
-                      seq := reply.sequence,
-                      ack := reply.acknowledgment,
-                      flags := reply.flags,
-                      syn_mss
-                  }
-              if b1
-              then _root_.Counted.C.pure (some Arrived.Cookie, self1)
-              else _root_.Counted.C.pure (some Arrived.Untaken, self1)
+            | some reply =>
+              match reply.options.mss with
+              | none => _root_.Counted.C.pure (none, self)
+              | some syn_mss =>
+                let (b2, self1) ←
+                  Tcp.queue_owed memoryMemoryInst self
+                    {
+                      NO_RESET
+                        with
+                        ends,
+                        seq := reply.sequence,
+                        ack := reply.acknowledgment,
+                        flags := reply.flags,
+                        syn_mss
+                    }
+                if b2
+                then _root_.Counted.C.pure (some Arrived.Cookie, self1)
+                else _root_.Counted.C.pure (some Arrived.Untaken, self1)
 
 theorem cookie.Tcp.cookie_of.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -166,6 +171,7 @@ theorem cookie.Tcp.cookie_overflow.up
   have := @fictionet_layer_tcp.Counted.Tcp.persistent_listener_slot.up
   have := @fictionet_layer_tcp.Counted.ends_of.up
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.cookie_of.up
+  have := @fictionet_layer_tcp.Counted.mapped_source.up
   have := @fictionet_layer_tcp.Counted.conn.device_mss.up
   have := @fictionet_layer_tcp.Counted.cookie.CookieCodec.syn_ack.up
   have := @fictionet_layer_tcp.Counted.Tcp.queue_owed.up
@@ -184,6 +190,7 @@ theorem cookie.Tcp.cookie_overflow.down
   have := @fictionet_layer_tcp.Counted.Tcp.persistent_listener_slot.down
   have := @fictionet_layer_tcp.Counted.ends_of.down
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.cookie_of.down
+  have := @fictionet_layer_tcp.Counted.mapped_source.down
   have := @fictionet_layer_tcp.Counted.conn.device_mss.down
   have := @fictionet_layer_tcp.Counted.cookie.CookieCodec.syn_ack.down
   have := @fictionet_layer_tcp.Counted.Tcp.queue_owed.down

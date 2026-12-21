@@ -590,9 +590,11 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       have hAckS : arrive.has seg.flags arrive.ACK = ok false := by rw [hSegFlags]; exact hNoAck
       have hSynS : arrive.has seg.flags arrive.SYN = ok true := by rw [hSegFlags]; exact hHasSyn
       have hFinS : arrive.has seg.flags arrive.FIN = ok false := by rw [hSegFlags]; exact hNoFin
+      have hUnmapped : mapped_peer ends = ok false := by unfold ends net mapped_peer; rfl
       rw [hRstS, Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
         hAckS, Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
         hSynS, Std.bind_ok, hFinS, Std.bind_ok, ite_eq_left (by decide),
+        hUnmapped, Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
         hAcceptSyn, Std.bind_ok]
       have hTsOff : serverSynRcvd.settings.offer_timestamps = false := by
         change started.settings.offer_timestamps = false

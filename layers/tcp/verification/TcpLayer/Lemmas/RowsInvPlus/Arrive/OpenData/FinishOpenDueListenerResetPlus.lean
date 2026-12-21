@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -453,6 +454,21 @@ theorem finish_open_due_listener_zero_mss_plus
         TcpObsEq mem { sf with flows := final.flows } final)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+  by_cases hmap : TcpEffect.mappedOf net = true
+  · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
+    obtain ⟨final, suffix, run, related, atTime, onTime, cs', reads', rows', nb', due', recStep⟩ :=
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout startNow clock proto dg addresses network
+        data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin
+        hmap (.inl room) clockAfter prior.toRel reads0 rows0 nb0 due0
+    obtain ⟨final', arrived, obs⟩ := publicRun _ final run
+    have hplus2 : TcpTopInvPlus mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
+      ⟨related.kept, related.clock_inv, related.host_queue,
+       ⟨cs', reads', ⟨rows', recStep rec0⟩, nb', due'⟩,
+       related.no_wire_close, related.no_rtt_cleared, related.open_first⟩
+    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+      arrived obs hplus2 atTime onTime
+  have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -547,7 +563,7 @@ theorem finish_open_due_listener_zero_mss_plus
   obtain ⟨final, listener, answerAck, item, taken, finalRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     acceptedRow, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
-    take_listener_zero_mss_with_room laws starting after net bytes
+    take_listener_zero_mss_with_room laws starting after net unmapped bytes
       sy ce startNow clock decoded seg wireSegment index row back ends present echo
       (fun _ _ atRow => TcpLayerListenMtu.run_of_lookup_with_mtu mem advance decode segment admitted
         (.moved find tick next) quiet atRow) stampMarks mutate readEnds room

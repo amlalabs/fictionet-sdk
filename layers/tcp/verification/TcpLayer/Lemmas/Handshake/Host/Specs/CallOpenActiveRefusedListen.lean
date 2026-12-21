@@ -293,7 +293,7 @@ theorem subLog_append (nm : Nat) (l₁ l₂ : List (HostEv Msg)) :
     | conn n x =>
       simp only [List.cons_append, HostForm.subLog]
       split <;> simp [ih]
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ =>
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ | dropped _ _ _ =>
       simp [HostForm.subLog, ih]
 
 theorem names_snoc_non_conn (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -303,7 +303,7 @@ theorem names_snoc_non_conn (hl : List (HostEv Msg)) (he : HostEv Msg)
   have h1 : HostForm.names [he] = [] := by
     cases he with
     | conn nm x => exact False.elim (hnc nm x rfl)
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => rfl
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ | dropped _ _ _ => rfl
   rw [h1, List.append_nil]
 
 theorem subLog_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -313,7 +313,7 @@ theorem subLog_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Ms
   have h1 : HostForm.subLog nm [he] = [] := by
     cases he with
     | conn n x => exact False.elim (hnc n x rfl)
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => rfl
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ | dropped _ _ _ => rfl
   rw [h1, List.append_nil]
 
 theorem awaitsAt_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -386,7 +386,7 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
   | nil =>
     match he with
     | .conn n x => exact absurd rfl (hnc n x)
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. | .dropped .. =>
       simp only [List.nil_append, List.singleton_append, List.length_nil, Nat.not_lt_zero,
         ↓reduceIte, hostIdxOfSub]
   | cons a rest ih =>
@@ -407,7 +407,7 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
       cases k <;> by_cases same : n = nm <;>
         simp only [List.cons_append, List.length_cons, hostIdxOfSub, same, ↓reduceIte,
           Option.map_some, Nat.zero_lt_succ] <;> apply next
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. | .dropped .. =>
       simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
 
 theorem take_before_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
@@ -500,6 +500,11 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   | cookie _ _ _ | cookieHeld _ _ =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc,
       kept_insert_non_conn cs pre post he hnc]
+  | dropped _ _ why =>
+    cases why with
+    | mappedSyn =>
+      simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc,
+        kept_insert_non_conn cs pre post he hnc]
 
 theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}

@@ -184,6 +184,7 @@ theorem subLog_append {Msg : Type} (nm : Nat)
     | refused _ _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | cookie _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
     | cookieHeld _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
+    | dropped _ _ _ => simpa [TcpProtoSpec.HostForm.subLog] using ih
 
 
 theorem subLog_mem {Msg : Type} (nm : Nat)
@@ -211,6 +212,7 @@ theorem subLog_mem {Msg : Type} (nm : Nat)
     | refused _ _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | cookie _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
     | cookieHeld _ _ => exact List.mem_cons_of_mem _ (ih hx)
+    | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih hx)
 
 
 theorem entries_mem_cases {Msg : Type} (xs : List (TcpProtoSpec.Ev Msg))

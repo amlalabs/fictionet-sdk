@@ -51,6 +51,7 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
     (rel : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s dynLog h)
     (hcur_nz : effectiveMtu initMtu dynLog ≠ 0#u32)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unmapped : mapped_source net = ok false)
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
@@ -190,6 +191,10 @@ theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff curMtu = ok (.None, row_ts) :=
     TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ hts_off
+      (by
+        cases net with
+        | V4 _ _ => simp only [mapped_peer, hen]
+        | V6 src dst => simp only [mapped_peer, hen]; simpa [mapped_source] using unmapped)
       (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this)
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)

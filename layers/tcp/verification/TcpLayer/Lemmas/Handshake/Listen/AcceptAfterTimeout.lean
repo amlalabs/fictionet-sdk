@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -110,6 +111,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    (unmapped : TcpEffect.mappedOf net = false)
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -286,8 +288,9 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have listened : listen_with_mtu bR bM eR eM row1 after.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock deviceMtu =
         ok (.None, stamped) :=
-    TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun noRst noAck
-      (bne_iff_ne.mpr synSet) noFin acceptRun nonzeroMss
+    TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun
+      (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact endsNet) unmapped)
+      noRst noAck (bne_iff_ne.mpr synSet) noFin acceptRun nonzeroMss
   have answered : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
       deviceMtu = ok (.None, stamped) :=

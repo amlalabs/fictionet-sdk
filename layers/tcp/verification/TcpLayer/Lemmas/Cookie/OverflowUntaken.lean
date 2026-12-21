@@ -33,9 +33,7 @@ theorem overflow_answer {s s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tc
   generalize hr : ((some x, s2) : Option Arrived × Tcp M Bf Rn Rw Ow) = p at h
   cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu p).mp h <;>
     cases hr
-  · exact .inr (.inl rfl)
-  · exact .inl rfl
-  · exact .inr (.inr rfl)
+  all_goals first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl)
 
 /-- On `Untaken`, `cookie_overflow` wrote the owed ring back as it read it,
 which was full. -/
@@ -53,10 +51,11 @@ theorem overflow_untaken
   | unbound _ _ => cases hr
   | held _ _ _ _ _ => cases hr
   | stray _ _ _ _ _ => cases hr
-  | noRoute _ _ _ _ _ _ => cases hr
-  | noBucket _ _ _ _ _ _ _ => cases hr
-  | queued _ _ _ _ _ _ _ _ => cases hr
-  | full _ _ _ _ _ _ _ queue =>
+  | mapped _ _ _ _ _ => cases hr
+  | noRoute _ _ _ _ _ _ _ => cases hr
+  | noBucket _ _ _ _ _ _ _ _ => cases hr
+  | queued _ _ _ _ _ _ _ _ _ => cases hr
+  | full _ _ _ _ _ _ _ queue _ =>
     cases hr
     obtain ⟨back', asMut', backView⟩ := lw.as_mut s.owed
     generalize hq : (false, s2) = q at queue

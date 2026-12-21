@@ -70,6 +70,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (readSyns : syns_of dg = ok syns)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unmapped : TcpEffect.mappedOf net = false)
     (admitSyn : syn_ignored decoded.fields.flags syns net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some at_))
@@ -111,7 +112,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
   have inputAdmitted := arrive_transport_syn_admitted dg network readSyns admitSyn flags broadcast sourceValid
   have localUnicast : (netSwap (netOf net)).localGroup = false :=
     (Bool.or_eq_false_iff.mp unicast).2
-  exact arrive_transport_listen_syn_with_records (v6ev := v6ev) now proto dg src dst net bytes syns ce input decoded seg at_ row
+  exact arrive_transport_listen_syn_with_records (v6ev := v6ev) now proto dg src dst net unmapped bytes syns ce input decoded seg at_ row
     rel network decode admitSyn find selected listen
     (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag (by rw [flags]; exact fin) receivedWire header
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch

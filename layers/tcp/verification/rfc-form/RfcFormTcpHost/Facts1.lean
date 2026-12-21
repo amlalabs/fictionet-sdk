@@ -201,7 +201,7 @@ or `.discarded`). -/
 def HostEv.ipOptions? : HostEv Message → Option (List (Nat × Bytes))
   | .conn _ x => x.ev.ipOptions?
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => some a.s.ip.ipOptions
-  | .cookie _ a _ | .cookieHeld _ a => some a.s.ip.ipOptions
+  | .cookie _ a _ | .cookieHeld _ a | .dropped _ a _ => some a.s.ip.ipOptions
   | .discarded _ _ _ s _ => some s.ip.ipOptions
   | .refused .. => none
 
@@ -214,6 +214,8 @@ def HostEv.setIpOptions (opts : List (Nat × Bytes)) : HostEv Message → HostEv
   | .cookie t a r => .cookie t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
   | .cookieHeld t a =>
     .cookieHeld t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
+  | .dropped t a why =>
+    .dropped t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } why
   | .discarded t src dst s e => .discarded t src dst { s with ip := { s.ip with ipOptions := opts } } e
   | e => e
 
@@ -626,7 +628,7 @@ theorem subLog_ne_nil {nm : Nat} : ∀ (log : List (HostEv Message)), nm ∈ nam
       exact subLog_ne_nil rest hr
   | .closed .. :: rest, h | .listen .. :: rest, h | .ignored .. :: rest, h
   | .discarded .. :: rest, h | .refused .. :: rest, h
-  | .cookie .. :: rest, h | .cookieHeld .. :: rest, h => by
+  | .cookie .. :: rest, h | .cookieHeld .. :: rest, h | .dropped .. :: rest, h => by
     simp only [names] at h
     simp only [subLog]
     exact subLog_ne_nil rest h

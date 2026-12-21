@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -115,6 +116,14 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
+  by_cases hmap : TcpEffect.mappedOf net = true
+  · obtain ⟨cs, reads, rows, nb, due⟩ := rel.witness
+    obtain ⟨final, suffix, taken, rel', atTime, onTime, _⟩ :=
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct_core (ce := ce) now proto dg
+        network synsRead decode admit inputBytes inputLocal unicast broadcast sourceValid pairNet below
+        find selected listen rst ack syn fin hmap (.inl room) rel reads rows nb due
+    exact ⟨.Done, final, finish _ final taken, trivial, .inl ⟨suffix, rel', atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨seg, rawReceive, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -208,7 +217,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨next, listener, answerAck, item, taken, nextRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
-    take_listener_zero_mss_with_room laws host clocked net bytes sy ce now eff decoded sg seg
+    take_listener_zero_mss_with_room laws host clocked net unmapped bytes sy ce now eff decoded sg seg
       slot stepped back ends present echo reach marks rowMut endsRead clockedRoom
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)

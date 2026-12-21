@@ -181,6 +181,22 @@ Kinds:
   application listens again. A reset would end that connection.
 - **Goes away:** no.
 
+## A SYN from an IPv4-mapped source opens nothing
+
+- **Does:** a listener silently drops a SYN without ACK, RST or FIN from an
+  IPv4-mapped IPv6 source (`::ffff:0:0/96`). A port that a live connection
+  keeps open also sends no cookie for it (`mapped_peer`, `mapped_source`),
+  and a TIME-WAIT record does not hand such a SYN off to a listener
+  (`may_hand_off_time_wait`).
+- **RFC 9293 section 3.10.7.2:** a listener normally answers a SYN with a
+  SYN,ACK. RFC 4291 section 2.5.5.2 defines mapped addresses without
+  specifying how TCP handles such a source.
+- **Kind:** Departs.
+- **Why:** a mapped address represents an IPv4 peer. Linux 6.12 rejects
+  such a source on the IPv6 wire in `tcp_v6_conn_request`, before
+  `tcp_conn_request` decides whether to send a cookie.
+- **Goes away:** no.
+
 ## A SYN for a pair in TIME-WAIT gets no cookie
 
 - **Does:** a SYN whose pair has a record in TIME-WAIT goes to that record,

@@ -133,6 +133,11 @@ theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 :
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
     exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+  | dropped t a why =>
+    cases why with
+    | mappedSyn =>
+      unfold EvOk at hev ⊢
+      rwa [← hheld, ← hkept]
 
 /-! ## `hostReads_snoc_fresh_conn`: append `.conn nm x` for fresh `nm ∉ names log` -/
 

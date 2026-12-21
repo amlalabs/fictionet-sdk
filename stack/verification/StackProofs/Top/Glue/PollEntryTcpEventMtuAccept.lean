@@ -55,6 +55,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     (hv6 : TcpEffect.V6Device net (effectiveMtu initMtu dynLog))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unmapped : mapped_source net = ok false)
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
@@ -152,7 +153,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
       finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive, hrmss⟩ :=
     mtu_arrive_listen_syn_native now proto dg net bytes syns ce decoded seg at_ row rel hcur_nz hdec
-      hign hfind hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
+      unmapped hign hfind hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have htakes : TcpLayerTopHandshakeSpecs.ListenerTakes mem s row net

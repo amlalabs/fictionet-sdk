@@ -283,6 +283,11 @@ theorem evOk_of_readings {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat 
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
     exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
+  | dropped t a why =>
+    cases why with
+    | mappedSyn =>
+      unfold EvOk at hev ⊢
+      rwa [← hheld, ← hkept]
 
 /-! ## The record's log list with the last log swapped -/
 

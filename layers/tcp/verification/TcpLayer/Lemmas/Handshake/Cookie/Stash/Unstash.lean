@@ -70,12 +70,13 @@ theorem cookie_overflow_unstash {s : Tcp M Bf Rn Rw Ow} {m : U32}
   | unbound k slot => exact back _ (.unbound k (slotS slot))
   | held k slot e ns c => exact back _ (.held k (slotS slot) e ns c)
   | stray k slot e ns c => exact back _ (.stray k (slotS slot) e ns c)
-  | noRoute k slot e sy d sm => exact back _ (.noRoute k (slotS slot) e sy d sm)
-  | noBucket k slot e sy d r a => exact back _ (.noBucket k (slotS slot) e sy d r a)
-  | queued k slot e sy d r a q =>
-    exact back _ (.queued k (slotS slot) e sy d r a (queue_owed_unstash mem q))
-  | full k slot e sy d r a q =>
-    exact back _ (.full k (slotS slot) e sy d r a (queue_owed_unstash mem q))
+  | mapped k slot e sy mp => exact back _ (.mapped k (slotS slot) e sy mp)
+  | noRoute k slot e sy d sm um => exact back _ (.noRoute k (slotS slot) e sy d sm um)
+  | noBucket k slot e sy d r a um => exact back _ (.noBucket k (slotS slot) e sy d r a um)
+  | queued k slot e sy d r a q um =>
+    exact back _ (.queued k (slotS slot) e sy d r a (queue_owed_unstash mem q) um)
+  | full k slot e sy d r a q um =>
+    exact back _ (.full k (slotS slot) e sy d r a (queue_owed_unstash mem q) um)
 
 /-- `confirm_cookie` on `s` at `mtu'` is the one on the host with `m` in the
 stash at `mtu` when both read the same MTU, with the stash put on the host it

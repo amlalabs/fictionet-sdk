@@ -49,10 +49,9 @@ namespace TcpLayerAcceptance
   (refutes := fun claim => by
     have h := (claim (mem := topMem) keyedTop { key := Std.Array.repeat 32#usize 0#u8 } rfl v4
       dummyDecoded ackSegR 0#u64 0#u32 (some .Dropped) keyedTop rfl).2.2.1
-    obtain ⟨-, ⟨at_, hslot⟩, -⟩ := h.mp rfl
-    rw [top_slot_none] at hslot
-    cases Library.ok_inj hslot)
-  (pin := 13293400579227868868)
+    rcases h.mp rfl with ⟨-, ⟨at_, hslot⟩, -⟩ | ⟨-, ⟨at_, hslot⟩, -⟩ <;>
+      (rw [top_slot_none] at hslot; cases Library.ok_inj hslot))
+  (pin := 13416670637635725598)
 
 #rfc_acceptance TcpLayerDispatch.cookie_absent_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem, topHost, rfl, v4,
@@ -192,7 +191,7 @@ namespace TcpLayerAcceptance
         · exact hat1 e h1
         · exact hat2 e h2)
       hfin)
-  (pin := 11372178451684871880)
+  (pin := 16818908418630153389)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

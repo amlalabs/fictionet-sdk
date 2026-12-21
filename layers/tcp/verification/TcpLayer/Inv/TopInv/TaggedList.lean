@@ -687,7 +687,7 @@ theorem subLog_nil_of_not_mem_names {nm : Nat} :
     simp [subLog, ne, subLog_nil_of_not_mem_names rest_fresh]
   | .closed .. :: rest, fresh | .listen .. :: rest, fresh | .ignored .. :: rest, fresh
   | .discarded .. :: rest, fresh | .refused .. :: rest, fresh
-  | .cookie .. :: rest, fresh | .cookieHeld .. :: rest, fresh => by
+  | .cookie .. :: rest, fresh | .cookieHeld .. :: rest, fresh | .dropped .. :: rest, fresh => by
     simp only [names] at fresh
     simp [subLog, subLog_nil_of_not_mem_names fresh]
 

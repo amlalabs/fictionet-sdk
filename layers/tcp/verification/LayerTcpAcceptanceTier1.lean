@@ -317,7 +317,7 @@ end SeveralListeners
       ((TcpLayerTier1.may_hand_off_time_wait_rfc asRef asMut asRefRuns asMutRuns twDonor
         freshSynR false).symm.trans tw_donor_hands_off)
     simp at h)
-  (pin := 9025984378226502108)
+  (pin := 3695794187894873252)
 
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
@@ -363,7 +363,7 @@ end SeveralListeners
       emptyBuilt built' 0#u64 okFlag hchal syn_unsent_reopen_wit rfl hplan).2.1
     simp [handoffTimeWaitRow, rowT, rowA, ackSegR, TcpProtoSpec.Flags.ofNat,
       show Nat.testBit 16 1 = false by decide] at h)
-  (pin := 1844221831889549668)
+  (pin := 7242726761413414509)
 
 
 end TcpLayerAcceptance

@@ -31,6 +31,7 @@ theorem listen_with_mtu_initial_syn_of_accept {B E : Type}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32} {offset : U32}
     (off : ts_offset key ends = ok offset)
+    (unmapped : mapped_peer ends = ok false)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8)
     (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -45,7 +46,7 @@ theorem listen_with_mtu_initial_syn_of_accept {B E : Type}
     TcpLayerHas.has_eq _ _
   rw [TcpEffect.listen_with_mtu_eq]
   simp only [hhas, bind_ok, noRst, noAck, noFin, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, syn, run]
+    ↓reduceIte, syn, unmapped, run]
   cases h : accepted.settings.offer_timestamps
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have keep : accepted.incarnation.agreed.send_mss ≠ 0#u64 := nonzero
@@ -66,6 +67,7 @@ theorem listen_with_mtu_syn_spec {B E : Type}
     (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) (offset : U32)
     (off : ts_offset key ends = ok offset)
+    (unmapped : mapped_peer ends = ok false)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8)
     (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -84,8 +86,7 @@ theorem listen_with_mtu_syn_spec {B E : Type}
     TcpLayerHas.has_eq _ _
   rw [TcpEffect.listen_with_mtu_eq]
   simp only [hhas, bind_ok, noRst, noAck, noFin, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, syn]
-  rw [ite_eq_left (by decide)]
+    ↓reduceIte, syn, unmapped, Bool.true_and, not_false_eq_true, decide_true]
   congr 1
   funext accepted
   cases h : accepted.settings.offer_timestamps <;>

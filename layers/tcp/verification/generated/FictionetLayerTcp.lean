@@ -124,6 +124,7 @@ public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
 public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
 public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
+public import FictionetLayerTcp.Groups.mapped_peer
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
@@ -409,6 +410,7 @@ public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
+public import FictionetLayerTcp.Groups.mapped_source
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss

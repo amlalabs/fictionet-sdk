@@ -6,7 +6,9 @@ use fictionet_proto_tcp::segment::{Decoded, Network, Outgoing, Permitted, Summar
 
 use crate::arrive::{ACK, FIN, RST, SYN, Seg};
 use crate::conn::{DEFAULT_MSS_V4, DEFAULT_MSS_V6, State, device_mss};
-use crate::{Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, syn_ignored_at};
+use crate::{
+    Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, mapped_source, syn_ignored_at,
+};
 use fictionet_core::layer::Rows;
 
 const EPOCH_MS: u64 = 60_000;
@@ -162,6 +164,9 @@ impl<M: Memory> Tcp<M> {
             } else {
                 None
             };
+        }
+        if mapped_source(network) {
+            return Some(Arrived::Dropped);
         }
         let route_mss = device_mss(network, mtu);
         if route_mss < 4 {

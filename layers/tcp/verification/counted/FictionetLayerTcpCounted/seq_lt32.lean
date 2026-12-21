@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcpCounted.arrive_has
+public import FictionetLayerTcpCounted.mapped_peer
 public import FictionetLayerTcpCounted.seq_wire
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -94,15 +95,19 @@ def arrive.Conn.may_hand_off_time_wait
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let o ←
-    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg offers
-  match o with
-  | none => _root_.Counted.C.pure false
-  | some b => if b
-              then _root_.Counted.C.pure true
-              else _root_.Counted.C.pure false
+  let b ← mapped_peer self.incarnation.ends
+  if b
+  then _root_.Counted.C.pure false
+  else
+    let o ←
+      arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self seg offers
+    match o with
+    | none => _root_.Counted.C.pure false
+    | some b1 => if b1
+                 then _root_.Counted.C.pure true
+                 else _root_.Counted.C.pure false
 
 theorem seq.lt32.up (s : Std.U32) (t : Std.U32)  :
     Up (fictionet_layer_tcp.seq.lt32 s t) (seq.lt32 s t) := by
@@ -160,6 +165,7 @@ theorem arrive.Conn.may_hand_off_time_wait.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (offers : Bool)  :
     Up (fictionet_layer_tcp.arrive.Conn.may_hand_off_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg offers) (arrive.Conn.may_hand_off_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg offers) := by
+  have := @fictionet_layer_tcp.Counted.mapped_peer.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.time_wait_syn_freshness.up
   unfold fictionet_layer_tcp.arrive.Conn.may_hand_off_time_wait arrive.Conn.may_hand_off_time_wait
   count_walk
@@ -171,6 +177,7 @@ theorem arrive.Conn.may_hand_off_time_wait.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (offers : Bool)  :
     Down (fictionet_layer_tcp.arrive.Conn.may_hand_off_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg offers) (arrive.Conn.may_hand_off_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg offers) := by
+  have := @fictionet_layer_tcp.Counted.mapped_peer.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.time_wait_syn_freshness.down
   unfold fictionet_layer_tcp.arrive.Conn.may_hand_off_time_wait arrive.Conn.may_hand_off_time_wait
   count_walk

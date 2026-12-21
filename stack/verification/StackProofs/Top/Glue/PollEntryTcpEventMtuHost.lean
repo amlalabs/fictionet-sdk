@@ -326,6 +326,7 @@ theorem evOk_mtu_indep_non_listen_cookie (receiveBytes : Usize) (key : Std.Array
   | refused t l la why => simp only [EvOk]
   | cookie t a reply => exact absurd rfl (hNotCookie t a reply)
   | cookieHeld t a => simp only [EvOk]; cases tcpCookieTags cookieKey <;> simp
+  | dropped t a cause => cases cause; simp only [EvOk]; cases tcpCookieTags cookieKey <;> simp
 
 /-! ## Section 3: Extending `MtuHostReads` across fresh OPEN and passive SYN accept -/
 

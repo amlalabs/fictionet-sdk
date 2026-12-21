@@ -202,6 +202,25 @@ theorem accept_syn_with_mtu_mss {B E : Type}
     obtain ⟨_, _, wire⟩ := device_mss_readback ends.network mtu
     exact wire
 
+/-- A SYN from an IPv4-mapped IPv6 peer is dropped: `listen_with_mtu` answers
+nothing and leaves the row as it was. -/
+theorem listen_with_mtu_mapped {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (key : Std.Array U8 32#usize)
+    (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
+    (hnoRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (hnoAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (hnoFin : ((seg.flags &&& arrive.FIN) != 0#u8) = false)
+    (mapped : mapped_peer ends = ok true) :
+    fictionet_layer_tcp.listen_with_mtu iR iM eR eM row key mss ws sack seg ends now mtu =
+      ok (.None, row) := by
+  rw [TcpEffect.listen_with_mtu_eq]
+  simp only [TcpLayerHas.has_eq, hnoRst, hnoAck, hsyn, hnoFin, Bool.false_eq_true, not_false_eq_true,
+    Bool.true_and, decide_true, mapped, ↓reduceIte, bind_ok]
+
 /-- Listener SYN acceptance (`listen_with_mtu`) with per-call device IP MTU
 `mtu`: when the accepted SYN has positive send room (`reply = .None`), the row
 enters `SynReceived` with `receive_mss = device_mss(ends.network, mtu)` and
@@ -216,6 +235,7 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
     (hnoAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
     (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
     (hnoFin : ((seg.flags &&& arrive.FIN) != 0#u8) = false)
+    (unmapped : mapped_peer ends = ok false)
     (hlisten : fictionet_layer_tcp.listen_with_mtu iR iM eR eM row key mss ws sack seg ends now mtu =
       ok (.None, c')) :
     c'.incarnation.state = .SynReceived ∧
@@ -226,7 +246,7 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
       ∃ m : U16, out.options.mss = some m ∧ m.val = TcpEffect.deviceMssNat ends.network mtu.val) := by
   rw [TcpEffect.listen_with_mtu_eq] at hlisten
   simp only [TcpLayerHas.has_eq, hnoRst, hnoAck, hsyn, hnoFin, Bool.false_eq_true, not_false_eq_true,
-    Bool.true_and, ↓reduceIte, bind_ok] at hlisten
+    Bool.true_and, decide_true, unmapped, ↓reduceIte, bind_ok] at hlisten
   obtain ⟨row1, hacc, hlisten⟩ := bind_ok_inv hlisten
   obtain ⟨inc, hstamps, hlisten⟩ := bind_ok_inv hlisten
   have kept : inc.state = row1.incarnation.state ∧

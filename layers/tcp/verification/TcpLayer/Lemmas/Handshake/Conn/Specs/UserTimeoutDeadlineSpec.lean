@@ -351,7 +351,7 @@ theorem listen_spec {B E : Type}
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) != 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.Reset seg.ack, row)) ∧
-    (∀ ts_off, ts_offset key ends = ok ts_off →
+    (∀ ts_off, ts_offset key ends = ok ts_off → mapped_peer ends = ok false →
       (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
       (seg.flags &&& arrive.FIN) = 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now =
@@ -371,10 +371,10 @@ theorem listen_spec {B E : Type}
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hrst; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst]
   · intro hrst hack; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
-  · intro ts_off hts hrst hack hsyn hfin
+  · intro ts_off hts hmap hrst hack hsyn hfin
     simp only [TcpEffect.listen_eq]
     rw [hhas, bind_ok]
-    simp [hrst, hhas, hack, hsyn, hfin]
+    simp [hrst, hhas, hack, hsyn, hfin, hmap]
     congr 1
     funext accepted
     cases h : accepted.settings.offer_timestamps <;> simp [listenOffset, h, hts]

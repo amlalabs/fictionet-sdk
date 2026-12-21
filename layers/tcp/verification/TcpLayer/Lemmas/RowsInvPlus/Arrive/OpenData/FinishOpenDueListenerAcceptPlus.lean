@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.Over
@@ -236,13 +237,22 @@ theorem finish_open_due_listener_accept_plus
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
-  obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
-    TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) startNow clock proto dg
-      addresses network data syns decode segment admitted unicast advance find tick next slot listens
-      noRst noAck synSet noFin usable clockAfter prior.toRel reads0 rows0 nb0 due0
-  obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
-  exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
-    arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
+  by_cases hmap : TcpEffect.mappedOf net = true
+  · obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout startNow clock proto dg
+        addresses network data syns decode segment admitted unicast advance find tick next slot listens
+        noRst noAck synSet noFin hmap (.inr usable) clockAfter prior.toRel reads0 rows0 nb0 due0
+    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
+    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+      arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
+  · have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
+    obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+      TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) startNow clock proto dg
+        unmapped addresses network data syns decode segment admitted unicast advance find tick next slot listens
+        noRst noAck synSet noFin usable clockAfter prior.toRel reads0 rows0 nb0 due0
+    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
+    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+      arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
 
 #print axioms finish_open_due_listener_accept_plus
 

@@ -93,7 +93,11 @@ theorem listen_with_mtu_waiter {row next : conn.Conn B E} {key : Array U8 32#usi
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run
-  · obtain ⟨accepted, accept, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+      keeps_row
+    obtain ⟨accepted, accept, run⟩ := Library.bind_ok_inv run
     obtain ⟨stamped, timestamp, run⟩ := Library.bind_ok_inv run
     have acceptedWaiter := accept_syn_with_mtu_waiter accept listening
     have timestampWaiter : Keeps {accepted with incarnation := stamped} accepted := by

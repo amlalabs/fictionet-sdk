@@ -199,6 +199,18 @@ def outcome : Option (Segment × Bytes) → ListenOutcome
   | none => .ignore
   | some (r, _) => .reply r
 
+/-- Whether an address is an IPv4-mapped IPv6 address (`::ffff:0:0/96`,
+RFC 4291 section 2.5.5.2). -/
+def mappedSource : AddressesRoutes.Address → Bool
+  | .v4 _ => false
+  | .v6 bits => decide (bits.toNat / 2 ^ 32 = 0xffff)
+
+/-- Why a host silently drops a segment without opening or replying. -/
+inductive DropCause where
+  /-- A bare `<SYN>` from an IPv4-mapped IPv6 source (`::ffff:0:0/96`). -/
+  | mappedSyn
+  deriving DecidableEq, Repr
+
 /-- An event of the host. -/
 inductive HostEv (Message : Type) where
   /-- An event of the connection record `nm`. -/
@@ -220,6 +232,8 @@ inductive HostEv (Message : Type) where
   /-- An <ACK> that confirms a cookie while no record is in LISTEN: dropped
   with no reply. -/
   | cookieHeld (t : Nat) (a : Arriving)
+  /-- A segment dropped without reply for a host-level rule (see `DropCause`). -/
+  | dropped (t : Nat) (a : Arriving) (why : DropCause)
 
 /-- What IP hands the host. -/
 inductive Below (Message : Type) where
@@ -275,7 +289,7 @@ def Tagged.down (x : Tagged Message) : List Down :=
 def HostEv.below : HostEv Message → List (Below Message)
   | .conn nm x => x.below nm
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => [.segment a.source a.destination a.s]
-  | .cookie _ a _ | .cookieHeld _ a => [.segment a.source a.destination a.s]
+  | .cookie _ a _ | .cookieHeld _ a | .dropped _ a _ => [.segment a.source a.destination a.s]
   | .discarded _ src dst s _ => [.segment src dst s]
   | .refused .. => []
 
@@ -301,7 +315,7 @@ def HostEv.down : HostEv Message → List Down
 def HostEv.time : HostEv Message → Option Nat
   | .conn _ x => x.ev.time
   | .closed t .. | .listen t .. | .ignored t _ | .discarded t .. | .refused t ..
-  | .cookie t .. | .cookieHeld t _ => some t
+  | .cookie t .. | .cookieHeld t _ | .dropped t .. => some t
 
 /-! ## A record's connection logs -/
 
@@ -591,7 +605,7 @@ def hostIdxOfSub (nm : Nat) : List (HostEv Message) → Nat → Option Nat
     else (hostIdxOfSub nm rest (k + 1)).map (· + 1)
   | .closed .. :: rest, k | .listen .. :: rest, k
   | .ignored .. :: rest, k | .discarded .. :: rest, k | .refused .. :: rest, k
-  | .cookie .. :: rest, k | .cookieHeld .. :: rest, k =>
+  | .cookie .. :: rest, k | .cookieHeld .. :: rest, k | .dropped .. :: rest, k =>
     (hostIdxOfSub nm rest k).map (· + 1)
 
 /-- Total prior `own` lengths for every occurrence of `c` in `cs`. -/
@@ -786,6 +800,16 @@ def EvOk (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message)) (pre : Lis
       (∃ k ∈ kept cs pre, k.takes a.pair) ∧
       ∃ k net, cookies = some k ∧ network a.pair = some net ∧
         (Cookie.confirms k.tag net t a.seg).isSome
+  | .dropped _ a .mappedSyn =>
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧
+      a.seg.header.flags.syn = true ∧ a.seg.header.flags.ack = false ∧
+      a.seg.header.flags.rst = false ∧ a.seg.header.flags.fin = false ∧
+      mappedSource a.source = true ∧
+      ((∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l)) ∨
+        (cookies.isSome = true ∧
+          discardsIngress a.arrival = false ∧ a.pair ∉ (held cs pre).tcbs ∧
+          (∀ l ∈ (held cs pre).listening, ¬ l.takes a.pair) ∧
+          (∃ k ∈ kept cs pre, k.takes a.pair)))
 
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
 * MUST-41: a passive OPEN starts a new record with no earlier event.

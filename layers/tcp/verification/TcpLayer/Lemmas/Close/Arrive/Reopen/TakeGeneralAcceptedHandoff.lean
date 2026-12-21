@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Conn.EndTimeWait
 import TcpLayer.Effect.Conn.TxTos
@@ -291,7 +292,8 @@ structure HandoffListenerPrepared (next prepared initial : conn.Conn B E)
 host's device MTU before installing the donor's sequence floor. -/
 theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     {host : Tcp M B E R O} {donor listener : Usize} {previous next : conn.Conn B E}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} (ce : Bool) (clock : U64)
+    {net : fictionet_proto_tcp.segment.Network} (unmapped : TcpEffect.mappedOf net = false)
+    {bytes : Slice U8} (ce : Bool) (clock : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
@@ -344,7 +346,9 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock host.device_mtu
       initRun roomEnds
   have listenRun := TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept bR bM eR eM
-    (key := host.key) offsetRun noRst noAck syn noFin initRun positive
+    (key := host.key) offsetRun
+    (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact endsNetwork) unmapped)
+    noRst noAck syn noFin initRun positive
   have resetFree : Tcp.row_would_owe_reset mem host listener seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem listenerRead listenerState noRst, noAck]
     simp
@@ -381,7 +385,7 @@ theorem accepted_handoff_of_selected
     {host : Tcp M B E R O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (unmapped : TcpEffect.mappedOf net = false) {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (timing : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu host l)
@@ -417,7 +421,7 @@ theorem accepted_handoff_of_selected
   subst listenerRow
   rw [← offer] at fresh selected
   rw [TcpLayerTier1.may_hand_off_time_wait_eq] at fresh
-  have inScope := (Bool.and_eq_true_iff.mp (Result.ok_injective fresh)).1
+  have inScope := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Result.ok_injective fresh)).2).1
   obtain ⟨syn, noAck, noRst, noFin⟩ := TcpLayerTier1.timeWaitSynScope_flags inScope
   have readFlag (mask : U8) {value : Bool} (read : arrive.has seg.flags mask = ok value) :
       ((seg.flags &&& mask) != 0#u8) = value := by
@@ -445,7 +449,7 @@ theorem accepted_handoff_of_selected
     rw [← atClock]
     exact timing.row_now_le listener next slot
   obtain ⟨closed, prepared, accepted, final, initial, ends, offset, receipt, run⟩ :=
-    accepted_handoff_of_initial_syn mem laws ce clock segment donorRead timeWait nextRead state selected
+    accepted_handoff_of_initial_syn mem laws unmapped ce clock segment donorRead timeWait nextRead state selected
       clearRst clearAck setSyn clearFin usable listenerWake listenerClock
   exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, takes, ordered, usable, receipt, run⟩
 
@@ -513,11 +517,11 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
         TcpLayerTopHandshakeSynRecvListenRules.firstMatchingListener_of_find reads rows network find
       obtain ⟨_, _, _, nextRead⟩ := nextSlot
       simp only [nextRead, bind_ok, TcpLayerTier1.may_hand_off_time_wait_eq]
-      split
+      split_ifs
       · obtain ⟨blocked, check⟩ := listener_syn_reset_total mem nextRead listening seg
           decoded.options.mss net deviceMtu
         simp only [check, bind_ok]
-        split <;> exact ⟨_, _, rfl⟩
+        split_ifs <;> exact ⟨_, _, rfl⟩
       · exact ⟨_, _, rfl⟩
   · exact ⟨_, _, rfl⟩
 

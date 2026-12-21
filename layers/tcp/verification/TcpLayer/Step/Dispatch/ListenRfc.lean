@@ -147,10 +147,11 @@ theorem listen_rfc {mmsS : Nat} {B E : Type} (iR : core.convert.AsRef B (Slice U
           TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr (.reply r) true) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = true → arr.segment.header.flags.fin = false →
-      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .opens true) ∨
-      (arrive.reset_for sg = ok rep ∧
+      (mapped_peer ends = ok false ∧ rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .opens true) ∨
+      (mapped_peer ends = ok false ∧ arrive.reset_for sg = ok rep ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr (.reply r) true)) ∧
+          TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr (.reply r) true) ∨
+      (mapped_peer ends = ok true ∧ rep = .None ∧ row' = row)) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       (arr.segment.header.flags.syn = false ∨ arr.segment.header.flags.fin = true) →
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .ignore true) := by
@@ -182,37 +183,45 @@ theorem listen_rfc {mmsS : Nat} {B E : Type} (iR : core.convert.AsRef B (Slice U
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_syn, bind_ok, has_fin, bind_ok, ← hf, hs, hfin] at h
     simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte] at h
-    obtain ⟨row1, hacc, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hik : i.agreed = row1.incarnation.agreed ∧ i.state = row1.incarnation.state := by
-      split at hi
-      · obtain ⟨_, -, hi⟩ := bind_ok_inv hi
-        rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
-      · rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
-    rw [hik.1] at h
-    split at h
-    · -- The effective send MSS is zero: the SYN is answered with a reset.
-      rename_i hzero
-      right
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
-      obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, Or.inr hfin, ?_⟩, hok⟩⟩
-      exact absurd hzero (accept_syn_ne_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc)
-    · left
+    obtain ⟨bm, hbm, h⟩ := bind_ok_inv h
+    cases bm with
+    | true =>
+      simp only [↓reduceIte] at h
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-      have hst : row1.state = .SynReceived := by
-        simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at hacc
-        iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
-        obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
-        obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
-        rw [← ok_inj hacc]
-        have hr3_st : r3.state = .SynReceived := by
-          obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
-          rfl
-        obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ hr4
-        exact hr3_st
-      exact ⟨e1.symm, by rw [← e2]; exact hik.2.trans hst, ⟨hdisc, group, hr, ha, hs, Or.inr hfin⟩⟩
+      exact Or.inr (Or.inr ⟨hbm, e1.symm, e2.symm⟩)
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨row1, hacc, h⟩ := bind_ok_inv h
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
+      have hik : i.agreed = row1.incarnation.agreed ∧ i.state = row1.incarnation.state := by
+        split at hi
+        · obtain ⟨_, -, hi⟩ := bind_ok_inv hi
+          rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
+        · rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
+      rw [hik.1] at h
+      split at h
+      · -- The effective send MSS is zero: the SYN is answered with a reset.
+        rename_i hzero
+        right; left
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
+        obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hbm, by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, Or.inr hfin, ?_⟩, hok⟩⟩
+        exact absurd hzero (accept_syn_ne_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc)
+      · left
+        obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
+        have hst : row1.state = .SynReceived := by
+          simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at hacc
+          iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+          obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
+          obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
+          rw [← ok_inj hacc]
+          have hr3_st : r3.state = .SynReceived := by
+            obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
+            rfl
+          obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ hr4
+          exact hr3_st
+        exact ⟨hbm, e1.symm, by rw [← e2]; exact hik.2.trans hst, ⟨hdisc, group, hr, ha, hs, Or.inr hfin⟩⟩
   · intro hr ha hdrop
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h

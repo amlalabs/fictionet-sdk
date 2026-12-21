@@ -159,6 +159,13 @@ theorem mtuHostReads_clean {receiveBytes : Usize} {key : Std.Array U8 32#usize}
         TcpLayerCookie.kept_eq_of_current (fun n named => by
           rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)])
       exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk], h7⟩
+    | dropped t a cause =>
+      cases cause
+      unfold EvOk at hev0 ⊢
+      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
+        TcpLayerCookie.kept_eq_of_current (fun n named => by
+          rw [keptName n (TcpLayerTopHandshakeHostLog.mem_names_take named)])
+      rwa [hheld, hk]
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi
     have hmem : nm ∈ names log := TcpLayerTopHandshakeHostLog.mem_names_take hnm

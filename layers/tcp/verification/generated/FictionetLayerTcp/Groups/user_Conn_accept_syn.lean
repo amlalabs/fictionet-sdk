@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
+public import FictionetLayerTcp.Groups.mapped_peer
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.ts_offset
 @[expose] public section
@@ -76,40 +77,44 @@ def listen_with_mtu
       let b3 ← arrive.has seg.flags arrive.FIN
       if b2 && (¬ b3)
       then
-        let row1 ←
-          if mtu = 0#u32
+        let b4 ← mapped_peer ends
+        if b4
+        then ok (arrive.Reply.None, row)
+        else
+          let row1 ←
+            if mtu = 0#u32
+            then
+              user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row mss window_scale
+                sack_permitted seg ends now
+            else
+              user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row mss window_scale
+                sack_permitted seg ends now mtu
+          let i ←
+            if row1.settings.offer_timestamps
+            then
+              do
+              let i1 ← ts_offset key ends
+              ok
+                {
+                  row1.incarnation
+                    with
+                    send_cold :=
+                      { row1.incarnation.send_cold with ts_offset := i1 }
+                }
+            else ok row1.incarnation
+          if i.agreed.send_mss = 0#u64
           then
-            user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-              seg ends now
-          else
-            user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-              seg ends now mtu
-        let i ←
-          if row1.settings.offer_timestamps
-          then
-            do
-            let i1 ← ts_offset key ends
-            ok
-              {
-                row1.incarnation
-                  with
-                  send_cold :=
-                    { row1.incarnation.send_cold with ts_offset := i1 }
-              }
-          else ok row1.incarnation
-        if i.agreed.send_mss = 0#u64
-        then
-          let row2 ←
-            arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { row1 with incarnation := i }
-          let r ← arrive.reset_for seg
-          ok (r, row2)
-        else ok (arrive.Reply.None, { row1 with incarnation := i })
+            let row2 ←
+              arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst { row1 with incarnation := i }
+            let r ← arrive.reset_for seg
+            ok (r, row2)
+          else ok (arrive.Reply.None, { row1 with incarnation := i })
       else ok (arrive.Reply.None, row)
 
 /-- [fictionet_layer_tcp::listen]:

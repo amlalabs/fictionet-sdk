@@ -164,7 +164,7 @@ spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.rec 1254222764526486784
 spec TcpProtoSpec.Lookup TcpProtoSpec.Lookup.Went.tcb 2991816035974813870
 
 theorem TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
-statement 3087056500
+statement 2859025671
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -232,6 +232,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableEqComparison._proof_2 154894
 spec SerialArithmetic SerialArithmetic.instDecidableValid._proof_1 8810752923046106251
 spec StackBoundary StackBoundary.Arrival.mk 12283644859871294903
 spec StackBoundary StackBoundary.Arrival.segment 13446183342327960472
+own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.may_hand_off_time_wait_eq.match_1 10863771222097001621
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynFresh.match_1 338948398118166160
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynFresh.match_3 17398930245913926079
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynScope._sparseCasesOn_1 15315406724018552676
@@ -773,7 +774,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry.time.match_1 40111559475406144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event.time.match_1 3158586902503953180
 
 theorem TcpLayerTier1.may_hand_off_time_wait_rfc
-statement 3330726528
+statement 2356991402
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -794,6 +795,7 @@ spec SerialArithmetic SerialArithmetic.Comparison.undefined 1861511009040481288
 spec SerialArithmetic SerialArithmetic.instDecidableEqComparison._proof_1 1245532254351268923
 spec SerialArithmetic SerialArithmetic.instDecidableEqComparison._proof_2 15489482057487887516
 spec SerialArithmetic SerialArithmetic.instDecidableValid._proof_1 8810752923046106251
+own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.may_hand_off_time_wait_eq.match_1 10863771222097001621
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynFresh.match_1 338948398118166160
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynFresh.match_3 17398930245913926079
 own TcpLayer.Lemmas.Tier1.OfferWakeActiveIff TcpLayerTier1.timeWaitSynScope._sparseCasesOn_1 15315406724018552676

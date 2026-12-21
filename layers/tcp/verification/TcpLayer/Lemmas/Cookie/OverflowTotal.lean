@@ -7,6 +7,7 @@ import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Effect.Tcp.BoundToPeer
 import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.MappedSource
 import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Lemmas.Queue.QueueOwedExact
 import Endpoints
@@ -169,21 +170,28 @@ theorem cookie_overflow_total {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
           decoded.fields.destination_port = ok ends := by
         rw [TcpEffect.ends_of_eq]; cases network <;> exact ⟨_, rfl⟩
       by_cases syn : TcpEffect.Cookie.synOnly seg = arrive.SYN
-      · obtain ⟨route, dev⟩ : ∃ route, conn.device_mss network mtu = ok route :=
-          ⟨_, TcpEffect.device_mss_eq network mtu⟩
-        by_cases small : route < 4#u64
-        · exact ⟨_, (eff _).mpr (.noRoute keyed slot endsOf syn dev small)⟩
-        · obtain ⟨reply?, hsa⟩ := syn_ack_total codec ends seg.seq
-            (TcpEffect.Cookie.peerMssOf network decoded) (TcpEffect.Cookie.advertisedOf route) now
-          cases reply? with
-          | none => exact ⟨_, (eff _).mpr (.noBucket keyed slot endsOf syn dev small hsa)⟩
-          | some reply =>
-            obtain ⟨⟨b, s1⟩, hq⟩ := queue_owed_total (laws := laws) s
-              (TcpEffect.Cookie.cookieOwed ends reply (TcpEffect.Cookie.advertisedOf route))
-              hcap_ok hstart hlen
-            cases b with
-            | true => exact ⟨_, (eff _).mpr (.queued keyed slot endsOf syn dev small hsa hq)⟩
-            | false => exact ⟨_, (eff _).mpr (.full keyed slot endsOf syn dev small hsa hq)⟩
+      · cases hmap : TcpEffect.mappedOf network with
+        | true =>
+          exact ⟨_, (eff _).mpr (.mapped keyed slot endsOf syn
+            (by rw [TcpEffect.mapped_source_eq, hmap]))⟩
+        | false =>
+          have unmapped : mapped_source network = ok false := by
+            rw [TcpEffect.mapped_source_eq, hmap]
+          obtain ⟨route, dev⟩ : ∃ route, conn.device_mss network mtu = ok route :=
+            ⟨_, TcpEffect.device_mss_eq network mtu⟩
+          by_cases small : route < 4#u64
+          · exact ⟨_, (eff _).mpr (.noRoute keyed slot endsOf syn dev small unmapped)⟩
+          · obtain ⟨reply?, hsa⟩ := syn_ack_total codec ends seg.seq
+              (TcpEffect.Cookie.peerMssOf network decoded) (TcpEffect.Cookie.advertisedOf route) now
+            cases reply? with
+            | none => exact ⟨_, (eff _).mpr (.noBucket keyed slot endsOf syn dev small hsa unmapped)⟩
+            | some reply =>
+              obtain ⟨⟨b, s1⟩, hq⟩ := queue_owed_total (laws := laws) s
+                (TcpEffect.Cookie.cookieOwed ends reply (TcpEffect.Cookie.advertisedOf route))
+                hcap_ok hstart hlen
+              cases b with
+              | true => exact ⟨_, (eff _).mpr (.queued keyed slot endsOf syn dev small hsa hq unmapped)⟩
+              | false => exact ⟨_, (eff _).mpr (.full keyed slot endsOf syn dev small hsa hq unmapped)⟩
       · obtain ⟨mss?, hc⟩ := cookie_of_total (mem := mem) s ends seg now
         cases mss? with
         | none => exact ⟨_, (eff _).mpr (.stray keyed slot endsOf syn hc)⟩

@@ -85,6 +85,20 @@ theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec
     | refused _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below] at hfe
     | cookie _ _ _ => simp [TcpProtoSpec.HostForm.EvOk] at hevok
     | cookieHeld _ _ => simp [TcpProtoSpec.HostForm.EvOk] at hevok
+    | dropped _ a why =>
+      simp only [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
+        TcpProtoSpec.HostCalls.hostBelowToCalls, List.map_cons, List.map_nil, List.cons.injEq,
+        TcpProtoSpec.HostCalls.CallsBelow.host.injEq, TcpProtoSpec.HostForm.Below.segment.injEq, and_true] at hfe
+      obtain ⟨-, -, hs⟩ := hfe
+      cases why with
+      | mappedSyn =>
+        obtain ⟨-, ⟨net, -, hacc⟩, hsyn, -⟩ := hevok
+        have hhdr : a.seg.header = TcpProtoSpec.parseHeader (List.map (fun b : U8 => UInt8.ofNat b.val) (sl closedAckBytes).val) := by
+          rw [hs] at hacc; exact hacc.2.2.2.2.2.1
+        have hsyn_f : (TcpProtoSpec.parseHeader (List.map (fun b : U8 => UInt8.ofNat b.val) closedAckBytes)).flags.syn = false := by
+          decide +kernel
+        rw [hhdr, sl_val, hsyn_f] at hsyn
+        cases hsyn
     | discarded _ src dst s err =>
       simp only [TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
         TcpProtoSpec.HostCalls.hostBelowToCalls, List.map_cons, List.map_nil, List.cons.injEq,

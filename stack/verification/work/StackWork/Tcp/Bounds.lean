@@ -44,7 +44,7 @@ and `R + 4`. Each term:
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  54512 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+  54560 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 

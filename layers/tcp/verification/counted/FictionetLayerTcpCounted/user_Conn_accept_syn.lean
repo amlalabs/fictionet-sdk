@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.user_Conn_accept_syn
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
+public import FictionetLayerTcpCounted.mapped_peer
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ts_offset
 public import CoreProofs.Lemmas.CountedBound
@@ -59,40 +60,44 @@ def listen_with_mtu
       let b3 ← arrive.has seg.flags arrive.FIN
       if b2 && (¬ b3)
       then
-        let row1 ←
-          if mtu = 0#u32
+        let b4 ← mapped_peer ends
+        if b4
+        then _root_.Counted.C.pure (arrive.Reply.None, row)
+        else
+          let row1 ←
+            if mtu = 0#u32
+            then
+              user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row mss window_scale
+                sack_permitted seg ends now
+            else
+              user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row mss window_scale
+                sack_permitted seg ends now mtu
+          let i ←
+            if row1.settings.offer_timestamps
+            then
+              counted_do
+              let i1 ← ts_offset key ends
+              _root_.Counted.C.pure
+                {
+                  row1.incarnation
+                    with
+                    send_cold :=
+                      { row1.incarnation.send_cold with ts_offset := i1 }
+                }
+            else _root_.Counted.C.pure row1.incarnation
+          if i.agreed.send_mss = 0#u64
           then
-            user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-              seg ends now
-          else
-            user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-              seg ends now mtu
-        let i ←
-          if row1.settings.offer_timestamps
-          then
-            counted_do
-            let i1 ← ts_offset key ends
-            _root_.Counted.C.pure
-              {
-                row1.incarnation
-                  with
-                  send_cold :=
-                    { row1.incarnation.send_cold with ts_offset := i1 }
-              }
-          else _root_.Counted.C.pure row1.incarnation
-        if i.agreed.send_mss = 0#u64
-        then
-          let row2 ←
-            arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { row1 with incarnation := i }
-          let r ← arrive.reset_for seg
-          _root_.Counted.C.pure (r, row2)
-        else _root_.Counted.C.pure (arrive.Reply.None, { row1 with incarnation := i })
+            let row2 ←
+              arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst { row1 with incarnation := i }
+            let r ← arrive.reset_for seg
+            _root_.Counted.C.pure (r, row2)
+          else _root_.Counted.C.pure (arrive.Reply.None, { row1 with incarnation := i })
       else _root_.Counted.C.pure (arrive.Reply.None, row)
 
 def listen
@@ -162,6 +167,7 @@ theorem listen_with_mtu.up
   (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32)  :
     Up (fictionet_layer_tcp.listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now mtu) (listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now mtu) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.up
+  have := @fictionet_layer_tcp.Counted.mapped_peer.up
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn.up
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.up
   have := @fictionet_layer_tcp.Counted.ts_offset.up
@@ -181,6 +187,7 @@ theorem listen_with_mtu.down
   (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32)  :
     Down (fictionet_layer_tcp.listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now mtu) (listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now mtu) := by
   have := @fictionet_layer_tcp.Counted.arrive.has.down
+  have := @fictionet_layer_tcp.Counted.mapped_peer.down
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn.down
   have := @fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.down
   have := @fictionet_layer_tcp.Counted.ts_offset.down

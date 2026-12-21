@@ -186,6 +186,27 @@ pub(crate) const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     syn_source_unspecified(network) | source.is_group() | destination.is_group()
 }
 
+/// Whether the arriving segment's source, the peer of `network` as an
+/// arrival reads it, is an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`, RFC
+/// 4291 section 2.5.5.2). A listener opens nothing for a SYN from one, as
+/// Linux's `tcp_v6_conn_request` ("if
+/// (ipv6_addr_v4mapped(&ipv6_hdr(skb)->saddr)) ... return 0;").
+pub(crate) const fn mapped_source(network: &Network) -> bool {
+    match *network {
+        Network::V4 { .. } => false,
+        Network::V6 { source, .. } => source >> 32 == 0xffff,
+    }
+}
+
+/// [`mapped_source`] of the ends of a connection, whose network is read
+/// local first: the peer is its destination.
+const fn mapped_peer(ends: &Ends) -> bool {
+    match ends.network {
+        Network::V4 { .. } => false,
+        Network::V6 { destination, .. } => destination >> 32 == 0xffff,
+    }
+}
+
 #[inline]
 const fn syn_source_unspecified(network: &Network) -> bool {
     match *network {
@@ -3627,7 +3648,8 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
 /// ACK answered with a reset, a SYN taken. A SYN that also carries FIN is
 /// dropped without a reply, as Linux does (`tcp_rcv_state_process`,
-/// `TCP_LISTEN`).
+/// `TCP_LISTEN`), and so is one from an IPv4-mapped source
+/// ([`mapped_peer`]).
 #[allow(clippy::too_many_arguments)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
@@ -3672,6 +3694,9 @@ fn listen_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) & !has(seg.flags, FIN) {
+        if mapped_peer(&ends) {
+            return Reply::None;
+        }
         if mtu == 0 {
             row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
         } else {

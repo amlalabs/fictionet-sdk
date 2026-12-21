@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.mapped_peer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -112,14 +113,18 @@ def arrive.Conn.may_hand_off_time_wait
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
   Result Bool
   := do
-  let o ←
-    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg offers
-  match o with
-  | none => ok false
-  | some b => if b
-              then ok true
-              else ok false
+  let b ← mapped_peer self.incarnation.ends
+  if b
+  then ok false
+  else
+    let o ←
+      arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self seg offers
+    match o with
+    | none => ok false
+    | some b1 => if b1
+                 then ok true
+                 else ok false
 
 end fictionet_layer_tcp

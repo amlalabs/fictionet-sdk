@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -475,7 +476,15 @@ theorem listen_tick_records
             Option.map (fun timestamp => (timestamp.value, timestamp.echo)) decoded.options.timestamps := by
           rw [stampsField]; cases decoded.options.timestamps <;> rfl
         by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net current decoded
-        · -- An accepted SYN.
+        · -- An accepted SYN (or dropped if from a mapped peer).
+          by_cases hmap : TcpEffect.mappedOf net = true
+          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec⟩ :=
+              TcpLayerListenMappedAfterTimeout.listener_mapped_run_of_lookup eff eff proto dg haddr hnet
+                hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') htakes_after
+                hslot_after hlistens noRst noAck synSet noFin hmap (.inr usable) hafter_clk hRel_after
+                reads0 rows0 nb0 due0
+            exact finish _ final suffix run related rec atSuf onSuf
+          have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
           let row1 : conn.Conn Bf Rn := { current with now := eff }
           obtain ⟨offsetTs, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec after.key ends
           obtain ⟨acceptedRow, acceptRun, acceptedState, _, _, _, _, _, _, _, _, _, _, acceptedReports, _⟩ :=
@@ -499,7 +508,8 @@ theorem listen_tick_records
           have listened : listen_with_mtu bR bM eR eM row1 after.key decoded.options.mss
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff deviceMtu =
                 ok (.None, stamped) :=
-            TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun noRst noAck
+            TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ offsetRun
+              (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact endsNet) unmapped) noRst noAck
               (bne_iff_ne.mpr synSet) noFin acceptRun nonzeroMss
           have answered : arrive_row_with_mtu bR bM eR eM current after.key decoded seg bytes net
               decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
@@ -578,8 +588,16 @@ theorem listen_tick_records
           exact finish _ final suffix run (by simpa only [answer] using related)
             (TcpLayerTopRowsInvPlusArrive.recordsStep_of_listenSynAccept rows0 hslot_after hlistens
               witness facts) atSuf onSuf
-        · -- A SYN whose MSS leaves no room: a queued reset.
+        · -- A SYN whose MSS leaves no room: a queued reset (or dropped if from a mapped peer).
           have room := roomOf (.inr ⟨synSet, noFin, usable⟩)
+          by_cases hmap : TcpEffect.mappedOf net = true
+          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec⟩ :=
+              TcpLayerListenMappedAfterTimeout.listener_mapped_run_of_lookup eff eff proto dg haddr hnet
+                hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') htakes_after
+                hslot_after hlistens noRst noAck synSet noFin hmap (.inl room) hafter_clk hRel_after
+                reads0 rows0 nb0 due0
+            exact finish _ final suffix run related rec atSuf onSuf
+          have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
           obtain ⟨_, inc, latest, matched, _⟩ :=
             (rows0.slot_wf slot current hslot_after).listener hlistens
           have rowOpen : current.opened = .Passive :=
@@ -607,7 +625,7 @@ theorem listen_tick_records
           obtain ⟨final, listener', answerAck, item, taken, finalRows, listenerState, _, _, _, _, sameReports,
             _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
             acceptedRow, restored, _, _, accepts, restore, shape, clear, enqueue⟩ :=
-            TcpLayerTopHandshakeArriveListenSyn.take_listener_zero_mss_with_room laws s0 after net bytes
+            TcpLayerTopHandshakeArriveListenSyn.take_listener_zero_mss_with_room laws s0 after net unmapped bytes
               sy ce eff eff decoded seg wireSegment slot current back ends present echo
               (fun _ _ atRow => TcpLayerListenMtu.run_of_lookup_with_mtu mem hs0_clk hdec hseg hign_seg
                 (.kept hfind_s0' htick') quietRun atRow) stampMarks mutate readEnds room hRel_after.clock_inv.owed_cap_ok hRel_after.clock_inv.owed_start_lt

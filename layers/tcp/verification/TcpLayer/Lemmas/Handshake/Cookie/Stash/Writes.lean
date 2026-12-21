@@ -72,14 +72,15 @@ theorem cookie_overflow_stash {s : Tcp M Bf Rn Rw Ow} {m : U32}
   | unbound k slot => exact ⟨s, back _ (.unbound k (slotS slot)), rfl⟩
   | held k slot e ns c => exact ⟨s, back _ (.held k (slotS slot) e ns c), rfl⟩
   | stray k slot e ns c => exact ⟨s, back _ (.stray k (slotS slot) e ns c), rfl⟩
-  | noRoute k slot e sy d sm => exact ⟨s, back _ (.noRoute k (slotS slot) e sy d sm), rfl⟩
-  | noBucket k slot e sy d r a => exact ⟨s, back _ (.noBucket k (slotS slot) e sy d r a), rfl⟩
-  | queued k slot e sy d r a q =>
+  | mapped k slot e sy mp => exact ⟨s, back _ (.mapped k (slotS slot) e sy mp), rfl⟩
+  | noRoute k slot e sy d sm um => exact ⟨s, back _ (.noRoute k (slotS slot) e sy d sm um), rfl⟩
+  | noBucket k slot e sy d r a um => exact ⟨s, back _ (.noBucket k (slotS slot) e sy d r a um), rfl⟩
+  | queued k slot e sy d r a q um =>
     obtain ⟨t0, q0, e0⟩ := queue_owed_stash mem q
-    exact ⟨t0, back _ (.queued k (slotS slot) e sy d r a q0), e0⟩
-  | full k slot e sy d r a q =>
+    exact ⟨t0, back _ (.queued k (slotS slot) e sy d r a q0 um), e0⟩
+  | full k slot e sy d r a q um =>
     obtain ⟨t0, q0, e0⟩ := queue_owed_stash mem q
-    exact ⟨t0, back _ (.full k (slotS slot) e sy d r a q0), e0⟩
+    exact ⟨t0, back _ (.full k (slotS slot) e sy d r a q0 um), e0⟩
 
 /-- For a segment that is not a bare <SYN>, `cookie_overflow` does not read
 the device MTU. -/
@@ -96,9 +97,10 @@ theorem cookie_overflow_mtu {s : Tcp M Bf Rn Rw Ow}
   | unbound k slot => exact back _ (.unbound k slot)
   | held k slot e ns c => exact back _ (.held k slot e ns c)
   | stray k slot e ns c => exact back _ (.stray k slot e ns c)
-  | noRoute _ _ _ sy => exact absurd sy notSyn
-  | noBucket _ _ _ sy => exact absurd sy notSyn
-  | queued _ _ _ sy => exact absurd sy notSyn
-  | full _ _ _ sy => exact absurd sy notSyn
+  | mapped _ _ _ sy _ => exact absurd sy notSyn
+  | noRoute _ _ _ sy _ _ _ => exact absurd sy notSyn
+  | noBucket _ _ _ sy _ _ _ _ => exact absurd sy notSyn
+  | queued _ _ _ sy _ _ _ _ _ => exact absurd sy notSyn
+  | full _ _ _ sy _ _ _ _ _ => exact absurd sy notSyn
 
 end TcpLayerCookieStash

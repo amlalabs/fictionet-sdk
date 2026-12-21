@@ -161,6 +161,14 @@ theorem hostReads_clean {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : T
       have hk : kept cs' (log.take i) = kept cs (log.take i) :=
         TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
       exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk], h7⟩
+    | dropped t a why =>
+      cases why with
+      | mappedSyn =>
+        unfold EvOk at hev0 ⊢
+        have hk : kept cs' (log.take i) = kept cs (log.take i) :=
+          TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
+        rw [hheld, hk]
+        exact hev0
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi
     have hmem : nm ∈ names log := mem_names_take hnm

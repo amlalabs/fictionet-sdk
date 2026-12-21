@@ -344,28 +344,32 @@ theorem tcp_cookie_overflow_rows {host next : Host} {other : C}
       network decoded seg now mtu _).mpr
       (.stray keyed (tcp_persistent_listener_slot_rows same slot) endsOf notSyn
         (tcp_cookie_of_rows _ _ _ cookie)), same⟩
-  | noRoute keyed slot endsOf syn deviceMss small =>
+  | mapped keyed slot endsOf syn mp =>
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
-      (.noRoute keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss small),
-      same⟩
-  | noBucket keyed slot endsOf syn deviceMss room synAck =>
+      (.mapped keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn mp), same⟩
+  | noRoute keyed slot endsOf syn deviceMss small unmapped =>
+    exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
+      network decoded seg now mtu _).mpr
+      (.noRoute keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss small
+        unmapped), same⟩
+  | noBucket keyed slot endsOf syn deviceMss room synAck unmapped =>
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
       (.noBucket keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
-        synAck), same⟩
-  | queued keyed slot endsOf syn deviceMss room synAck queue =>
+        synAck unmapped), same⟩
+  | queued keyed slot endsOf syn deviceMss room synAck queue unmapped =>
     obtain ⟨queueOther, sameNext⟩ := tcp_queue_owed_rows same queue
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
       (.queued keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
-        synAck queueOther), sameNext⟩
-  | full keyed slot endsOf syn deviceMss room synAck queue =>
+        synAck queueOther unmapped), sameNext⟩
+  | full keyed slot endsOf syn deviceMss room synAck queue unmapped =>
     obtain ⟨queueOther, sameNext⟩ := tcp_queue_owed_rows same queue
     exact ⟨(TcpEffect.Cookie.cookie_overflow_effect tcp { host with rows := other }
       network decoded seg now mtu _).mpr
       (.full keyed (tcp_persistent_listener_slot_rows same slot) endsOf syn deviceMss room
-        synAck queueOther), sameNext⟩
+        synAck queueOther unmapped), sameNext⟩
 
 /-- Confirming a SYN cookie on a listening slot preserves every non-row field
 and returns row-agreeing tables. -/

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -116,13 +117,28 @@ theorem listenSynAcceptPlus :
   intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
     decode unicast syns admission find selected listens rst ack syn fin usable v6ev
   obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
-  obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
-    arrive_transport_listen_syn_decoded_with_records (v6ev := v6ev) now proto dg H.toRel addresses network datagram
-      syns decode admission find selected listens unicast rst ack syn fin usable
-      (cs := cs) ⟨reads, rows.1, nb, due⟩
-  exact ⟨after, events, arrived,
-    tcpTopInvPlus_of_listenSynAccept rows selected listens rel ⟨reads', rows', nb', due'⟩ facts,
-    atTime, onTime⟩
+  by_cases hmap : TcpEffect.mappedOf net = true
+  · obtain ⟨ce, -, ceRead, -⟩ :=
+      TcpLayerTopHandshakeArriveBase.arrive_transport_read mem proto dg h addresses network datagram syns
+    obtain ⟨final, suffix, taken, rel, atTime, onTime, cs', reads', rows', nb', due', recStep⟩ :=
+      TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct (ce := ce) now proto dg addresses network
+        datagram syns decode admission unicast find selected listens rst ack syn fin hmap (.inr usable)
+        H.toRel reads rows.1 nb due
+    have arrived := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      addresses network datagram syns ceRead taken unicast
+    exact ⟨final, suffix, arrived,
+      ⟨rel.kept, rel.clock_inv, rel.host_queue,
+       ⟨cs', reads', ⟨rows', recStep rows.2⟩, nb', due'⟩,
+       rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩,
+      atTime, onTime⟩
+  · have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
+    obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
+      arrive_transport_listen_syn_decoded_with_records (v6ev := v6ev) now proto dg H.toRel addresses network datagram
+        syns decode unmapped admission find selected listens unicast rst ack syn fin usable
+        (cs := cs) ⟨reads, rows.1, nb, due⟩
+    exact ⟨after, events, arrived,
+      tcpTopInvPlus_of_listenSynAccept rows selected listens rel ⟨reads', rows', nb', due'⟩ facts,
+      atTime, onTime⟩
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/

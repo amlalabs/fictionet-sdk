@@ -352,7 +352,7 @@ theorem hostIdxOfSub_append_left (nm : Nat) :
   | .closed .. :: rest, suf, k, hk | .listen .. :: rest, suf, k, hk
   | .ignored .. :: rest, suf, k, hk | .discarded .. :: rest, suf, k, hk
   | .refused .. :: rest, suf, k, hk | .cookie .. :: rest, suf, k, hk
-  | .cookieHeld .. :: rest, suf, k, hk => by
+  | .cookieHeld .. :: rest, suf, k, hk | .dropped .. :: rest, suf, k, hk => by
     simp only [List.cons_append, hostIdxOfSub, subLog] at hk ⊢
     rw [hostIdxOfSub_append_left nm rest suf k hk]
 
@@ -378,7 +378,7 @@ theorem hostIdxOfSub_lt (nm : Nat) :
   | .closed .. :: rest, k, n, h | .listen .. :: rest, k, n, h
   | .ignored .. :: rest, k, n, h | .discarded .. :: rest, k, n, h
   | .refused .. :: rest, k, n, h | .cookie .. :: rest, k, n, h
-  | .cookieHeld .. :: rest, k, n, h => by
+  | .cookieHeld .. :: rest, k, n, h | .dropped .. :: rest, k, n, h => by
     simp only [hostIdxOfSub, Option.map_eq_some_iff] at h
     obtain ⟨r, hr, rfl⟩ := h
     exact Nat.succ_lt_succ (hostIdxOfSub_lt nm rest k r hr)
@@ -786,7 +786,7 @@ theorem hostIdxOfSub_append_self (nm : Nat) (t : Tagged Message) :
         · rw [hostIdxOfSub]
           simp only [hmn, ↓reduceIte, Option.map_eq_some_iff]
           exact ⟨rest.length, by simpa [hlen] using hostIdxOfSub_append_self nm t rest, rfl⟩
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. | .dropped .. =>
       simp only [List.cons_append, subLog, List.length_cons]
       cases hlen : (subLog nm rest).length <;>
       · rw [hostIdxOfSub]

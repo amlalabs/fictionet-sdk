@@ -526,10 +526,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// 3.6.1 MAY-2, RFC 6191) for a new connection whose <SYN,ACK> carries
     /// Timestamps when `offers` and the SYN does: the host hands it to a
     /// record in LISTEN on the port and the TIME-WAIT record ends
-    /// (`Tcp::take`).
+    /// (`Tcp::take`). A listener drops a SYN from a mapped peer, so the
+    /// existing connection must handle it.
     #[must_use]
     pub(crate) const fn may_hand_off_time_wait(&self, seg: &Seg, offers: bool) -> bool {
-        matches!(self.time_wait_syn_freshness(seg, offers), Some(true))
+        !crate::mapped_peer(&self.incarnation.ends)
+            && matches!(self.time_wait_syn_freshness(seg, offers), Some(true))
     }
 
     /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191, for

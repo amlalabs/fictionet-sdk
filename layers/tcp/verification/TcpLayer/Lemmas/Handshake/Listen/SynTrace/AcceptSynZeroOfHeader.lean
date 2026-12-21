@@ -279,6 +279,7 @@ theorem listen_zero_mss_readback {B E : Type}
     (syn : (seg.flags &&& arrive.SYN) != 0#u8)
     (fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (timestampOffset : ts_offset key ends = ok offset)
+    (unmapped : mapped_peer ends = ok false)
     (acceptedRun : user.Conn.accept_syn_with_mtu bR bM eR eM row mss ws sack seg ends now mtu =
       ok accepted)
     (state : accepted.incarnation.state = .SynReceived)
@@ -334,7 +335,7 @@ theorem listen_zero_mss_readback {B E : Type}
   have native : listen_with_mtu bR bM eR eM row key mss ws sack seg ends now mtu =
       ok (reply, final) := by
     rw [TcpLayerListenMtu.listen_with_mtu_syn_spec bR bM eR eM row key mss ws sack seg ends now mtu
-      offset timestampOffset rst ack syn fin, acceptedRun, bind_ok]
+      offset timestampOffset unmapped rst ack syn fin, acceptedRun, bind_ok]
     simp only [zero, ↓reduceIte]
     change (do let updated ← arrive.Conn.reset bR bM eR eM stamped
                let response ← arrive.reset_for seg

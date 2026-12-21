@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff.ConflictsAndChallenge
 
 open Aeneas Aeneas.Std Result
@@ -269,10 +270,24 @@ theorem may_hand_off_time_wait_eq {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
     arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-      ok (timeWaitSynScope c seg && timeWaitSynFresh c seg offers) := by
+      ok (!(match c.incarnation.ends.network with
+            | .V4 _ _ => false
+            | .V6 _ peer => decide (peer.val >>> 32 = 65535)) &&
+          (timeWaitSynScope c seg && timeWaitSynFresh c seg offers)) := by
   unfold arrive.Conn.may_hand_off_time_wait
-  rw [time_wait_syn_freshness_rfc, bind_ok]
-  cases timeWaitSynScope c seg <;> cases timeWaitSynFresh c seg offers <;> rfl
+  rw [TcpLayerMappedPeer.mapped_peer_eq, bind_ok]
+  unfold TcpLayerMappedPeer.mapped
+  cases c.incarnation.ends.network with
+  | V4 _ _ =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+    rw [time_wait_syn_freshness_rfc, bind_ok]
+    cases timeWaitSynScope c seg <;> cases timeWaitSynFresh c seg offers <;> rfl
+  | V6 _ peer =>
+    by_cases h : peer.val >>> 32 = 65535
+    · simp [h]
+    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+      rw [time_wait_syn_freshness_rfc, bind_ok]
+      cases timeWaitSynScope c seg <;> cases timeWaitSynFresh c seg offers <;> rfl
 
 /-- The native TIME-WAIT hand-off guard applies RFC 6191's timestamp and
 sequence ordering once the row is eligible to hand off and the segment is a
@@ -281,7 +296,10 @@ theorem may_hand_off_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
     arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
+      ok (!(match c.incarnation.ends.network with
+            | .V4 _ _ => false
+            | .V6 _ peer => decide (peer.val >>> 32 = 65535)) &&
+          ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
   decide (c.send_buffer.len = 0#usize) &&
@@ -302,7 +320,7 @@ theorem may_hand_off_time_wait_rfc {B E : Type}
                 !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
                   TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
                   (decide (tsval = c.incarnation.ts_recent) && seqGt)
-            else seqGt)) := by
+            else seqGt))) := by
   exact may_hand_off_time_wait_eq iR iM eR eM c seg offers
 
 private theorem hold_preserves_iss {B E : Type}
@@ -740,7 +758,10 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         (c.settings.challenge_limit.val ≤ effCount →
           c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount))) ∧
     (arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
+      ok (!(match c.incarnation.ends.network with
+            | .V4 _ _ => false
+            | .V6 _ peer => decide (peer.val >>> 32 = 65535)) &&
+          ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
   decide (c.send_buffer.len = 0#usize) &&
@@ -761,7 +782,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
                 !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
                   TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
                   (decide (tsval = c.incarnation.ts_recent) && seqGt)
-            else seqGt))) ∧
+            else seqGt)))) ∧
     (TcpProtoSpec.lt32
       (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
       (UInt32.ofNat row'.incarnation.send.iss.val) = true ∧

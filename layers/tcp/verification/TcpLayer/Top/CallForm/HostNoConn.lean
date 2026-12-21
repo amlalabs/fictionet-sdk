@@ -49,7 +49,7 @@ theorem names_nil_of_noConn {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
     have hrest := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
     cases e with
     | conn _ _ | cookie _ _ _ | cookieHeld _ _ => exact he.elim
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ =>
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | dropped _ _ _ =>
       exact hrest
 
 private theorem hostNoConnOk_take {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
@@ -129,6 +129,12 @@ private theorem evOk_of_names_nil {mmsS : TcpProtoSpec.IpVersion → Nat} {pre :
     simpa [TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostForm.held,
       TcpProtoSpec.HostForm.names] using hok
   | discarded _ _ _ _ _ => exact hok
+  | dropped _ _ cause =>
+    cases cause
+    rcases hok.2.2.2.2.2.2.2 with ⟨_, _, _, hw, _⟩ | ⟨_, _, _, _, hk⟩
+    · simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names] at hw
+    · obtain ⟨_, hk, _⟩ := hk
+      simp [TcpProtoSpec.HostForm.kept, TcpProtoSpec.HostForm.names] at hk
 
 private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))

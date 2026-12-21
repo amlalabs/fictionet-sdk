@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -104,6 +105,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
     {now : U64} {offset : U32}
     (off : ts_offset key ends = ok offset)
+    (unmapped : mapped_peer ends = ok false)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8)
     (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -117,7 +119,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
         ok (.None, { accepted with incarnation.send_cold.ts_offset := listenOffset accepted offset }) := by
   have nonzero := accept_syn_send_mss_ne_zero iR iM eR eM row accepted _ _ _ seg ends now run usable
   rw [(listen_spec iR iM eR eM row key decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted seg ends now).2.2.1 _ off noRst noAck syn noFin, run, bind_ok]
+    decoded.options.sack_permitted seg ends now).2.2.1 _ off unmapped noRst noAck syn noFin, run, bind_ok]
   simp only [nonzero, ↓reduceIte]
 
 variable {M Bf Rn Rw Ow : Type}
@@ -126,7 +128,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -296,6 +299,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff deviceMtu = ok (.None, row_ts) :=
     TcpLayerListenMtu.listen_with_mtu_initial_syn_of_accept _ _ _ _ hts_off
+      (TcpLayerMappedPeer.mapped_peer_of_source (by cases net <;> exact hen) unmapped)
       (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this)
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)
