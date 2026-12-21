@@ -29,7 +29,7 @@ pub struct Event {
 /// What a sender sent before its first acknowledgment: the initial-window
 /// rules' numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Flight {
+pub struct FirstWindow {
     /// Segments of new data.
     pub segments: u64,
     /// Octets of new data.
@@ -49,8 +49,8 @@ pub struct Violation {
     pub time_us: i64,
     /// What happened.
     pub detail: String,
-    /// For the initial-window rules: the sender's initial flight.
-    pub flight: Option<Flight>,
+    /// For the initial-window rules: what the sender sent first.
+    pub first_window: Option<FirstWindow>,
 }
 
 impl Violation {
@@ -62,7 +62,7 @@ impl Violation {
             sender,
             time_us,
             detail,
-            flight: None,
+            first_window: None,
         }
     }
 
@@ -533,16 +533,16 @@ fn scaled(both: bool, shift: Option<u8>, window: u16) -> u32 {
 
 impl Monitor {
     fn flag(&mut self, rule: &'static str, sender: Direction, time_us: i64, detail: String) {
-        self.flag_flight(rule, sender, time_us, detail, None);
+        self.flag_first_window(rule, sender, time_us, detail, None);
     }
 
-    fn flag_flight(
+    fn flag_first_window(
         &mut self,
         rule: &'static str,
         sender: Direction,
         time_us: i64,
         detail: String,
-        flight: Option<Flight>,
+        first_window: Option<FirstWindow>,
     ) {
         if self
             .violations
@@ -556,7 +556,7 @@ impl Monitor {
                 sender,
                 time_us,
                 detail,
-                flight,
+                first_window,
             });
         }
     }
@@ -954,7 +954,7 @@ impl Monitor {
             // SMSS, RFC 5681 3.1). Fan-out 2026-11-30, 13820285: 229, 42
             // and 1460 octets at SMSS 1460, a Packet Too Big of 1000, then
             // a fourth segment of 960.
-            let flight = Flight {
+            let first_window = FirstWindow {
                 segments: side.initial_flight.iter().filter(|f| !f.3).count() as u64,
                 octets: side.initial_flight.iter().map(|f| f.1).sum(),
                 syn_resends: side.syn_resends,
@@ -981,12 +981,12 @@ impl Monitor {
                 }
             }
             if let Some((at, count)) = over_segments {
-                found.push((who, key.1, at, flight, "initial-window-segments", format!(
+                found.push((who, key.1, at, first_window, "initial-window-segments", format!(
                     "{count} segments of new data sent before any was acknowledged, for an {smss}: over the {max_segments} RFC 5681 3.1 allows (\"MUST NOT be more than {max_segments} segments\")"
                 )));
             }
             if let Some((at, octets)) = over_octets {
-                found.push((who, key.1, at, flight, "initial-window", format!(
+                found.push((who, key.1, at, first_window, "initial-window", format!(
                     "{octets} octets of data sent before any was acknowledged, for an {smss}: over IW = {max_octets} (RFC 5681 3.1 MUST: 2, 3 or 4 SMSS by SMSS)"
                 )));
             }
@@ -1002,7 +1002,7 @@ impl Monitor {
                     .skip(1)
                     .find(|(_, _, dupacks, from_first)| *dupacks == 0 && !from_first)
             {
-                found.push((who, key.1, *at, flight, "initial-window-syn-lost", format!(
+                found.push((who, key.1, *at, first_window, "initial-window-syn-lost", format!(
                     "{} segments of new data sent before any was acknowledged, after this side retried its handshake (SYN resends: {}): over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
                     side.initial_flight.iter().filter(|f| !f.3).count(),
                     side.syn_resends
@@ -1013,7 +1013,7 @@ impl Monitor {
                 && over_octets.is_none()
                 && let Some((at, count, octets)) = over_peer
             {
-                found.push((who, key.1, at, flight, "initial-window-unknown-smss", format!(
+                found.push((who, key.1, at, first_window, "initial-window-unknown-smss", format!(
                     "{count} segments, {octets} octets sent before any was acknowledged: within RFC 5681 3.1 for some {smss}, over it if SMSS were the peer's MSS {hi} ({} segments, IW {}); the sender's SMSS is not known",
                     iw_segments(hi),
                     initial_window(hi)
@@ -1021,13 +1021,13 @@ impl Monitor {
             }
         }
         found.sort_by_key(|f| f.2);
-        for (who, port, at, flight, rule, detail) in found {
-            self.flag_flight(
+        for (who, port, at, first_window, rule, detail) in found {
+            self.flag_first_window(
                 rule,
                 who,
                 at,
                 format!("port {port}: {detail}"),
-                Some(flight),
+                Some(first_window),
             );
         }
     }

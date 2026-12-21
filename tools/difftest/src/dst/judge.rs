@@ -12,7 +12,7 @@ use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, To, Udp, UdpItem};
 use super::world::{Outcome, SubjectSide, stream_rule, udp_fragment_id, udp_port};
 use crate::app::Mode;
 use crate::link::Direction;
-use crate::monitor::Flight;
+use crate::monitor::FirstWindow;
 use crate::stack::{AckDelay, TcpSetting, TcpState};
 use crate::wire::{self, Packet, Tcp, Transport, flag};
 
@@ -52,8 +52,8 @@ pub struct Finding {
     pub item: String,
     /// What happened.
     pub detail: String,
-    /// For the initial-window rules: the sender's initial flight.
-    pub flight: Option<Flight>,
+    /// For the initial-window rules: what the sender sent first.
+    pub first_window: Option<FirstWindow>,
 }
 
 /// How a connection ended, as the differential compares it.
@@ -97,7 +97,7 @@ const fn finding(
         who,
         item,
         detail,
-        flight: None,
+        first_window: None,
     }
 }
 
@@ -2462,7 +2462,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
         }
         if v.must() {
             j.findings.push(Finding {
-                flight: v.flight,
+                first_window: v.first_window,
                 ..finding(
                     v.rule,
                     "monitor.rs (the rule's RFC is in its text)",

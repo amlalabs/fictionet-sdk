@@ -40,7 +40,7 @@ use std::time::Instant;
 use judge::{Class, Finding, Judged, Level, Who, judge};
 use plan::{DrawSettings, Net, Rng, Scenario, generate};
 
-use crate::monitor::Flight;
+use crate::monitor::FirstWindow;
 use crate::scenarios::{peer_host, subject_host};
 use crate::suite::{Kind, Turns};
 use crate::vm::{Vm, VmConfig};
@@ -256,7 +256,7 @@ fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world:
         who,
         item: "run".into(),
         detail: format!("{stack} panicked: {message}"),
-        flight: None,
+        first_window: None,
     });
     (world::Outcome::default(), judged)
 }
@@ -393,8 +393,8 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
             };
             if let Some((kind, stack)) = sender
                 && linux_initial_window(kind)
-                && f.flight
-                    .is_some_and(|flight| within_linux_window(f.rule, flight))
+                && f.first_window
+                    .is_some_and(|sent| within_linux_window(f.rule, sent))
             {
                 found.push(Classified {
                     stack,
@@ -520,8 +520,6 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
     found
 }
 
-/// Whether an initial-window finding's flight was at most 10 segments of
-/// at most 1460 octets (RFC 6928's IW).
 /// Whether the stack starts at Linux's initial window of 10 segments and
 /// keeps it after one SYN sent again: Linux, and gVisor (`InitialCwnd` 10 in
 /// tcp/snd.go, never cut after a SYN sent again).
@@ -534,15 +532,15 @@ const fn linux_initial_window(p: PeerKind) -> bool {
     }
 }
 
-/// Whether an initial flight that broke `rule` is one Linux sends: at most
+/// Whether a first window that broke `rule` is one Linux sends: at most
 /// 10 segments and 10 full-sized segments' octets (RFC 6928 2), and for the
 /// lost-SYN rule after exactly one SYN sent again (Linux cuts to one
 /// segment after more than one).
-const fn within_linux_window(rule: &str, flight: Flight) -> bool {
-    let window = flight.segments <= 10 && flight.octets <= 10 * 1460;
+const fn within_linux_window(rule: &str, sent: FirstWindow) -> bool {
+    let window = sent.segments <= 10 && sent.octets <= 10 * 1460;
     match rule.as_bytes() {
         b"initial-window" | b"initial-window-segments" => window,
-        b"initial-window-syn-lost" => window && flight.syn_resends == 1,
+        b"initial-window-syn-lost" => window && sent.syn_resends == 1,
         _ => false,
     }
 }

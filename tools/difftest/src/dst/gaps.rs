@@ -223,7 +223,7 @@ fn push(
             who: Who::Subject,
             item: format!("conn {i}"),
             detail,
-            flight: None,
+            first_window: None,
         });
     }
 }
