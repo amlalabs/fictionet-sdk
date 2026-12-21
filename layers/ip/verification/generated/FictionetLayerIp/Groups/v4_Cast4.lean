@@ -56,7 +56,8 @@ def v4.may_report4
     | fictionet_interface_packets.LinkCast.Multicast => ok false
     | fictionet_interface_packets.LinkCast.Broadcast => ok false
   let i ← source >>> 24#i32
-  ok ((b && b1) && (i != 0#u32))
+  let i1 ← source >>> 28#i32
+  ok (((b && b1) && (i != 0#u32)) && (i1 != 15#u32))
 
 /-- [fictionet_layer_ip::v4::classify4]:
     Source: 'layers/ip/src/v4.rs' -/

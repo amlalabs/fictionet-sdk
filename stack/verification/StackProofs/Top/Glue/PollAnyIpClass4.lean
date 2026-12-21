@@ -173,11 +173,12 @@ theorem addressed4_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       obtain ⟨_, run, same, _⟩ := ok_of_spec (U32.ShiftRight_IScalar_spec destination 24#i32 (by decide) (by decide))
       obtain rfl := Library.ok_inj (shiftC.symm.trans run); simpa [Nat.shiftRight_eq_div_pow] using same
     rw [shiftA, bind_ok, shiftB, bind_ok, shiftC, bind_ok]
-    have never : ((a >= 14#u32) || (b = 127#u32)) || (c = 127#u32) ↔
-        14 ≤ source.val / 268435456 ∨ source.val / 16777216 = 127 ∨ destination.val / 16777216 = 127 := by
+    have never : (((a = 14#u32) || (source = core.num.U32.MAX)) || (b = 127#u32)) || (c = 127#u32) ↔
+        (source.val / 268435456 = 14 ∨ source.val = 4294967295) ∨ source.val / 16777216 = 127 ∨
+          destination.val / 16777216 = 127 := by
       rw [← a_, ← b_, ← c_]
       simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc]
-      refine or_congr ⟨fun h => by scalar_tac, fun h => by scalar_tac⟩ (or_congr ?_ ?_) <;>
+      refine or_congr ?_ (or_congr ?_ (or_congr ?_ ?_)) <;>
         exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
     split at old
     · rename_i bad
@@ -202,8 +203,8 @@ theorem addressed4_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
             PrefixRejects4 host.config.loopback source e) ↔
           SrcBad4 view.addresses4 view.config.loopback source destination := by
         have fine_ := mt never.mpr fine
-        rw [not_or, not_or] at fine_
-        simp [SrcBad4, sameAddresses, reads.config, fine_.1, fine_.2.1, fine_.2.2]
+        simp only [not_or] at fine_
+        simp [SrcBad4, sameAddresses, reads.config, fine_.1.1, fine_.1.2, fine_.2.1, fine_.2.2]
       simp only [rest]
   rw [whole, meaning]
   by_cases bad : SrcBad4 view.addresses4 view.config.loopback source destination

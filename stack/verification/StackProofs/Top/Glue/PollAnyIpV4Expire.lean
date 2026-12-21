@@ -162,7 +162,7 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     (single : z.linkGroup = false) (kept : destination4 z.header = destination4 z.invoking)
     (sourceIs : source4 z.invoking = natBytes 4 srcU.val) (destinationIs : destination4 z.invoking = natBytes 4 dstU.val)
     (srcWord : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (dstWord : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (named_ : srcU.val / 2 ^ 24 ≠ 0)
+    (named_ : srcU.val / 2 ^ 24 ≠ 0) (notClassE : srcU.val / 2 ^ 28 ≠ 15)
     (noError : ¬ zeroNoErrorAbout4 z)
     (quoted : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (which : from_ = dstU ∨ IsLocal4 e4 from_)
@@ -181,13 +181,13 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
   have sourceOk : validSource4 (hostOf c e4 e6 g4 g6) (natBytes 4 srcU.val) = true := by
     have valid := Addressed4.valid_source addressed
     rw [sourceIs] at valid; exact valid
-  have sourceFacts : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
+  have sourceFacts : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
       srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val := by
     rw [validSource4_hostOf_iff] at sourceOk
     refine ⟨by omega, by omega, fun e => ?_, fun h => sourceOk (Or.inr (Or.inr h))⟩
     have value := congrArg UScalar.val e
     have top : core.num.U32.MAX.val = 4294967295 := by simp [core.num.U32.MAX, U32.rMax]
-    rw [top] at value; exact sourceOk (Or.inl (by omega))
+    rw [top] at value; exact sourceOk (Or.inl (Or.inr (by omega)))
   have heldSingle {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a := by
     obtain ⟨narrow, low, notZero, notLoop⟩ := local4_facts _ e4 e6 g4 g6 config1280 a held
     exact ⟨narrow, low, notZero, notLoop⟩
@@ -203,7 +203,7 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     · rw [(local4_hostOf_iff c e4 e6 g4 g6 from_).mpr held]; rfl
   have response := timeExceeded4_response (cfg := wide) (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) own (which.elim (fun same => same ▸ takenSingle) heldSingle)
-    takenSingle sourceFacts trusted first more single kept destinationIs srcWord dstWord named_
+    takenSingle sourceFacts trusted first more single kept destinationIs srcWord dstWord named_ notClassE
     (notError_of_not_zeroNoErrorAbout4 noError)
     quoted carries.1 whole (by rw [ttl]; have := inv.cfgOk.hop_limit_pos; omega) icmp from__ to_ payload
   have fits : Carries4Reply (min wide.mtu4 (q.paths.sendLimit wide (key4Datagram out))) out [f] := by

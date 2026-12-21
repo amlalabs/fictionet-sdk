@@ -369,11 +369,13 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
       obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+      obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ r => r.val = srcU.val / 2 ^ 28 ⦄ by
+        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       let isOurs : Bool := cast4IsOurs ac
-      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32)) := by
-        unfold v4.may_report4; cases ac <;> simp [isOurs, cast4IsOurs, hs24, bind_ok]
+      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) := by
+        unfold v4.may_report4; cases ac <;> simp [isOurs, cast4IsOurs, hs24, hs28, bind_ok]
       have hto_prefix : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff =
-          (if (isOurs && (s24 != 0#u32)) then
+          (if (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) then
              if sl.key.protocol = v4.ICMP then do
                let s6 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
                  quote { start := sl.head }
@@ -397,7 +399,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         refine step_bind4 hquote ?_; simp only [lift, bind_ok]
         change (do let addr_cast ← v4.Host.addressed4 (ipMem R MB) { s.host with now := eff } srcU dstU .Unicast; _) = _
         exact step_bind4 hac (step_bind4 hmay_eval rfl)
-      by_cases hmay : (isOurs && (s24 != 0#u32)) = false
+      by_cases hmay : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = false
       · have hto_sil : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff =
             ok { s.host with now := eff } := by rw [hto_prefix, hmay]; rfl
         by_cases hloc_dst : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = false
@@ -417,12 +419,24 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
                 (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true
             · exact Or.inr own
             · left; unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden; left
+              by_cases h15 : s28 = 15#u32
+              · have hs15 : srcU.val / 2 ^ 28 = 15 := by rw [← hs28v, h15]; rfl
+                by_cases hlim_s : srcU = core.num.U32.MAX
+                · right; right; right; right; right; right; right; right; right; right; left
+                  unfold v4IsLimitedBroadcast; rw [hsrc_bv]
+                  have hv := congrArg UScalar.val hlim_s
+                  simpa [core.num.U32.MAX, U32.rMax] using hv
+                · right; right; right; right; right; right; right; right; right; right; right; right
+                  unfold v4IsClassE; rw [hsrc_bv]
+                  exact ⟨hs15, fun hlim => hlim_s (UScalar.eq_of_val_eq (by
+                    unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
               by_cases h0 : s24 = 0#u32
               · have hs0 : srcU.val / 2 ^ 24 = 0 := by rw [← hs24v, h0]; rfl
                 right; right; right; right; right; right; right; left
                 unfold v4IsThisNetwork; rw [hsrc_bv]; simpa using hs0
               · have hne0 : (s24 != 0#u32) = true := bne_iff_ne.mpr h0
-                rw [hne0, Bool.and_true] at hmay
+                have hne15 : (s28 != 15#u32) = true := bne_iff_ne.mpr h15
+                simp only [hne0, hne15, Bool.and_true] at hmay
                 cases hac_c : ac with
                 | Ours => simp [isOurs, cast4IsOurs, hac_c] at hmay
                 | Acquiring =>
@@ -478,17 +492,20 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
                         · right; right; right; right; right; right; right; right; right; left
                           dsimp only; rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
                           by_contra hnb; apply hvs_n
-                          rintro (hge14 | h127 | hbc) <;> [omega; omega; exact hnb hbc]
+                          rintro ((hge14 | hmax) | h127 | hbc) <;> [omega; exact hlim_s (UScalar.eq_of_val_eq (by rw [hmax]; rfl)); omega; exact hnb hbc]
           exact mkSilent (.normal (.expireReasm4 eff.val k [])) hto_sil (mkNormalStep (StepExpireReasm4Facts.step {
             mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
             reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
             state_eq := by simp [q, qr', hheld_eq] })) ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · have hmay_t : (isOurs && (s24 != 0#u32)) = true := Bool.eq_true_of_not_eq_false hmay
+      · have hmay_t : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = true := Bool.eq_true_of_not_eq_false hmay
         have hac_ours : ac = .Ours := by cases ac <;> simp [isOurs, cast4IsOurs] at hmay_t ⊢
-        have hs24_nz : srcU.val / 2 ^ 24 ≠ 0 := by
+        have hnz2 : s24 ≠ 0#u32 ∧ s28 ≠ 15#u32 := by
           have hio : isOurs = true := by simp [isOurs, cast4IsOurs, hac_ours]
-          rw [hio] at hmay_t; simp only [Bool.true_and, bne_iff_ne] at hmay_t
-          intro e; apply hmay_t; exact UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl)
+          rw [hio] at hmay_t; simpa only [Bool.true_and, Bool.and_eq_true, bne_iff_ne] using hmay_t
+        have hs24_nz : srcU.val / 2 ^ 24 ≠ 0 := by
+          intro e; apply hnz2.1; exact UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl)
+        have hs28_n15 : srcU.val / 2 ^ 28 ≠ 15 := by
+          intro e; apply hnz2.2; exact UScalar.eq_of_val_eq (by rw [hs28v, e]; rfl)
         obtain ⟨haddr_z, hloc_d, _⟩ := hours.mp hac_ours
         have hloc_dst_t : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = true := by
           rw [hdst_hdr, hdst_inv_u, local4_hostOf_iff]; exact hloc_d
@@ -540,7 +557,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
               have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
               exact ⟨z, hz, hr_nab, hlen_lt, by rw [hHost]; exact hloc_dst_t,
                 expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv noStale hloc_f hloc_d haddr_z
-                  htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                  htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
                   hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o
                   hsrc_o hdst_o hx_o⟩
           exact ⟨h1, r1, owe, .configuredExpire4 eff.val k owe, {

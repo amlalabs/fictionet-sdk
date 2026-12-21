@@ -290,7 +290,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
           · rw [hRepProps.2.1]; unfold hostAddresses testCfg dirBcast4 peerIp4; decide +kernel
           · refine ⟨⟨icmp4ReplyBytes, hrepEnc⟩,
               ⟨hRepProps.2.2.2.2.2.2.2.2.1, hRepProps.2.2.2.2.2.2.2.1⟩,
-              by omega, ?_, ?_, ?_, ?_, ?_, ?_,
+              by omega, ?_, ?_, ?_, ?_, ?_,
               0#8, 1#16, 1#16, [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8],
               hReqIcmp, hRepProps.1, hRepProps.2.2.1, hRepIcmpEnc, ?_, ?_⟩
             · rw [hReqProps.1]; unfold v4IsThisNetwork peerIp4; decide +kernel
@@ -298,7 +298,6 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
             · rw [hRepProps.2.1]; unfold v4IsLoopback peerIp4; decide +kernel
             · rw [hRepProps.2.1]; unfold v4IsLimitedBroadcast peerIp4; decide +kernel
             · rw [hRepProps.2.1]; unfold v4IsMulticast peerIp4; decide +kernel
-            · rw [hRepProps.2.1]; unfold v4IsClassE v4IsLimitedBroadcast peerIp4; decide +kernel
             · dsimp only
               rw [hlim2, hRepProps.2.2.2.2.2.1]
               simp

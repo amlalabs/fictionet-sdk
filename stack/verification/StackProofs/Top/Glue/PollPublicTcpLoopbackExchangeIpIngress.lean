@@ -202,7 +202,8 @@ theorem tcp_loopback_v4_addressed4 (host : StackHost R0 MB0)
   apply thenOk hSr28
   apply thenOk hSr24
   apply thenOk hSr24
-  have hNotBad : ¬ ((decide ((12#u32 : U32) ≥ 14#u32) || decide ((192#u32 : U32) = 127#u32)) ||
+  have hNotBad : ¬ (((decide ((12#u32 : U32) = 14#u32) ||
+      decide (bareIpLoopbackCidr.address = core.num.U32.MAX)) || decide ((192#u32 : U32) = 127#u32)) ||
       decide ((192#u32 : U32) = 127#u32)) = true := by decide
   rw [ite_eq_right hNotBad]
   apply thenOk (a := fictionet_layer_ip.v4.Cast4.Not) (by
@@ -282,6 +283,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     apply thenOk (a := true) rfl
     apply thenOk (a := true) rfl
     apply thenOk hSr24
+    apply thenOk hSr28
     rfl
   have hSpecDest : fictionet_layer_ip.v4.specific (ipMem R0 MB0) st.ip.host true = ok .Destination := rfl
   let dg : fictionet_interface_datagrams.Datagram (Slice U8) :=

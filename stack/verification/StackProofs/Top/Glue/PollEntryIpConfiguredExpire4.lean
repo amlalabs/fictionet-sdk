@@ -282,11 +282,13 @@ theorem ipConfiguredSendInv_end_slot4
           hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
       obtain ⟨s24, hs24, _⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+      obtain ⟨s28, hs28, _⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ r => r.val = srcU.val / 2 ^ 28 ⦄ by
+        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       let isOurs : Bool := match ac with | .Ours => true | _ => false
-      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32)) := by
-        unfold v4.may_report4; cases ac <;> simp [isOurs, hs24, bind_ok]
+      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) := by
+        unfold v4.may_report4; cases ac <;> simp [isOurs, hs24, hs28, bind_ok]
       have hto_prefix : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff =
-          (if (isOurs && (s24 != 0#u32)) then
+          (if (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) then
              if sl.key.protocol = v4.ICMP then do
                let s6 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
                  quote { start := sl.head }
@@ -322,9 +324,9 @@ theorem ipConfiguredSendInv_end_slot4
           last6_eq := rfl, last6_until_eq := rfl, icmp_count := rfl
           icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
           owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
-      by_cases hmay : (isOurs && (s24 != 0#u32)) = false
+      by_cases hmay : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = false
       · exact mkSilent (by rw [hto_prefix, hmay]; rfl)
-      · have hmay_t : (isOurs && (s24 != 0#u32)) = true := Bool.eq_true_of_not_eq_false hmay
+      · have hmay_t : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = true := Bool.eq_true_of_not_eq_false hmay
         have hac_ours : ac = .Ours := by cases ac <;> simp [isOurs] at hmay_t ⊢
         have hloc_d : IsLocal4 e4 dstU := by
           rw [hac_ours] at hac_eq

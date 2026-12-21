@@ -71,7 +71,7 @@ theorem native_v4_refused_routed {times : IpTimes}
   have hb4 (x : U32) : cfg.broadcast4 (natBytes 4 x.val) = true ↔
       ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val := broadcast4_hostOf_iff c e4 e6 g4 g6 x
   have hV (x : U32) : validSource4 cfg (natBytes 4 x.val) = true ↔
-      ¬ (14 ≤ x.val / 268435456 ∨ x.val / 16777216 = 127 ∨
+      ¬ ((x.val / 268435456 = 14 ∨ x.val = 4294967295) ∨ x.val / 16777216 = 127 ∨
         ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val) := validSource4_hostOf_iff c e4 e6 g4 g6 x
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
@@ -107,12 +107,14 @@ theorem native_v4_refused_routed {times : IpTimes}
     obtain ⟨ac, hac, _, _, hours, _, _⟩ := class4_hostTaking4 hinv hinfo cast
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
-    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24) := by
-      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, bind_ok]
-    by_cases hmay : mayReport4Bool ac cast s24 = false
+    obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show h.source >>> 28#i32 ⦃ y => y.val = h.source.val / 2 ^ 28 ⦄ by
+      step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
+    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24 s28) := by
+      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, hs28, bind_ok]
+    by_cases hmay : mayReport4Bool ac cast s24 s28 = false
     · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay]; rfl) hinv rfl rfl
-    have hmay_t : mayReport4Bool ac cast s24 = true := Bool.eq_true_of_not_eq_false hmay
-    obtain ⟨hac_ours, hcast_nb, hs24_nz⟩ := mayReport4Bool_elim ac cast s24 hmay_t
+    have hmay_t : mayReport4Bool ac cast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
+    obtain ⟨hac_ours, hcast_nb, hs24_nz, hs28_n15⟩ := mayReport4Bool_elim ac cast s24 s28 hmay_t
     have hs_nz24 : h.source.val / 2 ^ 24 ≠ 0 := by rw [← hs24v]; exact fun e => hs24_nz (UScalar.eq_of_val_eq e)
     obtain ⟨haddr, hown, _⟩ := hours.mp hac_ours
     change Addressed4 cfg (wire p.val) (castOf cast) at haddr
@@ -259,9 +261,10 @@ theorem native_v4_refused_routed {times : IpTimes}
           · unfold v4IsThisNetwork at h0s; rw [hsrc_bv] at h0s; omega
           · unfold v4IsLoopback at h127s; rw [hsrc_bv] at h127s; exact hvs (Or.inr (Or.inl h127s))
           · rw [hsrc_bv, hb4] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
-          · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims; exact hvs (Or.inl (by omega))
-          · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (by omega))
-          · unfold v4IsClassE at hces; rw [hsrc_bv] at hces; exact hvs (Or.inl (by omega))
+          · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims; exact hvs (Or.inl (Or.inr (by omega)))
+          · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (Or.inl (by omega)))
+          · unfold v4IsClassE at hces; rw [hsrc_bv] at hces
+            exact hs28_n15 (UScalar.eq_of_val_eq (by rw [hs28v, hces.1]; rfl))
         have hsrc_o : out.header.src.toNat = h.destination.val := by
           rw [hsrc_bv, UScalar.bv_toNat]
         have hdst_o : out.header.dst.toNat = h.source.val := by

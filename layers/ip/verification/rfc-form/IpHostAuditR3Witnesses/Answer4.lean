@@ -417,7 +417,6 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
           by unfold v4IsLoopback peerIp4; decide +kernel,
           by unfold v4IsLimitedBroadcast peerIp4; decide +kernel,
           by unfold v4IsMulticast peerIp4; decide +kernel,
-          by unfold v4IsClassE v4IsLimitedBroadcast peerIp4; decide +kernel,
           0#8, 1#16, 1#16, List.replicate 572 0, List.replicate 548 0,
           hreqIcmpMean, rfl, rfl, hrepIcmpEnc, ?_, rfl⟩
         have hkEq : ∀ (d : Ipv4Datagram), d.header.src = addr4 hostIp4 →

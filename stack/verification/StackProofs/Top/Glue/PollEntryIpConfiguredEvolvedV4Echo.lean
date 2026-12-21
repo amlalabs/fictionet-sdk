@@ -48,7 +48,6 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
   dst_not_loopback : ¬ v4IsLoopback out.header.dst
   dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast out.header.dst
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
-  dst_not_class_e : ¬ v4IsClassE out.header.dst
 
 /-- `IcmpAccepted4` is invariant under static-route gateway override `hostConfigWithStatic`. -/
 theorem icmpAccepted4_hostConfigWithStatic (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
@@ -162,8 +161,7 @@ theorem v4_echo_evolved
     have hlimt : ¬ v4IsLimitedBroadcast tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inl e)))
     have hdirt : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast tgt.bv :=
       fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inl e))))
-    have hmct : ¬ v4IsMulticast tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e)))))
-    have hcet : ¬ v4IsClassE tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e)))))
+    have hmct : ¬ v4IsMulticast tgt.bv := fun e => hnf (Or.inr (Or.inr (Or.inr (Or.inr e))))
     have hown_src : MaySendOwnSourceFields (hostAddresses (hostOf c e4 e6 g4 g6)) out.header.src := {
       own := by rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 h.destination.val) = true
                 rw [local4_hostOf_iff]; exact hloc_d
@@ -184,8 +182,7 @@ theorem v4_echo_evolved
       dst_not_this_network := by rw [hdst_o]; exact h0t
       dst_not_loopback := by rw [hdst_o]; exact h127t
       dst_not_limited_broadcast := by rw [hdst_o]; exact hlimt
-      dst_not_multicast := by rw [hdst_o]; exact hmct
-      dst_not_class_e := by rw [hdst_o]; exact hcet }
+      dst_not_multicast := by rw [hdst_o]; exact hmct }
   obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ r => r.val = h.source.val / 2 ^ 24 ⦄ by
     step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
   by_cases hs0 : s24 = 0#u32
@@ -323,7 +320,7 @@ theorem v4_echo_evolved
             req_src_not_this_network := hnsrc0
             dst_not_this_network := hms_w.dst_not_this_network, dst_not_loopback := hms_w.dst_not_loopback
             dst_not_limited_broadcast := hms_w.dst_not_limited_broadcast, dst_not_multicast := hms_w.dst_not_multicast
-            dst_not_class_e := hms_w.dst_not_class_e, c := 0, id := req.identifier.bv, sq := req.sequence.bv
+            c := 0, id := req.identifier.bv, sq := req.sequence.bv
             data := (payload4 w).drop 8, data' := wire data1.val, request := by rw [hdm_pay]; exact hmean_echo
             src_specific := by rw [hreply.header_src, hspec_bv], protocol_icmp := hreply.header_protocol
             payload_encodes := hreply.icmp, data_fits := ?_, return_route := hrrr_src out hreply.header_dst }
@@ -379,7 +376,7 @@ theorem v4_echo_evolved
           req_src_not_this_network := hnsrc0
           dst_not_this_network := hms_o.dst_not_this_network, dst_not_loopback := hms_o.dst_not_loopback
           dst_not_limited_broadcast := hms_o.dst_not_limited_broadcast, dst_not_multicast := hms_o.dst_not_multicast
-          dst_not_class_e := hms_o.dst_not_class_e, c := 0, id := req.identifier.bv, sq := req.sequence.bv
+          c := 0, id := req.identifier.bv, sq := req.sequence.bv
           data := (payload4 w).drop 8, data' := wire data1.val, request := by rw [hdm_pay]; exact hmean_echo
           src_specific := by rw [hsrc_bv, hspec_bv], protocol_icmp := hq.protocol
           payload_encodes := hq.encodes, data_fits := ?_, return_route := hrrr_src out hdst_bv }

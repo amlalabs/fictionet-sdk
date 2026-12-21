@@ -82,17 +82,19 @@ theorem datagram4_header_eq (w : List UInt8) (hw : WellFormed4 w) :
     total_len := htl, protocol := hpr, fragment_offset := hfo, src := hsrc, dst := hdst,
     source_bytes := hsrc4, destination_bytes := hdst4 }
 
-def mayReport4Bool (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u : U32) : Bool :=
+def mayReport4Bool (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u v : U32) : Bool :=
   (match a with | .Ours => true | _ => false) &&
   (match l with | .Unicast => true | _ => false) &&
-  (u != 0#u32)
+  (u != 0#u32) && (v != 15#u32)
 
-theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u : U32)
-    (h : mayReport4Bool a l u = true) : a = .Ours ∧ l ≠ .Broadcast ∧ u ≠ 0#u32 := by
+theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u v : U32)
+    (h : mayReport4Bool a l u v = true) :
+    a = .Ours ∧ l ≠ .Broadcast ∧ u ≠ 0#u32 ∧ v ≠ 15#u32 := by
   unfold mayReport4Bool at h
   cases a <;> cases l <;>
-    simp only [Bool.false_and, Bool.true_and, Bool.and_false, Bool.and_true, bne_iff_ne] at h
-  all_goals first | cases h | exact ⟨rfl, (fun e => by cases e), h⟩
+    simp only [Bool.false_and, Bool.true_and, Bool.and_false, Bool.and_true, Bool.and_eq_true,
+      bne_iff_ne] at h
+  all_goals first | exact ⟨rfl, (fun e => by cases e), h.1, h.2⟩ | cases h
 
 /-! ## `v4.held` and `v4.timed_out` specs (for IPv4 reassembly and `Ip.expire`) -/
 

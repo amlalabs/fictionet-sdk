@@ -54,7 +54,8 @@ def v4.reply_target_forbidden
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (target >>> 24#i32)
   let i1 ← _root_.Counted.lift (target >>> 28#i32)
-  if ((i = 0#u32) || (i = 127#u32)) || (i1 >= 14#u32)
+  if (((i = 0#u32) || (i = 127#u32)) || (i1 = 14#u32)) || (target =
+    core.num.U32.MAX)
   then _root_.Counted.C.pure true
   else
     let addresses ←

@@ -663,9 +663,10 @@ RFC 1122 3.2.1.3:
 /-- RFC 1122 3.2.1.3: broadcast addresses "MUST NOT be used as a source
 address", loopback addresses "MUST NOT appear outside a host", and a source
 is never multicast. `{0, 0}` stays valid: it is the source used while a host
-learns its address. -/
+learns its address. A Class E source is taken, as Linux takes it
+(`ip_route_input_slow`); no ICMP error goes to it (`singleHost4`). -/
 def validSource4 (cfg : HostConfig) (a : List UInt8) : Bool :=
-  !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a && !classE4 a
+  !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a
 
 /-- Source validation for an interface that rejects its own assigned IPv4 sources. -/
 def validSource4InProfile (cfg : HostConfig) (a : List UInt8) (rejectOwnSource : Bool) : Bool :=

@@ -39,8 +39,7 @@ theorem neverDeliver4_breaks : ¬ Ipv4HostDelivery host4 true false echoRequest4
   · have src : echoRequest4.header.src = 0xC0000201 := by
       unfold echoRequest4 meaningOf; decide +kernel
     rw [src]
-    simp only [Ipv4SourceInvalid, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback, v4IsClassE,
-      host4]
+    simp only [Ipv4SourceInvalid, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback, host4]
     decide
   · rintro ⟨o, mem, -⟩
     have : echoRequest4.header.options = [] := by unfold echoRequest4 meaningOf; decide +kernel
@@ -97,7 +96,7 @@ theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
   · unfold Ipv4HostMaySend
     simp only [rsrc, rdst, rttl, host4, v4IsThisNetwork, v4IsLimitedBroadcast, v4IsMulticast, v4IsLoopback]
     decide +kernel
-  refine ⟨⟨_, echoReply_encodes⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, [0x68, 0x69], [0x68, 0x69],
+  refine ⟨⟨_, echoReply_encodes⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, [0x68, 0x69], [0x68, 0x69],
     echoRequest_payload, ?_, ?_, echoReply_payload ▸ echoReplyMessage_encodes, rfl, ?_⟩
   · unfold Ipv4Whole echoReply4; decide +kernel
   · unfold echoReply4; decide +kernel
@@ -106,7 +105,6 @@ theorem echo_reply_allowed (onArrivalNetwork : BitVec 32 → Prop)
   · unfold v4IsLoopback echoReply4; decide +kernel
   · unfold v4IsLimitedBroadcast echoReply4; decide +kernel
   · unfold v4IsMulticast echoReply4; decide +kernel
-  · unfold v4IsClassE v4IsLimitedBroadcast echoReply4; decide +kernel
   · unfold echoReply4 specific4; decide +kernel
   · unfold echoReply4; decide +kernel
   · have opts : echoRequest4.header.options = [] := by unfold echoRequest4 meaningOf; decide +kernel
@@ -138,8 +136,7 @@ theorem echo_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
       unfold v4ReplyTarget echoRequest4 meaningOf; decide +kernel
     rw [tgt] at forb
     unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast
-      v4IsMulticast v4IsClassE host4 at forb
-    simp only [v4IsLimitedBroadcast] at forb
+      v4IsMulticast host4 at forb
     revert forb; decide +kernel
 
 /-- RFC 4443 4.1: "Every node MUST implement an ICMPv6 Echo responder

@@ -383,7 +383,8 @@ def v4.Host.addressed4
   let i ← _root_.Counted.lift (source >>> 28#i32)
   let i1 ← _root_.Counted.lift (source >>> 24#i32)
   let i2 ← _root_.Counted.lift (destination >>> 24#i32)
-  if ((i >= 14#u32) || (i1 = 127#u32)) || (i2 = 127#u32)
+  if (((i = 14#u32) || (source = core.num.U32.MAX)) || (i1 = 127#u32)) || (i2 =
+    127#u32)
   then _root_.Counted.C.pure v4.Cast4.Not
   else
     let cast ←

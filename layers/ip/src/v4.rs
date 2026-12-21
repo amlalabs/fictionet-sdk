@@ -143,14 +143,19 @@ impl<M: Memory> Host<M> {
     /// the all-hosts group (RFC 1122 sections 3.2.1.3 and 3.3.6, RFC 1112);
     /// never a loopback address, which "MUST NOT appear outside a host"
     /// (section 3.2.1.3 (g)). A valid source: not the limited broadcast, a
-    /// directed broadcast of one of the host's prefixes, a multicast group,
-    /// a loopback address or class E. One of the host's addresses is
-    /// allowed as a source on a loopback link. {0, 0} stays valid for
-    /// a host learning its address.
+    /// directed broadcast of one of the host's prefixes, a multicast group
+    /// or a loopback address. Class E, which the RFC reserves "for
+    /// experimental use", is taken, as Linux's `ip_route_input_slow` takes
+    /// it. One of the host's addresses is allowed as a source on a loopback
+    /// link. {0, 0} stays valid for a host learning its address.
     #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
-        if (source >> 28 >= 14) | (source >> 24 == 127) | (destination >> 24 == 127) {
+        if (source >> 28 == 14)
+            | (source == u32::MAX)
+            | (source >> 24 == 127)
+            | (destination >> 24 == 127)
+        {
             return Cast4::Not;
         }
         let mut cast = if (destination == u32::MAX) | (destination == 0) {
@@ -202,7 +207,10 @@ impl<M: Memory> Host<M> {
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
-    matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Unicast) & (source >> 24 != 0)
+    matches!(cast, Cast4::Ours)
+        & matches!(link, LinkCast::Unicast)
+        & (source >> 24 != 0)
+        & (source >> 28 != 15)
 }
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
@@ -308,7 +316,8 @@ impl<M: Memory> Host<M> {
             | (h.protocol != UDP)
             | is_fragment(h)
             | !is_unicast4(h.destination)
-            | (h.source >> 28 >= 14)
+            | (h.source >> 28 == 14)
+            | (h.source == u32::MAX)
             | (h.source >> 24 == 127)
         {
             return false;
@@ -431,9 +440,10 @@ fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
 
 /// Whether `target` is forbidden as the destination of an IPv4 Echo Reply
 /// (RFC 1122 section 3.2.1.3): `0/8`, `127/8`, `255.255.255.255`, multicast,
-/// Class E, or a directed broadcast of this host.
+/// or a directed broadcast of this host. A Class E source is answered, as
+/// Linux answers one.
 fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
-    if (target >> 24 == 0) | (target >> 24 == 127) | (target >> 28 >= 14) {
+    if (target >> 24 == 0) | (target >> 24 == 127) | (target >> 28 == 14) | (target == u32::MAX) {
         return true;
     }
     let addresses = host.v4.as_ref();

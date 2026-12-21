@@ -115,11 +115,7 @@ theorem bare_ip_loopback_classify_ipv4 {R MB : Usize} (h : StackHost R MB)
     simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice]
     have first : h.v4.val[(0#usize : Usize).val]? = some bareIpLoopbackCidr := head
     rw [first]
-  have top : addr >>> 28#i32 = ok 12#u32 := by
-    obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
-      (U32.ShiftRight_IScalar_spec addr 28#i32 (by decide) (by decide))
-    have eq : v = 12#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
-    rwa [eq] at run
+  have top : addr >>> 28#i32 = ok 12#u32 := bare_ip_loopback_addr4_top_nibble
   have first := bare_ip_loopback_addr4_first_byte
   have allowed : v4.source_allowed_by_prefix4 bareIpLoopbackCidr addr true = ok true := by
     have broadcast : v4.broadcast_of bareIpLoopbackCidr = ok none := by
@@ -176,7 +172,7 @@ theorem bare_ip_loopback_ipv4_transport_arrive {R MB : Usize} (ip : StackEffect.
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
   have datagram : v4.datagram (ipMem R MB) ip.host h .Ours .Unicast frame = ok d := by
     simp [v4.datagram, hs, hd, header, size, v4.specific, v4.may_report4,
-      bare_ip_loopback_addr4_first_byte, lift, d, startCast]
+      bare_ip_loopback_addr4_first_byte, bare_ip_loopback_addr4_top_nibble, lift, d, startCast]
   refine ⟨d, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   simp [v4.arrive, parse, hs, hd, classified, whole, v4.deliver, pr,
     transport, size, packet_prefix_all, datagram]

@@ -189,7 +189,8 @@ theorem borrow_v4_addressed4_loopback {R MB : Usize} (host : StackHost R MB)
   apply thenOk hSr28
   apply thenOk hSr24
   apply thenOk hSr24
-  have hNotBad : ¬ ((decide ((12#u32 : U32) ≥ 14#u32) || decide ((192#u32 : U32) = 127#u32)) ||
+  have hNotBad : ¬ (((decide ((12#u32 : U32) = 14#u32) ||
+      decide (bareIpLoopbackCidr.address = core.num.U32.MAX)) || decide ((192#u32 : U32) = 127#u32)) ||
       decide ((192#u32 : U32) = 127#u32)) = true := by decide
   rw [ite_eq_right hNotBad]
   apply thenOk (a := fictionet_layer_ip.v4.Cast4.Not) (by
@@ -293,6 +294,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
       apply thenOk (a := true) rfl
       apply thenOk (a := true) rfl
       apply thenOk hSr24
+      apply thenOk bare_ip_loopback_addr4_top_nibble
       exact congrArg ok (by decide))
     rfl
   have hDeliver : fictionet_layer_ip.v4.deliver (ipMem R MB) ip.host (Machines.callNow now) h

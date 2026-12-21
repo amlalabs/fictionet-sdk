@@ -692,7 +692,7 @@ def PrefixRejects4 (loopback : Bool) (source : U32) (entry : Cidr4) : Prop :=
 
 /-- The source is bad for IPv4 arrival against `e4`. -/
 def SrcBad4 (e4 : List Cidr4) (loopback : Bool) (s d : U32) : Prop :=
-  14 ≤ s.val / 268435456 ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
+  (s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
     ∃ e ∈ e4, PrefixRejects4 loopback s e
 
 /-- The destination is one of `e4`'s addresses. -/

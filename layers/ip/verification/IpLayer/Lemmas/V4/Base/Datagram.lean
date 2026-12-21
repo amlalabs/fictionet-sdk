@@ -141,7 +141,7 @@ theorem acquired_spec
         List.any_eq_true, List.mem_map, beq_iff_eq]
       exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩
     obtain ⟨dg, dgRun, dgPkt, dgRead⟩ := datagram_acquiring_readback mem host cfg h link pkt w
-      interfaces hw pktWire headerLen totalLen src dst header.tos_eq gate.unicast gate.src_unicast
+      interfaces hw pktWire headerLen totalLen src dst header.tos_eq gate.unicast gate.src_not_multicast gate.src_not_limited
       gate.dst_unicast (by simp [dstB, notZero]) srcB
     have upper : cfg.upper4 17 = true := rfl
     let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
@@ -329,6 +329,8 @@ theorem datagram_spec
     unfold v4.may_report4
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ r => r.val = h.source.val / 2 ^ 24 ⦄ by
       step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+    obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show h.source >>> 28#i32 ⦃ r => r.val = h.source.val / 2 ^ 28 ⦄ by
+      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
     have hsrc_nb : source4 w = natBytes 4 h.source.val := by
       have h4 : (source4 w).length = 4 := by simp [source4, slice]; omega
       rw [← natBytes_addr4 (source4 w) h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
@@ -337,25 +339,42 @@ theorem datagram_spec
         simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
         simp [List.getElem?_take, List.getElem?_drop]
       rw [hbe, Nat.mod_eq_of_lt (u32_lt h.source)]
-    have hsh : singleHost4 (hostOf c e4 e6 g4 g6) (source4 w) = (s24 != 0#u32) := by
+    have hsh : singleHost4 (hostOf c e4 e6 g4 g6) (source4 w) =
+        ((s24 != 0#u32) && (s28 != 15#u32)) := by
       have hvs := validSource4_fields haddr.valid_source
       unfold singleHost4
       simp only [hvs.not_limited, hvs.not_broadcast, hvs.not_multicast, hvs.not_loopback,
-        hvs.not_class_e, Bool.not_false, Bool.and_true]
+        Bool.not_false, Bool.and_true]
       rw [hsrc_nb]
       have hb0 : byteAt (natBytes 4 h.source.val) 0 = h.source.val / 2 ^ 24 := by
         have := u32_lt h.source; simp [natBytes, byteAt]; omega
-      rw [hb0, ← hs24v]
-      by_cases hz : s24 = 0#u32
-      · subst hz; decide
-      · have hnz : s24.val ≠ 0 := fun h0 => hz (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-        have h1 : (s24.val != 0) = true := bne_iff_ne.mpr hnz
-        have h2 : (s24 != 0#u32) = true := bne_iff_ne.mpr hz
-        rw [h1, h2]
+      have hE : classE4 (natBytes 4 h.source.val) = (s28 == 15#u32) := by
+        have hlt := u32_lt h.source
+        apply Bool.eq_iff_iff.mpr
+        rw [classE4_natBytes, beq_iff_eq]
+        constructor
+        · intro h15
+          apply UScalar.eq_of_val_eq
+          rw [hs28v]
+          change _ = 15
+          omega
+        · intro e
+          have v := congrArg UScalar.val e
+          rw [hs28v] at v
+          change _ = 15 at v
+          omega
+      have e1 : (byteAt (natBytes 4 h.source.val) 0 != 0) = (s24 != 0#u32) := by
+        rw [hb0, ← hs24v]
+        by_cases hz : s24 = 0#u32
+        · subst hz; decide
+        · have hnz : s24.val ≠ 0 := fun h0 => hz (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+          rw [bne_iff_ne.mpr hnz, bne_iff_ne.mpr hz]
+      rw [e1, hE]
+      rfl
     have hmay_eq : mayReport4 (hostOf c e4 e6 g4 g6) w (castOf link) =
         (!(broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 h.destination.val)) &&
          !(multicast4 (natBytes 4 h.destination.val)) &&
-         (castOf link == .unicast) && (s24 != 0#u32)) := by
+         (castOf link == .unicast) && (s24 != 0#u32) && (s28 != 15#u32)) := by
       unfold mayReport4
       rw [hsh, hdst_nb, show (v4Protocol w == 1) = false by simpa using hp1,
         show (v4FragmentOffset w == 0) = true by simpa using hwh.2]
@@ -371,19 +390,20 @@ theorem datagram_spec
       have hmf : multicast4 (natBytes 4 h.destination.val) = false :=
         Bool.eq_false_iff.mpr (by rw [ne_eq, multicast4_natBytes]; omega)
       cases link with
-      | Unicast => exact ⟨s24 != 0#u32, by simp [hs24], by rw [hmay_eq, hbf, hmf]; rfl⟩
-      | Multicast => exact ⟨false, by simp [hs24], by rw [hmay_eq, hbf, hmf]; rfl⟩
+      | Unicast =>
+        exact ⟨(s24 != 0#u32) && (s28 != 15#u32), by simp [hs24, hs28], by rw [hmay_eq, hbf, hmf]; rfl⟩
+      | Multicast => exact ⟨false, by simp [hs24, hs28], by rw [hmay_eq, hbf, hmf]; rfl⟩
       | Broadcast => exact absurd rfl hnl
     | Broadcast =>
       obtain ⟨_, hbi, _⟩ := hbc.mp rfl
       have hbt : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 h.destination.val) = true :=
         (broadcastTo4_hostOf_iff c e4 e6 g4 g6 h.destination).mpr hbi
-      cases link <;> exact ⟨false, by simp [hs24], by simp [hmay_eq, hbt]⟩
+      cases link <;> exact ⟨false, by simp [hs24, hs28], by simp [hmay_eq, hbt]⟩
     | Multicast =>
       have hmt : multicast4 (natBytes 4 h.destination.val) = true := by
         rw [multicast4_natBytes]
         exact multicast_prefix rfl
-      cases link <;> exact ⟨false, by simp [hs24], by simp [hmay_eq, hmt]⟩
+      cases link <;> exact ⟨false, by simp [hs24, hs28], by simp [hmay_eq, hmt]⟩
   obtain ⟨sp, hsp, hspec_ok⟩ : ∃ sp, v4.specific mem host (match cast with | .Ours => true | _ => false) = ok sp ∧
       SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) (specOf (destination4 w) sp) := by
     have hdst_nb : destination4 w = natBytes 4 h.destination.val := by
@@ -588,17 +608,17 @@ theorem datagram_spec
           have m := (multicast4_natBytes h.source).mpr e
           rw [← hsrc_nb, hvs.not_multicast] at m
           cases m
-        have notE : ¬ 15 ≤ h.source.val / 268435456 := fun e => by
-          have m := (classE4_natBytes h.source).mpr e
-          rw [← hsrc_nb, hvs.not_class_e] at m
+        have notLimited : h.source.val ≠ 2 ^ 32 - 1 := fun e => by
+          have m := (limited4_natBytes h.source).mpr e
+          rw [← hsrc_nb, hvs.not_limited] at m
           cases m
-        have below : h.source.val / 2 ^ 28 < 14 := by
+        have notMulticast : h.source.val / 2 ^ 28 ≠ 14 := by
           rw [show (2 : Nat) ^ 28 = 268435456 by norm_num]
-          omega
+          exact notGroup
         have notAcquiring := IpLayerWireFacts.specific4_not_acquiring mem host _ sp hsp
         refine ⟨IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos, classified,
           ?_, fun acquiring => absurd acquiring notAcquiring⟩
-        rw [IpLayerWireFacts.source_class4_below h.source h.destination below]
+        rw [IpLayerWireFacts.source_class4_unicast h.source h.destination notLimited notMulticast]
         rfl }
 
 

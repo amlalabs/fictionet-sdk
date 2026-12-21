@@ -118,7 +118,7 @@ theorem timestampReply_for :
   have opts : timestampReply.header.options = [] := by unfold timestampReply sentAs; decide +kernel
   refine ⟨⟨timestampReplyBytes, sentAs_encodes (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel) opts⟩, ?_, by unfold timestampReply sentAs; decide +kernel,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, 100, 0, 0, by unfold timestampRequest meaningOf; decide +kernel,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, 0, 1, 1, 100, 0, 0, by unfold timestampRequest meaningOf; decide +kernel,
     0x3E8, 0x3E9, by unfold TimestampValue; decide, by unfold TimestampValue; decide, by unfold timestampReply sentAs specific4; decide +kernel,
     ?_, by unfold timestampReply sentAs; decide +kernel, ?_⟩
   · unfold Ipv4Whole timestampReply sentAs; decide +kernel
@@ -127,7 +127,6 @@ theorem timestampReply_for :
   · unfold v4IsLoopback timestampReply sentAs; decide +kernel
   · unfold v4IsLimitedBroadcast timestampReply sentAs; decide +kernel
   · unfold v4IsMulticast timestampReply sentAs; decide +kernel
-  · unfold v4IsClassE v4IsLimitedBroadcast timestampReply sentAs; decide +kernel
   · intro ms h; cases h; unfold StandardTimestamp; decide
   · intro ms h; cases h; unfold StandardTimestamp; decide
   · unfold ReturnRouteRule
@@ -187,8 +186,7 @@ theorem timestamp_discard_not_allowed (onArrivalNetwork : BitVec 32 → Prop)
       unfold v4ReplyTarget timestampRequest meaningOf; decide +kernel
     rw [tgt] at forb
     unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast
-      v4IsMulticast v4IsClassE host4 at forb
-    simp only [v4IsLimitedBroadcast] at forb
+      v4IsMulticast host4 at forb
     revert forb; decide +kernel
 
 theorem reply6_walk (cfg : Ipv6Config) :

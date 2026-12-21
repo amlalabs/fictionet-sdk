@@ -76,16 +76,14 @@ RFC 1812 4.2.2.11:
 /-- Source addresses a host must discard: "A host MUST silently discard an
 incoming datagram containing an IP source address that is invalid by the rules
 of this section": limited broadcast (c), directed broadcast (d)-(f), loopback from
-outside the host (g: "MUST NOT appear outside a host"), multicast ("not a
-broadcast or multicast address"), and Class E. A source "MUST be one of its
-own IP addresses" (3.2.1.3) and Class E addresses are "reserved", so no host
-has one; RFC 1122 3.2.2 names "a Class E address" among the sources that do "not define
-a single host" (RFC 1122 3.2.2); and RFC 1812 5.3.7 states the rule outright: "An IP source
-address is invalid if it is a special IP address ... or is not a unicast
-address." -/
+outside the host (g: "MUST NOT appear outside a host"), and multicast ("not a
+broadcast or multicast address"). A Class E source is taken, as Linux takes
+it (`ip_route_input_slow`): RFC 1122 3.2.1.3 lists no rule for it, and RFC
+1122 3.2.2 only forbids an ICMP error to it, since it does "not define a
+single host" (`Icmp4ErrorForbidden`). -/
 def Ipv4SourceInvalid (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (src : BitVec 32) : Prop :=
   v4IsLimitedBroadcast src ∨ cfg.directedBroadcast src ∨ v4IsMulticast src ∨
-  (arrivedFromNetwork ∧ v4IsLoopback src) ∨ v4IsClassE src ∨
+  (arrivedFromNetwork ∧ v4IsLoopback src) ∨
   (arrivedFromNetwork ∧ cfg.rejectOwnSource = true ∧ cfg.ownAddress src)
 
 /- RFC text (verbatim):
@@ -2074,10 +2072,12 @@ def v4ReplyTarget (req : Ipv4Datagram) : BitVec 32 :=
   | _ => req.header.src
 
 /-- A reply target that RFC 1122 3.2.1.3 forbids sending an IPv4 reply to:
-this-network (`0/8`), loopback (`127/8`), broadcast, multicast, or Class E. -/
+this-network (`0/8`), loopback (`127/8`), broadcast, or multicast. A Class E
+source is answered, as Linux answers one (`icmp_echo`; its route is taken by
+`ip_route_input_slow`). -/
 def v4ReplyTargetForbidden (host : Ipv4HostConfig) (dst : BitVec 32) : Prop :=
   v4IsThisNetwork dst ∨ v4IsLoopback dst ∨ v4IsLimitedBroadcast dst ∨
-  host.directedBroadcast dst ∨ v4IsMulticast dst ∨ v4IsClassE dst
+  host.directedBroadcast dst ∨ v4IsMulticast dst
 
 /-- The Echo Reply to an Echo: "the source and destination addresses are simply
 reversed, the type code changed to 0, and the checksum recomputed"; "The data
@@ -2099,7 +2099,7 @@ def EchoReplyFor (specific : BitVec 32) (emtuS : Option Nat) (req : Ipv4Datagram
   out.header.ttl.toNat > 0 ∧
   ¬ v4IsThisNetwork req.header.src ∧ ¬ v4IsThisNetwork out.header.dst ∧
   ¬ v4IsLoopback out.header.dst ∧ ¬ v4IsLimitedBroadcast out.header.dst ∧
-  ¬ v4IsMulticast out.header.dst ∧ ¬ v4IsClassE out.header.dst ∧
+  ¬ v4IsMulticast out.header.dst ∧
   ∃ c id sq data data', icmp4Meaning req.payload = some (.echo c id sq data) ∧
     out.header.src = specific ∧ out.header.protocol.toNat = 1 ∧
     Icmp4Encodes (.echoReply 0 id sq data') out.payload ∧
@@ -2143,7 +2143,7 @@ def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option 
   out.header.ttl.toNat > 0 ∧
   ¬ v4IsThisNetwork req.header.src ∧ ¬ v4IsThisNetwork out.header.dst ∧
   ¬ v4IsLoopback out.header.dst ∧ ¬ v4IsLimitedBroadcast out.header.dst ∧
-  ¬ v4IsMulticast out.header.dst ∧ ¬ v4IsClassE out.header.dst ∧
+  ¬ v4IsMulticast out.header.dst ∧
   StandardTime receivedClock receivedAt ∧ StandardTime transmittedClock transmittedAt ∧
   ∃ c id sq o r t, icmp4Meaning req.payload = some (.timestamp c id sq o r t) ∧
     ∃ r' t', TimestampValue receivedAt r' ∧ TimestampValue transmittedAt t' ∧

@@ -97,45 +97,39 @@ theorem reply_target_forbidden_spec
     show _ ↔ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 target.val) = true
     rw [broadcast4_hostOf_iff, List.any_eq_true]
     simp only [decide_eq_true_eq]
-  by_cases hhi : (((i24 = 0#u32) || (i24 = 127#u32)) || (i28 >= 14#u32)) = true
+  by_cases hhi : ((((i24 = 0#u32) || (i24 = 127#u32)) || (i28 = 14#u32)) ||
+      (target = core.num.U32.MAX)) = true
   · simp only [hhi, ↓reduceIte, WP.spec_ok, true_iff]
-    unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast v4IsMulticast v4IsClassE
+    unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast v4IsMulticast
     simp only [UScalar.bv_toNat]
     simp only [Bool.or_eq_true, decide_eq_true_eq] at hhi
-    rcases hhi with (h0 | h127) | h14
+    rcases hhi with ((h0 | h127) | h14) | hmax
     · left; have : i24.val = 0 := by rw [h0]; rfl
       omega
     · right; left; have : i24.val = 127 := by rw [h127]; rfl
       omega
-    · have : 14 ≤ i28.val := by scalar_tac
-      by_cases hm : target.val / 2 ^ 28 = 14
-      · right; right; right; right; left; omega
-      · by_cases hlim : target.val = 4294967295
-        · right; right; left; exact hlim
-        · right; right; right; right; right
-          have : target.val / 2 ^ 28 < 16 := by omega
-          exact ⟨by omega, hlim⟩
+    · right; right; right; right; have : i28.val = 14 := by rw [h14]; rfl
+      omega
+    · right; right; left; rw [hmax]; rfl
   · simp only [hhi, Bool.false_eq_true, ↓reduceIte, hs4, bind_ok]
     simp only [Bool.or_eq_true, not_or, decide_eq_true_eq] at hhi
-    have hne0 : target.val / 2 ^ 24 ≠ 0 := fun h => hhi.1.1 (UScalar.eq_of_val_eq (by rw [h24, h]; rfl))
-    have hne127 : target.val / 2 ^ 24 ≠ 127 := fun h => hhi.1.2 (UScalar.eq_of_val_eq (by rw [h24, h]; rfl))
-    have hlt14 : target.val / 2 ^ 28 < 14 := by
-      have : ¬ 14 ≤ i28.val := fun h => hhi.2 (by scalar_tac)
-      omega
+    have hne0 : target.val / 2 ^ 24 ≠ 0 := fun h => hhi.1.1.1 (UScalar.eq_of_val_eq (by rw [h24, h]; rfl))
+    have hne127 : target.val / 2 ^ 24 ≠ 127 := fun h => hhi.1.1.2 (UScalar.eq_of_val_eq (by rw [h24, h]; rfl))
+    have hne14 : target.val / 2 ^ 28 ≠ 14 := fun h => hhi.1.2 (UScalar.eq_of_val_eq (by rw [h28, h]; rfl))
+    have hnemax : target.val ≠ 4294967295 := fun h => hhi.2 (UScalar.eq_of_val_eq (by rw [h]; rfl))
     have hloop := reply_target_forbidden_loop_spec host.v4_len target s4 hs4le host.v4_len.val 0#usize false (by simp)
     apply WP.spec_mono hloop
     intro b hb
     rw [hb, hs4eq, show (0#usize : Usize).val = 0 from rfl]; simp only [List.drop_zero, Bool.false_or, hdir_iff]
     constructor
     · intro h; exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-    · unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast v4IsMulticast v4IsClassE
+    · unfold v4ReplyTargetForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast v4IsMulticast
       simp only [UScalar.bv_toNat]
-      rintro (h | h | h | h | h | h)
+      rintro (h | h | h | h | h)
       · omega
       · omega
       · omega
       · exact h
-      · omega
       · omega
 
 theorem on_arrival_net_spec

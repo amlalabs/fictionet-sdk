@@ -253,10 +253,12 @@ theorem v4_timed_out_configured
     obtain ⟨_, hours, _, _⟩ := haddr_iff
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ y => y.val = srcU.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
-    have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (mayReport4Bool ac .Unicast s24) := by
-      unfold v4.may_report4 mayReport4Bool; cases ac <;> simp [hs24, bind_ok]
+    obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ y => y.val = srcU.val / 2 ^ 28 ⦄ by
+      step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
+    have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (mayReport4Bool ac .Unicast s24 s28) := by
+      unfold v4.may_report4 mayReport4Bool; cases ac <;> simp [hs24, hs28, bind_ok]
     have hprefix : v4.timed_out (StackEffect.Tx.ipMem R MB) s.host s.reasm atIdx now =
-        (if mayReport4Bool ac .Unicast s24 = false then ok s.host
+        (if mayReport4Bool ac .Unicast s24 s28 = false then ok s.host
          else if sl.key.protocol = v4.ICMP then do
            let s6 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) quote { start := sl.head }
            let b2 ← v4.is_icmp_error s6
@@ -280,14 +282,14 @@ theorem v4_timed_out_configured
       simp only [lift, bind_ok]
       change (do let addr_cast ← v4.Host.addressed4 (StackEffect.Tx.ipMem R MB) s.host srcU dstU .Unicast; _) = _
       refine sb hac ?_; refine sb hmay_eval ?_
-      cases mayReport4Bool ac .Unicast s24 <;> rfl
-    by_cases hmay : mayReport4Bool ac .Unicast s24 = false
+      cases mayReport4Bool ac .Unicast s24 s28 <;> rfl
+    by_cases hmay : mayReport4Bool ac .Unicast s24 s28 = false
     · refine ⟨s.host, [], {
         run := by rw [hprefix]; simp only [hmay, ↓reduceIte]
         same_non_icmp := rfl, inv := hinv_nil
         outcome := Or.inl ⟨rfl, Or.inl rfl, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr trivial)))))⟩ }⟩
-    · have hmay_t : mayReport4Bool ac .Unicast s24 = true := Bool.eq_true_of_not_eq_false hmay
-      obtain ⟨hac_ours, _, _⟩ := mayReport4Bool_elim ac .Unicast s24 hmay_t
+    · have hmay_t : mayReport4Bool ac .Unicast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
+      obtain ⟨hac_ours, _, _⟩ := mayReport4Bool_elim ac .Unicast s24 s28 hmay_t
       have hloc_d : IsLocal4 e4 dstU := (hours.mp hac_ours).2.1
       have hq_ok : (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
           v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val) := by
@@ -433,12 +435,14 @@ theorem v4_refused_configured
     rw [← hac_eq] at haddr_iff
     obtain ⟨s24, hs24, _⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
-    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24) := by
-      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, bind_ok]
-    by_cases hmay : mayReport4Bool ac cast s24 = false
+    obtain ⟨s28, hs28, _⟩ := ok_of_spec (show h.source >>> 28#i32 ⦃ y => y.val = h.source.val / 2 ^ 28 ⦄ by
+      step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
+    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24 s28) := by
+      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, hs28, bind_ok]
+    by_cases hmay : mayReport4Bool ac cast s24 s28 = false
     · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay]; rfl) rfl hinv
-    have hmay_t : mayReport4Bool ac cast s24 = true := Bool.eq_true_of_not_eq_false hmay
-    obtain ⟨hac_ours, _, _⟩ := mayReport4Bool_elim ac cast s24 hmay_t
+    have hmay_t : mayReport4Bool ac cast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
+    obtain ⟨hac_ours, _, _⟩ := mayReport4Bool_elim ac cast s24 s28 hmay_t
     obtain ⟨_, hloc_d, _⟩ := haddr_iff.2.1.mp hac_ours
     by_cases hfo_nz : h.fragment_offset != 0#u16
     · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t]; simp only [↓reduceIte, hfo_nz]) rfl hinv

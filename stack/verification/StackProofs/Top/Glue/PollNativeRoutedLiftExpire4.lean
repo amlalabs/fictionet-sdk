@@ -366,11 +366,13 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         rw [show address = {} from takenFor4_named.2.1 none_, hostConfigTaking_none]
       obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+      obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ r => r.val = srcU.val / 2 ^ 28 ⦄ by
+        step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       let isOurs : Bool := cast4IsOursR ac
-      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32)) := by
-        unfold v4.may_report4; cases ac <;> simp [isOurs, cast4IsOursR, hs24, bind_ok]
+      have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) := by
+        unfold v4.may_report4; cases ac <;> simp [isOurs, cast4IsOursR, hs24, hs28, bind_ok]
       have hto_prefix : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff =
-          (if (isOurs && (s24 != 0#u32)) then
+          (if (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) then
              if sl.key.protocol = v4.ICMP then do
                let s6 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) quote { start := sl.head }
                let b2 ← v4.is_icmp_error s6
@@ -392,7 +394,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         simp only [lift, bind_ok]
         change (do let addr_cast ← v4.Host.addressed4 (ipMem R MB) { s.host with now := eff } srcU dstU .Unicast; _) = _
         exact step_bindR4 hac (step_bindR4 hmay_eval rfl)
-      by_cases hmay : (isOurs && (s24 != 0#u32)) = false
+      by_cases hmay : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = false
       · have hto_sil : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } := by
           rw [hto_prefix, hmay]; rfl
         let wide := hostTaking4 c e4 e6 g4 g6 se.host z.invoking
@@ -417,11 +419,23 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             by_cases own : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧ (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true
             · exact Or.inr own
             · left; unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden; left
+              by_cases h15 : s28 = 15#u32
+              · have hs15 : srcU.val / 2 ^ 28 = 15 := by rw [← hs28v, h15]; rfl
+                by_cases hlim_s : srcU = core.num.U32.MAX
+                · right; right; right; right; right; right; right; right; right; right; left
+                  unfold v4IsLimitedBroadcast; rw [hsrc_bv]
+                  have hv := congrArg UScalar.val hlim_s
+                  simpa [core.num.U32.MAX, U32.rMax] using hv
+                · right; right; right; right; right; right; right; right; right; right; right; right
+                  unfold v4IsClassE; rw [hsrc_bv]
+                  exact ⟨hs15, fun hlim => hlim_s (UScalar.eq_of_val_eq (by
+                    unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
               by_cases h0 : s24 = 0#u32
               · have hs0 : srcU.val / 2 ^ 24 = 0 := by rw [← hs24v, h0]; rfl
                 right; right; right; right; right; right; right; left; unfold v4IsThisNetwork; rw [hsrc_bv]; simpa using hs0
               · have hne0 : (s24 != 0#u32) = true := bne_iff_ne.mpr h0
-                rw [hne0, Bool.and_true] at hmay
+                have hne15 : (s28 != 15#u32) = true := bne_iff_ne.mpr h15
+                simp only [hne0, hne15, Bool.and_true] at hmay
                 cases hac_c : ac with
                 | Ours => simp [isOurs, cast4IsOursR, hac_c] at hmay
                 | Acquiring => exact absurd hac_c hnacq
@@ -474,17 +488,20 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                             hlim_s (UScalar.eq_of_val_eq (by unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
                         · right; right; right; right; right; right; right; right; right; left
                           dsimp only; rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
-                          by_contra hnb; apply hvs_n; rintro (hge14 | h127 | hbc) <;> [omega; omega; exact hnb hbc]
+                          by_contra hnb; apply hvs_n; rintro ((hge14 | hmax) | h127 | hbc) <;> [omega; exact hlim_s (UScalar.eq_of_val_eq (by rw [hmax]; rfl)); omega; exact hnb hbc]
           have quiet : st.QuietEnd4 c₀ eff.val z := hsupp.elim (fun no => .of_suppressed (by rw [hHost]; exact no))
             fun own => .inr (.inl (by rw [hHost]; exact own))
           exact mkSilent (.orderedExpire4 eff.val k []) hto_sil (mkQuiet (Or.inr (Or.inr (Or.inr ⟨z, hz, quiet⟩))))
             ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · have hmay_t : (isOurs && (s24 != 0#u32)) = true := Bool.eq_true_of_not_eq_false hmay
+      · have hmay_t : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = true := Bool.eq_true_of_not_eq_false hmay
         have hac_ours : ac = .Ours := by cases ac <;> simp [isOurs, cast4IsOursR] at hmay_t ⊢
-        have hs24_nz : srcU.val / 2 ^ 24 ≠ 0 := by
+        have hnz2 : s24 ≠ 0#u32 ∧ s28 ≠ 15#u32 := by
           have hio : isOurs = true := by simp [isOurs, cast4IsOursR, hac_ours]
-          rw [hio] at hmay_t; simp only [Bool.true_and, bne_iff_ne] at hmay_t
-          intro e; apply hmay_t; exact UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl)
+          rw [hio] at hmay_t; simpa only [Bool.true_and, Bool.and_eq_true, bne_iff_ne] using hmay_t
+        have hs24_nz : srcU.val / 2 ^ 24 ≠ 0 := by
+          intro e; apply hnz2.1; exact UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl)
+        have hs28_n15 : srcU.val / 2 ^ 28 ≠ 15 := by
+          intro e; apply hnz2.2; exact UScalar.eq_of_val_eq (by rw [hs28v, e]; rfl)
         obtain ⟨haddr_w, hloc_w, _⟩ := hours.mp hac_ours
         have hq_ok : (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
             v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val) := by
@@ -562,7 +579,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                 have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
                 exact ⟨z, hz, hr_nab, hlen_lt, by rw [hHost, hdst_hdr, hdst_inv_u, local4_hostOf_iff]; exact hloc_d,
                   routed_orderedExpire4ReplyOk_of_queued_te hHost hMtu hR4Eq hR6Eq hinv_eff noStale hloc_f hloc_d haddr_z
-                    htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                    htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
                     hno_icmp_err hquote_w_8 hord hhop hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o
                     hsrc_o hdst_o hx_o⟩
             · intro f member
@@ -611,7 +628,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                 change s.host.icmp.len.val = s.host.icmp.count.val at hfull; have hlen_o := hinv.owed.frames_len; rw [hinv.ringFrozen, hlen_o]; omega
             · have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
               obtain ⟨reply, first⟩ := expire4_taken_reply (c₀ := c₀) (s := se) hMtu hinv_eff noStale named haddr_w
-                htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
                 hno_icmp_err hquote_w_8 which_ hhop hfnh hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
               have step := expire4_owes_step (c₀ := c₀) hmem halone hk_v4 hexp_rfc hunf hz hr_nab htaken
                 (by rw [hHost, hR4Eq, ← hstate, ← hword]; exact reply)

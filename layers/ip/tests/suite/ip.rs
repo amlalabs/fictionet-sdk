@@ -237,8 +237,8 @@ fn arrive4_as<'a>(
 fn invalid_sources_and_link_broadcast_unicasts_are_dropped() {
     let mut l = ip();
     // RFC 1122 3.2.1.3: loopback, directed-broadcast, limited-broadcast and
-    // class E sources are invalid.
-    for from in [0x7f00_0001, 0x0a00_00ff, u32::MAX, 0xf000_0001] {
+    // multicast sources are invalid.
+    for from in [0x7f00_0001, 0x0a00_00ff, u32::MAX, 0xe000_0001] {
         let p = v4(17, from, ME, &[1; 8]);
         assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     }
@@ -2463,4 +2463,73 @@ fn owed_ipv6_messages_follow_a_reconfiguration() {
         }),
     );
     assert!(l.prepare(0).is_none(), "nothing goes from a duplicate");
+}
+
+/// A datagram from a Class E source, 240/4 short of the limited broadcast,
+/// goes up and an Echo Request from one is answered: RFC 1122 3.2.1.3
+/// reserves the class "for experimental use" and does not name it as an
+/// invalid source, and Linux's ip_route_input_slow takes one (it refuses
+/// a multicast or limited broadcast source only). No ICMP error goes to
+/// one (RFC 1122 3.2.2: "a datagram whose source address does not define a
+/// single host -- e.g., ... a Class E address").
+#[test]
+fn a_class_e_source_is_taken_and_answered_but_gets_no_error() {
+    let mut l = layer_with(Config {
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
+    let far = 0xf000_0001;
+    let datagram = v4(17, far, ME, &[1; 8]);
+    let up = handed(arrive4(&mut l, &datagram));
+    let Up::Upward(Upward::Transport { d, .. }) = up else {
+        panic!("a datagram");
+    };
+    assert!(!d.reply_allowed);
+    l.refused(0, PairRefusal::Neither(up));
+    assert!(l.prepare(0).is_none(), "an error to a Class E source");
+    let p = v4(1, far, ME, &echo_request(b"hi"));
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    let h = l.prepare(0).expect("an Echo Reply");
+    let mut out = vec![0u8; h.len];
+    l.emit(0, &mut out);
+    let reply = header4(&out).expect("a well-formed reply");
+    assert_eq!((reply.destination, out[20]), (far, 0));
+    // The limited broadcast stays no source.
+    let p = v4(17, u32::MAX, ME, &[1; 8]);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+}
+
+/// An acquiring host takes a unicast UDP datagram from a Class E
+/// (240.0.0.0/4) source for the acquisition, as the host path
+/// (`addressed4`) and Linux take one; the limited broadcast source and a
+/// multicast source are still discarded.
+#[test]
+fn an_acquiring_host_takes_a_unicast_from_a_class_e_source() {
+    use fictionet_interface_datagrams::Specific;
+    let destination = 0x0a00_0005;
+    let mut l = unaddressed();
+    l.set_acquiring4(true);
+    let from = |source: u32| {
+        let mut udp = vec![0u8; 12];
+        udp[0..2].copy_from_slice(&67u16.to_be_bytes());
+        udp[2..4].copy_from_slice(&68u16.to_be_bytes());
+        udp[4..6].copy_from_slice(&12u16.to_be_bytes());
+        v4(17, source, destination, &udp)
+    };
+    let p = from(0xf000_0001); // 240.0.0.1
+    match arrive4(&mut l, &p) {
+        Arrival::Done => panic!("a Class E source is taken for the acquisition"),
+        a => match handed(a) {
+            Up::Upward(Upward::Transport { protocol: 17, d }) => {
+                assert_eq!(d.specific, Specific::Acquiring);
+            }
+            _ => panic!("a UDP datagram for the acquisition"),
+        },
+    }
+    for source in [u32::MAX, 0xe000_00fb] {
+        assert!(
+            matches!(arrive4(&mut l, &from(source)), Arrival::Done),
+            "{source:x}"
+        );
+    }
 }

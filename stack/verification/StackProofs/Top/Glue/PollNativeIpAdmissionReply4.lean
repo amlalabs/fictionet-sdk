@@ -51,6 +51,7 @@ private theorem may_report4_ours {source : U32} {cast : v4.Cast4}
     simp only [bind_ok, Bool.false_and] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
 
 /-- Every IPv4 error about a datagram that came: from the datagram's destination. -/

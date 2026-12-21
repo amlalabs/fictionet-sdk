@@ -64,7 +64,10 @@ theorem ipNative_v4_refused_unaddressed
       obtain ⟨top, shift, _⟩ := ok_of_spec
         (show header.source >>> 24#i32 ⦃ n => n.val = header.source.val / 2 ^ 24 ⦄ by
           step as ⟨n, hn, _⟩; rw [hn, Nat.shiftRight_eq_div_pow])
-      cases link <;> simp [v4.may_report4, shift, bind_ok]
+      obtain ⟨_, shift28, _⟩ := ok_of_spec
+        (show header.source >>> 28#i32 ⦃ n => n.val = header.source.val / 2 ^ 28 ⦄ by
+          step as ⟨n, hn, _⟩; rw [hn, Nat.shiftRight_eq_div_pow])
+      cases link <;> simp [v4.may_report4, shift, shift28, bind_ok]
     have bounded : header.total_len.val ≤ p.length := by
       rw [total]
       exact wellFormed.fields.total_le_len.trans (wire_length p.val).le

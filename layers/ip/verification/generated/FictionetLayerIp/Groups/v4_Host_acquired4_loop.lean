@@ -106,8 +106,8 @@ def v4.Host.acquired4
   let b3 ← routes.is_unicast4 h.destination
   let i ← h.source >>> 28#i32
   let i1 ← h.source >>> 24#i32
-  if ((((((¬ b) || (¬ b1)) || (h.protocol != UDP)) || b2) || (¬ b3)) || (i
-    >= 14#u32)) || (i1 = 127#u32)
+  if (((((((¬ b) || (¬ b1)) || (h.protocol != UDP)) || b2) || (¬ b3)) || (i
+    = 14#u32)) || (h.source = core.num.U32.MAX)) || (i1 = 127#u32)
   then ok false
   else
     let addresses ←

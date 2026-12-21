@@ -83,12 +83,14 @@ theorem native_v4_refused_of_lt_576
     rw [← hac_eq] at haddr_iff
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
-    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24) := by
-      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, bind_ok]
-    by_cases hmay : mayReport4Bool ac cast s24 = false
+    obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show h.source >>> 28#i32 ⦃ y => y.val = h.source.val / 2 ^ 28 ⦄ by
+      step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
+    have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24 s28) := by
+      unfold v4.may_report4 mayReport4Bool; cases ac <;> cases cast <;> simp [hs24, hs28, bind_ok]
+    by_cases hmay : mayReport4Bool ac cast s24 s28 = false
     · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay]; rfl) hinv rfl rfl
-    have hmay_t : mayReport4Bool ac cast s24 = true := Bool.eq_true_of_not_eq_false hmay
-    obtain ⟨hac_ours, hcast_nb, hs24_nz⟩ := mayReport4Bool_elim ac cast s24 hmay_t
+    have hmay_t : mayReport4Bool ac cast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
+    obtain ⟨hac_ours, hcast_nb, hs24_nz, hs28_n15⟩ := mayReport4Bool_elim ac cast s24 s28 hmay_t
     have hs_nz24 : h.source.val / 2 ^ 24 ≠ 0 := by rw [← hs24v]; exact fun e => hs24_nz (UScalar.eq_of_val_eq e)
     obtain ⟨addressed576, hloc_d, _⟩ := haddr_iff.2.1.mp hac_ours
     have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf cast) :=
@@ -231,9 +233,10 @@ theorem native_v4_refused_of_lt_576
           · unfold v4IsThisNetwork at h0s; rw [hsrc_bv] at h0s; omega
           · unfold v4IsLoopback at h127s; rw [hsrc_bv] at h127s; exact hvs (Or.inr (Or.inl h127s))
           · rw [hsrc_bv, broadcast4_hostOf_iff] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
-          · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims; exact hvs (Or.inl (by omega))
-          · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (by omega))
-          · unfold v4IsClassE at hces; rw [hsrc_bv] at hces; exact hvs (Or.inl (by omega))
+          · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims; exact hvs (Or.inl (Or.inr (by omega)))
+          · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (Or.inl (by omega)))
+          · unfold v4IsClassE at hces; rw [hsrc_bv] at hces
+            exact hs28_n15 (UScalar.eq_of_val_eq (by rw [hs28v, hces.1]; rfl))
         have hsrc_o : out.header.src.toNat = h.destination.val := by
           rw [hsrc_bv, UScalar.bv_toNat]
         have hdst_o : out.header.dst.toNat = h.source.val := by

@@ -11,8 +11,8 @@ Small facts the producers of `RfcFormIpReading.ipDatagramWire` and
 header is the octets there (`source4_natBytes` and its kin), the ICMP fields
 `IcmpMessage::read_fields` takes are the message's octets
 (`icmp_read_fields_wire`), and the IPv4 classifiers of the datagrams
-interface on an address below 224.0.0.0 (`source_class4_below`,
-`delivery4_unicast_below`). -/
+interface on a unicast source (`source_class4_unicast`) and on an address
+below 224.0.0.0 (`delivery4_unicast_below`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -120,18 +120,21 @@ theorem icmp_read_fields_wire (packet : Slice U8) (position : Usize)
     rw [read 4 (by omega), read 5 (by omega), read 6 (by omega), read 7 (by omega)]
     simp only [wire, Nat.add_assoc]
 
-/-- The datagrams interface's source class of an IPv4 source below
-224.0.0.0, with no broadcast or anycast verdict: unspecified in 0.0.0.0/8,
-else a unicast source (the class `v4.datagram` records). -/
-theorem source_class4_below (source destination : U32) (below : source.val / 2 ^ 28 < 14) :
+/-- The datagrams interface's source class of an IPv4 source that is neither
+the limited broadcast nor a group, with no broadcast or anycast verdict:
+unspecified in 0.0.0.0/8, else a unicast source (the class `v4.datagram`
+records). -/
+theorem source_class4_unicast (source destination : U32)
+    (notLimited : source.val ≠ 2 ^ 32 - 1) (notMulticast : source.val / 2 ^ 28 ≠ 14) :
     (fictionet_interface_datagrams.DatagramEndpoints.V4 source destination).source_class
         false false =
       ok (if source.val / 2 ^ 24 = 0 then .Unspecified else .Unicast) := by
   unfold fictionet_interface_datagrams.DatagramEndpoints.source_class
   have notMax : source ≠ core.num.U32.MAX := by
     intro equal
-    rw [equal] at below
-    exact absurd below (by decide)
+    apply notLimited
+    rw [equal]
+    rfl
   obtain ⟨top, topRun, topVal, _⟩ := ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (x := source) (y := 28#i32) (by decide) (by decide))
   obtain ⟨octet, octetRun, octetVal, _⟩ := ok_of_spec

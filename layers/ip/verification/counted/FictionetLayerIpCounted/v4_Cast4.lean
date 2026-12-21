@@ -33,7 +33,8 @@ def v4.may_report4
     | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
     | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
   let i ← _root_.Counted.lift (source >>> 24#i32)
-  _root_.Counted.C.pure ((b && b1) && (i != 0#u32))
+  let i1 ← _root_.Counted.lift (source >>> 28#i32)
+  _root_.Counted.C.pure (((b && b1) && (i != 0#u32)) && (i1 != 15#u32))
 
 def v4.classify4
   (cast : v4.Cast4) (cidr : Cidr4) (destination : Std.U32) :

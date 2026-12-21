@@ -87,7 +87,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
     (hlg_f : z.linkGroup = false) (hdst_hdr : destination4 z.header = destination4 z.invoking)
     (hsrc_inv_u : source4 z.invoking = natBytes 4 srcU.val) (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
+    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
     (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hord : OrderedRoute4Match r4 srcU.bv s.host.now.val sel)
@@ -100,20 +100,20 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
     OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths s.host.now.val z [f] := by
   let c576 : Config := { c with mtu := 1280#usize }
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
-  have hvs_src : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
+  have hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
       srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val := by
     have hv := Addressed4.valid_source haddr_z
     rw [hsrc_inv_u, validSource4_hostOf_iff] at hv
     refine ⟨by omega, by omega, fun e => ?_, fun h => hv (Or.inr (Or.inr h))⟩
     have hv2 := congrArg UScalar.val e
     have hmax32 : core.num.U32.MAX.val = 4294967295 := by simp [core.num.U32.MAX, U32.rMax]
-    rw [hmax32] at hv2; exact hv (Or.inl (by omega))
+    rw [hmax32] at hv2; exact hv (Or.inl (Or.inr (by omega)))
   have single {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a := by
     obtain ⟨narrow, low, notZero, notLoop⟩ := local4_facts c576 e4 e6 g4 g6 hok576 a held
     exact ⟨narrow, low, notZero, notLoop⟩
   have herr_resp := timeExceeded4_response (cfg := hostOf c e4 e6 g4 g6) (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) ((local4_hostOf_iff c e4 e6 g4 g6 from_).mpr hloc_f) (single hloc_f)
-    (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz
+    (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
     (notError_of_not_zeroNoErrorAbout4 hno_icmp_err)
     hquote_w_8 hcar.1 hwh (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega) hpr_o hsrc_o hdst_o hx_o
   have hcar_rep : Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4

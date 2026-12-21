@@ -34,6 +34,13 @@ theorem bare_ip_loopback_addr4_first_byte :
   have exactByte : x = 192#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
   rwa [exactByte] at run
 
+theorem bare_ip_loopback_addr4_top_nibble :
+    (bareIpLoopbackCidr.address >>> 28#i32 : Result U32) = ok 12#u32 := by
+  obtain ⟨x, run, value, _⟩ := Library.ok_of_spec
+    (U32.ShiftRight_IScalar_spec bareIpLoopbackCidr.address 28#i32 (by decide) (by decide))
+  have exactNibble : x = 12#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
+  rwa [exactNibble] at run
+
 private theorem addr4_loop_done : Ip.addrs_valid_loop0 addr4Slice true 1#usize = ok true := by
   rw [Ip.addrs_valid_loop0]
   simp [addr4_size]

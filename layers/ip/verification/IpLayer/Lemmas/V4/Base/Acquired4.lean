@@ -133,7 +133,7 @@ theorem acquired4_gate
         link = .Unicast ∧ h.protocol.val = 17 ∧ h.more_fragments = false ∧
         h.fragment_offset.val = 0 ∧ h.destination.val / 2 ^ 24 ≠ 0 ∧
         h.destination.val / 2 ^ 24 ≠ 127 ∧ h.destination.val / 2 ^ 28 < 14 ∧
-        h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127) &&
+        h.source.val / 2 ^ 28 ≠ 14 ∧ h.source.val ≠ 2 ^ 32 - 1 ∧ h.source.val / 2 ^ 24 ≠ 127) &&
         !(addresses.val.take host.v4_len.val).any (acquisitionRejects4 host.config.loopback h.source h.destination)) := by
   unfold v4.Host.acquired4
   have frag : v4.is_fragment h = ok (h.more_fragments || (h.fragment_offset != 0#u16)) := rfl
@@ -155,6 +155,11 @@ theorem acquired4_gate
   have notLoop : octet = 127#u32 ↔ h.source.val / 2 ^ 24 = 127 := by
     rw [← octetValue]
     exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  have group : high = 14#u32 ↔ h.source.val / 2 ^ 28 = 14 := by
+    rw [← highValue]
+    exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  have limited : h.source = core.num.U32.MAX ↔ h.source.val = 2 ^ 32 - 1 :=
+    ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
   obtain ⟨scan, scanRun, scanVal⟩ := ok_of_spec
     (acquired4_loop_spec host.config host.v4_len h.source h.destination addresses fits host.v4_len.val
       0#usize (by simp))
@@ -163,20 +168,22 @@ theorem acquired4_gate
     simpa [scanVal] using scanRun
   cases mode : host.acquiring4 <;> cases frame : link <;>
     simp [bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
-      proto, offset, notLoop, highValue, Bool.or_assoc, Bool.decide_and]
+      proto, offset, notLoop, group, limited, Bool.or_assoc, Bool.decide_and]
   split
   · rename_i bad
     apply congrArg Result.ok
     apply Bool.eq_iff_iff.mpr
     simp [Bool.and_eq_true]
-    intro protoGood unfragmented offsetZero validDst dstNotLoop dstUnicast srcUnicast srcNotLoop
+    intro protoGood unfragmented offsetZero validDst dstNotLoop dstUnicast srcNotGroup srcNotLimited
+      srcNotLoop
     exfalso
-    rcases bad with p | (mf | nonzero) | ni | si | lp
+    rcases bad with p | (mf | nonzero) | ni | si | sl | lp
     · exact p protoGood
     · rw [unfragmented] at mf; cases mf
     · exact nonzero offsetZero
     · exact (Nat.not_le_of_gt dstUnicast) (ni validDst dstNotLoop)
-    · exact (Nat.not_le_of_gt srcUnicast) si
+    · exact srcNotGroup si
+    · exact srcNotLimited sl
     · exact srcNotLoop lp
   · rename_i good
     apply congrArg Result.ok
@@ -198,7 +205,8 @@ structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   dst_not_zero : h.destination.val / 2 ^ 24 ≠ 0
   dst_not_loopback : h.destination.val / 2 ^ 24 ≠ 127
   dst_unicast : h.destination.val / 2 ^ 28 < 14
-  src_unicast : h.source.val / 2 ^ 28 < 14
+  src_not_multicast : h.source.val / 2 ^ 28 ≠ 14
+  src_not_limited : h.source.val ≠ 2 ^ 32 - 1
   src_not_loopback : h.source.val / 2 ^ 24 ≠ 127
   allowed_prefixes : (addresses.val.take host.v4_len.val).any
     (acquisitionRejects4 host.config.loopback h.source h.destination) = false
@@ -217,9 +225,11 @@ theorem acquired4_gate_open
   symm at gate
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at gate
   obtain ⟨⟨x_enabled, x_unicast, x_udp, x_mf_clear, x_offset_zero, x_dst_not_zero,
-      x_dst_not_loopback, x_dst_unicast, x_src_unicast, x_src_not_loopback⟩, x_no_broadcast⟩ := gate
+      x_dst_not_loopback, x_dst_unicast, x_src_not_multicast, x_src_not_limited, x_src_not_loopback⟩,
+      x_no_broadcast⟩ := gate
   exact ⟨x_enabled, x_unicast, x_udp, x_mf_clear, x_offset_zero, x_dst_not_zero,
-      x_dst_not_loopback, x_dst_unicast, x_src_unicast, x_src_not_loopback, x_no_broadcast⟩
+      x_dst_not_loopback, x_dst_unicast, x_src_not_multicast, x_src_not_limited, x_src_not_loopback,
+      x_no_broadcast⟩
 
 /-- On the fallback after ordinary address classification, the native
 acquisition decision is exactly the IPv4 acquisition rule. -/
@@ -297,12 +307,16 @@ theorem acquired4_accepted
     simp only [Bool.not_eq_true']
   have forwardSrc :
       ¬ Ipv4SourceInvalid (hostAddresses cfg) true h.source.bv ↔
-      h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
+      h.source.val / 2 ^ 28 ≠ 14 ∧ h.source.val ≠ 2 ^ 32 - 1 ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
         (¬ (hostAddresses cfg).directedBroadcast h.source.bv ∧
           ¬ ((hostAddresses cfg).rejectOwnSource = true ∧ (hostAddresses cfg).ownAddress h.source.bv)) := by
-    simp only [Ipv4SourceInvalid, not_or, true_and, v4IsLoopback, UScalar.bv_toNat]
-    rw [show h.source.val / 2 ^ 28 < 14 ↔ _ from unicast_top_iff h.source.bv]
-    tauto
+    simp only [Ipv4SourceInvalid, not_or, true_and, v4IsLoopback, v4IsLimitedBroadcast,
+      v4IsMulticast, UScalar.bv_toNat]
+    constructor
+    · rintro ⟨lim, dir, mc, loop, own⟩
+      exact ⟨mc, lim, loop, dir, own⟩
+    · rintro ⟨mc, lim, loop, dir, own⟩
+      exact ⟨lim, dir, mc, loop, own⟩
   change ((_ ∧ _) ↔ AcceptedAcquiring4 cfg acquiring p (castOf link) true)
   rw [model]
   unfold Ipv4AcquiringTakes
@@ -310,8 +324,8 @@ theorem acquired4_accepted
     srcBits, dstBits, v4IsThisNetwork, v4IsLoopback, UScalar.bv_toNat, forwardSrc]
   rw [acquisition_scan_iff e4 h.source h.destination cfg c.loopback sourceBc destBc sourceOwn ordinaryLink]
   constructor
-  · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, _⟩
-    have sourceOk := forwardSrc.mpr ⟨srcHi, srcLo, noSrc⟩
+  · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcMc, srcMax, srcLo⟩, noSrc, _⟩
+    have sourceOk := forwardSrc.mpr ⟨srcMc, srcMax, srcLo, noSrc⟩
     have notDest : ¬ Ipv4DestinedForHost (hostAddresses cfg) true h.destination.bv := by
       intro addressed
       apply ordinary
@@ -319,15 +333,17 @@ theorem acquired4_accepted
       rw [srcBits, dstBits]
       exact ⟨addressed, sourceOk, by rw [unit]; simp [castOf]⟩
     have ⟨limited, multicast, classE⟩ := (unicast_top_iff h.destination.bv).mp high
-    exact ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcHi, srcLo, noSrc⟩
-  · rintro ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcHi, srcLo, noSrc⟩
+    exact ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcMc,
+      srcMax, srcLo, noSrc⟩
+  · rintro ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcMc,
+      srcMax, srcLo, noSrc⟩
     have high := (unicast_top_iff h.destination.bv).mpr ⟨limited, multicast, classE⟩
     have noDst : ¬ (hostAddresses cfg).directedBroadcast h.destination.bv := by
       intro broadcast
       apply notDest
       refine ⟨?_, Or.inr (Or.inr (Or.inr (Or.inl broadcast)))⟩
       simpa only [v4IsLoopback, UScalar.bv_toNat, true_and] using loop
-    exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, noDst⟩
+    exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcMc, srcMax, srcLo⟩, noSrc, noDst⟩
 
 /-- The delivery classification of an IPv4 datagram for its link and IP casts. -/
 def datagramDelivery4 (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast) :
@@ -379,8 +395,10 @@ theorem datagram_acquiring_native
         from_outside := true
         source_anycast := false } := by
   obtain ⟨_, hshift, hclass⟩ := datagram_source4_shift h.source
+  obtain ⟨_, htop, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 28#i32) (by decide) (by decide))
   unfold v4.datagram v4.may_report4
-  cases link <;> simp [hshift, hclass, lift, datagramDelivery4]
+  cases link <;> simp [hshift, htop, hclass, lift, datagramDelivery4]
 
 /-- What the datagram `datagram4 w` and the header `h` read of `w`, as the datagram handed
 up records them. -/
@@ -440,7 +458,8 @@ theorem datagram_acquiring_readback
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
     (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
     (htos : h.tos.val = v4Tos w) (unicast : link = .Unicast)
-    (srcBelow : h.source.val / 2 ^ 28 < 14) (dstBelow : h.destination.val / 2 ^ 28 < 14)
+    (srcNotMulticast : h.source.val / 2 ^ 28 ≠ 14) (srcNotLimited : h.source.val ≠ 2 ^ 32 - 1)
+    (dstBelow : h.destination.val / 2 ^ 28 < 14)
     (dest : (cfg.broadcast4 (destination4 w) || zero4 (destination4 w)) = false)
     (source : cfg.broadcast4 (source4 w) = false) :
     ∃ dg, v4.datagram mem host h .Acquiring link pkt = ok dg ∧ dg.packet = pkt ∧
@@ -477,7 +496,8 @@ theorem datagram_acquiring_readback
         ?_, ?_, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
       · rw [IpLayerWireFacts.delivery4_unicast_below h.source h.destination dstBelow]
         rfl
-      · rw [IpLayerWireFacts.source_class4_below h.source h.destination srcBelow]
+      · rw [IpLayerWireFacts.source_class4_unicast h.source h.destination srcNotLimited
+          srcNotMulticast]
         rfl }
 
 end IpLayerV4

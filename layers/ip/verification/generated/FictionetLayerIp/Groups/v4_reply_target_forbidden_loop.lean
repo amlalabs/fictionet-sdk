@@ -72,7 +72,8 @@ def v4.reply_target_forbidden
   := do
   let i ← target >>> 24#i32
   let i1 ← target >>> 28#i32
-  if ((i = 0#u32) || (i = 127#u32)) || (i1 >= 14#u32)
+  if (((i = 0#u32) || (i = 127#u32)) || (i1 = 14#u32)) || (target =
+    core.num.U32.MAX)
   then ok true
   else
     let addresses ←

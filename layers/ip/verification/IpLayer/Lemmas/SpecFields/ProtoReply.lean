@@ -23,7 +23,6 @@ structure EchoReplyForFields (specific : BitVec 32) (emtuS : Option Nat) (req : 
   dst_not_loopback : ¬ v4IsLoopback out.header.dst
   dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast out.header.dst
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
-  dst_not_class_e : ¬ v4IsClassE out.header.dst
   c : BitVec 8
   id : BitVec 16
   sq : BitVec 16
@@ -46,7 +45,7 @@ theorem EchoReplyFor.fields {specific : BitVec 32} {emtuS : Option Nat} {req : I
     (hview : EchoReplyFor specific emtuS req out) :
     Nonempty (EchoReplyForFields specific emtuS req out) := by
   obtain ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e, x_c,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_c,
       x_id, x_sq, x_data, x_data', x_request, x_src_specific, x_protocol_icmp, x_payload_encodes,
       x_data_fits, x_return_route⟩ := hview
   exact ⟨{
@@ -58,7 +57,6 @@ theorem EchoReplyFor.fields {specific : BitVec 32} {emtuS : Option Nat} {req : I
     dst_not_loopback := x_dst_not_loopback
     dst_not_limited_broadcast := x_dst_not_limited_broadcast
     dst_not_multicast := x_dst_not_multicast
-    dst_not_class_e := x_dst_not_class_e
     c := x_c
     id := x_id
     sq := x_sq
@@ -77,11 +75,11 @@ theorem EchoReplyForFields.spec {specific : BitVec 32} {emtuS : Option Nat} {req
     (hview : EchoReplyForFields specific emtuS req out) :
     EchoReplyFor specific emtuS req out := by
   obtain ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e, x_c,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_c,
       x_id, x_sq, x_data, x_data', x_request, x_src_specific, x_protocol_icmp, x_payload_encodes,
       x_data_fits, x_return_route⟩ := hview
   exact ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e, x_c,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_c,
       x_id, x_sq, x_data, x_data', x_request, x_src_specific, x_protocol_icmp, x_payload_encodes,
       x_data_fits, x_return_route⟩
 
@@ -96,7 +94,6 @@ structure TimestampReplyForFields (specific : BitVec 32) (receivedAt transmitted
   dst_not_loopback : ¬ v4IsLoopback out.header.dst
   dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast out.header.dst
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
-  dst_not_class_e : ¬ v4IsClassE out.header.dst
   received_standard : StandardTime receivedClock receivedAt
   transmitted_standard : StandardTime transmittedClock transmittedAt
   c : BitVec 8
@@ -121,7 +118,7 @@ theorem TimestampReplyFor.fields {specific : BitVec 32} {receivedAt transmittedA
     (hview : TimestampReplyFor specific receivedAt transmittedAt receivedClock transmittedClock req out) :
     Nonempty (TimestampReplyForFields specific receivedAt transmittedAt receivedClock transmittedClock req out) := by
   obtain ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast,
       x_received_standard, x_transmitted_standard, x_c, x_id, x_sq, x_o, x_r, x_t, x_request, x_r',
       x_t', x_received_value, x_transmitted_value, x_src_specific, x_return_route, x_protocol_icmp,
       x_payload_encodes⟩ := hview
@@ -134,7 +131,6 @@ theorem TimestampReplyFor.fields {specific : BitVec 32} {receivedAt transmittedA
     dst_not_loopback := x_dst_not_loopback
     dst_not_limited_broadcast := x_dst_not_limited_broadcast
     dst_not_multicast := x_dst_not_multicast
-    dst_not_class_e := x_dst_not_class_e
     received_standard := x_received_standard
     transmitted_standard := x_transmitted_standard
     c := x_c
@@ -160,12 +156,12 @@ theorem TimestampReplyForFields.spec {specific : BitVec 32}
     (hview : TimestampReplyForFields specific receivedAt transmittedAt receivedClock transmittedClock req out) :
     TimestampReplyFor specific receivedAt transmittedAt receivedClock transmittedClock req out := by
   obtain ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast,
       x_received_standard, x_transmitted_standard, x_c, x_id, x_sq, x_o, x_r, x_t, x_request, x_r',
       x_t', x_received_value, x_transmitted_value, x_src_specific, x_return_route, x_protocol_icmp,
       x_payload_encodes⟩ := hview
   exact ⟨x_encodes, x_whole, x_ttl_pos, x_req_src_not_this_network, x_dst_not_this_network,
-      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast, x_dst_not_class_e,
+      x_dst_not_loopback, x_dst_not_limited_broadcast, x_dst_not_multicast,
       x_received_standard, x_transmitted_standard, x_c, x_id, x_sq, x_o, x_r, x_t, x_request, x_r',
       x_t', x_received_value, x_transmitted_value, x_src_specific, x_return_route, x_protocol_icmp,
       x_payload_encodes⟩

@@ -27,13 +27,13 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     {z : Zero} {from_ dstU srcU : U32} {out : Ipv4Datagram} {quote : Slice U8} {bytes : List UInt8}
     (own : cfg.local4 (natBytes 4 from_.val) = true)
     (fromSingle : SingleHost4 e4 from_) (dstSingle : SingleHost4 e4 dstU)
-    (hvs_src : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
+    (hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
       srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val)
     (htrust : V4HeaderTrusted z.invoking) (hfo0 : v4FragmentOffset z.invoking = 0) (hmf1 : v4MF z.invoking = true)
     (hlg_f : z.linkGroup = false) (hdst_hdr : destination4 z.header = destination4 z.invoking)
     (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
+    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
     (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
       icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
@@ -66,7 +66,7 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
       · unfold v4IsLimitedBroadcast at hlim_s; rw [hsrc_bv] at hlim_s
         exact hvs_src.2.2.1 (UScalar.eq_of_val_eq (by simpa [core.num.U32.MAX, U32.rMax] using hlim_s))
       · unfold v4IsMulticast at hmc_s; rw [hsrc_bv] at hmc_s; change srcU.val / 2 ^ 28 = 14 at hmc_s; omega
-      · unfold v4IsClassE at hce_s; rw [hsrc_bv] at hce_s; have h15 : srcU.val / 2 ^ 28 = 15 := hce_s.1; omega
+      · unfold v4IsClassE at hce_s; rw [hsrc_bv] at hce_s; exact hs28_n15 hce_s.1
     · cases hrot
   have hndir_dst : ¬ (hostAddresses cfg).directedBroadcast (BitVec.ofNat 32 (v4Dst z.invoking)) := by
     rw [hdst_bv]; show ¬ cfg.broadcast4 (natBytes 4 dstU.val) = true

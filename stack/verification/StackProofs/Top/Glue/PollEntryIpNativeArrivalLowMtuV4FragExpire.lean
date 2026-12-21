@@ -227,10 +227,12 @@ theorem v4_timed_out_native
       rw [hours1280]; exact and_congr_left (fun _ => haddr_mtu)
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ y => y.val = srcU.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
-    have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (mayReport4Bool ac .Unicast s24) := by
-      unfold v4.may_report4 mayReport4Bool; cases ac <;> simp [hs24, bind_ok]
+    obtain ⟨s28, hs28, hs28v⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ y => y.val = srcU.val / 2 ^ 28 ⦄ by
+      step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
+    have hmay_eval : v4.may_report4 srcU ac .Unicast = ok (mayReport4Bool ac .Unicast s24 s28) := by
+      unfold v4.may_report4 mayReport4Bool; cases ac <;> simp [hs24, hs28, bind_ok]
     have hprefix : v4.timed_out mem s.host s.reasm atIdx now =
-        (if mayReport4Bool ac .Unicast s24 = false then ok s.host
+        (if mayReport4Bool ac .Unicast s24 s28 = false then ok s.host
          else if sl.key.protocol = v4.ICMP then do
            let s6 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) quote { start := sl.head }
            let b2 ← v4.is_icmp_error s6
@@ -250,12 +252,12 @@ theorem v4_timed_out_native
       simp only [lift, bind_ok]
       change (do let addr_cast ← v4.Host.addressed4 mem s.host srcU dstU .Unicast; _) = _
       refine exp4_low_bind hac (exp4_low_bind hmay_eval ?_)
-      cases mayReport4Bool ac .Unicast s24 <;> rfl
+      cases mayReport4Bool ac .Unicast s24 s28 <;> rfl
     have hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv :=
       BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hsrc_v4, Nat.mod_eq_of_lt (u32_lt srcU)]; rfl)
     have hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv :=
       BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
-    by_cases hmay : mayReport4Bool ac .Unicast s24 = false
+    by_cases hmay : mayReport4Bool ac .Unicast s24 s28 = false
     · by_cases hloc_cur : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = false
       · exact ⟨s.host, [], {
           run := by rw [hprefix, hmay]; rfl
@@ -277,11 +279,22 @@ theorem v4_timed_out_native
         · have hsupp : Icmp4ErrorSuppressed false (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
             unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden; left
+            by_cases h15 : s28 = 15#u32
+            · have hs15 : srcU.val / 2 ^ 28 = 15 := by rw [← hs28v, h15]; rfl
+              by_cases hlim_s : srcU = core.num.U32.MAX
+              · right; right; right; right; right; right; right; right; right; right; left
+                unfold v4IsLimitedBroadcast; rw [hsrc_bv]
+                have hv := congrArg UScalar.val hlim_s
+                simpa [core.num.U32.MAX, U32.rMax] using hv
+              · right; right; right; right; right; right; right; right; right; right; right; right
+                unfold v4IsClassE; rw [hsrc_bv]
+                exact ⟨hs15, fun hlim => hlim_s (UScalar.eq_of_val_eq (by
+                  unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
             by_cases h0 : s24 = 0#u32
             · right; right; right; right; right; right; right; left
               unfold v4IsThisNetwork; rw [hsrc_bv]; have : srcU.val / 2 ^ 24 = 0 := by rw [← hs24v, h0]; rfl
               simpa using this
-            · have hac_ne_ours : ac ≠ .Ours := fun ho => by subst ho; simp [mayReport4Bool, h0] at hmay
+            · have hac_ne_ours : ac ≠ .Ours := fun ho => by subst ho; simp [mayReport4Bool, h0, h15] at hmay
               have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) z.invoking .unicast := fun ha =>
                 hac_ne_ours (hours.mpr ⟨ha, hloc_d, fun h => by cases h⟩)
               have hvs_f : validSource4 (hostOf c e4 e6 g4 g6) (source4 z.invoking) = false := by
@@ -307,13 +320,13 @@ theorem v4_timed_out_native
                         hlim_s (UScalar.eq_of_val_eq (by unfold v4IsLimitedBroadcast at hlim; simpa [core.num.U32.MAX, U32.rMax] using hlim))⟩
                     · right; right; right; right; right; right; right; right; right; left
                       dsimp only; rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
-                      by_contra hnb; apply hvs_n; rintro (hge14 | h127 | hbc) <;> [omega; omega; exact hnb hbc]
+                      by_contra hnb; apply hvs_n; rintro ((hge14 | hmax) | h127 | hbc) <;> [omega; exact hlim_s (UScalar.eq_of_val_eq (by rw [hmax]; rfl)); omega; exact hnb hbc]
           exact ⟨s.host, [], {
             run := by rw [hprefix, hmay]; rfl
             now_eq := rfl, limit_last := rfl, config_eq := rfl, redir_eq := rfl, inv := hinv_nil
             reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp)))⟩))⟩ }⟩
-    · have hmay_t : mayReport4Bool ac .Unicast s24 = true := Bool.eq_true_of_not_eq_false hmay
-      obtain ⟨hac_ours, _, hs24_nz⟩ := mayReport4Bool_elim ac .Unicast s24 hmay_t
+    · have hmay_t : mayReport4Bool ac .Unicast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
+      obtain ⟨hac_ours, _, hs24_nz, hs28_n15⟩ := mayReport4Bool_elim ac .Unicast s24 s28 hmay_t
       have hs_nz24 : srcU.val / 2 ^ 24 ≠ 0 := by rw [← hs24v]; exact fun e => hs24_nz (UScalar.eq_of_val_eq e)
       obtain ⟨haddr_z, hloc_d, _⟩ := hours.mp hac_ours
       have hloc_hdr : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = true := by
@@ -417,9 +430,10 @@ theorem v4_timed_out_native
             · unfold v4IsThisNetwork at h0s; simp only [UScalar.bv_toNat] at h0s; omega
             · unfold v4IsLoopback at h127s; exact hvs (Or.inr (Or.inl (by simpa using h127s)))
             · simp only [UScalar.bv_toNat, broadcast4_hostOf_iff] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
-            · unfold v4IsLimitedBroadcast at hlims; exact hvs (Or.inl (by simp only [UScalar.bv_toNat] at hlims; omega))
-            · unfold v4IsMulticast at hmcs; exact hvs (Or.inl (by simp only [UScalar.bv_toNat] at hmcs; omega))
-            · unfold v4IsClassE at hces; exact hvs (Or.inl (by simp only [UScalar.bv_toNat] at hces; omega))
+            · unfold v4IsLimitedBroadcast at hlims; exact hvs (Or.inl (Or.inr (by simp only [UScalar.bv_toNat] at hlims; omega)))
+            · unfold v4IsMulticast at hmcs; exact hvs (Or.inl (Or.inl (by simp only [UScalar.bv_toNat] at hmcs; omega)))
+            · unfold v4IsClassE at hces; simp only [UScalar.bv_toNat] at hces
+              exact hs28_n15 (UScalar.eq_of_val_eq (by rw [hs28v, hces.1]; rfl))
           have hsrc_nat : out.header.src.toNat = from_.val := by rw [hsrc_o]; rfl
           have hdst_nat : out.header.dst.toNat = srcU.val := by rw [hdst_o]; rfl
           have hown_src : (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress out.header.src := by

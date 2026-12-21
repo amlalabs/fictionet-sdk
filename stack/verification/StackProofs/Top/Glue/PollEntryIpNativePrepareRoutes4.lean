@@ -506,7 +506,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
+    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
     (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
@@ -520,14 +520,14 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c576 e4 e6 g4 g6 hok576 from_ hloc_f
   obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c576 e4 e6 g4 g6 hok576 dstU hloc_d
-  have hvs_src : srcU.val / 2 ^ 28 < 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
+  have hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
       srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val := by
     have hv := Addressed4.valid_source haddr_z
     rw [hsrc_inv_u, validSource4_hostOf_iff] at hv
     refine ⟨by omega, by omega, fun e => ?_, fun h => hv (Or.inr (Or.inr h))⟩
     have hv2 := congrArg UScalar.val e
     have hmax32 : core.num.U32.MAX.val = 4294967295 := by simp [core.num.U32.MAX, U32.rMax]
-    rw [hmax32] at hv2; exact hv (Or.inl (by omega))
+    rw [hmax32] at hv2; exact hv (Or.inl (Or.inr (by omega)))
   have hnsupp : ¬ Icmp4ErrorSuppressed false
       (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
@@ -549,7 +549,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
       · unfold v4IsLimitedBroadcast at hlim_s; rw [hsrc_bv] at hlim_s
         exact hvs_src.2.2.1 (UScalar.eq_of_val_eq (by simpa [core.num.U32.MAX, U32.rMax] using hlim_s))
       · unfold v4IsMulticast at hmc_s; rw [hsrc_bv] at hmc_s; change srcU.val / 2 ^ 28 = 14 at hmc_s; omega
-      · unfold v4IsClassE at hce_s; rw [hsrc_bv] at hce_s; have h15 : srcU.val / 2 ^ 28 = 15 := hce_s.1; omega
+      · unfold v4IsClassE at hce_s; rw [hsrc_bv] at hce_s; exact hs28_n15 hce_s.1
     · cases hrot
   have hndir_dst : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (BitVec.ofNat 32 (v4Dst z.invoking)) := by
     rw [hdst_bv]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 dstU.val) = true
@@ -625,7 +625,7 @@ theorem expire4ReplyOk_of_queued_te
     (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
+    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
     (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
@@ -636,7 +636,7 @@ theorem expire4ReplyOk_of_queued_te
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
     Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] :=
   expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv hClean.noStaleRoute4
-    hloc_f hloc_d haddr_z htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+    hloc_f hloc_d haddr_z htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
     hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
 
 end NativePrepareRoutes4

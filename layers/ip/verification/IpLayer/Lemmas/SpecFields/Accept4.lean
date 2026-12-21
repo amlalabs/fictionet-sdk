@@ -45,16 +45,14 @@ structure ValidSource4Fields (cfg : HostConfig) (a : List UInt8) : Prop where
   not_broadcast : cfg.broadcast4 a = false
   not_multicast : multicast4 a = false
   not_loopback : loopback4 a = false
-  not_class_e : classE4 a = false
 
 /-- `validSource4`, read by name. -/
 theorem validSource4_fields {cfg : HostConfig} {a : List UInt8}
     (hview : validSource4 cfg a = true) : ValidSource4Fields cfg a := by
   unfold validSource4 at hview
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hview
-  obtain ⟨⟨⟨⟨x_not_limited, x_not_broadcast⟩, x_not_multicast⟩, x_not_loopback⟩, x_not_class_e⟩ :=
-    hview
-  exact ⟨x_not_limited, x_not_broadcast, x_not_multicast, x_not_loopback, x_not_class_e⟩
+  obtain ⟨⟨⟨x_not_limited, x_not_broadcast⟩, x_not_multicast⟩, x_not_loopback⟩ := hview
+  exact ⟨x_not_limited, x_not_broadcast, x_not_multicast, x_not_loopback⟩
 
 /-- The facts of the acquisition case of `Recv4WithAcquiring` handing a datagram
 up (RFC 1122 3.3.6, RFC 2131 4.1), with its witness, by name. -/
