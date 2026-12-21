@@ -1525,7 +1525,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.sourceQuench 2775564954628
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.type 13231997468147133928
 
 theorem TcpLayerSegmentOut.segment_out_rfc
-statement 1329169828
+statement 3394526627
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -1545,6 +1545,7 @@ spec TcpWireSpec TcpProtoSpec.decode 15645470277393808466
 spec TcpWireSpec TcpProtoSpec.decodeOption 9821538971616469333
 spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
 spec TcpWireSpec TcpProtoSpec.headerLen 17526120648742713125
+spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.initialWindowSegments 3643305389031468131
 spec TcpWireSpec TcpProtoSpec.kindEol 14761361290375372371
 spec TcpWireSpec TcpProtoSpec.kindMss 1557886442307669587
 spec TcpWireSpec TcpProtoSpec.kindNop 190043808851740550

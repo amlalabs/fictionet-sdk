@@ -407,7 +407,7 @@ spec TcpWireSpec TcpProtoSpec.le32 9997562477052910906
 spec TcpWireSpec TcpProtoSpec.lengthRule 13994354031536359872
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedSent 1680445845079827843
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitAllowed 1665642845042358696
-spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitSend 14557167113985416828
+spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.limitedTransmitSend 16929157577602736893
 framework RfcFormTcp TcpProtoSpec.listenCarried 17964344877725473736
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.listening 15080531785487888495
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.lossEpisode 16708107767524883793

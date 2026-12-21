@@ -171,7 +171,7 @@ namespace TcpLayerAcceptance
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 175812691038881193)
+  (pin := 10993161936591851444)
 
 
 #rfc_acceptance TcpLayerSegmentOut.segment_written_rfc

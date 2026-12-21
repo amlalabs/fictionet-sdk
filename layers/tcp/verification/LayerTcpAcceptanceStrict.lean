@@ -152,7 +152,7 @@ theorem borrow_meets_rfc_strict :
         · exact hat1 e h1
         · exact hat2 e h2)
       hfin)
-  (pin := 11438264467791522268)
+  (pin := 13947730281587245733)
 
 end TcpLayerAcceptance
 
