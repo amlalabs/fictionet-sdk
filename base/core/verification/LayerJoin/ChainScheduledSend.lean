@@ -1,6 +1,6 @@
 module
 public import LayerJoin.Reach
-import all FictionetCore.Groups.layer_emit_through
+public import LayerJoin.Effect.ChainEmit
 @[expose] public section
 
 open Aeneas Aeneas.Std Result fictionet_core
@@ -196,116 +196,24 @@ theorem scheduledUpperSend.of_emit_through
       (.Upper outer.len unit.requested total) tick input = ok (lowerWritten, upperWritten, .Nothing, frame)) :
     ∃ room assembled, scheduledUpperSend lower upper s tick room assembled =
       ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, frame.val)) := by
-  obtain ⟨room, putPayload, ranged, rangeValue, payloadWrite⟩ :=
-    index_range_mut input outer.len total ⟨by omega, by omega⟩
+  obtain ⟨room, payload, assembled, wrapped, roomIs, sent, payloadLen, assembledIs, wrote, whole, frameIs⟩ :=
+    emit_through_upper_ran (by omega) (by omega)
+      (fun roomLen => emitLength (by rw [roomLen]; omega)) wrapLength emitted
+  have total_ : total.val ≤ input.val.length := by
+    change total.val ≤ input.length; omega
   have roomLen : room.length = unit.len.val := by
-    simp only [Slice.length, rangeValue, List.slice_length]
-    change input.val.length = max total.val outer.least.val at inputLen
-    omega
-  unfold layer.emit_through at emitted
-  dsimp only at emitted
-  change core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) input
-    { start := outer.len, «end» := total } = ok (room, putPayload) at ranged
-  rw [ranged, bind_ok, uncurry_apply_pair] at emitted
-  obtain ⟨⟨upperOut, payload⟩, sent, emitted⟩ := Library.bind_ok_inv emitted
-  simp only [uncurry_apply_pair] at emitted
-  have payloadLen := (emitLength roomLen sent).trans roomLen
-  have writtenLen : (putPayload payload).length = input.length := by
-    change (putPayload payload).val.length = input.val.length
-    rw [payloadWrite, List.length_setSlice!]
-  obtain ⟨assembled, putFrame, sliced, prefixValue, frameWrite⟩ :=
-    index_to_mut (putPayload payload) total (by rw [writtenLen, inputLen]; exact le_max_left _ _)
-  have preLen : (input.val.take outer.len.val).length = outer.len.val := by
-    simp only [List.length_take]
-    change input.val.length = max total.val outer.least.val at inputLen
-    omega
-  have prefixPayloadLen : (input.val.take outer.len.val ++ payload.val).length = total.val := by
-    simp only [List.length_append, preLen]
-    change payload.val.length = unit.len.val at payloadLen
-    omega
-  have payloadWritten : (putPayload payload).val =
-      (input.val.take outer.len.val ++ payload.val) ++ input.val.drop total.val := by
-    rw [payloadWrite, setSlice_eq (by
-      change outer.len.val + payload.length ≤ input.length
-      omega)]
-    change payload.val.length = unit.len.val at payloadLen
-    rw [payloadLen, ← totalLen]
-  have prefixPayload : assembled.val = input.val.take outer.len.val ++ payload.val := by
-    rw [prefixValue, List.slice_zero_j, payloadWritten, List.take_left' prefixPayloadLen]
+    simp only [Slice.length, roomIs, List.slice_length]; omega
+  have headLen : (input.val.take outer.len.val).length = outer.len.val := by
+    rw [List.length_take]; omega
   have assembledLen : assembled.length = total.val := by
-    change assembled.val.length = total.val
-    rw [prefixPayload]
-    exact prefixPayloadLen
-  have payloadMatches : assembled.val.drop outer.len.val = payload.val := by
-    rw [prefixPayload, List.drop_left' preLen]
-  change core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
-    (putPayload payload) { «end» := total } = ok (assembled, putFrame) at sliced
-  rw [sliced, bind_ok, uncurry_apply_pair] at emitted
-  obtain ⟨⟨lowerOut, wrapped⟩, wrote, emitted⟩ := Library.bind_ok_inv emitted
-  simp only [uncurry_apply_pair] at emitted
-  have wrappedLen := (wrapLength assembledLen wrote).trans assembledLen
-  have afterLen : (putFrame wrapped).length = input.length := by
-    change (putFrame wrapped).val.length = input.length
-    rw [frameWrite, List.length_setSlice!]
-    exact writtenLen
-  have whole : (putFrame wrapped).val = wrapped.val ++ (putPayload payload).val.drop total.val := by
-    rw [frameWrite, setSlice_eq (by change 0 + wrapped.length ≤ (putPayload payload).length; omega)]
-    simp only [List.take_zero, List.nil_append, Nat.zero_add]
-    change wrapped.val.length = total.val at wrappedLen
-    rw [wrappedLen]
-  obtain ⟨out, resultEq, wireBytes⟩ :
-      ∃ out : Slice U8,
-        (lowerOut, upperOut, layer.Pending.Nothing, out) =
-          (lowerWritten, upperWritten, layer.Pending.Nothing, frame) ∧
-        out.val = pad outer.least.val wrapped.val := by
-    by_cases short : total < (putFrame wrapped).len
-    · rw [ite_eq_left short] at emitted
-      obtain ⟨back, ranged, fillBack⟩ := index_from (putFrame wrapped) total (by
-        rw [afterLen, inputLen]; exact le_max_left _ _)
-      obtain ⟨zeros, filled, zerosValue⟩ := fill_zero ((putFrame wrapped).drop total)
-      change core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
-        (putFrame wrapped) { start := total } = ok ((putFrame wrapped).drop total, back) at ranged
-      rw [ranged, bind_ok, uncurry_apply_pair, filled, bind_ok] at emitted
-      have shortage : total.val < (putFrame wrapped).length := short
-      have frameSize : input.length = outer.least.val := by omega
-      have zerosLen : zeros.val.length = outer.least.val - total.val := by
-        rw [zerosValue]
-        simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop, List.length_replicate]
-        change (putFrame wrapped).val.length = input.length at afterLen
-        rw [afterLen, frameSize]
-      have frameBytes : (back zeros).val = pad outer.least.val wrapped.val := by
-        rw [fillBack, setSlice_eq (by
-          change total.val + zeros.val.length ≤ (putFrame wrapped).length
-          omega), whole]
-        change wrapped.val.length = total.val at wrappedLen
-        rw [List.take_left' wrappedLen]
-        have noTail : (wrapped.val ++ List.drop total.val (putPayload payload).val).length ≤
-            total.val + zeros.val.length := by
-          simp only [List.length_append, List.length_drop, wrappedLen, zerosLen]
-          change (putPayload payload).val.length = input.length at writtenLen
-          omega
-        rw [List.drop_eq_nil_of_le noTail, List.append_nil, zerosValue]
-        simp only [pad, wrappedLen, Slice.length, Slice.getElem!_val_drop, List.length_drop]
-        change (putFrame wrapped).val.length = input.length at afterLen
-        rw [afterLen, frameSize]
-      exact ⟨back zeros, Library.ok_inj emitted, frameBytes⟩
-    · rw [ite_eq_right short] at emitted
-      have notShort : ¬ total.val < (putFrame wrapped).length := short
-      have least : outer.least.val ≤ wrapped.length := by omega
-      have noTail : (putPayload payload).val.length ≤ total.val := by
-        change (putPayload payload).length ≤ total.val
-        omega
-      exact ⟨putFrame wrapped, Library.ok_inj emitted, by
-        rw [whole, List.drop_eq_nil_of_le noTail, List.append_nil, pad_of_le least]⟩
-  have loEq := congrArg Prod.fst resultEq
-  have upEq := congrArg (fun result => result.2.1) resultEq
-  have wireEq := congrArg (fun result => result.2.2.2) resultEq
-  dsimp only at loEq upEq wireEq
-  have exactBytes : pad outer.least.val wrapped.val = frame.val := by
-    rw [← wireBytes, wireEq]
-  refine ⟨room, assembled, ?_⟩
-  exact (scheduledUpperSend.of_parts prepared header roomLen
-    (by omega) sent payloadMatches wrote).trans (by rw [loEq, upEq, exactBytes])
+    have : payload.val.length = unit.len.val := payloadLen.trans roomLen
+    simp only [Slice.length, assembledIs, List.length_append, headLen]; omega
+  have frameBytes : pad outer.least.val wrapped.val = frame.val := by
+    have whole' : wrapped.val.length = total.val := whole
+    rw [frameIs, pad, whole']
+    congr 2; omega
+  exact ⟨room, assembled, (scheduledUpperSend.of_parts prepared header roomLen (by omega) sent
+    (by rw [assembledIs, List.drop_left' headLen]) wrote).trans (by rw [frameBytes])⟩
 
 /-- A live upper offer and a live lower header determine the lengths
 of their writes at this tick. -/

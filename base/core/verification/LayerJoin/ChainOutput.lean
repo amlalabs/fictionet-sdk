@@ -1,9 +1,9 @@
 module
 public import LayerJoin.ChainIngress
+public import LayerJoin.Effect.ChainPrepare
+public import LayerJoin.Effect.ChainEmit
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_deferred
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unblocked
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
@@ -14,10 +14,7 @@ import all FictionetCore.Groups.layer_Layer_deferred_for_default
 import all FictionetCore.Groups.layer_Layer_lower_progress_default
 import all FictionetCore.Groups.layer_Layer_want_retry_default
 import all FictionetCore.Groups.layer_deferred_through
-import all FictionetCore.Groups.layer_emit_through
 import all FictionetCore.Groups.layer_header_through
-import all FictionetCore.Groups.layer_prepare_lower
-import all FictionetCore.Groups.layer_prepare_through
 import all FictionetCore.Groups.layer_unsent_through
 import all FictionetCore.Groups.layer_wrap_through
 @[expose] public section
@@ -317,49 +314,20 @@ theorem JoinCalls.later {L U Rq Rd N Rq' H : Type}
     (g : upper.deferred uw now = ok u₂) (i : inv u₂ h) :
     ∃ v, layer.prepare_through lower upper l u pending now = ok (next,l₃,v,p) ∧ inv v h := by
   have k := laws.defer g i
-  obtain ⟨v,dv,iv⟩ := k .OnLowerProgress
-  obtain ⟨t,dt,it⟩ := k (.At w)
-  cases o with
-  | none =>
-    cases Result.ok_injective sw
-    cases retry with
-    | none => exact ⟨u₂, by simp [layer.prepare_through,a,b,c,d,r,e,g], i⟩
-    | some rr =>
-      cases rr with
-      | At x =>
-        obtain ⟨v',dv',iv'⟩ := k (.At x)
-        exact ⟨v', by simp [layer.prepare_through,a,b,c,d,r,e,dv'], iv'⟩
-      | OnLowerProgress =>
-        simp only [layer.prepare_through,a,b,c,d,r,e,bind_ok,uncurry_apply_pair]
-        split
-        · rw [f]
-          simp only [bind_ok]
-          split
-          · split
-            · exact ⟨t,by simp only [dt,bind_ok],it⟩
-            · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-          · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-        · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-  | some hop =>
-    simp only at sw
-    cases retry with
-    | none => exact ⟨u₂, by simp [layer.prepare_through,a,b,c,d,r,sw,e,g], i⟩
-    | some rr =>
-      cases rr with
-      | At x =>
-        obtain ⟨v',dv',iv'⟩ := k (.At x)
-        exact ⟨v', by simp [layer.prepare_through,a,b,c,d,r,sw,e,dv'], iv'⟩
-      | OnLowerProgress =>
-        simp only [layer.prepare_through,a,b,c,d,r,sw,e,bind_ok,uncurry_apply_pair]
-        split
-        · rw [f]
-          simp only [bind_ok]
-          split
-          · split
-            · exact ⟨t,by simp only [dt,bind_ok],it⟩
-            · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-          · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-        · exact ⟨v,by simp only [dv,bind_ok],iv⟩
+  suffices ∃ v, LaterTold lower upper now next l₃ uw v retry ∧ inv v h by
+    obtain ⟨v, told, kept⟩ := this
+    exact ⟨v, prepare_through_effect.2 (.later a b c d r (by cases o <;> exact sw) e told), kept⟩
+  cases retry with
+  | none => exact ⟨u₂, g, i⟩
+  | some rr =>
+    cases rr with
+    | At x => exact k (.At x)
+    | OnLowerProgress =>
+      cases next with
+      | some _ => exact k .OnLowerProgress
+      | none =>
+        obtain ⟨v, dv, iv⟩ := k (if now < w ∧ w ≠ core.num.U64.MAX then .At w else .OnLowerProgress)
+        exact ⟨v, ⟨w, f, dv⟩, iv⟩
 
 /-- Layers that keep the defaults of `base/core/src/layer.rs` for these
 calls (`want_retry` calls `want` and asks no retry, `deferred_for` calls
@@ -413,7 +381,7 @@ theorem chain_lower_out
     obtain ⟨v,eprog,j₂⟩ := progress i₂
     refine ⟨{ s with lower := t₁', upper := v, pending := .Nothing }, out', ?_, l', _, h₂, j₁', j₂,
       ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ee, eprog]
+    · exact chain_emit_of_through (emit_through_lower ee eprog)
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
   · obtain ⟨t₁', eu', j₁'⟩ := ku f
     refine ⟨{ s with lower := t₁', upper := u, pending := .Nothing }, ?_, _, h₂, j₁', i₂,
@@ -521,7 +489,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
     obtain ⟨bd, sd, ke, ku, kd⟩ := k₁ hd₁ rfl
     refine ⟨some hd₁, { s with lower := s₁, upper := s.upper, pending := .Lower }, H₁, ?_, gH₁,
       ⟨_, h₂, j₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩, ?_⟩
-    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁]
+    · exact chain_prepare_effect.2 (.lower ep₁)
     · rintro hd ⟨⟩
       exact ⟨by omega, sd, chain_lower_out (I₂ := I₂) (s := s) retries.progress i₂ lk eb ev ed eu ea eh dk ke ku kd⟩
   | none =>
@@ -534,7 +502,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
     | none =>
       refine ⟨none, { s with lower := s₁, upper := s₂, pending := .Nothing }, H₂, ?_, gH,
         ⟨_, _, j₁, j₂, lk, eb, ev, ed, eu, ea, eh, dk⟩, fun hd h => by cases h⟩
-      simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁, ep₂]
+      exact chain_prepare_effect.2 (.nothing ep₁ ep₂)
     | some unit =>
       obtain ⟨bu, sdu, k₂, ku₂, kd₂⟩ := k₂ unit rfl
       obtain ⟨o₃, prepared₁, ehd, ih₁, _, kh, kn⟩ := hl.header unit.requested j₁
@@ -559,13 +527,11 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
           chain_grown g₄ (GrownOnly.refl (P := False) (now := callTime now) h₄) lk' eb' ev' ed' eu' ea' eh' dk'
         cases o₄ with
         | none =>
-          exact ⟨none, { s with lower := s₄, upper := u, pending := .Nothing }, H', by
-            simp [layer.prepare_lower, ep₄], rfl, gH', ⟨_, h₄, j₄, i₄, lk', eb', ev', ed', eu', ea',
+          exact ⟨none, { s with lower := s₄, upper := u, pending := .Nothing }, H', prepare_lower_effect.2 ⟨ep₄, rfl⟩, rfl, gH', ⟨_, h₄, j₄, i₄, lk', eb', ev', ed', eu', ea',
             eh', dk'⟩, fun hd h => by cases h⟩
         | some hd₄ =>
           obtain ⟨bd, sd, ke, ku, kd⟩ := k₄ hd₄ rfl
-          refine ⟨some hd₄, { s with lower := s₄, upper := u, pending := .Lower }, H', by
-            simp [layer.prepare_lower, ep₄], rfl, gH', ⟨_, h₄, j₄, i₄, lk', eb', ev', ed', eu', ea',
+          refine ⟨some hd₄, { s with lower := s₄, upper := u, pending := .Lower }, H', prepare_lower_effect.2 ⟨ep₄, rfl⟩, rfl, gH', ⟨_, h₄, j₄, i₄, lk', eb', ev', ed', eu', ea',
             eh', dk'⟩, ?_⟩
           rintro hd ⟨⟩
           exact ⟨by omega, sd, chain_lower_out (I₂ := I₂) (s := s) retries.progress i₄ lk' eb' ev' ed' eu' ea' eh' dk' ke ku kd⟩
@@ -595,8 +561,8 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
           obtain ⟨o,t,_,prep,_,inv,_⟩ := hl.prepare now ht j₃'
           obtain ⟨w,e⟩ := hl.wake inv
           cases o with
-          | none => exact ⟨none,t,.Nothing,w,by simp [layer.prepare_lower,prep],e⟩
-          | some x => exact ⟨some x,t,.Lower,w,by simp [layer.prepare_lower,prep],e⟩
+          | none => exact ⟨none,t,.Nothing,w,prepare_lower_effect.2 ⟨prep, rfl⟩,e⟩
+          | some x => exact ⟨some x,t,.Lower,w,prepare_lower_effect.2 ⟨prep, rfl⟩,e⟩
         obtain ⟨next,t,p,w,prep,ewake⟩ := ready
         obtain ⟨s₂d,run,j₂d⟩ := retries.later ep₁ ep₂ ehd er sw eres prep ewake ed₂' j₂d'
         -- The upper part's output deferred inside the chain: the chain logs it too.
@@ -614,7 +580,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
         subst eup
         rw [prep] at ep
         cases Result.ok_injective ep
-        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare,run]
+        exact chain_prepare_effect.2 (prepare_through_effect.1 run)
       | Never f =>
         obtain ⟨s₂', eus, j₂'⟩ := ku₂ f
         obtain ⟨o, s', H', ep, eup, gH', inv', k⟩ := after prepared₁ s₂' H₂ ⟨_, _, kn f rfl now ht, j₂',
@@ -626,8 +592,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
         rcases s' with ⟨l', u', p'⟩
         simp only at eup ep
         subst eup
-        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁, ep₂,
-          ehd, eus, ep]
+        exact chain_prepare_effect.2 (.never ep₁ ep₂ ehd eus ep)
       | Now outer =>
         obtain ⟨bo, bol, kw, uw⟩ := kh outer rfl
         obtain ⟨en, een, hen⟩ := usize_add (x := outer.len) (y := unit.len) (by omega)
@@ -652,69 +617,32 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
               ChainInv lo up I₁ I₂ s'' (H₂ ++ [.down (.unit outer.requested out'.val)]) := by
           intro L' hL out hout
           simp only [Slice.length] at hout
-          have hend : en.val ≤ out.val.length := by omega
-          obtain ⟨sub, back1, ei1, hsub, hb1⟩ := index_range_mut out outer.len en
-            ⟨by omega, by simp only [Slice.length]; omega⟩
-          have hsubl : sub.length = unit.len.val := by
-            simp only [Slice.length, hsub, List.slice_length]; omega
-          obtain ⟨s₂', s1, ee₂, l2, j₂'⟩ := k₂ sub hsubl
-          have hs1 : s1.val.length = unit.len.val := by simpa [Slice.length] using l2
-          have hout1 : (back1 s1).val = out.val.take outer.len.val ++ s1.val ++
-              out.val.drop en.val := by
-            rw [hb1, setSlice_eq (by omega), hs1, hen]
-          have hl1 : (back1 s1).val.length = out.val.length := by
-            rw [hb1, List.length_setSlice!]
-          obtain ⟨sub2, back2, ei2, hsub2, hb2⟩ := index_to_mut (back1 s1) en
-            (by simp only [Slice.length]; omega)
-          have htake : (out.val.take outer.len.val).length = outer.len.val := by
-            simp; omega
-          have hsub2v : sub2.val = out.val.take outer.len.val ++ s1.val := by
-            rw [hsub2, hout1, List.slice_zero_j, List.take_left' (by simp [htake, hs1, hen])]
-          have hsub2l : outer.len.val ≤ sub2.length := by
-            simp only [Slice.length, hsub2v, List.length_append, htake]; omega
-          have hsub2sz : szM unit.requested (sub2.length - outer.len.val) := by
-            have : sub2.length - outer.len.val = unit.len.val := by
-              simp only [Slice.length, hsub2v, List.length_append, htake, hs1]; omega
-            rw [this]; exact sdu
-          obtain ⟨s₁', s3, ew₁, l3, d3, -, j₁'⟩ := kw now ht sub2 hsub2l hsub2sz
-          have hs3 : s3.val.length = en.val := by
-            have := l3; simp only [Slice.length, hsub2v, List.length_append, htake, hs1] at this
-            omega
-          have hdrop : sub2.val.drop outer.len.val = s1.val := by
-            rw [hsub2v, List.drop_left' htake]
-          have hout2 : (back2 s3).val = s3.val ++ (back1 s1).val.drop en.val := by
-            rw [hb2, setSlice_eq (by omega)]
-            simp [hs3]
-          have hl2 : (back2 s3).val.length = out.val.length := by
-            rw [hb2, List.length_setSlice!, hl1]
-          by_cases cf : en.val < out.val.length
-          · obtain ⟨back3, ei3, hb3⟩ := index_from (back2 s3) en
-              (by simp only [Slice.length]; omega)
-            obtain ⟨z, ez, hz⟩ := fill_zero ((back2 s3).drop en)
-            have hL : out.val.length = outer.least.val := by omega
-            have hzl : z.val = List.replicate (outer.least.val - en.val) 0#u8 := by
-              rw [hz]; congr 1
-              simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop, hl2]; omega
-            have hfin : (back3 z).val = pad outer.least.val s3.val := by
-              rw [hb3, setSlice_eq (by rw [hzl]; simp; omega), hzl, hout2, List.take_left' hs3,
-                List.drop_of_length_le (by simp [List.length_drop, hl1, hs3]; omega)]
-              simp [pad, hs3]
-            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back3 z, ?_, ?_, ?_⟩
-            · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
-                ei2, ew₁, Slice.len_val, Slice.length, hl2, cf, ei3, ez]
-            · simp only [Slice.length]; rw [hfin]; simp [pad, hs3]; omega
-            · exact chain_record_forwarded_unit unit.requested s1.val outer.requested (back3 z).val
-                lk eb ev ed eu ea eh dk (by simpa only [hdrop, hfin] using j₁') j₂'
-          · have hL : out.val.length = en.val := by omega
-            have hfin : (back2 s3).val = pad outer.least.val s3.val := by
-              rw [pad_of_le (by omega), hout2, List.drop_of_length_le (by omega)]
-              simp
-            refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, back2 s3, ?_, ?_, ?_⟩
-            · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.emit, layer.emit_through, ei1, ee₂,
-                ei2, ew₁, Slice.len_val, Slice.length, hl2, hL]
-            · simp only [Slice.length]; omega
-            · exact chain_record_forwarded_unit unit.requested s1.val outer.requested (back2 s3).val
-                lk eb ev ed eu ea eh dk (by simpa only [hdrop, hfin] using j₁') j₂'
+          obtain ⟨room, roomIs, sent⟩ := emit_through_upper (lower := lo.LayerInst) (upper := up.LayerInst)
+            (l := prepared₁) (u := s₂) (request := unit.requested) (now := now) (out := out)
+            (header := outer.len) (stop := en) (by omega) (by simp only [Slice.length]; omega)
+          have roomLen : room.length = unit.len.val := by
+            simp only [Slice.length, roomIs, List.slice_length]; omega
+          obtain ⟨s₂', payload, ee₂, payloadLen, j₂'⟩ := k₂ room roomLen
+          obtain ⟨assembled, assembledIs, wrote⟩ := sent _ _ ee₂ (payloadLen.trans roomLen.symm)
+          have headLen : (out.val.take outer.len.val).length = outer.len.val := by
+            rw [List.length_take]; omega
+          have payloadLen' : payload.val.length = unit.len.val := payloadLen
+          have assembledLen : assembled.length = en.val := by
+            simp only [Slice.length, assembledIs, List.length_append, headLen]; omega
+          have hdrop : assembled.val.drop outer.len.val = payload.val := by
+            rw [assembledIs, List.drop_left' headLen]
+          obtain ⟨s₁', frame, ew₁, frameLen, -, -, j₁'⟩ := kw now ht assembled (by omega)
+            (by rw [show assembled.length - outer.len.val = unit.len.val by omega]; exact sdu)
+          have whole : frame.length = en.val := frameLen.trans assembledLen
+          have whole' : frame.val.length = en.val := whole
+          obtain ⟨wire, wireIs, ran⟩ := wrote _ _ ew₁ whole
+          have hfin : wire.val = pad outer.least.val frame.val := by
+            rw [wireIs, pad, whole']
+            congr 2; simp only [Slice.length]; omega
+          refine ⟨{ s with lower := s₁', upper := s₂', pending := .Nothing }, wire, chain_emit_of_through ran, ?_, ?_⟩
+          · simp only [Slice.length, wireIs, List.length_append, List.length_replicate, whole']; omega
+          · exact chain_record_forwarded_unit unit.requested payload.val outer.requested wire.val
+              lk eb ev ed eu ea eh dk (by simpa only [hdrop, hfin] using j₁') j₂'
         -- The chain's output dropped: the upper layer drops its unit, the lower
         -- layer passes the error up as its SEND's.
         have unsentOk : ∀ f : N, ∃ s'', (chainT up lo tells learns).LayerInst.unsent
@@ -741,20 +669,20 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.deferred, layer.deferred_through, ed₂]
           all_goals simp [lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
         by_cases c : en.val < outer.least.val
-        · refine ⟨some { outer with len := outer.least, least := 0#usize },
+        · have c' : en < outer.least := c
+          refine ⟨some { outer with len := outer.least, least := 0#usize },
             { s with lower := prepared₁, upper := s₂, pending := .Upper outer.len unit.requested en }, H₂, ?_,
             gH, ⟨_, _, ih₁, j₂, lk, eb, ev, ed, eu, ea, eh, dk⟩, ?_⟩
-          · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁,
-              ep₂, ehd, een, c]
+          · exact chain_prepare_effect.2 (by simpa [c'] using PrepareRun.upper (pending := s.pending) ep₁ ep₂ ehd een)
           rintro hd ⟨⟩
           have hmax : outer.least.val = max en.val outer.least.val := by omega
           exact ⟨by simp only; omega, by change szD outer.requested outer.least.val; rw [hmax]; exact hsd,
             emitOk _ (by simp only; omega), unsentOk, deferredOk⟩
-        · refine ⟨some { outer with len := en, least := 0#usize },
+        · have c' : ¬ en < outer.least := c
+          refine ⟨some { outer with len := en, least := 0#usize },
             { s with lower := prepared₁, upper := s₂, pending := .Upper outer.len unit.requested en }, H₂, ?_,
             gH, ⟨_, _, ih₁, j₂, lk, eb, ev, ed, eu, ea, eh, dk⟩, ?_⟩
-          · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁,
-              ep₂, ehd, een, c]
+          · exact chain_prepare_effect.2 (by simpa [c'] using PrepareRun.upper (pending := s.pending) ep₁ ep₂ ehd een)
           rintro hd ⟨⟩
           have hmax : en.val = max en.val outer.least.val := by omega
           exact ⟨by simp only; omega, by change szD outer.requested en.val; rw [hmax]; exact hsd,

@@ -1,12 +1,9 @@
 module
 public import LayerJoin.Reach
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_prepare
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_pull
-import all FictionetCore.Groups.layer_prepare_lower
-import all FictionetCore.Groups.layer_prepare_through
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -249,24 +246,32 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (r₁.Recoverable (l₁ ++ es₁) (r₁.latest (l₁ ++ es₁)) → r₁.Finished (l₁ ++ es₁)) ∧
       (r₂.Recoverable (l₂ ++ es₂) (r₂.latest (l₂ ++ es₂)) → r₂.Finished (l₂ ++ es₂)) := by
   obtain ⟨o₁, t₁, es₁, ep₁, r₁', -, -, hn₁⟩ := m₁.prepare now rel₁
-  have prepared := hprep
-  simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare, layer.prepare_through, ep₁] at hprep
+  have prepared := chain_prepare_effect.1 hprep
   cases o₁ with
-  | some own => simp at hprep
+  | some own => cases Result.ok_injective (hprep.symm.trans (chain_prepare_effect.2 (.lower ep₁) :
+      _ = ok (_, { s with lower := t₁, pending := .Lower })))
   | none =>
     obtain ⟨o₂, t₂, es₂, ep₂, r₂', -, hs₂, hn₂⟩ := m₂.prepare now rel₂
-    simp [ep₂] at hprep
     cases o₂ with
     | some unit =>
       obtain ⟨-, hszU, -, -, -, t₂d, es₂d, ed₂, r₂d, -, -⟩ := hs₂ unit rfl
       obtain ⟨so, prepared₁, ehd, r₁p, _, -, hlater, -⟩ := m₁.header unit.requested r₁'
       cases so with
       | Now outer =>
-        simp [ehd] at hprep
-        cases hadd : outer.len + unit.len with
-        | ret en => simp [hadd] at hprep; split at hprep <;> simp at hprep
-        | vis _ _ => simp [hadd] at hprep
-        | div => simp [hadd] at hprep
+        generalize shown : (none : Option (layer.Header Rd)) = answer at prepared
+        generalize s'.lower = l', s'.upper = u', s'.pending = p' at prepared
+        cases prepared with
+        | lower own => cases shown
+        | nothing _ unit_ => cases Result.ok_injective (ep₂.symm.trans unit_)
+        | upper => cases shown
+        | later own unit_ header =>
+          cases Result.ok_injective (ep₁.symm.trans own)
+          cases Result.ok_injective (ep₂.symm.trans unit_)
+          cases Result.ok_injective (ehd.symm.trans header)
+        | never own unit_ header =>
+          cases Result.ok_injective (ep₁.symm.trans own)
+          cases Result.ok_injective (ep₂.symm.trans unit_)
+          cases Result.ok_injective (ehd.symm.trans header)
       | Never f => exact absurd ehd (hnoNever t₁ unit t₂ ep₁ ep₂ f prepared₁)
       | Later =>
         obtain ⟨t₁w, esw, ewant, r₁w, -, -⟩ := m₁.want now unit.requested r₁p
@@ -288,12 +293,12 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         have ready : ∃ p, layer.prepare_lower lo.LayerInst t₁w s.pending now =
             ok (o₁',t₁',p) := by
           cases o₁' with
-          | none => exact ⟨.Nothing,by simp [layer.prepare_lower,ep₁']⟩
-          | some x => exact ⟨.Lower,by simp [layer.prepare_lower,ep₁']⟩
+          | none => exact ⟨.Nothing,prepare_lower_effect.2 ⟨ep₁', rfl⟩⟩
+          | some x => exact ⟨.Lower,prepare_lower_effect.2 ⟨ep₁', rfl⟩⟩
         obtain ⟨p,prep⟩ := ready
         obtain ⟨v,run,log,j⟩ := retries.later ep₁ ep₂ ehd er hsw eres prep we₃ hg hi
-        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.prepare,run] at prepared
-        obtain ⟨rfl,rfl⟩ := prepared
+        cases Result.ok_injective (hprep.symm.trans (chain_prepare_effect.2 (prepare_through_effect.1 run) :
+          _ = ok (_, ⟨t₁', v, p⟩)))
         have hbusy := (hlater rfl now t₁w ewant (Or.inl ⟨s.lower, ep₁⟩)).2 t₁' ep₁'
         obtain ⟨w₁, ew₁, hne⟩ := hbusy
         obtain ⟨w₂, ew₂, -⟩ := m₂.wake j
@@ -304,8 +309,8 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         · simp [c] at hwake; subst hwake; exact absurd hmax hne
         · simp [c] at hwake; subst hwake; omega
     | none =>
-      simp at hprep
-      obtain ⟨-, rfl⟩ := hprep
+      cases Result.ok_injective (hprep.symm.trans (chain_prepare_effect.2 (.nothing ep₁ ep₂) :
+        _ = ok (_, ⟨t₁, t₂, .Nothing⟩)))
       obtain ⟨w₁, ew₁, -⟩ := m₁.wake r₁'
       obtain ⟨w₂, ew₂, -⟩ := m₂.wake r₂'
       have hwboth : w₁.val = U64.max ∧ w₂.val = U64.max := by
