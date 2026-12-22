@@ -11,6 +11,7 @@ mod interface_input;
 mod link_mss;
 mod malformed_packets;
 mod memory;
+mod no_neighbour_place_free;
 mod no_poll_alloc;
 mod open_stack_init;
 mod pair;
