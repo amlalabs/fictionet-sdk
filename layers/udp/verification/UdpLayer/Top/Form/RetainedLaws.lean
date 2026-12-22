@@ -1,150 +1,16 @@
-import StackProofs.Top.Glue.PollUdpRetainedSourceModel
+import UdpLayer.Top.Form.Retained
 
-/-! Additive retained-source UDP transition semantics (`RetainedUdpEvent`,
-`RetainedUdpEvent.step`, `retainedUdpForm`) over unchanged `RunWithConfig`,
-boundary types, and `udpPullReading`, with lossless lift from
-`udpConfiguredForm`, non-transmission laws for withdrawn ordinary sources,
-and exact compatible / unchanged-source projection back to `udpConfiguredForm`. -/
+/-! # `retainedUdpForm` against `udpConfiguredForm`
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
-open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls
+Every log of `udpConfiguredForm` is one of `retainedUdpForm`, and a log of `retainedUdpForm` whose
+events `udpConfiguredForm` allows too (`RetainedEventProjects`) reads back. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
+open UdpLayerSim UdpLayerRfc Machines Machines.Calls
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
-
-section RetainedUdpForm
-
-/-- Additive retained-source UDP events extending `UdpConfiguredEvent` without
-modifying `RfcFormUdp` or `udpConfiguredForm`:
-- `configured`: any existing `UdpConfiguredEvent`,
-- `refresh`: source-refresh update to live configuration `live` preserving
-  queued requests, selected sources, payloads, and FIFO positions without
-  requiring `QueueSourcesCompatible`, empty queues, or unchanged defaults,
-- `retainedSend`: dequeuing and sending a queued datagram under
-  `RetainedSendAllowed` from its committed historical source,
-- `retainedRefuse`: dequeuing and refusing a queued datagram under
-  `RetainedSendAllowed` (including `SourceNotLocal` for withdrawn implicit
-  sends and `DoesNotFit` for true size failure). -/
-inductive RetainedUdpEvent where
-  | configured (event : UdpConfiguredEvent)
-  | refresh (live : UdpLiveCfg)
-  | retainedSend (fNow : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
-      (src : Udp.Host.Address) (out : Udp.Host.IpSend)
-  | retainedRefuse (fNow : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
-      (rep : Option Udp.Host.Address) (ended : Bool) (reason : Udp.Host.SendRefusal)
-
-/-- One step of `RetainedUdpEvent` over `RunWithConfig`. -/
-def RetainedUdpEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : RunWithConfig)
-    (ev : RetainedUdpEvent) (after : RunWithConfig) : Prop :=
-  match ev with
-  | .configured e => UdpConfiguredEvent.step facts₀ c₀ before e after
-  | .refresh lv => after = { before with live := some lv }
-  | .retainedSend fNow req src out =>
-      after.live = before.live ∧
-      before.res.agrees ∧ after.res.agrees ∧
-      fNow = (effectiveConfigFacts facts₀ c₀ before.live).sendFacts
-        before.res.udp.host.ports before.res.udp.host.bootstrap req ∧
-      ∃ earlier packet later,
-        before.res.pending = earlier ++ packet :: later ∧
-        packet.requestAndSource = (req, some src) ∧
-        packet.ended = false ∧
-        packet.resolution.isFailed = false ∧
-        RetainedSendAllowed fNow packet.taken (.sent out (some src)) ∧
-        after.res.pending = earlier ++ later ∧
-        after.res.udp =
-          { before.res.udp with
-            host := { before.res.udp.host with sent := before.res.udp.host.sent + 1 }
-            sending := (earlier ++ later).map Udp.Host.PendingSend.taken }
-  | .retainedRefuse fNow req rep ended reason =>
-      after.live = before.live ∧
-      before.res.agrees ∧ after.res.agrees ∧
-      fNow = (effectiveConfigFacts facts₀ c₀ before.live).sendFacts
-        before.res.udp.host.ports before.res.udp.host.bootstrap req ∧
-      ∃ earlier packet later,
-        before.res.pending = earlier ++ packet :: later ∧
-        packet.requestAndSource = (req, rep) ∧
-        packet.ended = ended ∧
-        packet.resolution.isFailed = false ∧
-        RetainedSendAllowed fNow packet.taken (.refused reason) ∧
-        after.res.pending = earlier ++ later ∧
-        after.res.udp =
-          { before.res.udp with
-            sending := (earlier ++ later).map Udp.Host.PendingSend.taken }
-
-/-- Lower-boundary inputs consumed by a `RetainedUdpEvent`. -/
-def RetainedUdpEvent.below (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput)
-  | .configured e => (udpConfiguredForm facts₀ c₀).below e
-  | .refresh _ | .retainedSend .. | .retainedRefuse .. => []
-
-/-- Upper-boundary calls consumed by a `RetainedUdpEvent`. -/
-def RetainedUdpEvent.above (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List (Sum Udp.Host.Call Unit)
-  | .configured e => (udpConfiguredForm facts₀ c₀).above e
-  | .refresh _ | .retainedSend .. | .retainedRefuse .. => []
-
-/-- Upper-boundary results emitted by a `RetainedUdpEvent`. -/
-def RetainedUdpEvent.up (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List (Sum (Udp.Host.Up Msg) Bool)
-  | .configured e => (udpConfiguredForm facts₀ c₀).up e
-  | .refresh _ | .retainedSend .. => []
-  | .retainedRefuse _ _ _ _ r => [.inl (.result (.send (.refused r)))]
-
-/-- Lower-boundary IP sends emitted by a `RetainedUdpEvent`. -/
-def RetainedUdpEvent.down (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List Udp.Host.ToIp
-  | .configured e => (udpConfiguredForm facts₀ c₀).down e
-  | .refresh _ | .retainedRefuse .. => []
-  | .retainedSend _ _ _ out => [.send out]
-
-/-- Additive retained-source UDP `Rfc` with identical boundary types and
-`udpPullReading` as `udpConfiguredForm`. -/
-def retainedUdpForm (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    Rfc RetainedUdpEvent (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput)
-      (Sum (Udp.Host.Up Msg) Bool) (Sum Udp.Host.Call Unit) Udp.Host.ToIp :=
-  Rfc.ofSteps (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
-    (fun q => q.res.pending = [] ∧ q.res.udp.errors = [])
-    (RetainedUdpEvent.below facts₀ c₀) (RetainedUdpEvent.above facts₀ c₀)
-    (RetainedUdpEvent.up facts₀ c₀) (RetainedUdpEvent.down facts₀ c₀)
-    (fun _ => none)
-
-end RetainedUdpForm
-
-section SafetyAndBoundaryLaws
-
-/-- Under `RetainedSendAllowed`, a queued send whose committed ordinary source
-was withdrawn (`src.zero = false ∧ src ∉ fNow.hostAddresses`) can never be
-transmitted with ANY IP packet or ANY reported source (neither from the
-withdrawn address nor by reselecting another address). -/
-theorem retainedSendAllowed_never_sends_withdrawn_any
-    {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
-    (hRep : t.source = some src) (hZero : src.zero = false)
-    (hLost : src ∉ fNow.hostAddresses) (out : Udp.Host.IpSend)
-    (rep : Option Udp.Host.Address) :
-    ¬ RetainedSendAllowed fNow t (.sent out rep) := by
-  rintro ⟨s, _, _, _, _, _, _, _, _, hSendSrc, _, hSrcOk, _, _, _⟩
-  rw [hRep] at hSendSrc
-  simp only [committedReq, Udp.Host.sendSource, Option.some.injEq] at hSendSrc
-  subst hSendSrc
-  rcases hSrcOk with ⟨hMem, _, _⟩ | hInit
-  · cases hE : t.ended <;> simp only [hE, heldFacts] at hMem <;> exact hLost hMem
-  · simp [Udp.Host.InitializationSend, hZero] at hInit
-
-/-- Under `RetainedSendAllowed`, a fitting queued send (`SendFits fNow t.req`)
-can never be refused with `.doesNotFit`. -/
-theorem retainedSendAllowed_forbids_doesNotFit_when_fits
-    {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken}
-    (hFits : Udp.Host.SendFits fNow t.req) :
-    ¬ RetainedSendAllowed fNow t (.refused .doesNotFit) := by
-  intro hRef
-  cases hE : t.ended with
-  | false =>
-    rw [RetainedSendAllowed, hE] at hRef
-    exact hRef ((sendFits_committedReq fNow t.req t.source).mpr hFits)
-  | true =>
-    rw [RetainedSendAllowed, hE] at hRef
-    exact hRef ((sendFits_committedReq (heldFacts fNow true) t.req t.source).mpr hFits)
+namespace UdpLayerTop
 
 /-- No `.retainedSend` step can ever fire for a withdrawn nonzero ordinary
 source (`src ∉ fNow.hostAddresses`). -/
@@ -159,16 +25,6 @@ theorem retainedUdpEvent_step_forbids_withdrawn_send
     have h2 := congrArg Prod.snd hRS
     simpa [Udp.Host.PendingSend.requestAndSource, Udp.Host.PendingSend.taken] using h2
   exact retainedSendAllowed_never_sends_withdrawn_any hRep hZero hLost out (some src) hAllow
-
-end SafetyAndBoundaryLaws
-
-section LiftAndProjection
-
-private theorem flatMap_map_ret {α β γ : Type} (f : α → List γ) (g : β → List γ) (m : α → β)
-    (h : ∀ e, g (m e) = f e) (l : List α) : (l.map m).flatMap g = l.flatMap f := by
-  induction l with
-  | nil => rfl
-  | cons x xs ih => simp only [List.map_cons, List.flatMap_cons, h, ih]
 
 /-- Lossless lift of any `udpConfiguredForm` run and `Kept` witness into
 `retainedUdpForm` with identical boundary history `h`. -/
@@ -192,15 +48,15 @@ theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
       exact .snoc ih hstep
   have lifted := liftRun l q hRun
   refine ⟨lifted, ⟨_, lifted⟩, ?_, ?_, ?_, ?_⟩
-  · rw [flatMap_map_ret (udpConfiguredForm facts₀ c₀).below _ RetainedUdpEvent.configured (fun _ => rfl)]
+  · rw [flatMap_map_of_eq (udpConfiguredForm facts₀ c₀).below _ RetainedUdpEvent.configured (fun _ => rfl)]
     exact hKept.below
-  · rw [flatMap_map_ret (udpConfiguredForm facts₀ c₀).above _ RetainedUdpEvent.configured (fun _ => rfl)]
+  · rw [flatMap_map_of_eq (udpConfiguredForm facts₀ c₀).above _ RetainedUdpEvent.configured (fun _ => rfl)]
     exact hKept.above
   · change List.Forall₂ udpPullReading.up (ups h) ((l.map RetainedUdpEvent.configured).flatMap _)
-    rw [flatMap_map_ret (udpConfiguredForm facts₀ c₀).up _ RetainedUdpEvent.configured (fun _ => rfl)]
+    rw [flatMap_map_of_eq (udpConfiguredForm facts₀ c₀).up _ RetainedUdpEvent.configured (fun _ => rfl)]
     exact hKept.up
   · change List.Forall₂ udpPullReading.down (downs h) ((l.map RetainedUdpEvent.configured).flatMap _)
-    rw [flatMap_map_ret (udpConfiguredForm facts₀ c₀).down _ RetainedUdpEvent.configured (fun _ => rfl)]
+    rw [flatMap_map_of_eq (udpConfiguredForm facts₀ c₀).down _ RetainedUdpEvent.configured (fun _ => rfl)]
     exact hKept.down
 
 /-- Appending `.refresh lv` updates `q.live` on unchanged boundary history `h`
@@ -403,36 +259,19 @@ theorem retainedUdpForm_project_to_configured {facts₀ : Udp.Host.Facts} {c₀ 
         (retainedUdpEvent_step_toConfigured hstep (hall _ (List.mem_append_right _ List.mem_cons_self)))
   have projected := projRun l q hRun hAll
   refine ⟨projected, ⟨_, projected⟩, ?_, ?_, ?_, ?_⟩
-  · rw [flatMap_map_ret (retainedUdpForm facts₀ c₀).below _ RetainedUdpEvent.toConfigured
+  · rw [flatMap_map_of_eq (retainedUdpForm facts₀ c₀).below _ RetainedUdpEvent.toConfigured
       (RetainedUdpEvent.toConfigured_below facts₀ c₀)]
     exact hKept.below
-  · rw [flatMap_map_ret (retainedUdpForm facts₀ c₀).above _ RetainedUdpEvent.toConfigured
+  · rw [flatMap_map_of_eq (retainedUdpForm facts₀ c₀).above _ RetainedUdpEvent.toConfigured
       (RetainedUdpEvent.toConfigured_above facts₀ c₀)]
     exact hKept.above
   · change List.Forall₂ udpPullReading.up (ups h) ((l.map RetainedUdpEvent.toConfigured).flatMap _)
-    rw [flatMap_map_ret (retainedUdpForm facts₀ c₀).up _ RetainedUdpEvent.toConfigured
+    rw [flatMap_map_of_eq (retainedUdpForm facts₀ c₀).up _ RetainedUdpEvent.toConfigured
       (RetainedUdpEvent.toConfigured_up facts₀ c₀)]
     exact hKept.up
   · change List.Forall₂ udpPullReading.down (downs h) ((l.map RetainedUdpEvent.toConfigured).flatMap _)
-    rw [flatMap_map_ret (retainedUdpForm facts₀ c₀).down _ RetainedUdpEvent.toConfigured
+    rw [flatMap_map_of_eq (retainedUdpForm facts₀ c₀).down _ RetainedUdpEvent.toConfigured
       (RetainedUdpEvent.toConfigured_down facts₀ c₀)]
     exact hKept.down
 
-end LiftAndProjection
-
-#print axioms retainedSendAllowed_never_sends_withdrawn_any
-#print axioms retainedSendAllowed_forbids_doesNotFit_when_fits
-#print axioms retainedUdpEvent_step_forbids_withdrawn_send
-#print axioms udpConfiguredForm_lift_retained
-#print axioms retainedUdpForm_refresh_step
-#print axioms RetainedUdpEvent.toConfigured_below
-#print axioms RetainedUdpEvent.toConfigured_above
-#print axioms RetainedUdpEvent.toConfigured_up
-#print axioms RetainedUdpEvent.toConfigured_down
-#print axioms retainedSend_projects_of_compatible
-#print axioms retainedRefuse_doesNotFit_projects
-#print axioms retainedRefuse_explicit_projects
-#print axioms retainedUdpEvent_step_toConfigured
-#print axioms retainedUdpForm_project_to_configured
-
-end StackGlue.Poll
+end UdpLayerTop

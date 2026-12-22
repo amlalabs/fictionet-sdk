@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpConfiguredSyncSpec
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Top.Form.CommittedSource
 
 /-! Historical accepted-source classification, current-RFC continuation replay,
 exact incompatibility boundaries, and an explicitly separated additive
@@ -537,57 +538,12 @@ section ProposedRetainedPermission
 
 /-! ### Explicitly separated additive proposed permission
 
-These definitions do **not** modify `RfcFormUdp`, `Udp.Host.SendAllowed`,
+`committedReq` and `RetainedSendAllowed` (`UdpLayer.Top.Form.CommittedSource`) do **not** modify `RfcFormUdp`, `Udp.Host.SendAllowed`,
 `udpConfiguredForm`, or native Rust. They specify and verify the defensive
 model correction required to retain a previously accepted source
 `t.source = some src` without reselecting it: evaluating deferred sends and
 refusals at `committedReq t.req t.source` while still checking `SourceOk`
 against current `fNow.hostAddresses`. -/
-
-/-- Bind a previously accepted request's source field to its committed reported
-source while leaving `t.req` and `t.source` in `Taken` unchanged. -/
-def committedReq (req : Udp.Host.SendRequest) (rep : Option Udp.Host.Address) :
-    Udp.Host.SendRequest :=
-  match rep with
-  | some a => { req with source := some a }
-  | none => req
-
-/-- Additive proposed permission for completing a previously accepted send `t`
-under live `SendFacts` `fNow` without re-running `GET_SRCADDR`. -/
-def RetainedSendAllowed (fNow : Udp.Host.SendFacts) (t : Udp.Host.Taken) :
-    Udp.Host.SendOutcome → Prop :=
-  Udp.Host.SendAllowed (heldFacts fNow t.ended) (committedReq t.req t.source)
-
-theorem sendFits_committedReq (fNow : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
-    (rep : Option Udp.Host.Address) :
-    Udp.Host.SendFits fNow (committedReq req rep) ↔ Udp.Host.SendFits fNow req := by
-  cases rep <;> rfl
-
-/-- On every send already covered by the existing model (`t.req.source = some src`,
-or `t.req.source = none` with `fNow.chosenSource = some src`) and on
-`.refused .doesNotFit` in all cases, `RetainedSendAllowed` agrees identically
-with existing `SendAllowed`. -/
-theorem retainedSendAllowed_agrees_with_existing_on_compatible
-    {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
-    (hRep : t.source = some src) :
-    (RetainedSendAllowed fNow t (.refused .doesNotFit) ↔
-      Udp.Host.SendAllowed (heldFacts fNow t.ended) t.req (.refused .doesNotFit)) ∧
-    (t.req.source = some src →
-      ∀ out, RetainedSendAllowed fNow t out ↔ Udp.Host.SendAllowed (heldFacts fNow t.ended) t.req out) ∧
-    (t.req.source = none → fNow.chosenSource = some src →
-      ∀ o, RetainedSendAllowed fNow t (.sent o (some src)) ↔
-        Udp.Host.SendAllowed (heldFacts fNow t.ended) t.req (.sent o (some src))) := by
-  rcases t with ⟨req, rep, ended⟩
-  dsimp only at hRep ⊢; subst hRep
-  refine ⟨by simp only [RetainedSendAllowed, Udp.Host.SendAllowed, Udp.Host.RefusalAllowed, sendFits_committedReq],
-    fun hReq out => ?_, fun hNone hCh o => ?_⟩
-  · have hEq : committedReq req (some src) = req := by cases req; dsimp only [committedReq] at hReq ⊢; rw [hReq]
-    simp only [RetainedSendAllowed, hEq]
-  · have hSrcEq : Udp.Host.sendSource (heldFacts fNow ended) (committedReq req (some src)) =
-        Udp.Host.sendSource (heldFacts fNow ended) req := by
-      cases ended <;> simp [committedReq, Udp.Host.sendSource, heldFacts, hNone, hCh]
-    simp only [RetainedSendAllowed, Udp.Host.SendAllowed, hSrcEq, sendFits_committedReq, Udp.Host.sendCtx]
-    rfl
 
 /-- `RetainedSendAllowed` never permits sending from a removed ordinary source. -/
 theorem retainedSendAllowed_never_sends_removed_ordinary_source
@@ -630,19 +586,6 @@ theorem retainedSendAllowed_allows_implicit_held_drift
   obtain ⟨out, accepted⟩ := w.accepted
   exact ⟨out, retainedSendAllowed_keeps_accepted_packet w.reported accepted
     hWire hZero hGrp hNotEnded hHeld hOwns hFits⟩
-
-/-- Under the proposed `RetainedSendAllowed`, every fitting ordinary send whose
-historical source was removed (both explicit and implicit `t.req.source`) is
-refused with `.sourceNotLocal` (matching a corrected `Udp::unsendable`). -/
-theorem retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal
-    {fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
-    (hRep : t.source = some src) (hZero : src.zero = false)
-    (hLost : src ∉ fNow.hostAddresses) :
-    RetainedSendAllowed fNow t (.refused .sourceNotLocal) := by
-  refine ⟨src, by rw [hRep]; rfl, ?_⟩
-  rintro (⟨hMem, _, _⟩ | hInit)
-  · cases hE : t.ended <;> simp only [hE, heldFacts] at hMem <;> exact hLost hMem
-  · simp [Udp.Host.InitializationSend, hZero] at hInit
 
 /-- Exhaustive completion theorem under `RetainedSendAllowed`: every
 `RetainedSendRel` case has a concrete permitted outcome without reselecting its
@@ -700,12 +643,9 @@ end ProposedRetainedPermission
 #print axioms implicit_source_with_other_default_forbids_all_current_rfc_refusals
 #print axioms implicit_source_with_other_default_forbids_all_current_rfc_dequeues
 #print axioms implicit_source_no_default_unique_current_rfc_refusal
-#print axioms sendFits_committedReq
-#print axioms retainedSendAllowed_agrees_with_existing_on_compatible
 #print axioms retainedSendAllowed_never_sends_removed_ordinary_source
 #print axioms retainedSendAllowed_keeps_accepted_packet
 #print axioms retainedSendAllowed_allows_implicit_held_drift
-#print axioms retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal
 #print axioms retainedSendRel_every_case_has_proposed_completion
 
 end StackGlue.Poll

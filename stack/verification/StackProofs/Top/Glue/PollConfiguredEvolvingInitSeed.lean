@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollConfiguredUdpBundle
 
 /-! Native initialization with evolving Link and UDP on every supported medium. -/
 
-open Aeneas Aeneas.Std Result fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_stack UdpLayerTop
 open Machines Machines.Calls StackEffect.StorageSliceVec
 
 set_option autoImplicit false
