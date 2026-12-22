@@ -1,15 +1,13 @@
-import NetProofs.Lemmas.Configured.ConstructorReadback
 import IpLayer.Effect.Configured
-import NetProofs.Lemmas.Configured.InitialFields
+import NetProofs.Lemmas.Configured.Storage
 import NetProofs.Lemmas.Configured.StackNew
-import NetProofs.Lemmas.Configured.LinkInitialFields
 import RfcFormTcpInPlace
 import FictionetStack
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.SetLoopback
 import NetProofs.Lemmas.FacadeTime
 import StorageLaws
-import NetProofs.Lemmas.InstallRoutes
+import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackForm
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -157,6 +155,21 @@ theorem tcp_receive_mss_room_of_link_new
     change ¬ mtu.val < fictionet_layer_link.nd.MIN_LINK_MTU.val at enough
     simpa [fictionet_layer_link.nd.MIN_LINK_MTU] using Nat.le_of_not_gt enough
 
+/-- A new link's clock is 0, so advancing it to 0 changes nothing. -/
+theorem link_new_advanced_zero {arenas : ArrayLinkArenas} {medium : fictionet_layer_link.Medium}
+    {address : Std.Array U8 6#usize} {sources : fictionet_layer_link.Sources} {deviceMtu : U32}
+    {link : ArrayLink}
+    (created : fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
+      arenas medium address sources deviceMtu = ok (some link)) :
+    LinkEffect.advancedLink link 0#u64 = link := by
+  obtain ⟨_, _, _, _, _, _, _, _, now, _, _⟩ :=
+    StackGlue.Poll.link_new_initial_fields arenas medium address sources deviceMtu link created
+  have zero : LinkEffect.advancedNow link.now 0#u64 = link.now := by
+    apply UScalar.eq_of_val_eq
+    rw [LinkEffect.advancedNow_val, now]
+    simp
+  simp [LinkEffect.advancedLink, zero]
+
 /-- **`Stack.new` and the layer constructors**: successful construction
 reads back the link, clock, and actual validated IP limits; the empty-list
 `Ip.build` call produces the configured IP state before the empty
@@ -182,11 +195,13 @@ theorem stack_new_parts {R MB : Usize}
       st.last_now = 0#u64 ∧
       ∃ ip, fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB) =
         ok (some ip) ∧ fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok ip_built := by
-  obtain ⟨link, clock, ip, ip_cfg, limits, computed, _, _, created, configured, _, ipEq, valid⟩ :=
-    stack_new_readback_parts medium address mtu sources st start
+  obtain ⟨⟨arenas, link, arenasEq, linkNew, linkEq⟩, clock, _, _, _, _, _, _, _, _,
+      ip, ip_cfg, limits, computed, valid, created, configured, ipEq, _, _⟩ :=
+    StackGlue.Poll.stack_new_initial_parts medium address mtu sources 0#u64 st start
   have built := ip_build_of_ip_new_and_configured mtu false limits ip ip_cfg
     hmtu_lo valid created configured
-  exact ⟨link, limits, ip_cfg, computed, built, ipEq, clock, ip, created, configured⟩
+  exact ⟨⟨arenas, arenasEq, by rw [linkEq, link_new_advanced_zero linkNew]; exact linkNew⟩,
+    limits, ip_cfg, computed, built, ipEq, clock, ip, created, configured⟩
 
 theorem net_stack_new_parts {R MB : Usize}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
@@ -203,11 +218,14 @@ theorem net_stack_new_parts {R MB : Usize}
         (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6)
         (emptySlice U32) (emptySlice U128) = ok (some ip_built) ∧
       stack.ip = { ip_built with host := { ip_built.host with six := { ip_built.host.six with changes := 1#u64 } } } := by
-  obtain ⟨link, _, ip, ip_cfg, limits, computed, _, _, created, configured, ipEq, valid⟩ :=
-    net_stack_new_readback_parts medium address mtu loopback sources stack run
+  obtain ⟨initialized, start, applied⟩ := netStackNew_some run
+  obtain ⟨⟨arenas, link, arenasEq, linkNew, linkEq⟩, _, _, _, _, _, _, _, _, _,
+      ip, ip_cfg, limits, computed, valid, created, configured, ipEq, _, _⟩ :=
+    StackGlue.Poll.stack_new_set_loopback_parts medium address mtu sources 0#u64 loopback start applied
   have built := ip_build_of_ip_new_and_configured mtu loopback limits ip ip_cfg
     mtuLo valid created configured
-  exact ⟨link, limits, ip_cfg, computed, built, ipEq⟩
+  exact ⟨⟨arenas, arenasEq, by rw [linkEq, link_new_advanced_zero linkNew]; exact linkNew⟩,
+    limits, ip_cfg, computed, built, ipEq⟩
 
 /-- Broadcast arena readback derived directly through a native `Stack`: connects
 `s.link.ipv4_broadcasts` to `LinkStationSend.wrap_sends` using the live prefix
@@ -251,8 +269,9 @@ theorem stack_wrap_sends_broadcast_readback (s : Stack R MB) (now : U64)
   have hbcast : LinkMem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.link.ipv4_broadcasts =
       ok s.link.ipv4_broadcasts.to_slice := rfl
   have hmax : fictionet_layer_link.Link.broadcast4 LinkMem s.link core.num.U32.MAX = ok true := by
-    unfold fictionet_layer_link.Link.broadcast4
-    simp
+    obtain ⟨known, run, iff⟩ := ok_of_spec
+      (LinkStationSend.broadcast4_spec LinkMem s.link _ hbcast core.num.U32.MAX)
+    rw [run, iff.2 (Or.inl rfl)]
   exact ⟨hbcast, hmax, by
     simpa only [Std.Array.val_to_slice] using
       LinkStationSend.wrap_sends LinkMem s.link s.link.neighbours.to_slice rfl
@@ -275,8 +294,8 @@ theorem net_stack_new_broadcast_readback
     ∀ addr : U32, addr ≠ core.num.U32.MAX →
       fictionet_layer_link.Link.broadcast4 LinkMem stack.link addr = ok false := by
   obtain ⟨⟨arenas, _, hnew⟩, _⟩ := net_stack_new_parts medium address mtu loopback sources stack mtuLo run
-  obtain ⟨_, hblen, _, _, _, _, _, _, _⟩ :=
-    link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) stack.link hnew
+  obtain ⟨_, _, _, _, hblen, _, _, _, _, _, _⟩ :=
+    StackGlue.Poll.link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) stack.link hnew
   refine ⟨hblen, rfl, ?_, ?_⟩
   · have h0 := LinkStationSend.broadcast4_zero_capacity LinkMem stack.link
       stack.link.ipv4_broadcasts.to_slice rfl (Or.inl (by rw [hblen]; rfl)) core.num.U32.MAX
@@ -285,6 +304,130 @@ theorem net_stack_new_broadcast_readback
     have h0 := LinkStationSend.broadcast4_zero_capacity LinkMem stack.link
       stack.link.ipv4_broadcasts.to_slice rfl (Or.inl (by rw [hblen]; rfl)) addr
     simpa [hne] using h0
+
+/-- With every router place empty, `default_router` answers none (0). -/
+theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
+    fictionet_layer_link.memory.Arrays
+    (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+    (Std.Array fictionet_layer_link.nd.Own 4#usize)
+    (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.OwedUp 32#usize))
+    (hrt : nd_st.routers.val = List.replicate 2 fictionet_layer_link.nd.NO_ROUTER6)
+    {out : U128}
+    (hok : fictionet_layer_link.nd.Nd.default_router LinkMem nd_st = ok out) :
+    out = 0#u128 := by
+  have hno_rt : fictionet_layer_link.nd.NO_ROUTER6.address = 0#u128 := by
+    unfold fictionet_layer_link.nd.NO_ROUTER6; rfl
+  have hlen_rt : fictionet_layer_link.nd.Nd.routers_len LinkMem nd_st = ok 2#usize := by
+    unfold fictionet_layer_link.nd.Nd.routers_len
+    change (do let s ← ok nd_st.routers.to_slice; ok (Slice.len s)) = ok 2#usize
+    simp only [Std.bind_ok, Result.ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Std.Array.val_to_slice, nd_st.routers.property]
+  have hreach_zero : ∀ (rem : Nat) (idx : Usize) (res : U128), idx.val + rem = 2 →
+      fictionet_layer_link.nd.Nd.reachable_router_loop LinkMem nd_st 2#usize idx = ok res →
+      res = 0#u128 := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro idx res hsum hcall
+      have hnot : ¬ (idx < 2#usize) := by intro hlt; have : idx.val < 2 := hlt; omega
+      rw [fictionet_layer_link.nd.Nd.reachable_router_loop] at hcall
+      simp [hnot] at hcall
+      exact hcall.symm
+    | succ rem ih =>
+      intro idx res hsum hcall
+      have hlt2 : idx.val < 2 := by omega
+      have hlt_u : idx < 2#usize := hlt2
+      rw [fictionet_layer_link.nd.Nd.reachable_router_loop] at hcall
+      simp only [hlt_u, ↓reduceIte] at hcall
+      obtain ⟨s, hs, hcall⟩ := bind_eq_ok_elim hcall
+      have hs_eq : s = nd_st.routers.to_slice := by
+        change LinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref nd_st.routers = ok s at hs
+        rw [LinkLayerState.mem_routers_ref, Result.ok.injEq] at hs
+        exact hs.symm
+      subst hs_eq
+      obtain ⟨r, hr, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨r', hr', hr'v⟩ := ok_of_spec
+        (Slice.index_usize_spec nd_st.routers.to_slice idx
+          (by simp [Slice.length, Std.Array.val_to_slice, nd_st.routers.property]; omega))
+      rw [hr', Result.ok.injEq] at hr; subst hr
+      have hr'v' : r' = nd_st.routers.val[idx.val]'(by rw [nd_st.routers.property]; exact hlt2) := by
+        simpa [Std.Array.val_to_slice] using hr'v
+      have hr_addr : r'.address = 0#u128 := by
+        have hget : nd_st.routers.val[idx.val]? = some r' := by
+          rw [List.getElem?_eq_getElem (by rw [nd_st.routers.property]; exact hlt2), hr'v']
+        rw [hrt, List.getElem?_replicate] at hget
+        simp only [hlt2, ↓reduceIte, Option.some.injEq] at hget
+        rw [← hget]; exact hno_rt
+      obtain ⟨o_res, _, hcall⟩ := bind_eq_ok_elim hcall
+      simp only [hr_addr, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hcall
+      obtain ⟨idx1, hidx1, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨idx1', hidx1', hidx1'v⟩ := ok_of_spec
+        (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
+      rw [hidx1', Result.ok.injEq] at hidx1; subst hidx1
+      have h1 : (1#usize : Usize).val = 1 := rfl
+      exact ih idx1' res (by omega) hcall
+  have hlen_sl : Slice.len nd_st.routers.to_slice = 2#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Std.Array.val_to_slice, nd_st.routers.property]
+  have hall_zero : ∀ (k : Usize) (r : fictionet_layer_link.nd.Router6),
+      Slice.index_usize nd_st.routers.to_slice k = ok r → r.address = 0#u128 := by
+    intro k r hk
+    by_cases hlt2 : k.val < 2
+    · obtain ⟨r', hr', hr'v⟩ := ok_of_spec
+        (Slice.index_usize_spec nd_st.routers.to_slice k
+          (by simp [Slice.length, Std.Array.val_to_slice, nd_st.routers.property]; omega))
+      rw [hr', Result.ok.injEq] at hk; subst hk
+      have hr'v' : r' = nd_st.routers.val[k.val]'(by rw [nd_st.routers.property]; exact hlt2) := by
+        simpa [Std.Array.val_to_slice] using hr'v
+      have hget : nd_st.routers.val[k.val]? = some r' := by
+        rw [List.getElem?_eq_getElem (by rw [nd_st.routers.property]; exact hlt2), hr'v']
+      rw [hrt, List.getElem?_replicate] at hget
+      simp only [hlt2, ↓reduceIte, Option.some.injEq] at hget
+      rw [← hget]; exact hno_rt
+    · exfalso
+      simp [Slice.index_usize, Std.Array.val_to_slice, nd_st.routers.property, hlt2] at hk
+  have hany_zero : ∀ (rem : Nat) (step : Usize) (res : U128), step.val + rem = 2 →
+      fictionet_layer_link.nd.Nd.any_router_loop nd_st.router_next nd_st.routers.to_slice 2#usize step
+        = ok res → res = 0#u128 := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro step res hsum hcall
+      have hnot : ¬ (step < 2#usize) := by intro hlt; have : step.val < 2 := hlt; omega
+      rw [fictionet_layer_link.nd.Nd.any_router_loop] at hcall
+      simp [hnot] at hcall
+      exact hcall.symm
+    | succ rem ih =>
+      intro step res hsum hcall
+      have hlt_u : step < 2#usize := by have : step.val < 2 := by omega
+                                        exact this
+      rw [fictionet_layer_link.nd.Nd.any_router_loop] at hcall
+      simp only [hlt_u, ↓reduceIte] at hcall
+      obtain ⟨_, _, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨at1, _, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨r, hr, hcall⟩ := bind_eq_ok_elim hcall
+      simp only [hall_zero at1 r hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hcall
+      obtain ⟨step1, hstep1, hcall⟩ := bind_eq_ok_elim hcall
+      obtain ⟨s', hs', _⟩ := ok_of_spec
+        (Usize.add_spec (x := step) (y := 1#usize) (by scalar_tac))
+      rw [hs', Result.ok.injEq] at hstep1; subst hstep1
+      have h1 : (1#usize : Usize).val = 1 := rfl
+      exact ih s' res (by scalar_tac) hcall
+  unfold fictionet_layer_link.nd.Nd.default_router
+    fictionet_layer_link.nd.Nd.reachable_router at hok
+  rw [hlen_rt, Std.bind_ok] at hok
+  obtain ⟨reach, hreach, hok⟩ := bind_eq_ok_elim hok
+  have hr0 := hreach_zero 2 0#usize reach rfl hreach
+  subst hr0
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hok
+  unfold fictionet_layer_link.nd.Nd.any_router at hok
+  rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
+  simp only [hlen_sl] at hok
+  exact hany_zero 2 0#usize out rfl hok
 
 /-! ## 2. Seam compatibility & `sizedDown` upgrade lemmas -/
 
