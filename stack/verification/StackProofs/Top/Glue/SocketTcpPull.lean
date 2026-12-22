@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.SocketTcpReport
+import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.TransportReportDrain
 
 /-! The typed TCP socket drain publishes the pair's TCP report prefix. -/
@@ -29,16 +29,12 @@ private theorem socket_tcp_pull_one_report
     (read : (tcpTakes tcp).pull s.host now = ok (.Up notice, next)) :
     ∃ entries, sockets.tcp.TcpSockets.pull_one tcp s now =
       ok (true, { s with host := next, entries }) := by
-  unfold sockets.tcp.TcpSockets.pull_one
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    (tcpMemory tcp) s.host now = ok (.Up notice, next) at read
-  simp only [read, Std.bind_ok, uncurry_apply_pair]
   cases notice with
-  | Readable | Refused => exact ⟨_, rfl⟩
+  | Readable | Refused => exact ⟨_, StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, read, rfl, rfl⟩⟩
   | Report report =>
-    obtain ⟨entries, kept⟩ := socket_tcp_keep_report_returns tcp law
-      { s with host := next } report.name report.report
-    exact ⟨entries, by simp only [kept, Std.bind_ok]⟩
+    obtain ⟨es, back, _, lent, _⟩ := law s.entries
+    exact ⟨_, StackEffect.tcpSockets_pull_one_iff.mpr
+      ⟨_, _, read, rfl, StackEffect.tcpSockets_keep_report_iff.mpr ⟨es, back, lent, rfl⟩⟩⟩
 
 open TcpLayerTopClosePull in
 /-- The typed socket drain consumes exactly the pair's TCP report prefix.
@@ -60,7 +56,7 @@ theorem socket_tcp_pull_reports_eq
       pendingReportCount (tcpMemory tcp) state.host.rows = rank →
       (tcpMemory tcp).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count state.host.rows = ok count →
       ∃ out reports,
-        sockets.tcp.TcpSockets.keep_reports_loop tcp state now = ok out ∧
+        StackEffect.ReportsTaken tcp now state out ∧
         sockets.tcp.TcpSockets.pull_reports tcp state now = ok (!reports.isEmpty, out) ∧
         TcpReportPrefix (tcpMemory tcp) udp now turn holder ⟨state.host, u⟩ reports ⟨out.host, u⟩ ∧
         out.host.reports_owed = false by
@@ -73,29 +69,18 @@ theorem socket_tcp_pull_reports_eq
     obtain ⟨p, next, read, nextCount, ⟨rfl, quiet⟩ | ⟨notice, rfl, shrinks⟩⟩ :=
       takes_pull_report_progress (tcpMemory tcp) rowsLaw state.host now rowCount
     · have empty : sockets.tcp.TcpSockets.pull_one tcp state now =
-          ok (false, { state with host := next }) := by
-        unfold sockets.tcp.TcpSockets.pull_one
-        simp only [read, Std.bind_ok, uncurry_apply_pair]
-      refine ⟨{ state with host := next }, [], ?_, ?_, .done read, quiet⟩
-      · rw [sockets.tcp.TcpSockets.keep_reports_loop.eq_def]
-        simp only [empty, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false]
-      · unfold sockets.tcp.TcpSockets.pull_reports
-        simp only [empty, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false, List.isEmpty_nil,
-          Bool.not_true]
+          ok (false, { state with host := next }) :=
+        StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, read, rfl, rfl⟩
+      exact ⟨{ state with host := next }, [], .last empty,
+        StackEffect.tcpSockets_pull_reports_iff.mpr (.inl ⟨rfl, empty⟩), .done read, quiet⟩
     · obtain ⟨entries, taken⟩ := socket_tcp_pull_one_report tcp entriesLaw state now notice next read
       let mid := { state with host := next, entries }
       rw [rankEq] at shrinks
       obtain ⟨out, reports, loop, _, trace, quiet⟩ := ih _ shrinks mid rfl nextCount
       have fromPair := pair_pulls_tcp_report (tcpMemory tcp) udp now turn holder
         (s := ⟨state.host, u⟩) read
-      refine ⟨out, notice :: reports, ?_, ?_, .step fromPair trace, quiet⟩
-      · conv_lhs => rw [sockets.tcp.TcpSockets.keep_reports_loop.eq_def]
-        simp only [taken, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
-        exact loop
-      · unfold sockets.tcp.TcpSockets.pull_reports
-        simp only [taken, Std.bind_ok, uncurry_apply_pair, ↓reduceIte,
-          sockets.tcp.TcpSockets.keep_reports, List.isEmpty_cons, Bool.not_false]
-        rw [loop, Std.bind_ok]
+      exact ⟨out, notice :: reports, .more taken loop,
+        StackEffect.tcpSockets_pull_reports_iff.mpr (.inr ⟨rfl, mid, taken, loop⟩), .step fromPair trace, quiet⟩
 
 #print axioms socket_tcp_pull_reports_eq
 

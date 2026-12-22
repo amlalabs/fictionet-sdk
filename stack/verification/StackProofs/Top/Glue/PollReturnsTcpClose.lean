@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpMarkInput
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsTcpRowCalls
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -19,9 +20,8 @@ theorem tcp_row_of_returns (table : p.TcpTable) (handle : sockets.TcpHandle) :
   · exact ⟨_, refused⟩
   · exact ⟨_, at_.1⟩
 
-theorem tcp_mark_input_returns (table : p.TcpTable) : ∃ next, sockets.tcp.TcpSockets.mark_input p.tcp table = ok next := by
-  unfold sockets.tcp.TcpSockets.mark_input
-  exact ⟨_, rfl⟩
+theorem tcp_mark_input_returns (table : p.TcpTable) : ∃ next, sockets.tcp.TcpSockets.mark_input p.tcp table = ok next :=
+  ⟨_, StackEffect.tcpSockets_mark_input_eq table⟩
 
 theorem tcp_drop_room_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ next, sockets.tcp_calls.TcpSockets.drop_room p.tcp table at_ = ok next := by
@@ -32,7 +32,8 @@ theorem tcp_drop_room_returns (table : p.TcpTable) (at_ : Usize) :
 
 theorem tcp_leave_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ next, sockets.tcp.TcpSockets.leave p.tcp table at_ = ok next := by
-  unfold sockets.tcp.TcpSockets.leave sockets.tcp.TcpSockets.mark_input
+  unfold sockets.tcp.TcpSockets.leave
+  simp only [StackEffect.tcpSockets_mark_input_eq]
   obtain ⟨entries, back, _, borrow, _⟩ := p.storage.tcpEntries table.entries
   simp only [borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
   cases entries[at_]? <;> simp [lift]
@@ -78,7 +79,7 @@ theorem PublicReached.closeTcp_returns (reached : PublicReached p before m) (han
     obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
     obtain ⟨answer, host, closes, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).close_at dropped.now slot
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, drops, closes, uncurry_apply_pair,
-      sockets.tcp.TcpSockets.mark_input]
+      StackEffect.tcpSockets_mark_input_eq]
     rcases answer with _ | ⟨_ | error⟩
     · simp
     · simp
@@ -100,7 +101,7 @@ theorem PublicReached.abortTcp_returns (reached : PublicReached p before m) (han
     obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
     obtain ⟨answer, host, aborts, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).abort_at dropped.now slot
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, drops, aborts, uncurry_apply_pair,
-      sockets.tcp.TcpSockets.mark_input]
+      StackEffect.tcpSockets_mark_input_eq]
     rcases answer with _ | ⟨_ | _⟩ <;> simp
 
 theorem PublicReached.removeTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)

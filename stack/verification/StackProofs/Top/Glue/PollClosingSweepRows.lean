@@ -1,9 +1,10 @@
 import CoreProofs.Lemmas.Loop.For
+import StackProofs.Effect.Sockets.TcpLeaving
+import StackProofs.Effect.Sockets.TcpRows
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollClosingSweepSettle
 import StackProofs.Top.Glue.PollTcpWakeRows
-import StackProofs.Top.Glue.SocketTcpReport
 import TcpLayer.Lemmas.Close.ReportDrain
-import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 
 /-! Row-agreement coupling for `sockets.tcp.TcpSockets.{pull_reports,
 sweep_leaving, settle_pending}` and closing wake invariants. -/
@@ -34,38 +35,8 @@ private theorem keep_report_frame {s s' : TS}
     s'.host = s.host ∧ s'.count = s.count ∧ s'.now = s.now ∧
     s'.pending = s.pending ∧ s'.touched = s.touched ∧
     s'.called = s.called ∧ s'.reported = s.reported := by
-  unfold sockets.tcp.TcpSockets.keep_report at run
-  obtain ⟨⟨sl, _⟩, -, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨⟨o, _⟩, -, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases o with
-  | none => dsimp only at run; cases Library.ok_inj run; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | some entry =>
-    dsimp only at run
-    obtain ⟨b, -, run⟩ := Library.bind_ok_inv run
-    cases b with
-    | false =>
-      rw [ite_eq_right Bool.false_ne_true] at run
-      cases Library.ok_inj run
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | true =>
-      rw [ite_eq_left rfl] at run
-      cases report with
-      | Icmp _ _ _ =>
-        dsimp only at run
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | Abandoned _ =>
-        dsimp only at run
-        simp only [lift, Std.bind_ok] at run
-        cases Library.ok_inj run
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | ClosedNormally | Aborted | Refused | UserTimeout | Closing | ExcessiveRetransmission | Urgent _ =>
-        dsimp only at run
-        cases Library.ok_inj run
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_keep_report_iff.mp run
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem list_set_opt_none {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by
   induction l generalizing i with
@@ -88,91 +59,38 @@ theorem keep_report_leaving_eq
     (run : sockets.tcp.TcpSockets.keep_report tcp s socketName report = ok s')
     (i : Usize) :
     sockets.tcp.TcpSockets.leaving tcp s' i = sockets.tcp.TcpSockets.leaving tcp s i := by
-  obtain ⟨sl, back, hRef, hMut, hBack⟩ := entriesLaw s.entries
-  unfold sockets.tcp.TcpSockets.keep_report at run
-  rw [hMut, Std.bind_ok] at run
-  simp only [Std.uncurry_apply_pair] at run
-  simp only [core.slice.Slice.get_mut, Std.bind_ok, Std.uncurry_apply_pair] at run
-  have hSameState : ∀ (e1 : sockets.TcpEntry),
-      (∀ e0, sl.val[socketName.row.val]? = some e0 → e1.state = e0.state) →
-      sockets.tcp.TcpSockets.leaving tcp { s with entries := back (sl.set_opt socketName.row (some e1)) } i =
-        sockets.tcp.TcpSockets.leaving tcp s i := by
-    intro e1 hst
-    have hlen : (sl.set_opt socketName.row (some e1)).length = sl.length := by
-      simp [Slice.length, List.length_set_opt]
-    have hRef' := hBack _ hlen
-    unfold sockets.tcp.TcpSockets.leaving
-    rw [hRef, hRef', Std.bind_ok, Std.bind_ok]
-    simp only [core.slice.Slice.get, core.slice.index.Usize.get, Std.bind_ok]
-    by_cases hlt : i.val < sl.val.length
-    · by_cases heq : i.val = socketName.row.val
-      · have hnr : socketName.row.val < sl.val.length := by omega
-        have h1 : (sl.set_opt socketName.row (some e1))[i]? = some e1 := by
-          simp [list_set_opt_some, heq, hnr]
-        have h2 : sl[i]? = sl.val[i.val]? := by simp
-        rw [h1, h2]
-        cases hg : sl.val[i.val]? with
-        | none =>
-          have := List.getElem?_eq_none_iff.mp hg
-          omega
-        | some e0 =>
-          have h0 : sl.val[socketName.row.val]? = some e0 := by rw [← heq]; exact hg
-          simp [hst e0 h0]
-      · have hne : socketName.row.val ≠ i.val := fun h => heq h.symm
-        have h1 : (sl.set_opt socketName.row (some e1))[i]? = sl[i]? := by
-          simp [list_set_opt_some, List.getElem?_set_ne hne]
-        rw [h1]
-    · have hle : sl.val.length ≤ i.val := by omega
-      have h1 : (sl.set_opt socketName.row (some e1))[i]? = none := by
-        simp [list_set_opt_some, hle]
-      have h2 : sl[i]? = none := by
-        simp [List.getElem?_eq_none hle]
-      rw [h1, h2]
-  have hUnchanged : sockets.tcp.TcpSockets.leaving tcp
-      { s with entries := back (sl.set_opt socketName.row none) } i =
-      sockets.tcp.TcpSockets.leaving tcp s i := by
-    have hlen : (sl.set_opt socketName.row none).length = sl.length := by
-      simp [Slice.length, List.length_set_opt]
-    have hs : sl.set_opt socketName.row none = sl := by
+  obtain ⟨sl, back, lent, rfl⟩ := StackEffect.tcpSockets_keep_report_iff.mp run
+  obtain ⟨sl', back', hRef, hMut, hBack⟩ := entriesLaw s.entries
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hMut.symm.trans lent)
+  have asked := (StackEffect.tcpSockets_leaving_iff (i := i)).mpr ⟨_, hRef, rfl⟩
+  have told := (StackEffect.tcpSockets_leaving_iff (s := { s with entries := _ }) (i := i)).mpr ⟨_, hBack (sl'.set_opt socketName.row
+    (sl'[socketName.row]?.map fun e => StackEffect.entryReported e socketName report))
+    (by simp [Slice.length, List.length_set_opt]), rfl⟩
+  rw [asked, told]
+  congr 1
+  cases here : sl'[socketName.row]? with
+  | none =>
+    have same : sl'.set_opt socketName.row none = sl' := by
       rw [Slice.eq_iff]
       simp [list_set_opt_none]
-    have hRef' := hBack _ hlen
-    unfold sockets.tcp.TcpSockets.leaving
-    rw [hRef, hRef', Std.bind_ok, Std.bind_ok, hs]
-  cases hget : sl[socketName.row]? with
-  | none =>
-    simp only [hget] at run
-    cases Library.ok_inj run
-    exact hUnchanged
-  | some entry =>
-    simp only [hget] at run
-    have hgetVal : sl.val[socketName.row.val]? = some entry := by
-      simpa using hget
-    obtain ⟨b, -, run⟩ := Library.bind_ok_inv run
-    cases b with
-    | false =>
-      rw [ite_eq_right Bool.false_ne_true] at run
-      cases Library.ok_inj run
-      exact hSameState entry (fun e0 h0 => by rw [hgetVal, Option.some.injEq] at h0; rw [h0])
-    | true =>
-      rw [ite_eq_left rfl] at run
-      cases report with
-      | Icmp _ _ _ =>
-        dsimp only at run
-        obtain ⟨im, -, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run
-        exact hSameState { entry with icmp := some im }
-          (fun e0 h0 => by rw [hgetVal, Option.some.injEq] at h0; rw [h0])
-      | Abandoned _ =>
-        dsimp only at run
-        simp only [lift, Std.bind_ok] at run
-        cases Library.ok_inj run
-        exact hSameState { entry with abandoned := core.num.U64.saturating_add entry.abandoned _ }
-          (fun e0 h0 => by rw [hgetVal, Option.some.injEq] at h0; rw [h0])
-      | ClosedNormally | Aborted | Refused | UserTimeout | Closing | ExcessiveRetransmission | Urgent _ =>
-        dsimp only at run
-        cases Library.ok_inj run
-        exact hSameState entry (fun e0 h0 => by rw [hgetVal, Option.some.injEq] at h0; rw [h0])
+    rw [Option.map_none, same]
+  | some e =>
+    have hereVal : sl'.val[socketName.row.val]? = some e := by simpa using here
+    have there : socketName.row.val < sl'.val.length := (List.getElem?_eq_some_iff.mp hereVal).1
+    rw [Option.map_some]
+    by_cases at_ : i.val = socketName.row.val
+    · have next : (sl'.set_opt socketName.row (some (StackEffect.entryReported e socketName report)))[i]? =
+          some (StackEffect.entryReported e socketName report) := by
+        simp [list_set_opt_some, at_, there]
+      have prior : sl'[i]? = some e := by simpa [at_] using hereVal
+      rw [next, prior, Option.any_some, Option.any_some]
+      unfold StackEffect.isLeaving
+      rw [StackEffect.entryReported_state]
+    · have ne : socketName.row.val ≠ i.val := fun same => at_ same.symm
+      have next : (sl'.set_opt socketName.row (some (StackEffect.entryReported e socketName report)))[i]? =
+          sl'[i]? := by
+        simp [list_set_opt_some, List.getElem?_set_ne ne]
+      rw [next]
 
 private theorem pull_one_rows
     (law : Machines.Storage.RowsLawful rowOps)
@@ -192,38 +110,25 @@ private theorem pull_one_rows
           tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst →
         ∀ (i : Usize),
           sockets.tcp.TcpSockets.leaving tcp s' i = sockets.tcp.TcpSockets.leaving tcp s i) := by
-  unfold sockets.tcp.TcpSockets.pull_one at run
-  obtain ⟨⟨p, t⟩, hpull, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨p, t, hpull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp run
   obtain ⟨outRows, hpull', hagree⟩ := tcp_pull_rows law same hpull
   cases p with
   | Nothing =>
-    dsimp only at run
-    cases Library.ok_inj run
+    obtain ⟨rfl, rfl⟩ := told
     exact ⟨.Nothing, outRows, hpull, hpull', hagree, by simp, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ _ => rfl⟩
   | Taken =>
-    dsimp only at run
-    cases Library.ok_inj run
+    obtain ⟨rfl, rfl⟩ := told
     exact ⟨.Taken, outRows, hpull, hpull', hagree, by simp, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ _ => rfl⟩
   | Up notice =>
-    dsimp only at run
     cases notice with
-    | Readable _ =>
-      dsimp only at run
-      cases Library.ok_inj run
-      exact ⟨.Up (.Readable _), outRows, hpull, hpull', hagree, by simp, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun _ _ => rfl⟩
-    | Refused _ =>
-      dsimp only at run
-      cases Library.ok_inj run
-      exact ⟨.Up (.Refused _), outRows, hpull, hpull', hagree, by simp, rfl, rfl, rfl, rfl, rfl, rfl,
+    | Readable _ | Refused _ =>
+      obtain ⟨rfl, rfl⟩ := told
+      exact ⟨_, outRows, hpull, hpull', hagree, by simp, rfl, rfl, rfl, rfl, rfl, rfl,
         fun _ _ => rfl⟩
     | Report trr =>
-      dsimp only at run
-      obtain ⟨s1, hkeep, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+      obtain ⟨rfl, hkeep⟩ := told
       obtain ⟨hH, hC, hN, hP, hT, hCa, hR⟩ := keep_report_frame hkeep
       dsimp only at hH hC hN hP hT hCa hR
       rw [← hH] at hpull hpull' hagree
@@ -231,12 +136,12 @@ private theorem pull_one_rows
       intro entriesLaw i
       exact keep_report_leaving_eq entriesLaw hkeep i
 
-private theorem keep_reports_loop_rows
+private theorem reports_taken_rows
     (law : Machines.Storage.RowsLawful rowOps)
     {count : Usize} {s out : TS} {other : C} {now : U64}
     (countRead : (rowOps).count s.host.rows = ok count)
     (same : RowsAgree rowOps s.host.rows other)
-    (run : sockets.tcp.TcpSockets.keep_reports_loop tcp s now = ok out) :
+    (taken : StackEffect.ReportsTaken tcp now s out) :
     ∃ outRows reports,
       TcpPullSteps Tcp now { s.host with rows := other } reports { out.host with rows := outRows } ∧
       RowsAgree rowOps out.host.rows outRows ∧
@@ -248,53 +153,29 @@ private theorem keep_reports_loop_rows
           tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst →
         ∀ (i : Usize),
           sockets.tcp.TcpSockets.leaving tcp out i = sockets.tcp.TcpSockets.leaving tcp s i) := by
-  suffices ∀ rank (st : TS) (oth : C),
-      pendingReportCount Tcp st.host.rows = rank →
-      (rowOps).count st.host.rows = ok count →
-      RowsAgree rowOps st.host.rows oth →
-      sockets.tcp.TcpSockets.keep_reports_loop tcp st now = ok out →
-      ∃ outRows reports,
-        TcpPullSteps Tcp now { st.host with rows := oth } reports { out.host with rows := outRows } ∧
-        RowsAgree rowOps out.host.rows outRows ∧
-        out.host.reports_owed = false ∧
-        out.count = st.count ∧ out.now = st.now ∧ out.pending = st.pending ∧
-        out.touched = st.touched ∧ out.called = st.called ∧ out.reported = st.reported ∧
-        (Machines.Storage.SliceLawful
-            tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-            tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst →
-          ∀ (i : Usize),
-            sockets.tcp.TcpSockets.leaving tcp out i = sockets.tcp.TcpSockets.leaving tcp st i) by
-    exact this _ s other rfl countRead same run
-  intro rank
-  induction rank using Nat.strong_induction_on with
-  | h rank ih =>
-    intro st oth hrank hcnt hsame hloop
-    rw [sockets.tcp.TcpSockets.keep_reports_loop.eq_def] at hloop
-    obtain ⟨⟨got, st1⟩, hone, hloop⟩ := Library.bind_ok_inv hloop
-    simp only [Std.uncurry_apply_pair] at hloop
+  induction taken generalizing other with
+  | last one =>
     obtain ⟨rep, r1, hpull, hpull', hagree1, hgot, hC1, hN1, hP1, hT1, hCa1, hR1, hLv1⟩ :=
-      pull_one_rows law hsame hone
-    obtain ⟨p', t', hpullSpec, hcnt1, hcase⟩ := takes_pull_report_progress Tcp law st.host now hcnt
-    have hpt := Prod.mk.inj (Library.ok_inj (hpullSpec.symm.trans hpull))
-    cases hpt.1
-    cases hpt.2
-    rcases hcase with ⟨rfl, hquiet⟩ | ⟨notice, rfl, hlt⟩
-    · have hgf : got = false := hgot.mpr rfl
-      rw [hgf, ite_eq_right Bool.false_ne_true] at hloop
-      cases Library.ok_inj hloop
-      exact ⟨r1, [.Nothing], .cons hpull' (.nil _), hagree1, hquiet,
+      pull_one_rows law same one
+    obtain ⟨p', t', hpullSpec, _, hcase⟩ := takes_pull_report_progress Tcp law _ now countRead
+    obtain ⟨hp, ht⟩ := Library.ok_pair_inj (hpullSpec.symm.trans hpull)
+    obtain rfl := hgot.mp rfl
+    subst hp ht
+    rcases hcase with ⟨_, hquiet⟩ | ⟨_, up, _⟩
+    · exact ⟨r1, [.Nothing], .cons hpull' (.nil _), hagree1, hquiet,
         hC1, hN1, hP1, hT1, hCa1, hR1, hLv1⟩
-    · have hgt : got = true := by
-        cases hgv : got with
-        | true => rfl
-        | false => cases hgot.mp hgv
-      rw [hgt, ite_eq_left rfl] at hloop
-      rw [hrank] at hlt
-      obtain ⟨outRows, rest, hsteps, hagree, hquiet, hC2, hN2, hP2, hT2, hCa2, hR2, hLv2⟩ :=
-        ih _ hlt st1 r1 rfl hcnt1 hagree1 hloop
-      exact ⟨outRows, (.Up notice) :: rest, .cons hpull' hsteps, hagree, hquiet,
-        hC2.trans hC1, hN2.trans hN1, hP2.trans hP1, hT2.trans hT1, hCa2.trans hCa1, hR2.trans hR1,
-        fun el i => (hLv2 el i).trans (hLv1 el i)⟩
+    · cases up
+  | more one _ ih =>
+    obtain ⟨rep, r1, hpull, hpull', hagree1, hgot, hC1, hN1, hP1, hT1, hCa1, hR1, hLv1⟩ :=
+      pull_one_rows law same one
+    obtain ⟨p', t', hpullSpec, hcnt1, _⟩ := takes_pull_report_progress Tcp law _ now countRead
+    obtain ⟨hp, ht⟩ := Library.ok_pair_inj (hpullSpec.symm.trans hpull)
+    subst hp ht
+    obtain ⟨outRows, rest, hsteps, hagree, hquiet, hC2, hN2, hP2, hT2, hCa2, hR2, hLv2⟩ :=
+      ih hcnt1 hagree1
+    exact ⟨outRows, _ :: rest, .cons hpull' hsteps, hagree, hquiet,
+      hC2.trans hC1, hN2.trans hN1, hP2.trans hP1, hT2.trans hT1, hCa2.trans hCa1, hR2.trans hR1,
+      fun el i => (hLv2 el i).trans (hLv1 el i)⟩
 
 /-- Row-agreement coupling for `sockets.tcp.TcpSockets.pull_reports`:
 couples with a finite `TcpPullSteps` sequence on `{ s.host with rows := other }`,
@@ -317,30 +198,28 @@ theorem tcp_pull_reports_rows
           tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst →
         ∀ (i : Usize),
           sockets.tcp.TcpSockets.leaving tcp out i = sockets.tcp.TcpSockets.leaving tcp s i) := by
-  unfold sockets.tcp.TcpSockets.pull_reports at run
-  obtain ⟨⟨got, s1⟩, hone, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
   cases howed : s.host.reports_owed with
   | false =>
     have hquiet : (tcpTakesOf Tcp).pull s.host now = ok (.Nothing, s.host) := by
       dsimp only [tcpTakesOf]
       rw [TcpEffect.Tcp.takes_pull_eq]
       simp only [howed, Bool.false_eq_true, ↓reduceIte]
-    unfold sockets.tcp.TcpSockets.pull_one at hone
-    dsimp only [tcpTakesOf] at hquiet
-    rw [hquiet, Std.bind_ok] at hone
-    simp only [Std.uncurry_apply_pair] at hone
-    cases Library.ok_inj hone
-    rw [ite_eq_right Bool.false_ne_true] at run
-    cases Library.ok_inj run
-    exact ⟨other, [], .nil _, same, howed, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl⟩
+    have none_ : sockets.tcp.TcpSockets.pull_one tcp s now = ok (false, s) :=
+      StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, hquiet, rfl, rfl⟩
+    rcases StackEffect.tcpSockets_pull_reports_iff.mp run with ⟨rfl, one⟩ | ⟨_, _, one, _⟩
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj (none_.symm.trans one)
+      exact ⟨other, [], .nil _, same, howed, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ => rfl⟩
+    · cases (Library.ok_pair_inj (none_.symm.trans one)).1
   | true =>
-    obtain ⟨rep, r1, hpull, hpull', hagree1, hgot, hC1, hN1, hP1, hT1, hCa1, hR1, hLv1⟩ :=
-      pull_one_rows law same hone
+    have taken := StackEffect.tcpSockets_pull_reports_taken run
+    obtain ⟨_, _, one⟩ : ∃ got mid, sockets.tcp.TcpSockets.pull_one tcp s now = ok (got, mid) := by
+      cases taken with
+      | last one => exact ⟨_, _, one⟩
+      | more one _ => exact ⟨_, _, one⟩
+    obtain ⟨_, _, hpull, _⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
     have hcnt : ∃ count, (rowOps).count s.host.rows = ok count := by
       have hp := hpull
-      dsimp only [tcpTakesOf] at hp
       rw [TcpEffect.Tcp.takes_pull_eq] at hp
       simp only [howed, ↓reduceIte, TcpEffect.Tcp.pull_report_at_eq,
         TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, Std.bind_ok,
@@ -348,86 +227,25 @@ theorem tcp_pull_reports_rows
       obtain ⟨count, hcount, _⟩ := Library.bind_ok_inv hp
       exact ⟨count, hcount⟩
     obtain ⟨count, hcount⟩ := hcnt
-    obtain ⟨p', t', hpullSpec, hcnt1, hcase⟩ := takes_pull_report_progress Tcp law s.host now hcount
-    have hpt := Prod.mk.inj (Library.ok_inj (hpullSpec.symm.trans hpull))
-    cases hpt.1
-    cases hpt.2
-    rcases hcase with ⟨rfl, hquiet⟩ | ⟨notice, rfl, _⟩
-    · have hgf : got = false := hgot.mpr rfl
-      rw [hgf, ite_eq_right Bool.false_ne_true] at run
-      cases Library.ok_inj run
-      exact ⟨r1, [.Nothing], .cons hpull' (.nil _), hagree1, hquiet,
-        hC1, hN1, hP1, hT1, hCa1, hR1, (fun hc => by cases hc), hLv1⟩
-    · have hgt : got = true := by
-        cases hgv : got with
-        | true => rfl
-        | false => cases hgot.mp hgv
-      rw [hgt, ite_eq_left rfl] at run
-      obtain ⟨s2, hkeep, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      obtain ⟨outRows, rest, hsteps, hagree, hquiet, hC2, hN2, hP2, hT2, hCa2, hR2, hLv2⟩ :=
-        keep_reports_loop_rows law hcnt1 hagree1 hkeep
-      exact ⟨outRows, (.Up notice) :: rest, .cons hpull' hsteps, hagree, hquiet,
-        hC2.trans hC1, hN2.trans hN1, hP2.trans hP1, hT2.trans hT1, hCa2.trans hCa1, hR2.trans hR1,
-        (fun hc => by cases hc),
-        fun el i => (hLv2 el i).trans (hLv1 el i)⟩
+    obtain ⟨outRows, reports, hsteps, hagree, hquiet, hC, hN, hP, hT, hCa, hR, hLv⟩ :=
+      reports_taken_rows law hcount same taken
+    exact ⟨outRows, reports, hsteps, hagree, hquiet, hC, hN, hP, hT, hCa, hR,
+      (fun hc => by cases hc), hLv⟩
 
-private theorem sweep_leaving_loop_freed_true
-    {s out : TS} {rows at_ : Usize} {freedOut : Bool}
-    (hl : sockets.tcp.TcpSockets.sweep_leaving_loop tcp s true rows at_ = ok (freedOut, out)) :
-    freedOut = true := by
-  generalize hdist : rows.val - at_.val = m
-  induction m using Nat.strong_induction_on generalizing s at_ with
-  | h m ihm =>
-    subst m
-    rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def] at hl
-    by_cases hlt' : at_ < rows
-    · rw [ite_eq_left hlt'] at hl
-      obtain ⟨bl, -, hl⟩ := Library.bind_ok_inv hl
-      obtain ⟨⟨st1, f1⟩, hst1, hl⟩ := Library.bind_ok_inv hl
-      simp only [Std.uncurry_apply_pair] at hl
-      obtain ⟨idx1, hidx1, hl⟩ := Library.bind_ok_inv hl
-      obtain ⟨nx, hnx, hnxv⟩ := Loop.loopIndex_next at_ rows hlt'
-      have hx := Library.ok_inj (hidx1.symm.trans hnx)
-      subst hx
-      have hf1 : f1 = true := by
-        cases bl with
-        | false =>
-          rw [ite_eq_right Bool.false_ne_true] at hst1
-          exact (Prod.mk.inj (Library.ok_inj hst1)).2.symm
-        | true =>
-          rw [ite_eq_left rfl] at hst1
-          obtain ⟨⟨bs, _⟩, -, hst1⟩ := Library.bind_ok_inv hst1
-          simp only [Std.uncurry_apply_pair] at hst1
-          obtain ⟨⟨_, _, b2'⟩, hb2', hst1⟩ := Library.bind_ok_inv hst1
-          simp only [Std.uncurry_apply_pair] at hst1
-          have hfEq := (Prod.mk.inj (Library.ok_inj hst1)).2.symm
-          cases bs with
-          | false =>
-            rw [ite_eq_right Bool.false_ne_true] at hb2'
-            have hb2 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hb2')).2).2.symm
-            exact hfEq.trans hb2
-          | true =>
-            rw [ite_eq_left rfl] at hb2'
-            obtain ⟨⟨_, _⟩, -, hb2'⟩ := Library.bind_ok_inv hb2'
-            simp only [Std.uncurry_apply_pair] at hb2'
-            obtain ⟨⟨_, _⟩, -, hb2'⟩ := Library.bind_ok_inv hb2'
-            simp only [Std.uncurry_apply_pair] at hb2'
-            obtain ⟨_, -, hb2'⟩ := Library.bind_ok_inv hb2'
-            have hb2 := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj hb2')).2).2.symm
-            exact hfEq.trans hb2
-      rw [hf1] at hl
-      exact ihm _ (by change at_.val < rows.val at hlt'; omega) hl rfl
-    · rw [ite_eq_right hlt'] at hl
-      exact (Prod.mk.inj (Library.ok_inj hl)).1.symm
+private theorem swept_freed {s out : TS} {rows at_ : Usize} {had freed : Bool}
+    (walk : StackEffect.Swept tcp rows had at_ s freed out) : had = true → freed = true := by
+  induction walk with
+  | over _ => exact id
+  | stays _ _ _ _ ih | owes _ _ _ _ _ ih => exact ih
+  | frees _ _ _ _ _ _ ih => exact fun _ => ih rfl
 
-/-- `sweep_leaving_loop` preserves `RowsAgree` and couples settled entries with
+/-- The walk of `sweep_leaving` preserves `RowsAgree` and couples settled entries with
 `TcpSettleSteps`. -/
-private theorem sweep_leaving_loop_rows
+private theorem swept_rows
     (law : Machines.Storage.RowsLawful rowOps)
     {s out : TS} {other : C} {freedIn freedOut : Bool} {rows at_ : Usize}
     (same : RowsAgree rowOps s.host.rows other)
-    (run : sockets.tcp.TcpSockets.sweep_leaving_loop tcp s freedIn rows at_ = ok (freedOut, out)) :
+    (walk : StackEffect.Swept tcp rows freedIn at_ s freedOut out) :
     ∃ outRows settled,
       TcpSettleSteps Tcp { s.host with rows := other } settled { out.host with rows := outRows } ∧
       RowsAgree rowOps out.host.rows outRows ∧
@@ -438,77 +256,29 @@ private theorem sweep_leaving_loop_rows
       ((∀ i : Usize, at_.val ≤ i.val → i.val < rows.val →
           sockets.tcp.TcpSockets.leaving tcp s i = ok false) →
         freedOut = freedIn ∧ settled = [] ∧ out = s ∧ outRows = other) := by
-  generalize hdist : rows.val - at_.val = n
-  induction n using Nat.strong_induction_on generalizing s other freedIn at_ with
-  | h n ih =>
-    subst n
-    rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def] at run
-    by_cases hlt : at_ < rows
-    · rw [ite_eq_left hlt] at run
-      obtain ⟨b, hlv, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨s1, freed1⟩, hstep, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      obtain ⟨at1, hat1, run⟩ := Library.bind_ok_inv run
-      obtain ⟨nextIdx, hadd, hnextVal⟩ := Loop.loopIndex_next at_ rows hlt
-      have hatEq : at1 = nextIdx := Library.ok_inj (hat1.symm.trans hadd)
-      subst hatEq
-      have hless : rows.val - at1.val < rows.val - at_.val := by
-        change at_.val < rows.val at hlt
-        omega
-      cases b with
-      | false =>
-        rw [ite_eq_right Bool.false_ne_true] at hstep
-        cases Library.ok_inj hstep
-        obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, hnl⟩ :=
-          ih _ hless same run rfl
-        refine ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, ?_⟩
-        intro hall
-        exact hnl (fun i hge hi => hall i (by omega) hi)
-      | true =>
-        rw [ite_eq_left rfl] at hstep
-        obtain ⟨⟨b1, t⟩, hset, hstep⟩ := Library.bind_ok_inv hstep
-        simp only [Std.uncurry_apply_pair] at hstep
-        obtain ⟨r1, hset', hagree1, hrep1, hfalse1⟩ := tcp_settle_rows law same hset
-        obtain ⟨⟨t1, t2, b2⟩, hbr, hstep⟩ := Library.bind_ok_inv hstep
-        simp only [Std.uncurry_apply_pair] at hstep
-        cases Library.ok_inj hstep
-        cases b1 with
-        | false =>
-          rw [ite_eq_right Bool.false_ne_true] at hbr
-          cases Library.ok_inj hbr
-          obtain ⟨htEq, hrEq⟩ := hfalse1 rfl
-          subst htEq hrEq
-          have hsEq : ({ s with host := s.host, entries := s.entries } : TS) = s := rfl
-          rw [hsEq] at run
-          obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, _⟩ :=
-            ih _ hless same run rfl
-          refine ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, ?_⟩
-          intro hall
-          have hcontra := hall at_ (le_refl _) hlt
-          rw [hlv] at hcontra
-          cases Library.ok_inj hcontra
-        | true =>
-          rw [ite_eq_left rfl] at hbr
-          obtain ⟨⟨_, _⟩, -, hbr⟩ := Library.bind_ok_inv hbr
-          simp only [Std.uncurry_apply_pair] at hbr
-          obtain ⟨⟨_, _⟩, -, hbr⟩ := Library.bind_ok_inv hbr
-          simp only [Std.uncurry_apply_pair] at hbr
-          obtain ⟨_, -, hbr⟩ := Library.bind_ok_inv hbr
-          cases Library.ok_inj hbr
-          obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, _, _⟩ :=
-            ih _ hless hagree1 run rfl
-          have hft : freedOut = true := sweep_leaving_loop_freed_true run
-          refine ⟨outRows, at_ :: settled, .cons hset' hsteps, hagree, hrep.trans hrep1,
-            hC, hN, hP, hT, hCa, hR,
-            (fun _ hfo => by rw [hft] at hfo; cases hfo),
-            (fun hall => by
-              have hcontra := hall at_ (le_refl _) hlt
-              rw [hlv] at hcontra
-              cases Library.ok_inj hcontra)⟩
-    · rw [ite_eq_right hlt] at run
-      cases Library.ok_inj run
-      exact ⟨other, [], .nil _, same, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun _ _ => ⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  induction walk generalizing other with
+  | over _ =>
+    exact ⟨other, [], .nil _, same, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      fun _ _ => ⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  | stays inside add _ _ ih =>
+    obtain ⟨_, hadd, hnextVal⟩ := Loop.loopIndex_next _ _ inside
+    obtain rfl := Library.ok_inj (add.symm.trans hadd)
+    obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, hnl⟩ := ih same
+    exact ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf,
+      fun hall => hnl fun i hge hi => hall i (by omega) hi⟩
+  | owes inside _ leaving settle _ ih =>
+    obtain ⟨r1, _, _, _, hfalse1⟩ := tcp_settle_rows law same settle
+    obtain ⟨rfl, rfl⟩ := hfalse1 rfl
+    obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, _⟩ := ih same
+    refine ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, hnf, fun hall => ?_⟩
+    cases Library.ok_inj (leaving.symm.trans (hall _ (Nat.le_refl _) inside))
+  | frees inside _ leaving settle _ rest ih =>
+    obtain ⟨r1, hset', hagree1, hrep1, _⟩ := tcp_settle_rows law same settle
+    obtain ⟨outRows, settled, hsteps, hagree, hrep, hC, hN, hP, hT, hCa, hR, _, _⟩ := ih hagree1
+    refine ⟨outRows, _ :: settled, .cons hset' hsteps, hagree, hrep.trans hrep1,
+      hC, hN, hP, hT, hCa, hR, fun _ hfo => ?_, fun hall => ?_⟩
+    · cases hfo.symm.trans (swept_freed rest rfl)
+    · cases Library.ok_inj (leaving.symm.trans (hall _ (Nat.le_refl _) inside))
 
 /-- Row-agreement coupling for `sockets.tcp.TcpSockets.sweep_leaving`:
 couples `pull_reports` with `TcpPullSteps` and `sweep_leaving_loop` with `TcpSettleSteps`. -/
@@ -533,14 +303,11 @@ theorem tcp_sweep_leaving_rows
         (∀ rows, sockets.tcp.TcpSockets.rows tcp s = ok rows →
           ∀ i : Usize, i.val < rows.val → sockets.tcp.TcpSockets.leaving tcp s i = ok false) →
         freed = false ∧ settled = [] ∧ out.host = midHost ∧ outRows = midRows) := by
-  unfold sockets.tcp.TcpSockets.sweep_leaving at run
-  obtain ⟨⟨pulled, s1⟩, hpull, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨rows, hrows, run⟩ := Library.bind_ok_inv run
+  obtain ⟨pulled, s1, rows, hpull, hrows, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp run
   obtain ⟨midRows, reports, hpullSteps, hagree1, hquiet1, hC1, hN1, hP1, hT1, hCa1, hR1, hnoOwed, hLv1⟩ :=
     tcp_pull_reports_rows law same hpull
   obtain ⟨outRows, settled, hsettleSteps, hagree2, hrep2, hC2, hN2, hP2, hT2, hCa2, hR2, hnf, hnl⟩ :=
-    sweep_leaving_loop_rows law hagree1 run
+    swept_rows law hagree1 walk
   refine ⟨s1.host, midRows, outRows, reports, settled, hpullSteps, hsettleSteps, hagree2,
     hquiet1, hrep2.trans hquiet1,
     hC2.trans hC1, hN2.trans hN1, hP2.trans hP1, hT2.trans hT1, hCa2.trans hCa1, hR2.trans hR1,
@@ -551,11 +318,7 @@ theorem tcp_sweep_leaving_rows
     ?_⟩
   intro entriesLaw hnoLv
   have hrows0 : sockets.tcp.TcpSockets.rows tcp s = ok rows := by
-    unfold sockets.tcp.TcpSockets.rows at hrows ⊢
-    obtain ⟨t, ht, hc⟩ := Library.bind_ok_inv hrows
-    have hmem : Tcp.memory Tcp s1.host = ok s1.host.rows := rfl
-    rw [hmem, ok.injEq] at ht
-    subst ht
+    rw [StackEffect.tcpSockets_rows_eq] at hrows ⊢
     have hcntEq : (rowOps).count s.host.rows = (rowOps).count s1.host.rows := by
       have h1 := hagree1.count
       have h0 := same.count
@@ -587,9 +350,7 @@ theorem tcp_sweep_leaving_rows
           exact ha.trans ih
       have hstCnt := hpullCnt hpullSteps
       exact h0.trans (hstCnt.trans h1.symm)
-    change (do let t ← ok s.host.rows; (rowOps).count t) = ok rows
-    rw [Std.bind_ok, hcntEq]
-    exact hc
+    exact hcntEq.trans hrows
   obtain ⟨hf, hs, hout, hmr⟩ := hnl (fun i _ hi => (hLv1 entriesLaw i).trans (hnoLv rows hrows0 i hi))
   exact ⟨hf, hs, by rw [hout], hmr⟩
 
@@ -622,84 +383,29 @@ theorem tcp_settle_pending_rows
         (∀ rows, sockets.tcp.TcpSockets.rows tcp s = ok rows →
           ∀ i : Usize, i.val < rows.val → sockets.tcp.TcpSockets.leaving tcp s i = ok false) →
         settled = [] ∧ out.host = midHost ∧ outRows = midRows) := by
-  unfold sockets.tcp.TcpSockets.settle_pending at run
-  obtain ⟨⟨freed, s1⟩, hsweep, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨freed, s1, anyLv, hsweep, hany, marked⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
   obtain ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
     hC, hN, _, hT, hCa, hR, _, hnoOwed, hnoLv⟩ := tcp_sweep_leaving_rows law same hsweep
-  obtain ⟨anyLv, hany, run⟩ := Library.bind_ok_inv run
-  have hanyPending : ∀ (p : Bool),
-      sockets.tcp.TcpSockets.any_leaving tcp { s1 with pending := p } =
-        sockets.tcp.TcpSockets.any_leaving tcp s1 := by
-    intro p
-    have hloop : ∀ (rows at_ : Usize),
-        sockets.tcp.TcpSockets.any_leaving_loop tcp { s1 with pending := p } rows at_ =
-          sockets.tcp.TcpSockets.any_leaving_loop tcp s1 rows at_ := by
-      intro rows at_
-      generalize hdist : rows.val - at_.val = m
-      induction m using Nat.strong_induction_on generalizing at_ with
-      | h m ihm =>
-        subst m
-        rw [sockets.tcp.TcpSockets.any_leaving_loop.eq_def,
-          sockets.tcp.TcpSockets.any_leaving_loop.eq_def]
-        by_cases hlt : at_ < rows
-        · rw [ite_eq_left hlt, ite_eq_left hlt]
-          have hlv : sockets.tcp.TcpSockets.leaving tcp { s1 with pending := p } at_ =
-              sockets.tcp.TcpSockets.leaving tcp s1 at_ := rfl
-          rw [hlv]
-          congr 1
-          funext b
-          cases b with
-          | true => rfl
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            obtain ⟨nx, hnx, hnxv⟩ := Loop.loopIndex_next at_ rows hlt
-            rw [hnx, Std.bind_ok, Std.bind_ok]
-            exact ihm _ (by change at_.val < rows.val at hlt; omega) nx rfl
-        · rw [ite_eq_right hlt, ite_eq_right hlt]
-    unfold sockets.tcp.TcpSockets.any_leaving
-    have hrows : sockets.tcp.TcpSockets.rows tcp { s1 with pending := p } =
-        sockets.tcp.TcpSockets.rows tcp s1 := rfl
-    rw [hrows]
-    congr 1
-    funext rows
-    exact hloop rows 0#usize
-  cases anyLv with
-  | true =>
-    rw [ite_eq_left rfl] at run
-    cases Library.ok_inj run
-    exact ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
-      hC, hN, hT, hCa, hR, hnoOwed,
-      (fun hp => by cases hp),
-      (fun el hnl => by
-        obtain ⟨_, hs, hh, hr⟩ := hnoLv el hnl
-        exact ⟨hs, hh, hr⟩)⟩
-  | false =>
-    rw [ite_eq_right Bool.false_ne_true] at run
-    by_cases hzero : s1.count = 0#usize
-    · rw [ite_eq_left hzero] at run
-      obtain ⟨w, hwake, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      refine ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
-        hC, hN, hT, hCa, hR, hnoOwed, ?_,
-        (fun el hnl => by
-          obtain ⟨_, hs, hh, hr⟩ := hnoLv el hnl
-          exact ⟨hs, hh, hr⟩)⟩
-      intro hp
-      have hwMax : w = core.num.U64.MAX := by
-        simpa [bne_eq_false_iff_eq] using hp
-      subst hwMax
-      refine ⟨by rw [hanyPending]; exact hany, fun _ => ⟨hwake, ?_⟩⟩
-      rw [← tcp_wake_rows hagree]
-      exact hwake
-    · rw [ite_eq_right hzero] at run
-      cases Library.ok_inj run
-      exact ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
-        hC, hN, hT, hCa, hR, hnoOwed,
-        (fun _ => ⟨by rw [hanyPending]; exact hany, fun h0 => absurd h0 hzero⟩),
-        (fun el hnl => by
-          obtain ⟨_, hs, hh, hr⟩ := hnoLv el hnl
-          exact ⟨hs, hh, hr⟩)⟩
+  -- Whether an entry is leaving does not depend on the mark.
+  have marks : ∀ (pending : Bool), anyLv = false →
+      sockets.tcp.TcpSockets.any_leaving tcp { s1 with pending } = ok false := by
+    rintro _ rfl
+    obtain ⟨rows, count, asked⟩ := StackEffect.tcpSockets_any_leaving_iff.mp hany
+    rw [StackEffect.tcpSockets_rows_eq] at count
+    exact StackEffect.tcpSockets_any_leaving_iff.mpr
+      ⟨rows, (StackEffect.tcpSockets_rows_eq _).trans count, asked⟩
+  have quiet := fun el hnl => (hnoLv el hnl).2
+  rcases marked with ⟨_, rfl⟩ | ⟨none_, _, w, hwake, rfl⟩ | ⟨none_, some_, rfl⟩
+  · exact ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
+      hC, hN, hT, hCa, hR, hnoOwed, (fun hp => by cases hp), quiet⟩
+  · refine ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
+      hC, hN, hT, hCa, hR, hnoOwed, fun hp => ?_, quiet⟩
+    obtain rfl : w = core.num.U64.MAX := by simpa [bne_eq_false_iff_eq] using hp
+    refine ⟨marks _ none_, fun _ => ⟨hwake, ?_⟩⟩
+    rw [← tcp_wake_rows hagree]
+    exact hwake
+  · exact ⟨midHost, midRows, outRows, reports, settled, hpull, hsettle, hagree, hq1, hq2,
+      hC, hN, hT, hCa, hR, hnoOwed, (fun _ => ⟨marks _ none_, fun h0 => absurd h0 some_⟩), quiet⟩
 
 #print axioms keep_report_leaving_eq
 #print axioms tcp_pull_reports_rows

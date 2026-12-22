@@ -1,5 +1,6 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
+import StackProofs.Effect.Sockets.TcpMarkInput
 import Library
 
 /-! # Table steps that leave the TCP host alone -/
@@ -18,8 +19,7 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 theorem tcp_mark_input_host {ts ts' : TcpSocks}
     (run : sockets.tcp.TcpSockets.mark_input tcp ts = ok ts') :
     ts'.host = ts.host := by
-  unfold sockets.tcp.TcpSockets.mark_input at run
-  cases Library.ok_inj run; rfl
+  cases Library.ok_inj ((StackEffect.tcpSockets_mark_input_eq ts).symm.trans run); rfl
 
 /-- `TcpSockets.drop_room` leaves `host` unchanged. -/
 theorem tcp_drop_room_host {ts ts' : TcpSocks} {at_ : Usize}

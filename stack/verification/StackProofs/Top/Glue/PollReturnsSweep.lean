@@ -1,3 +1,6 @@
+import StackProofs.Effect.Sockets.TcpLeaving
+import StackProofs.Effect.Sockets.TcpRows
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.PollReturnsTcpClose
@@ -16,15 +19,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 
-private theorem leaving_returns (table : p.TcpTable) (at_ : Usize) :
-    ∃ gone, sockets.tcp.TcpSockets.leaving p.tcp table at_ = ok gone := by
-  unfold sockets.tcp.TcpSockets.leaving
-  obtain ⟨entries, _, reads, _⟩ := p.storage.tcpEntries table.entries
-  simp only [reads, Std.bind_ok, core.slice.Slice.get]
-  cases entries[at_]? with
-  | none => exact ⟨_, rfl⟩
-  | some entry => cases state : entry.state <;> simp [state]
-
 /-- Settling one row of the table keeps it live. -/
 theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ settled next, Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (settled, next) ∧
@@ -32,74 +26,39 @@ theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
   obtain ⟨settled, next, run⟩ := live.settle at_
   refine ⟨settled, next, run, fun two same => live.ran (two := two) (.of_settle (by rw [same]; exact run))⟩
 
-private theorem sweep_loop_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (freed : Bool) (at_ : Usize),
+private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (freed : Bool) (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →
-    ∃ freed' after, sockets.tcp.TcpSockets.sweep_leaving_loop p.tcp table freed rows at_ = ok (freed', after) ∧
-      TcpTableLive p m after := by
+    ∃ freed' after, StackEffect.Swept p.tcp rows freed at_ table freed' after ∧ TcpTableLive p m after := by
   intro left
   induction left with
   | zero =>
     intro table freed at_ bound live
-    rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def, ite_eq_right (by
-      intro more; change at_.val < rows.val at more; omega)]
-    exact ⟨_, _, rfl, live⟩
+    exact ⟨_, _, .over (by intro more; change at_.val < rows.val at more; omega), live⟩
   | succ left ih =>
     intro table freed at_ bound live
-    rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def]
-    split
-    · rename_i more
-      have more : at_.val < rows.val := more
+    by_cases more : at_ < rows
+    · have inside : at_.val < rows.val := more
       obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have closer : rows.val - next.val ≤ left := by rw [sum]; change rows.val - (at_.val + 1) ≤ left; omega
-      obtain ⟨gone, reads⟩ := leaving_returns table at_
       obtain ⟨settled, host, settles, after⟩ := live.settled at_
-      obtain ⟨entries, back, _, borrow, _⟩ := p.storage.tcpEntries table.entries
-      simp only [reads, adds, Std.bind_ok]
-      cases gone with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
-        exact ih _ _ closer live
-      | true =>
-        simp only [↓reduceIte, settles, Std.bind_ok, uncurry_apply_pair]
-        cases settled with
+      obtain ⟨entries, back, reads, borrow, _⟩ := p.storage.tcpEntries table.entries
+      have asks := (StackEffect.tcpSockets_leaving_iff (i := at_)).mpr ⟨entries, reads, rfl⟩
+      cases gone : entries[at_]?.any StackEffect.isLeaving <;> rw [gone] at asks
+      · obtain ⟨_, _, rest, live⟩ := ih freed next closer live
+        exact ⟨_, _, .stays more adds asks rest, live⟩
+      · cases settled with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
-          exact ih _ _ closer (after _ (by rfl))
+          obtain ⟨_, _, rest, live⟩ := ih freed next closer (after { table with host } rfl)
+          exact ⟨_, _, .owes more adds asks settles rest, live⟩
         | true =>
-          simp only [↓reduceIte, borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
-          cases entries[at_]? <;> simp only [Std.bind_ok, uncurry_apply_pair] <;>
-            exact ih _ _ closer (after _ (by rfl))
-    · exact ⟨_, _, rfl, live⟩
-
-private theorem any_leaving_loop_returns (table : p.TcpTable) (rows : Usize) : ∀ (left : Nat) (at_ : Usize),
-    rows.val - at_.val ≤ left → ∃ any, sockets.tcp.TcpSockets.any_leaving_loop p.tcp table rows at_ = ok any := by
-  intro left
-  induction left with
-  | zero =>
-    intro at_ bound
-    rw [sockets.tcp.TcpSockets.any_leaving_loop.eq_def, ite_eq_right (by
-      intro more; change at_.val < rows.val at more; omega)]
-    exact ⟨_, rfl⟩
-  | succ left ih =>
-    intro at_ bound
-    rw [sockets.tcp.TcpSockets.any_leaving_loop.eq_def]
-    split
-    · rename_i more
-      have more : at_.val < rows.val := more
-      obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      obtain ⟨gone, reads⟩ := leaving_returns table at_
-      simp only [reads, adds, Std.bind_ok]
-      cases gone with
-      | true => exact ⟨_, rfl⟩
-      | false => exact ih next (by rw [sum]; change rows.val - (at_.val + 1) ≤ left; omega)
-    · exact ⟨_, rfl⟩
+          obtain ⟨_, _, rest, live⟩ := ih true next closer (after { table with host, entries := _ } rfl)
+          exact ⟨_, _, .frees more adds asks settles borrow rest, live⟩
+    · exact ⟨_, _, .over more, live⟩
 
 private theorem TcpTableLive.rows_returns (live : TcpTableLive p m one) :
     ∃ rows, sockets.tcp.TcpSockets.rows p.tcp one = ok rows := by
-  obtain ⟨rows, counts⟩ := live.count
-  refine ⟨rows, ?_⟩
-  unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
-  simpa only [Std.bind_ok] using counts
+  rw [StackEffect.tcpSockets_rows_eq]
+  exact live.count
 
 theorem TcpTableLive.wake_returns (live : TcpTableLive p m one) : ∃ wake,
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
@@ -112,20 +71,20 @@ theorem TcpTableLive.settle_pending (live : TcpTableLive p m one) :
     ∃ next, sockets.tcp.TcpSockets.settle_pending p.tcp one = ok next ∧ TcpTableLive p m next := by
   obtain ⟨_, pulled, pulls, live⟩ := live.pull_reports one.now
   obtain ⟨rows, counts⟩ := live.rows_returns
-  obtain ⟨_, swept, sweeps, live⟩ := sweep_loop_returns rows _ false 0#usize (Nat.le_refl _) live
+  obtain ⟨_, swept, walk, live⟩ := swept_returns rows _ false 0#usize (Nat.le_refl _) live
+  have sweeps := StackEffect.tcpSockets_sweep_leaving_iff.mpr ⟨_, _, _, pulls, counts, walk⟩
   obtain ⟨rows', counts'⟩ := live.rows_returns
-  obtain ⟨any, asks⟩ := any_leaving_loop_returns swept rows' _ 0#usize (Nat.le_refl _)
+  obtain ⟨entries, _, reads, _⟩ := p.storage.tcpEntries swept.entries
+  have asks := StackEffect.tcpSockets_any_leaving_iff.mpr ⟨rows', counts', .inr ⟨entries, reads, rfl⟩⟩
   obtain ⟨wake, wakes⟩ := live.wake_returns
-  unfold sockets.tcp.TcpSockets.settle_pending sockets.tcp.TcpSockets.sweep_leaving sockets.tcp.TcpSockets.any_leaving
-  simp only [pulls, counts, sweeps, counts', asks, Std.bind_ok, uncurry_apply_pair]
-  cases any with
-  | true => exact ⟨_, rfl, live.of_host rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    split
-    · rw [wakes, Std.bind_ok]
-      exact ⟨_, rfl, live.of_host rfl⟩
-    · exact ⟨_, rfl, live.of_host rfl⟩
+  cases any : (entries.val.take rows'.val).any StackEffect.isLeaving <;> rw [any] at asks
+  · by_cases named : swept.count = 0#usize
+    · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
+        ⟨_, _, _, sweeps, asks, .inr (.inl ⟨rfl, named, wake, wakes, rfl⟩)⟩, live.of_host rfl⟩
+    · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
+        ⟨_, _, _, sweeps, asks, .inr (.inr ⟨rfl, named, rfl⟩)⟩, live.of_host rfl⟩
+  · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
+      ⟨_, _, _, sweeps, asks, .inl ⟨rfl, rfl⟩⟩, live.of_host rfl⟩
 
 theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
   intro m ss tables

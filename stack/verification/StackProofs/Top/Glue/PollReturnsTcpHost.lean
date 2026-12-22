@@ -1,7 +1,7 @@
+import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollTcpHostRanRelated
 import StackProofs.Top.Glue.PollTcpTableRanPull
-import StackProofs.Top.Glue.SocketTcpReport
 import TcpLayer.Lemmas.Close.ReportDrain
 
 /-! # The host calls of the TCP table return
@@ -128,8 +128,7 @@ theorem TcpTableLive.pull_reports (live : TcpTableLive p m one) (now : U64) :
       TcpLayerTopClosePull.pendingReportCount p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows = rank →
       layer.Rows.count p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         table.host.rows = ok n →
-      (∃ last, sockets.tcp.TcpSockets.keep_reports_loop p.tcp table now = ok last) ∧
-        ∃ r, sockets.tcp.TcpSockets.pull_reports p.tcp table now = ok r := by
+      ∃ last, StackEffect.ReportsTaken p.tcp now table last := by
     intro rank
     induction rank using Nat.strong_induction_on with
     | _ rank ih =>
@@ -137,34 +136,22 @@ theorem TcpTableLive.pull_reports (live : TcpTableLive p m one) (now : U64) :
       obtain ⟨report, next, read, counted', ⟨rfl, _⟩ | ⟨notice, rfl, fewer⟩⟩ :=
         TcpLayerTopClosePull.takes_pull_report_progress p.tcp.fictionet_layer_tcpmemoryMemoryInst
           p.storage.tcpLayer.rows table.host now counted
-      · have nothing : sockets.tcp.TcpSockets.pull_one p.tcp table now = ok (false, { table with host := next }) := by
-          unfold sockets.tcp.TcpSockets.pull_one
-          simp only [read, Std.bind_ok, uncurry_apply_pair]
-        refine ⟨⟨{ table with host := next }, ?_⟩, ?_⟩
-        · rw [sockets.tcp.TcpSockets.keep_reports_loop.eq_def]
-          simp only [nothing, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false]
-        · unfold sockets.tcp.TcpSockets.pull_reports
-          simp only [nothing, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false]
-          exact ⟨_, rfl⟩
+      · exact ⟨_, .last (StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, read, rfl, rfl⟩)⟩
       · obtain ⟨taken, one_, host⟩ : ∃ taken, sockets.tcp.TcpSockets.pull_one p.tcp table now = ok (true, taken) ∧
             taken.host = next := by
-          unfold sockets.tcp.TcpSockets.pull_one
-          simp only [read, Std.bind_ok, uncurry_apply_pair]
           cases notice with
-          | Readable | Refused => exact ⟨{ table with host := next }, rfl, rfl⟩
+          | Readable | Refused => exact ⟨_, StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, read, rfl, rfl⟩, rfl⟩
           | Report report =>
-            obtain ⟨entries, kept⟩ := socket_tcp_keep_report_returns p.tcp p.storage.tcpEntries
-              { table with host := next } report.name report.report
-            exact ⟨{ table with host := next, entries }, by simp only [kept, Std.bind_ok], rfl⟩
-        obtain ⟨⟨last, loop⟩, _⟩ := ih _ (by rw [← same]; exact host ▸ fewer) taken rfl (host ▸ counted')
-        refine ⟨⟨last, ?_⟩, ?_⟩
-        · rw [sockets.tcp.TcpSockets.keep_reports_loop.eq_def]
-          simp only [one_, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
-          exact loop
-        · unfold sockets.tcp.TcpSockets.pull_reports sockets.tcp.TcpSockets.keep_reports
-          simp only [one_, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, loop]
-          exact ⟨_, rfl⟩
-  obtain ⟨_, ⟨pulled, after⟩, ran⟩ := step _ one rfl count
+            obtain ⟨es, back, _, lent, _⟩ := p.storage.tcpEntries table.entries
+            exact ⟨_, StackEffect.tcpSockets_pull_one_iff.mpr
+              ⟨_, _, read, rfl, StackEffect.tcpSockets_keep_report_iff.mpr ⟨es, back, lent, rfl⟩⟩, rfl⟩
+        obtain ⟨last, rest⟩ := ih _ (by rw [← same]; exact host ▸ fewer) taken rfl (host ▸ counted')
+        exact ⟨last, .more one_ rest⟩
+  obtain ⟨after, taken⟩ := step _ one rfl count
+  obtain ⟨pulled, ran⟩ : ∃ pulled, sockets.tcp.TcpSockets.pull_reports p.tcp one now = ok (pulled, after) := by
+    cases taken with
+    | last none_ => exact ⟨_, StackEffect.tcpSockets_pull_reports_iff.mpr (.inl ⟨rfl, none_⟩)⟩
+    | more one_ rest => exact ⟨_, StackEffect.tcpSockets_pull_reports_iff.mpr (.inr ⟨rfl, _, one_, rest⟩)⟩
   exact ⟨pulled, after, ran, live.ran (tcp_pull_reports_ran p.storage.tcpLayer.rows ran)⟩
 
 #print axioms TcpTableLive.host_call
