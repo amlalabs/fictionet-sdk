@@ -25,7 +25,7 @@ theorem PublicCall.tcpSendWritten_socket_steps {p : PublicProfile} {before : p.S
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   have idle : next.host = before.sockets.tcp.host → _ := fun host =>
-    (PublicCall.Steps.quiet (call := .tcpSendWritten handle minted count answer next ran) rfl
+    (PublicCall.SocketSteps.quiet (call := .tcpSendWritten handle minted count answer next ran) rfl
     (reached.tcpFacade host))
   cases TcpSendWrittenCall.of_run p.storage.tcpEntries ran with
   | invalidHandle _ => exact idle rfl
