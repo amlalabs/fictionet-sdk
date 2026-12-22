@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Host.IsDirect4
-import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Top.Routes.AnyIp
 
 /-! Next-hop selection with configured static routes. -/
 

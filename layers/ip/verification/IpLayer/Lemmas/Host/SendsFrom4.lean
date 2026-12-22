@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V4.Base.Taken
-import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Top.Routes.AnyIp
 import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 
@@ -39,9 +39,9 @@ theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (fits : host.v4_len.val ≤ s4.length) (off : host.config.any_ip = false) (address : U32) :
     Host.sends_from4 mem host address = Host.holds4 mem host address := by
   obtain ⟨held, run, _⟩ := ok_of_spec (holds4_spec mem host s4 readAddresses fits address)
-  unfold Host.sends_from4 v4.Host.any_ip_ours4
+  unfold Host.sends_from4
   rw [run, bind_ok]
-  cases held <;> simp [off]
+  cases held <;> simp [IpLayerAnyIpOff.any_ip_ours4_off mem host address off]
 
 /-- Where `any_ip` takes nothing in, the host sends from the addresses it
 holds and no other, `any_ip` on or off. -/

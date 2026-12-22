@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.NativeOwedPacket
-import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Top.Routes.AnyIp
 import Library
 
 /-! Source admission on a successful native owed-packet recheck. -/
@@ -44,22 +44,7 @@ theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
     | true => simp at accepted
     | false =>
     refine ⟨holds, sourceBroadcast, ?_⟩
-    have accepted := ours
-    unfold v4.Host.any_ip_ours4 at accepted
-    split at accepted
-    · rename_i anyIp
-      obtain ⟨_, unicast, accepted⟩ := Library.bind_ok_inv accepted
-      split at accepted
-      · rename_i onlyUnicast
-        obtain ⟨table, tableRead, accepted⟩ := Library.bind_ok_inv accepted
-        obtain ⟨next, lookedUp, accepted⟩ := Library.bind_ok_inv accepted
-        cases next with
-        | none => simp at accepted
-        | some gateway =>
-          rw [onlyUnicast] at unicast
-          exact ⟨anyIp, unicast, table, gateway, tableRead, lookedUp, accepted⟩
-      · simp at accepted
-    · simp at accepted
+    exact IpLayerRoutes.any_ip_ours4_taken mem ours
   · exact .inl holds
 
 /-- The IPv6 any-IP gateway must be a native owned IPv6 address. -/
@@ -78,21 +63,7 @@ theorem native_sends_from6_source (mem : Mem) {host : HostState} {source : U128}
   · right
     refine ⟨holds, ?_⟩
     change v6.Host.any_ip_ours6 mem host source = ok true at accepted
-    unfold v6.Host.any_ip_ours6 at accepted
-    split at accepted
-    · rename_i anyIp
-      obtain ⟨_, unicast, accepted⟩ := Library.bind_ok_inv accepted
-      split at accepted
-      · rename_i onlyUnicast
-        obtain ⟨table, tableRead, accepted⟩ := Library.bind_ok_inv accepted
-        obtain ⟨next, lookedUp, accepted⟩ := Library.bind_ok_inv accepted
-        cases next with
-        | none => simp at accepted
-        | some gateway =>
-          rw [onlyUnicast] at unicast
-          exact ⟨anyIp, unicast, table, gateway, tableRead, lookedUp, accepted⟩
-      · simp at accepted
-    · simp at accepted
+    exact IpLayerRoutes.any_ip_ours6_taken mem accepted
   · exact .inl holds
 
 /-- The native any-IP source arm is justified at the host's stored clock by

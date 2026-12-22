@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.NativeOwedCheck
 import IpLayer.Lemmas.Host.StaticRouteSelection
-import IpLayer.Lemmas.AnyIpOff
+import IpLayer.Top.Routes.AnyIp
 import IpLayer.Top.Form.SelectRoute
 
 /-! Exact deterministic native characterization of `routes.lookup6`,

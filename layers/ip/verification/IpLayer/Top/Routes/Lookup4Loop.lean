@@ -1,8 +1,9 @@
 import FictionetLayerIp
 import Ip.Facts.Routing
 import IpLayer.Lemmas.SpecFields.Routing
+import IpLayer.Lemmas.Host.IsDirect4Loop
 
-/-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
+/-! # Static CIDR Routing (LPM + Expiry) and RFC 6724 Source Selection
 
 This file: `ok_of_spec`, `mask4_bv`, `mask6_bv`, `is_unicast4_spec`, `is_unicast6_spec`, `toRoute4`, and more. -/
 
@@ -23,35 +24,11 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
 
 theorem mask4_bv (p : U8) :
     mask4 p ⦃ r => r.bv = cidrMask4 p.val ⦄ := by
-  unfold mask4 cidrMask4
-  by_cases h0 : p = 0#u8
-  · simp [h0, WP.spec_ok]
-  · have hv0 : p.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    simp only [h0, hv0, ↓reduceIte]
-    by_cases h32 : p >= 32#u8
-    · have hv32 : 32 ≤ p.val := by scalar_tac
-      simp only [h32, hv32, ↓reduceIte, WP.spec_ok]; rfl
-    · have hv32 : ¬ 32 ≤ p.val := by scalar_tac
-      simp only [h32, hv32, ↓reduceIte]
-      step as ⟨i, hi, _⟩
-      step as ⟨r, _, hrbv⟩
-      exact Eq.trans hrbv (by rw [hi]; rfl)
+  exact WP.spec_mono (IpLayerHost.mask4_spec p) fun _ value => value
 
 private theorem mask6_bv (p : U8) :
     mask6 p ⦃ r => r.bv = cidrMask6 p.val ⦄ := by
-  unfold mask6 cidrMask6
-  by_cases h0 : p = 0#u8
-  · simp [h0, WP.spec_ok]
-  · have hv0 : p.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    simp only [h0, hv0, ↓reduceIte]
-    by_cases h128 : p >= 128#u8
-    · have hv128 : 128 ≤ p.val := by scalar_tac
-      simp only [h128, hv128, ↓reduceIte, WP.spec_ok]; rfl
-    · have hv128 : ¬ 128 ≤ p.val := by scalar_tac
-      simp only [h128, hv128, ↓reduceIte]
-      step as ⟨i, hi, _⟩
-      step as ⟨r, _, hrbv⟩
-      exact Eq.trans hrbv (by rw [hi]; rfl)
+  exact WP.spec_mono (IpLayerHost.mask6_spec p) fun _ value => value
 
 theorem is_unicast4_spec (a : U32) :
     routes.is_unicast4 a ⦃ b => b = true ↔ validUnicast4 a.bv ⦄ := by
@@ -72,7 +49,7 @@ theorem is_unicast4_spec (a : U32) :
              fun e => h127 (by rw [← h1, e]; rfl)⟩,
             by scalar_tac⟩
 
-private theorem is_unicast6_spec (a : U128) :
+theorem is_unicast6_spec (a : U128) :
     routes.is_unicast6 a ⦃ b => b = true ↔ validUnicast6 a.bv ⦄ := by
   unfold routes.is_unicast6 validUnicast6
   step as ⟨i, hi, _⟩
@@ -537,207 +514,6 @@ theorem lookup6_rfc (s : Slice routes.Route6) (len : Usize) (dst : U128) (now : 
     cases pf with
     | false => simpa [WP.spec_ok] using hp
     | true => simpa [WP.spec_ok] using hp
-  exact ok_of_spec hspec
-
-/-! ## `any_ip` non-local routed unicast acceptance (IPv4 & IPv6) -/
-
-private theorem holds4_mem_loop (len : Usize) (addr : U32) (s : Slice Cidr4)
-    (hle : len.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      Host.holds4_loop len addr s k ⦃ b =>
-        b = true ↔ addr.bv ∈ ((s.val.take len.val).drop k.val).map (fun c => c.address.bv) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hk
-    rw [Host.holds4_loop]
-    have hge : ¬ k < len := by scalar_tac
-    have hnil : (s.val.take len.val).drop k.val = [] := by
-      rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    simp [hge, hnil, WP.spec_ok]
-  | succ n ih =>
-    intro k hk
-    rw [Host.holds4_loop]
-    by_cases hlt : k < len
-    · simp only [hlt, ↓reduceIte]
-      have hks : k.val < s.length := by scalar_tac
-      have hkl : k.val < (s.val.take len.val).length := by
-        rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      have hdrop : (s.val.take len.val).drop k.val =
-          s.val[k.val] :: (s.val.take len.val).drop (k.val + 1) := by
-        rw [List.drop_eq_getElem_cons hkl, List.getElem_take]
-      step with Slice.index_usize_spec s k hks as ⟨c, hc⟩
-      by_cases heq : c.address = addr
-      · simp only [heq, ↓reduceIte, WP.spec_ok, hdrop, List.map_cons, List.mem_cons]
-        exact ⟨fun _ => Or.inl (by rw [← hc, heq]), fun _ => trivial⟩
-      · simp only [heq, ↓reduceIte]
-        step as ⟨k1, hk1⟩
-        apply WP.spec_mono (ih k1 (by omega))
-        intro b hb
-        rw [hb, hdrop, List.map_cons, List.mem_cons, hk1, ← hc]
-        have hne : addr.bv ≠ c.address.bv := fun e =>
-          heq (UScalar.eq_of_val_eq (by show c.address.bv.toNat = addr.bv.toNat; rw [e]))
-        simp [hne]
-    · have hnil : (s.val.take len.val).drop k.val = [] := by
-        rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      simp [hlt, hnil, WP.spec_ok]
-
-private theorem own6_mem_loop (len : Usize) (addr : U128) (s : Slice Cidr6)
-    (hle : len.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
-      v6.Host.own6_loop len addr s k ⦃ b =>
-        b = true ↔ addr.bv ∈ ((s.val.take len.val).drop k.val).map (fun c => c.address.bv) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hk
-    rw [v6.Host.own6_loop]
-    have hge : ¬ k < len := by scalar_tac
-    have hnil : (s.val.take len.val).drop k.val = [] := by
-      rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    simp [hge, hnil, WP.spec_ok]
-  | succ n ih =>
-    intro k hk
-    rw [v6.Host.own6_loop]
-    by_cases hlt : k < len
-    · simp only [hlt, ↓reduceIte]
-      have hks : k.val < s.length := by scalar_tac
-      have hkl : k.val < (s.val.take len.val).length := by
-        rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      have hdrop : (s.val.take len.val).drop k.val =
-          s.val[k.val] :: (s.val.take len.val).drop (k.val + 1) := by
-        rw [List.drop_eq_getElem_cons hkl, List.getElem_take]
-      step with Slice.index_usize_spec s k hks as ⟨c, hc⟩
-      by_cases heq : c.address = addr
-      · simp only [heq, ↓reduceIte, WP.spec_ok, hdrop, List.map_cons, List.mem_cons]
-        exact ⟨fun _ => Or.inl (by rw [← hc, heq]), fun _ => trivial⟩
-      · simp only [heq, ↓reduceIte]
-        step as ⟨k1, hk1⟩
-        apply WP.spec_mono (ih k1 (by omega))
-        intro b hb
-        rw [hb, hdrop, List.map_cons, List.mem_cons, hk1, ← hc]
-        have hne : addr.bv ≠ c.address.bv := fun e =>
-          heq (UScalar.eq_of_val_eq (by show c.address.bv.toNat = addr.bv.toNat; rw [e]))
-        simp [hne]
-    · have hnil : (s.val.take len.val).drop k.val = [] := by
-        rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-      simp [hlt, hnil, WP.spec_ok]
-
-/-- IPv4 `any_ip` acceptance (`v4.Host.any_ip_ours4`): accepts a valid unicast
-destination iff `any_ip` is enabled and its longest-prefix unexpired static
-route points to one of this host's own IPv4 addresses. -/
-theorem any_ip_ours4_rfc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s4 : Slice Cidr4) (sr4 : Slice routes.Route4)
-    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
-    (hsr4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok sr4)
-    (hle4 : h.v4_len.val ≤ s4.length) (dst : U32) :
-    ∃ b, v4.Host.any_ip_ours4 mem h dst = ok b ∧
-      AnyIpAccepts4 h.config.any_ip
-        ((s4.val.take h.v4_len.val).map (fun c => c.address.bv))
-        ((sr4.val.take h.routes4_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val false b := by
-  have hspec : v4.Host.any_ip_ours4 mem h dst ⦃ b =>
-      AnyIpAccepts4 h.config.any_ip
-        ((s4.val.take h.v4_len.val).map (fun c => c.address.bv))
-        ((sr4.val.take h.routes4_len.val).map toRoute4)
-        dst.bv h.now.val false b ⦄ := by
-    unfold v4.Host.any_ip_ours4
-    by_cases hany : h.config.any_ip = true
-    · simp only [hany, ↓reduceIte]
-      step with is_unicast4_spec dst as ⟨bu, hbu⟩
-      by_cases hbu_t : bu = true
-      · simp only [hbu_t, ↓reduceIte, hsr4, bind_ok]
-        have huni : validUnicast4 dst.bv := hbu.mp hbu_t
-        obtain ⟨res, hres, hlpm⟩ := lookup4_rfc sr4 h.routes4_len dst h.now
-        change LongestPrefixRoute4 ((sr4.val.take h.routes4_len.val).map toRoute4)
-          dst.bv h.now.val (res.map UScalar.bv) at hlpm
-        rw [hres, bind_ok]
-        cases res with
-        | none =>
-          simp only [WP.spec_ok]
-          refine AnyIpAccepts4Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
-          obtain ⟨gw, hgw⟩ := hq.routed
-          obtain ⟨r, hbest⟩ := hgw.best
-          exact absurd hbest.route_matches (hlpm r hbest.mem)
-        | some gw =>
-          unfold Host.holds4
-          rw [hs4]
-          simp only [bind_ok]
-          apply WP.spec_mono (holds4_mem_loop h.v4_len gw s4 hle4 h.v4_len.val 0#usize (by simp))
-          intro b hb
-          simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hb
-          exact AnyIpAccepts4Fields.spec
-            ⟨fun hbt => { any_ip := rfl, not_link_broadcast := rfl, unicast := huni,
-                          routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
-             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
-      · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts4]
-        refine ⟨fun hf => False.elim hf, ?_⟩
-        rintro ⟨_, _, huni, _⟩
-        exact absurd (hbu.mpr huni) hbu_t
-    · have hany_f : h.config.any_ip = false := Bool.eq_false_iff.mpr hany
-      simp only [hany_f, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts4]
-      exact ⟨fun hf => False.elim hf, fun ⟨ha, _⟩ => False.elim ha⟩
-  exact ok_of_spec hspec
-
-/-- IPv6 `any_ip` acceptance (`v6.Host.any_ip_ours6`): accepts a valid unicast
-destination iff `any_ip` is enabled and its longest-prefix unexpired static
-route points to one of this node's own IPv6 addresses. -/
-theorem any_ip_ours6_rfc
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s6 : Slice Cidr6) (sr6 : Slice routes.Route6)
-    (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
-    (hsr6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok sr6)
-    (hle6 : h.v6_len.val ≤ s6.length) (dst : U128) :
-    ∃ b, v6.Host.any_ip_ours6 mem h dst = ok b ∧
-      AnyIpAccepts6 h.config.any_ip
-        ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
-        ((sr6.val.take h.routes6_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val b := by
-  have hspec : v6.Host.any_ip_ours6 mem h dst ⦃ b =>
-      AnyIpAccepts6 h.config.any_ip
-        ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
-        ((sr6.val.take h.routes6_len.val).map toRoute6)
-        dst.bv h.now.val b ⦄ := by
-    unfold v6.Host.any_ip_ours6
-    by_cases hany : h.config.any_ip = true
-    · simp only [hany, ↓reduceIte]
-      step with is_unicast6_spec dst as ⟨bu, hbu⟩
-      by_cases hbu_t : bu = true
-      · simp only [hbu_t, ↓reduceIte, hsr6, bind_ok]
-        have huni : validUnicast6 dst.bv := hbu.mp hbu_t
-        obtain ⟨res, hres, hlpm⟩ := lookup6_rfc sr6 h.routes6_len dst h.now
-        change LongestPrefixRoute6 ((sr6.val.take h.routes6_len.val).map toRoute6)
-          dst.bv h.now.val (res.map UScalar.bv) at hlpm
-        rw [hres, bind_ok]
-        cases res with
-        | none =>
-          simp only [WP.spec_ok]
-          refine AnyIpAccepts6Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
-          obtain ⟨gw, hgw⟩ := hq.routed
-          obtain ⟨r, hbest⟩ := hgw.best
-          exact absurd hbest.route_matches (hlpm r hbest.mem)
-        | some gw =>
-          unfold v6.Host.own6
-          rw [hs6]
-          simp only [bind_ok]
-          apply WP.spec_mono (own6_mem_loop h.v6_len gw s6 hle6 h.v6_len.val 0#usize (by simp))
-          intro b hb
-          simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hb
-          exact AnyIpAccepts6Fields.spec
-            ⟨fun hbt => { any_ip := rfl, unicast := huni, routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
-             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
-      · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts6]
-        refine ⟨fun hf => False.elim hf, ?_⟩
-        rintro ⟨_, huni, _⟩
-        exact absurd (hbu.mpr huni) hbu_t
-    · have hany_f : h.config.any_ip = false := Bool.eq_false_iff.mpr hany
-      simp only [hany_f, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts6]
-      exact ⟨fun hf => False.elim hf, fun ⟨ha, _⟩ => False.elim ha⟩
   exact ok_of_spec hspec
 
 /-! ## RFC 6724 IPv6 Source Address Selection (Rules 1, 2, and 8) -/
