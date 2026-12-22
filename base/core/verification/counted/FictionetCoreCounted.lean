@@ -32,3 +32,4 @@ public import FictionetCoreCounted.siphash_IV0
 public import FictionetCoreCounted.siphash_State
 public import FictionetCoreCounted.siphash_key_word
 public import FictionetCoreCounted.siphash_siphash24_loop0_body
+public import FictionetCoreCounted.sizes_sat_mul_usize

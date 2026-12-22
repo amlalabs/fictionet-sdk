@@ -1,7 +1,11 @@
-import FictionetLayerTcp.Groups.memory_sat_mul_usize
-import Library
+module
 
-/-! # `memory::sat_mul_usize`, the one place proofs read it
+public import FictionetCore.Groups.sizes_sat_mul_usize
+public import Library
+
+@[expose] public section
+
+/-! # `sizes::sat_mul_usize`, the one place proofs read it
 
 `sat_mul_usize a b` multiplies two sizes and saturates at `usize::MAX`
 instead of overflowing: zero when either is zero, `usize::MAX` when the
@@ -9,14 +13,14 @@ product does not fit, the product otherwise. All three are
 `min (a * b) Usize.max`, the value of `satMul a b` (`satMul_val`).
 
 `sat_mul_usize_eq` states the call; it is the only proof that unfolds
-`memory.sat_mul_usize`. -/
+`sizes.sat_mul_usize`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_tcp
+open fictionet_core
 
 set_option autoImplicit false
 
-namespace TcpEffect
+namespace CoreEffect
 
 /-- The product of `a` and `b`, saturated at `usize::MAX`. -/
 def satMul (a b : Usize) : Usize :=
@@ -29,9 +33,9 @@ def satMul (a b : Usize) : Usize :=
 theorem satMul_val (a b : Usize) : (satMul a b).val = min (a.val * b.val) Usize.max := by
   simp only [satMul, UScalar.ofNatCore_val_eq]
 
-/-- The effect lemma of `memory::sat_mul_usize`. -/
-theorem sat_mul_usize_eq (a b : Usize) : memory.sat_mul_usize a b = ok (satMul a b) := by
-  unfold memory.sat_mul_usize
+/-- The effect lemma of `sizes::sat_mul_usize`. -/
+theorem sat_mul_usize_eq (a b : Usize) : sizes.sat_mul_usize a b = ok (satMul a b) := by
+  unfold sizes.sat_mul_usize
   have hmax : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
   by_cases hz : ((a = 0#usize) || (b = 0#usize)) = true
   · simp only [hz, ↓reduceIte]
@@ -61,4 +65,4 @@ theorem sat_mul_usize_eq (a b : Usize) : memory.sat_mul_usize a b = ok (satMul a
       apply (Library.mul_iff a b (satMul a b)).mpr
       rw [satMul_val, Nat.min_eq_left hle]
 
-end TcpEffect
+end CoreEffect

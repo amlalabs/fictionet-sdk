@@ -486,7 +486,6 @@ public import FictionetLayerTcp.Groups.memory_reset_rows_loop
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_Arenas
-public import FictionetLayerTcp.Groups.memory_sat_mul_usize
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key

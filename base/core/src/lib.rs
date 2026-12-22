@@ -41,6 +41,7 @@ mod queue;
 pub mod rtt;
 pub mod serial;
 pub mod siphash;
+mod sizes;
 mod table;
 mod timers;
 
@@ -54,6 +55,7 @@ pub use entropy::{
 pub use layer::Routed;
 pub use piece::Piece;
 pub use queue::{Queue, Ring};
+pub use sizes::sat_mul_usize;
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 

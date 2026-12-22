@@ -20,6 +20,7 @@
 //! holds the segment's connection.
 
 use fictionet_core::layer::{Places, Rows};
+use fictionet_core::sat_mul_usize;
 
 use crate::{Conn, Owed, Run};
 
@@ -95,18 +96,6 @@ pub struct Layout {
 /// Maximum supported buffer or owed-queue length: half of `usize::MAX`, so
 /// ring index additions (`start + len`) never overflow `usize`.
 pub const MAX_HALF: usize = usize::MAX / 2;
-
-/// Overflow-safe saturating multiplication of two `usize` values, written
-/// without `usize::saturating_mul` so Aeneas translates it with zero axioms.
-const fn sat_mul_usize(a: usize, b: usize) -> usize {
-    if (a == 0) | (b == 0) {
-        0
-    } else if a > usize::MAX / b {
-        usize::MAX
-    } else {
-        a * b
-    }
-}
 
 /// What `config` needs.
 #[must_use]

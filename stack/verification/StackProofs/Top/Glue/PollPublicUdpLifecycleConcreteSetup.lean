@@ -8,6 +8,7 @@ import UdpLayer.Effect.Source4Of
 import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
+import TcpLayer.Top.Calls.NewNoConnections
 
 /-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
 
@@ -280,6 +281,25 @@ private theorem concrete_udp_queues_fit :
     show ¬ ((1452#usize : Usize) < 1452#usize) by decide,
     hNot2Gt, hNot1452Gt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hAdd, h1]
 
+/-- `Tcp::new` makes a host from `concreteTcpArenas`, which hold no row and one owed reset. -/
+theorem concrete_tcp_new (key : Std.Array U8 32#usize) :
+    ∃ host, fictionet_layer_tcp.Tcp.new borrowTcpMemory concreteTcpCfg concreteTcpArenas key =
+        ok (some host) ∧
+      host.rows = Slice.new _ ∧ host.device_mtu = 0#u32 ∧ host.owed_len = 0#usize ∧
+      host.prepared = .Nothing ∧ host.too_big = none ∧ host.reports_owed = false ∧
+      host.advice_owed = false ∧ host.deferred_mask = 0#u8 := by
+  have one : concreteTcpArenas.owed.length = 1 := mkSlice_length [concreteTcpOwed] (by decide)
+  have most := usize_max_ge_4
+  have noRows : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      concreteTcpArenas.rows = ok 0#usize := by
+    simp only [borrowTcpMemory, concreteTcpArenas, layer.Places.Blanket, layer.Rows.Blanket,
+      layer.Rows.Blanket.count, core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
+      Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
+    exact congrArg ok (UScalar.eq_of_val_eq rfl)
+  exact TcpLayerTopStart.tcp_new_no_connections (owed := concreteTcpArenas.owed) borrowTcpMemory key
+    rfl (Nat.zero_le _) (Nat.zero_le _)
+    noRows rfl (by omega) one.ge (by omega)
+
 /-- Non-vacuous constructive witness at the standard 1500-byte MTU arenas
 (`R = 7172#usize, MB = 6000#usize`): proves `arena_mtu = 1500#usize`, actual
 `ip_layer` construction, actual `Tcp.new` + `Tcp.set_device_mtu`, actual
@@ -298,64 +318,7 @@ theorem concrete_standard_arenas_and_socketSet_new_witness :
       UdpSocketTableInv (borrowUdpSocketsMemory .Off) ss.udp := by
   obtain ⟨hArenaMtu, hIpLayer⟩ := compile_time_applications_standard_arenas
   -- 1. Construct `Tcp.new` and `Tcp.set_device_mtu` preserving `rows = Slice.new _`.
-  have hTcpNew : ∃ tcp₀,
-      fictionet_layer_tcp.Tcp.new borrowTcpMemory concreteTcpCfg concreteTcpArenas concreteKey = ok (some tcp₀) ∧
-      tcp₀.rows = Slice.new _ := by
-    have hSat0 : ∀ b, fictionet_layer_tcp.memory.sat_mul_usize 0#usize b = ok 0#usize := by
-      intro b; unfold fictionet_layer_tcp.memory.sat_mul_usize; simp
-    unfold fictionet_layer_tcp.Tcp.new fictionet_layer_tcp.memory.MAX_HALF
-      fictionet_layer_tcp.memory.layout
-      fictionet_layer_tcp.memory.buffers_fit fictionet_layer_tcp.memory.reset_rows
-    simp only [concreteTcpCfg, concreteTcpArenas, borrowTcpMemory, layer.Places.Blanket,
-      layer.Rows.Blanket, layer.Rows.Blanket.count,
-      core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-      core.convert.AsMutMut,
-      Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-      Slice.Insts.CoreConvertAsMutSlice,
-      lift, hSat0, Std.bind_ok]
-    have hOwedLen : (mkSlice [concreteTcpOwed] (by decide)).len = 1#usize :=
-      mkSlice_len [concreteTcpOwed] (by decide) 1#usize rfl
-    have hRowsLen : (Slice.new (fictionet_layer_tcp.conn.Conn (Slice U8)
-      (Slice fictionet_layer_tcp.assemble.Run))).len = 0#usize := by
-      apply UScalar.eq_of_val_eq; rfl
-    obtain ⟨halfMax, hMaxHalf, hHalfGe⟩ := half_usize_max_spec
-    rw [hMaxHalf, Std.bind_ok]
-    have hNot0Gt : ¬ ((0#usize : Usize) > halfMax) := by
-      intro h; have : (0#usize : Usize).val > halfMax.val := h
-      change 0 > halfMax.val at this; omega
-    have hNot1Gt : ¬ ((1#usize : Usize) > halfMax) := by
-      intro h; have : (1#usize : Usize).val > halfMax.val := h
-      change 1 > halfMax.val at this; omega
-    have hBufLoop : fictionet_layer_tcp.memory.buffers_fit_loop
-        (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice U8))
-        (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice U8))
-        (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run))
-        (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run))
-        (layer.Rows.Blanket (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _))
-          (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)))
-        (Slice.new _)
-        { rows := 0#usize, receive_bytes := 0#usize, send_bytes := 0#usize, buffer_bytes := 0#usize,
-          runs := 0#usize, early := 0#usize, run_places := 0#usize, owed := 1#usize }
-        0#usize 0#usize = ok true := by
-      unfold fictionet_layer_tcp.memory.buffers_fit_loop
-      simp
-    have hResetLoop : fictionet_layer_tcp.memory.reset_rows_loop
-        (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice U8))
-        (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice U8))
-        (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run))
-        (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run))
-        (layer.Rows.Blanket (core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _))
-          (core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)))
-        (Slice.new _) 0#usize 0#usize = ok (Slice.new _) := by
-      unfold fictionet_layer_tcp.memory.reset_rows_loop
-      simp
-    simp only [hRowsLen, hOwedLen, hNot0Gt, hNot1Gt,
-      show ¬ ((0#usize : Usize) < 0#usize) by decide,
-      show ¬ ((1#usize : Usize) < 1#usize) by decide,
-      show ¬ ((1#usize : Usize) = 0#usize) by decide,
-      ↓reduceIte, hBufLoop, hResetLoop, Std.bind_ok]
-    refine ⟨_, rfl, rfl⟩
-  obtain ⟨tcp₀, hTcp₀, hTcp₀Rows⟩ := hTcpNew
+  obtain ⟨tcp₀, hTcp₀, hTcp₀Rows, -⟩ := concrete_tcp_new concreteKey
   have hTcpMtu : ∃ tcpHost, fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₀ 1500#u32 = ok tcpHost ∧
       tcpHost.rows = Slice.new _ := by
     unfold fictionet_layer_tcp.Tcp.set_device_mtu

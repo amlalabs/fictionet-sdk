@@ -213,7 +213,6 @@ public import FictionetLayerTcpCounted.memory_Config
 public import FictionetLayerTcpCounted.memory_Layout
 public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.memory_reset_rows_loop
-public import FictionetLayerTcpCounted.memory_sat_mul_usize
 public import FictionetLayerTcpCounted.network_of
 public import FictionetLayerTcpCounted.output_Built_length
 public import FictionetLayerTcpCounted.output_Conn_after_fin_sent

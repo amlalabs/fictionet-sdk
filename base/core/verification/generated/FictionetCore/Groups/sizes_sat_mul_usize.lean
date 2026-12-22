@@ -17,10 +17,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::memory::sat_mul_usize]:
-    Source: 'layers/tcp/src/memory.rs' -/
-def memory.sat_mul_usize
+namespace fictionet_core
+/-- [fictionet_core::sizes::sat_mul_usize]:
+    Source: 'base/core/src/sizes.rs'
+    Visibility: public -/
+def sizes.sat_mul_usize
   (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do
   if (a = 0#usize) || (b = 0#usize)
   then ok 0#usize
@@ -30,4 +31,4 @@ def memory.sat_mul_usize
     then ok core.num.Usize.MAX
     else a * b
 
-end fictionet_layer_tcp
+end fictionet_core

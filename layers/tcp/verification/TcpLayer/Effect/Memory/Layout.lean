@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.memory_Config
-import TcpLayer.Effect.Memory.SatMulUsize
+import CoreProofs.Effect.Sizes.SatMulUsize
 
 /-! # `memory::layout`, the one place proofs read it
 
@@ -12,6 +12,7 @@ only proof that unfolds `memory.layout`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open CoreEffect (satMul sat_mul_usize_eq)
 
 set_option autoImplicit false
 
