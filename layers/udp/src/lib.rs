@@ -22,8 +22,7 @@ mod memory;
 pub use connected::{ConnectedUdp, Peer};
 
 pub use memory::{
-    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout,
-    queues_fit,
+    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Memory, layout, queues_fit,
 };
 
 use fictionet_core::Address;
