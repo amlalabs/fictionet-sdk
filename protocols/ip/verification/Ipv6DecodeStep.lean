@@ -172,22 +172,10 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
   step as ⟨i6, hi6⟩
   have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions cfg (decide (next.val = nhHopByHop))
         at'.val bd.base.val (at'.val + 2) (seg (wire p.val) (at'.val + 2) (at'.val + size.val))).stop ⦄ := by
-    unfold ipv6.options
-    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
-      (i6.val - i5.val) i5 (le_refl _) (by scalar_tac)
+    have h := options_spec hrep p i5 i6 bd.base carrier (decide (next.val = nhHopByHop))
+      (by simpa using hc.symm) at'.val (by scalar_tac) (by scalar_tac)
     rw [hi5, hi6] at h
-    cases carrier with
-    | HopByHop =>
-      have : decide (next.val = nhHopByHop) = true := by simpa using hc.mp rfl
-      simp only [bind_ok]
-      rw [this] at h ⊢
-      exact h
-    | Destination =>
-      have : decide (next.val = nhHopByHop) = false := by
-        simp only [decide_eq_false_iff_not]; intro e; cases hc.mpr e
-      simp only [bind_ok]
-      rw [this] at h ⊢
-      exact h
+    exact h
   apply WP.spec_bind hopt
   intro r hr
   cases r with

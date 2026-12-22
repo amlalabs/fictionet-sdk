@@ -72,13 +72,15 @@ private theorem StepRel_eq : StepRel = Ipv6WalkInternal.StepRel := by
   funext cfg p bd cw pos s; cases s <;> simp [StepRel, Ipv6WalkInternal.StepRel, tailSpec_eq, spec6_eq]
 
 include hrep in
-theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Nat)
-    (hto : tE.val ≤ p.length) :
-    ∀ n (at' : Usize), tE.val - at'.val ≤ n → at'.val ≤ tE.val →
-      ipv6.options_loop inst p tE base hbh at' ⦃ r =>
-        OptRel r (walkOptions cfg hbh hs base.val at'.val (seg (wire p.val) at'.val tE.val)).stop ⦄ := by
+/-- The options of a Hop-by-Hop (`hbh`) or Destination Options header, from
+`start` to `stop`: refused exactly where `walkOptions` stops, with its error. -/
+theorem options_spec (p : Slice U8) (start stop base : Usize) (carrier : ipv6.Carrier) (hbh : Bool)
+    (is : hbh = true ↔ carrier = .HopByHop) (hs : Nat) (inside : stop.val ≤ p.length)
+    (ordered : start.val ≤ stop.val) :
+    ipv6.options inst p start stop carrier base ⦃ r =>
+      OptRel r (walkOptions cfg hbh hs base.val start.val (seg (wire p.val) start.val stop.val)).stop ⦄ := by
   rw [OptRel_eq]
-  exact Ipv6WalkInternal.options_loop_spec hrep p tE base hbh hs hto
+  exact Ipv6WalkInternal.options_spec hrep p start stop base carrier hbh is hs inside ordered
 
 include hrep in
 theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
@@ -313,10 +315,8 @@ theorem decode_spec (p : Slice U8) :
         have : v = 42#usize := UScalar.eq_of_val_eq (by rw [hvv, ProtoIp.ipv6_HEADER_eq]; rfl)
         rw [hv, this]
       rw [h42]; simp only [bind_ok]
-      unfold ipv6.options
-      simp only [bind_ok]
-      have hopt := options_loop_spec hrep p hbh_end 0#usize true 40 (by scalar_tac)
-        (hbh_end.val - 42) 42#usize (by simp) (by show 42 ≤ hbh_end.val; omega)
+      have hopt := options_spec hrep p 42#usize hbh_end 0#usize .HopByHop true (by simp) 40 (by scalar_tac)
+        (by show 42 ≤ hbh_end.val; omega)
       apply WP.spec_bind hopt
       intro r hr
       have hseg : seg (wire p.val) 42 hbh_end.val = slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41) := by

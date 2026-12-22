@@ -388,18 +388,10 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
     have hopts : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p i5 i6 car bd.base ⦃ r =>
         Ipv6Walk.OptRel r (walkOptions Ipv6Walk.C (decide (nx.val = nhHopByHop))
           a.val bd.base.val (a.val + 2) (Ipv6Walk.seg (wire p.val) (a.val + 2) (a.val + size.val))).stop ⦄ := by
-      unfold ipv6.options
-      have h := Ipv6Walk.options_loop_spec Ipv6Walk.receiver_represents p i6 bd.base (decide (nx.val = nhHopByHop)) a.val
-        (by omega) (i6.val - i5.val) i5 (le_refl _) (by omega)
+      have h := Ipv6Walk.options_spec Ipv6Walk.receiver_represents p i5 i6 bd.base car (decide (nx.val = nhHopByHop))
+        (by simpa using hcar_hbh.symm) a.val (by omega) (by omega)
       rw [hi5v', hi6v] at h
-      change ipv6.options_loop fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p i6 bd.base (decide (nx.val = nhHopByHop)) i5 ⦃ r => Ipv6Walk.OptRel r (walkOptions Ipv6Walk.C (decide (nx.val = nhHopByHop)) a.val bd.base.val (a.val + 2) (Ipv6Walk.seg (wire p.val) (a.val + 2) (a.val + size.val))).stop ⦄ at h
-      cases hcar : car with
-      | HopByHop =>
-        have h0 : nx.val = nhHopByHop := hcar_hbh.mp hcar
-        simpa [h0] using h
-      | Destination =>
-        have h0 : nx.val ≠ nhHopByHop := fun e => by have := hcar_hbh.mpr e; rw [hcar] at this; cases this
-        simpa [h0] using h
+      exact h
     obtain ⟨r_opt, hropt, hopt_rel⟩ := ok_of_spec hopts
     rw [hropt, bind_ok] at hg
     cases r_opt with

@@ -338,10 +338,8 @@ theorem decode_x (p : Slice U8) :
         have : v = 42#usize := UScalar.eq_of_val_eq (by rw [hvv, ProtoIp.ipv6_HEADER_eq]; rfl)
         rw [hv, this]
       rw [h42]; simp only [bind_ok]
-      unfold ipv6.options
-      simp only [bind_ok]
-      have hopt := options_loop_spec hrep p hbh_end 0#usize true 40 (by scalar_tac)
-        (hbh_end.val - 42) 42#usize (by simp) (by show 42 ≤ hbh_end.val; omega)
+      have hopt := options_spec hrep p 42#usize hbh_end 0#usize .HopByHop true (by simp) 40 (by scalar_tac)
+        (by show 42 ≤ hbh_end.val; omega)
       apply WP.spec_bind hopt
       intro r hr
       have hseg : seg (wire p.val) 42 hbh_end.val = slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41) := by

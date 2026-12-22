@@ -203,22 +203,10 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   step as ⟨i6, hi6⟩
   have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions cfg (decide (next.val = nhHopByHop))
         at'.val bd.base.val (at'.val + 2) (seg (wire p.val) (at'.val + 2) (at'.val + size.val))).stop ⦄ := by
-    unfold ipv6.options
-    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
-      (i6.val - i5.val) i5 (le_refl _) (by scalar_tac)
+    have h := options_spec hrep p i5 i6 bd.base carrier (decide (next.val = nhHopByHop))
+      (by simpa using hc.symm) at'.val (by scalar_tac) (by scalar_tac)
     rw [hi5, hi6] at h
-    cases carrier with
-    | HopByHop =>
-      have : decide (next.val = nhHopByHop) = true := by simpa using hc.mp rfl
-      simp only [bind_ok]
-      rw [this] at h ⊢
-      exact h
-    | Destination =>
-      have : decide (next.val = nhHopByHop) = false := by
-        simp only [decide_eq_false_iff_not]; intro e; cases hc.mpr e
-      simp only [bind_ok]
-      rw [this] at h ⊢
-      exact h
+    exact h
   apply WP.spec_bind hopt
   intro r hr
   cases r with
@@ -791,9 +779,7 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
     omega
   simp only [hfit, ↓reduceIte] at hcw
   rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = e.val by omega] at hcw
-  unfold ipv6.options
-  simp only [bind_ok]
-  have h := options_loop_spec hrep p e 0#usize true 40 (by scalar_tac) (e.val - i1.val) i1 (le_refl _) (by scalar_tac)
+  have h := options_spec hrep p i1 e 0#usize .HopByHop true (by simp) 40 (by scalar_tac) (by scalar_tac)
   apply WP.spec_bind h
   intro r hr
   have hn := wo_ne (cfg := cfg) true 40 0 (e.val - 42) 42 (seg (wire p.val) 42 e.val)

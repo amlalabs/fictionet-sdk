@@ -317,6 +317,21 @@ theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Na
       simp only [WP.spec_ok, OptRel]
       rw [seg_nil _ _ _ (by scalar_tac), walkOptions_nil]
 
+include hrep in
+/-- The options of a Hop-by-Hop (`hbh`) or Destination Options header, from
+`start` to `stop`: refused exactly where `walkOptions` stops, with its error. -/
+theorem options_spec (p : Slice U8) (start stop base : Usize) (carrier : ipv6.Carrier) (hbh : Bool)
+    (is : hbh = true ↔ carrier = .HopByHop) (hs : Nat) (inside : stop.val ≤ p.length)
+    (ordered : start.val ≤ stop.val) :
+    ipv6.options inst p start stop carrier base ⦃ r =>
+      OptRel r (walkOptions cfg hbh hs base.val start.val (seg (wire p.val) start.val stop.val)).stop ⦄ := by
+  have walked := options_loop_spec hrep p stop base hbh hs inside _ start le_rfl ordered
+  unfold ipv6.options
+  cases carrier with
+  | HopByHop => rw [is.mpr rfl] at walked ⊢; simpa only [bind_ok] using walked
+  | Destination =>
+    have no : hbh = false := Bool.eq_false_iff.mpr fun yes => nomatch is.mp yes
+    rw [no] at walked ⊢; simpa only [bind_ok] using walked
 
 end Ipv6WalkInternal
 

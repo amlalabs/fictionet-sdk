@@ -178,21 +178,15 @@ private theorem step_frag_next_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) 
             rw [show (if nx = ipv6.HOP_BY_HOP then ok ipv6.Carrier.HopByHop else ok ipv6.Carrier.Destination) =
                 ok (if nx = ipv6.HOP_BY_HOP then ipv6.Carrier.HopByHop else ipv6.Carrier.Destination) from by split_ifs <;> rfl,
                 bind_ok, hi5, bind_ok, ha1, bind_ok] at hg
-            obtain ⟨ro, hro, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_loop_spec Ipv6Walk.receiver_represents p a1 bd.base (decide (nx.val = nhHopByHop)) a.val
-              (by omega) (a1.val - i5.val) i5 (by omega) (by omega))
-            have hopt_eq : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p i5 a1 (if nx = ipv6.HOP_BY_HOP then ipv6.Carrier.HopByHop else ipv6.Carrier.Destination) bd.base = ok ro := by
-              unfold ipv6.options
-              by_cases h0 : nx = ipv6.HOP_BY_HOP
-              · have h0v : nx.val = nhHopByHop := by rw [h0, ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl
-                have hdec : decide (nx.val = nhHopByHop) = true := decide_eq_true h0v
-                rw [hdec] at hro
-                simp only [h0, ↓reduceIte, bind_ok]
-                exact hro
-              · have h0v : nx.val ≠ nhHopByHop := fun e => h0 (UScalar.eq_of_val_eq (by rw [e, ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl))
-                have hdec : decide (nx.val = nhHopByHop) = false := decide_eq_false h0v
-                rw [hdec] at hro
-                simp only [h0, ↓reduceIte, bind_ok]
-                exact hro
+            obtain ⟨ro, hopt_eq, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_spec Ipv6Walk.receiver_represents p i5 a1 bd.base
+              (if nx = ipv6.HOP_BY_HOP then ipv6.Carrier.HopByHop else ipv6.Carrier.Destination) (decide (nx.val = nhHopByHop))
+              (by
+                have same : nx = ipv6.HOP_BY_HOP ↔ nx.val = nhHopByHop := by
+                  rw [ProtoIp.ipv6_HOP_BY_HOP_eq]
+                  exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (by rw [e]; rfl)⟩
+                rw [decide_eq_true_iff, ← same]
+                split <;> simp_all)
+              a.val (by omega) (by omega))
             rw [hopt_eq, bind_ok] at hg
             cases ro with
             | Err _ => simp at hg
@@ -482,9 +476,8 @@ private theorem walk_match_frag_hbh (c : Config) (e4 : List Cidr4) (e6 : List Ci
   have hi5_eq : i5.val = a.val + 2 := hi5v
   obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := sz) (by scalar_tac))
   rw [bind_ok, hi5, bind_ok, ha1, bind_ok] at hg_is
-  obtain ⟨ro, hro, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_loop_spec Ipv6Walk.receiver_represents p a1 bd.base true a.val
-    (by omega) (a1.val - i5.val) i5 (by omega) (by omega))
-  have hopt_eq : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p i5 a1 ipv6.Carrier.HopByHop bd.base = ok ro := by unfold ipv6.options; simp only [bind_ok]; exact hro
+  obtain ⟨ro, hopt_eq, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_spec Ipv6Walk.receiver_represents p i5 a1 bd.base
+    .HopByHop true (by simp) a.val (by omega) (by omega))
   rw [hopt_eq, bind_ok] at hg_is
   cases ro with
   | Err _ => simp at hg_is
@@ -540,9 +533,8 @@ private theorem walk_match_frag_dest (c : Config) (e4 : List Cidr4) (e6 : List C
   have hi5_eq : i5.val = a.val + 2 := hi5v
   obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := sz) (by scalar_tac))
   rw [bind_ok, hi5, bind_ok, ha1, bind_ok] at hg_is
-  obtain ⟨ro, hro, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_loop_spec Ipv6Walk.receiver_represents p a1 bd.base false a.val
-    (by omega) (a1.val - i5.val) i5 (by omega) (by omega))
-  have hopt_eq : ipv6.options fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p i5 a1 ipv6.Carrier.Destination bd.base = ok ro := by unfold ipv6.options; simp only [bind_ok]; exact hro
+  obtain ⟨ro, hopt_eq, hro_spec⟩ := ok_of_spec (Ipv6Walk.options_spec Ipv6Walk.receiver_represents p i5 a1 bd.base
+    .Destination false (by simp) a.val (by omega) (by omega))
   rw [hopt_eq, bind_ok] at hg_is
   cases ro with
   | Err _ => simp at hg_is
