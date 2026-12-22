@@ -205,8 +205,9 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (fi
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhHopByHop,
     ↓reduceIte, false_and] at hcw
-  apply WP.spec_mono (fragment_shows hrep p bd at' hE h40 hpos hend)
-  intro s shown
+  obtain ⟨s, run⟩ := fragment_answers hrep p bd at' hE h40 hpos hend
+  have shown := fragment_shows hrep p bd at' hE hpos run
+  rw [run, WP.spec_ok]
   have chain (fits : at'.val + 8 ≤ bd.end.val) (small : bd.payload.val ≤ 65535) := by
     have long : ¬ (seg (wire p.val) at'.val bd.end.val).length < 8 := by rw [sl]; omega
     have b0 := byteAt_segk (wire p.val) at'.val bd.end.val 0 (by omega)

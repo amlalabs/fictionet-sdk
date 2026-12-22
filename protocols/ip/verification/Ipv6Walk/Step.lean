@@ -675,33 +675,80 @@ def FragmentShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (a : Usiz
   | .End _ => False
   | .Refused _ => True
 
+/-- Every answer of `m` satisfies `Q`, and `m` answers when `T` holds. -/
+private def Walks (m : Result ipv6.Step) (Q : ipv6.Step → Prop) (T : Prop) : Prop :=
+  (∀ s, m = ok s → Q s) ∧ (T → ∃ s, m = ok s)
+
+private theorem walks_ok {s : ipv6.Step} {Q : ipv6.Step → Prop} {T : Prop} (h : Q s) : Walks (ok s) Q T :=
+  ⟨fun _ e => by simp only [ok.injEq] at e; exact e ▸ h, fun _ => ⟨s, rfl⟩⟩
+
+private theorem walks_bind {α : Type} {m : Result α} {k : α → Result ipv6.Step} {P : α → Prop}
+    {Q : ipv6.Step → Prop} {T : Prop} (means : ∀ x, m = ok x → P x) (answers : T → ∃ x, m = ok x)
+    (next : ∀ x, P x → Walks (k x) Q T) : Walks (do let x ← m; k x) Q T := by
+  cases run : m with
+  | ret x => simpa only [bind_ok] using next x (means x run)
+  | div => exact ⟨fun s e => by simp at e, fun t => by obtain ⟨x, e⟩ := answers t; simp [run] at e⟩
+  | vis _ _ => exact ⟨fun s e => by simp at e, fun t => by obtain ⟨x, e⟩ := answers t; simp [run] at e⟩
+
+private theorem answer_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ x => P x ⦄) : ∃ x, m = ok x ∧ P x := by
+  cases m <;> simp_all
+
+private theorem walks_step {α : Type} {m : Result α} {k : α → Result ipv6.Step} {P : α → Prop}
+    {Q : ipv6.Step → Prop} {T : Prop} (spec : m ⦃ x => P x ⦄) (next : ∀ x, P x → Walks (k x) Q T) :
+    Walks (do let x ← m; k x) Q T := by
+  obtain ⟨x, run, holds⟩ := answer_of_spec spec
+  exact walks_bind (fun y e => by rw [run, ok.injEq] at e; exact e ▸ holds) (fun _ => ⟨x, run⟩) next
+
+private theorem sub_answers (x y : Usize) (h : y.val ≤ x.val) : ∃ z, x - y = ok z :=
+  (answer_of_spec (Usize.sub_spec h)).imp fun _ h => h.1
+
+private theorem sub_means (x y : Usize) (z : Usize) (run : x - y = ok z) : z.val = x.val - y.val := by
+  have h := UScalar.sub_equiv x y
+  simp only [run] at h
+  have := h.2.1
+  omega
+
+private theorem add_answers (x y : Usize) (h : x.val + y.val ≤ Usize.max) : ∃ z, x + y = ok z :=
+  (answer_of_spec (Usize.add_spec h)).imp fun _ h => h.1
+
+private theorem add_means (x y : Usize) (z : Usize) (run : x + y = ok z) : z.val = x.val + y.val := by
+  have h := UScalar.add_equiv x y
+  simp only [run] at h
+  have := h.2.1
+  omega
+
 include hrep in
-theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
-    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hpos : a.val ≤ bd.end.val)
-    (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.fragment inst p bd a ⦃ s => FragmentShows cfg p bd a s ⦄ := by
+private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
+    (hE : bd.end.val ≤ p.length) (hpos : a.val ≤ bd.end.val) :
+    Walks (ipv6.fragment inst p bd a) (FragmentShows cfg p bd a)
+      (40 ≤ a.val ∧ bd.end.val = 40 + bd.payload.val) := by
   unfold ipv6.fragment
   rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   split
   · rename_i hj
-    simp only [WP.spec_ok, FragmentShows]
+    exact walks_ok trivial
   rename_i hj
   have hj' : ¬ bd.payload.val > 65535 := by scalar_tac
-  step as ⟨i, hi⟩
+  refine walks_step (Usize.sub_spec (x := bd.end) (y := a) (by scalar_tac)) fun i hi => ?_
+  have hi := hi.1
   split
   · rename_i h8
-    simp only [WP.spec_ok, FragmentShows]
+    exact walks_ok trivial
   rename_i h8
   have fits : a.val + 8 ≤ bd.end.val := by scalar_tac
-  step with idx_spec p a (by omega) as ⟨nx, hnx⟩
-  step as ⟨i1, hi1⟩
-  step with be16_spec p i1 (by scalar_tac) as ⟨word, hword⟩
+  refine walks_step (idx_spec p a (by omega)) fun nx hnx => ?_
+  refine walks_step (Usize.add_spec (x := a) (y := 2#usize) (by scalar_tac)) fun i1 hi1 => ?_
+  have hi1 : i1.val = a.val + 2 := by simpa using hi1
+  refine walks_step (be16_spec p i1 (by scalar_tac)) fun word hword => ?_
   rw [hi1] at hword
-  step as ⟨i2, hi2⟩
-  step as ⟨offset, hoff⟩
-  step as ⟨i3, hi3⟩
+  refine walks_step (U16.div_spec (x := word) (y := 8#u16) (by decide)) fun i2 hi2 => ?_
+  have hi2 : i2.val = word.val / 8 := by simpa using hi2
+  simp only [lift, bind_ok]
+  refine walks_step (U16.rem_spec (x := word) (y := 2#u16) (by decide)) fun i3 hi3 => ?_
+  have hi3 : i3.val = word.val % 2 := by simpa using hi3
+  generalize hoff : (UScalar.cast .Usize i2 : Usize) = offset
   have ov : offset.val = be16 (wire p.val) (a.val + 2) / 8 := by
-    rw [hoff, U16.cast_Usize_val_eq, hi2, hword]
+    rw [← hoff, U16.cast_Usize_val_eq, hi2, hword]
   have mv : i3.val = be16 (wire p.val) (a.val + 2) % 2 := by rw [hi3, hword]
   have eo : (offset = 0#usize) ↔ be16 (wire p.val) (a.val + 2) / 8 = 0 := by
     rw [← ov]; constructor
@@ -718,15 +765,15 @@ theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
   simp only [eo, en, em]
   by_cases hh : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ byteAt (wire p.val) a.val = 0
   · obtain ⟨ho, hn⟩ := hh
-    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte, WP.spec_ok, FragmentShows]
+    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte]; exact walks_ok trivial
   by_cases ha : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1
   · obtain ⟨ho, hm⟩ := ha
     have hn : ¬ byteAt (wire p.val) a.val = 0 := fun h => hh ⟨ho, h⟩
     simp only [ho, hn, hm, decide_true, decide_false, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, not_false_eq_true, ↓reduceIte]
-    step as ⟨i4, hi4⟩
-    simp only [FragmentShows]
-    exact ⟨trivial,
+    refine walks_step (Usize.add_spec (x := a) (y := 8#usize) (by scalar_tac)) fun i4 hi4 => walks_ok ?_
+    have hi4 : i4.val = a.val + 8 := by simpa using hi4
+    exact ⟨rfl,
       { payload_le := by omega
         header_fits := fits
         next_at := hi4
@@ -735,8 +782,12 @@ theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
         more_clear := by omega
         next_nonzero := hn }⟩
   simp only [Bool.and_eq_true, decide_eq_true_eq, hh, ha, ↓reduceIte]
-  step as ⟨length, hlen⟩
-  step as ⟨bm, hbm⟩
+  refine walks_step (Usize.sub_spec (x := i) (y := 8#usize) (by scalar_tac)) fun length hlen => ?_
+  have hlen : length.val = i.val - 8 := by simpa using hlen.1
+  have multiple : core.num.Usize.is_multiple_of length 8#usize ⦃ m => m = true ↔ length.val % 8 = 0 ⦄ := by
+    step as ⟨m, hm⟩
+    simpa using hm
+  refine walks_step multiple fun bm hbm => ?_
   have lv : length.val = bd.end.val - a.val - 8 := by rw [hlen, hi]
   simp only [hbm, lv]
   have Bl : be16 (wire p.val) (a.val + 2) < 65536 := by
@@ -744,43 +795,62 @@ theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
     have := byteAt_lt (wire p.val) (a.val + 2 + 1); omega
   have hpl : bd.payload.val ≤ 65535 := by omega
   by_cases hmis : be16 (wire p.val) (a.val + 2) % 2 = 1 ∧ ¬ (bd.end.val - a.val - 8) % 8 = 0
-  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte, WP.spec_ok, FragmentShows]
+  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte]; exact walks_ok trivial
   simp only [hmis, ↓reduceIte]
   have hfine : be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - a.val - 8) % 8 = 0 := by
     intro h; by_contra h'; exact hmis ⟨h, h'⟩
   rw [ProtoIp.ipv6_HEADER_eq]
-  step as ⟨before, hbv⟩
-  have bl : before.val ≤ 65575 := by rw [hbv]; omega
-  step as ⟨i4, hi4⟩
-  step as ⟨i5, hi5⟩
-  step as ⟨i6, hi6⟩
+  refine walks_bind (sub_means a 40#usize) (fun ⟨h40, _⟩ => sub_answers a 40#usize (by simpa using h40)) fun before hbv => ?_
+  have hbv : before.val = a.val - 40 := by simpa using hbv
+  refine walks_step (Usize.mul_spec (x := 8#usize) (y := offset) (by scalar_tac)) fun i4 hi4 => ?_
+  have hi4 : i4.val = 8 * offset.val := by simpa using hi4
+  refine walks_bind (add_means before i4) (fun ⟨_, hend⟩ => add_answers before i4 (by scalar_tac)) fun i5 hi5 => ?_
+  refine walks_bind (add_means i5 length) (fun ⟨_, hend⟩ => add_answers i5 length (by scalar_tac)) fun i6 hi6 => ?_
   have i6v : i6.val = (a.val - 40) +
       8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - a.val - 8) := by
     rw [hi6, hi5, hi4, hbv, ov, lv]
   split
   · rename_i hbig
-    simp only [WP.spec_ok, FragmentShows]
+    exact walks_ok trivial
   rename_i hsmall
   have small : ¬ (a.val - 40) +
       8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - a.val - 8) > 65535 := by
     rw [← i6v]; scalar_tac
-  step as ⟨i7, hi7⟩
+  refine walks_step (Usize.add_spec (x := a) (y := 8#usize) (by scalar_tac)) fun i7 hi7 => ?_
+  have hi7 : i7.val = a.val + 8 := by simpa using hi7
   have hlen := len_lt_u64 p
-  step with chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
-    (by scalar_tac) as ⟨b1, hb1⟩
+  refine walks_step (chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
+    (by scalar_tac)) fun b1 hb1 => ?_
   rw [hi7, hnx] at hb1
   have hcc : chainComplete cfg (byteAt (wire p.val) a.val) (seg (wire p.val) (a.val + 8) bd.end.val) = b1 :=
     hb1.symm
   split
   · rename_i hffi
-    simp only [WP.spec_ok, FragmentShows]
+    exact walks_ok trivial
   rename_i hok
-  simp only [WP.spec_ok, FragmentShows]
-  exact { at_eq := rfl, payload_le := hpl, header_fits := fits, not_atomic := ha
-          more_aligned := fun more => by have := hfine more; omega
-          reassembled_le := by omega
-          first_chain := fun first => ⟨fun zero => hh ⟨first, zero⟩, by
-            rw [hcc]; by_contra no; exact hok (by simp [first, no])⟩ }
+  exact walks_ok
+    { at_eq := rfl
+      payload_le := hpl
+      header_fits := fits
+      not_atomic := ha
+      more_aligned := fun more => by have := hfine more; omega
+      reassembled_le := by omega
+      first_chain := fun first => ⟨fun zero => hh ⟨first, zero⟩, by
+        rw [hcc]; by_contra no; exact hok (by simp [first, no])⟩ }
+
+include hrep in
+/-- Whatever `ipv6::fragment` answers, `FragmentShows` says what it means. -/
+theorem fragment_shows (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
+    (hE : bd.end.val ≤ p.length) (hpos : a.val ≤ bd.end.val) {s : ipv6.Step}
+    (run : ipv6.fragment inst p bd a = ok s) : FragmentShows cfg p bd a s :=
+  (fragment_walks hrep p bd a hE hpos).1 s run
+
+include hrep in
+/-- Past the fixed header of a packet whose end agrees with its Payload Length, it answers. -/
+theorem fragment_answers (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
+    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hpos : a.val ≤ bd.end.val)
+    (hend : bd.end.val = 40 + bd.payload.val) : ∃ s, ipv6.fragment inst p bd a = ok s :=
+  (fragment_walks (cfg := cfg) hrep p bd a hE hpos).2 ⟨h40, hend⟩
 
 theorem be128_loop_spec (p : Slice U8) (at' : Usize) (h : at'.val + 16 ≤ p.length) :
     ∀ k (i : Usize) (value : U128), i.val + k = 16 → value.val < 2 ^ (8 * i.val) →

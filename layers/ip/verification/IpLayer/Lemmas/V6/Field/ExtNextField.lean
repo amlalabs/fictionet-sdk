@@ -419,8 +419,7 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
       rw [hb1_seg, hb0_seg, ← hi7v, hdrop_eq, ← hszv', ← hi6v]
 
 theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
-    (hend : bd.end.val = 40 + bd.payload.val) (cfg' : Ipv6Config)
+    (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val) (cfg' : Ipv6Config)
     (n' : U8) (a' f' : Usize) (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
     f'.val = a.val ∧
       (walkChain cfg' bd.payload.val nhFragment f.val fst a.val
@@ -429,9 +428,7 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
         (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) bd.base.val).result := by
   have hE' : bd.end.val ≤ (wire p.val).length := by simpa [Slice.length] using hE
   have hseglen := Ipv6Walk.seg_length (wire p.val) a.val bd.end.val hE'
-  have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
-  rw [hg, WP.spec_ok] at shown
-  obtain ⟨rfl, atom⟩ := shown
+  obtain ⟨rfl, atom⟩ := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE hle hg
   have fits := atom.header_fits
   have word := Ipv6Walk.be16_segk (wire p.val) f'.val bd.end.val 2 (by omega)
   have first := Ipv6Walk.byteAt_segk (wire p.val) f'.val bd.end.val 0 (by omega)
@@ -492,7 +489,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
     · rename_i h44
       have h44v : nx.val = nhFragment := by rw [h44]; rfl
       rw [h44v]
-      exact frag_next_field p bd a f fst hE h40 hle hend cfg' n' a' f' hg
+      exact frag_next_field p bd a f fst hE hle cfg' n' a' f' hg
     split at hg
     · exfalso
       unfold ipv6.ah at hg
@@ -556,9 +553,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
     split at hg; · simp at hg
     split at hg; · exact absurd hg (ext_never_end p bd nx a f _)
     split at hg
-    · have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
-      rw [hg, WP.spec_ok] at shown
-      exact shown.elim
+    · exact (Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE hle hg).elim
     split at hg
     · exfalso
       have hah := Ipv6Walk.ah_spec (cfg := Ipv6Walk.C) p bd a f.val fst hE hle

@@ -587,7 +587,7 @@ theorem esp_never_next (p : Slice U8) (e a : Usize) (hle : a.val ≤ e.val)
   by_cases h0 : i1 = 0#u32 <;> simp [h0] at h
 
 theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
+    (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) (n' : U8) (a' f' : Usize)
     (hlt : a.val < a'.val) (hle' : a'.val ≤ bd.end.val)
     (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
@@ -604,16 +604,14 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
     Ipv6Walk.seg_length _ _ _ hE'
   have hseg_b : ∀ k, a.val + k < bd.end.val → byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) k = byteAt (wire p.val) (a.val + k) :=
     fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _]; simp [hk]
-  obtain ⟨hf'eq, _⟩ := frag_next_field p bd a f fst hE h40 hle hend Ipv6Walk.C n' a' f' hg
+  obtain ⟨hf'eq, _⟩ := frag_next_field p bd a f fst hE hle Ipv6Walk.C n' a' f' hg
   have hf'_u : f' = a := UScalar.eq_of_val_eq hf'eq
   subst f'
   have hatom_vals : bd.payload.val ≤ 65535 ∧ a.val + 8 ≤ bd.end.val ∧ a'.val = a.val + 8 ∧
       n'.val = byteAt (wire p.val) a.val ∧
       be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1 ∧
       byteAt (wire p.val) a.val ≠ nhHopByHop := by
-    have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
-    rw [hg, WP.spec_ok] at shown
-    obtain ⟨-, atom⟩ := shown
+    obtain ⟨-, atom⟩ := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE hle hg
     exact ⟨atom.payload_le, atom.header_fits, atom.next_at, atom.next_eq, atom.offset_zero,
       fun more => absurd (atom.more_clear.symm.trans more) (by decide), atom.next_nonzero⟩
   obtain ⟨hpl65, ha8, ha'eq, hn'eq, ho0, hnm, hnh0⟩ := hatom_vals

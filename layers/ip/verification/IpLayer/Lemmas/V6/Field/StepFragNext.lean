@@ -18,7 +18,7 @@ section
 open fictionet_proto_ip
 
 private theorem step_frag_next_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
+    (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) (n' : U8) (a' f' : Usize)
     (hg : ipv6.step fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd nx a f fst = ok (.Next n' a' f'))
     (hrel : Ipv6Walk.StepRel Ipv6Walk.C p bd (Ipv6Walk.WC Ipv6Walk.C p bd nx.val f.val fst a.val) a.val (.Next n' a' f')) :
@@ -227,7 +227,7 @@ private theorem step_frag_next_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) 
     split at hg
     · rename_i hne59 hnh0f hnext_ext h44
       subst h44
-      exact step_frag_next_atom_spec p bd a f fst hE h40 hle hend n' a' f' hlt hle' hg
+      exact step_frag_next_atom_spec p bd a f fst hE hle hend n' a' f' hlt hle' hg
     split at hg
     · exfalso; exact ah_never_next p bd.end a hE hle n' a' f' hg
     split at hg
@@ -263,8 +263,7 @@ private theorem step_frag_end_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (
   split at hg
   · rename_i _ _ _ h44
     subst h44
-    have hfe := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE h40 hle hend
-    rw [hg, WP.spec_ok] at hfe
+    have hfe := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE hle hg
     have hat_eq := hfe.at_eq
     have hpl65 := hfe.payload_le
     have ha8 := hfe.header_fits
@@ -361,7 +360,7 @@ theorem step_frag_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
   obtain ⟨g, hg, hrel⟩ := ok_of_spec (Ipv6Walk.step_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p bd nx a f fst hE h40 hle hend)
   rw [hg, WP.spec_ok]
   exact ⟨hrel,
-    fun n' a' f' h => step_frag_next_spec p bd nx a f fst hE h40 hle hend n' a' f' (h ▸ hg) (h ▸ hrel),
+    fun n' a' f' h => step_frag_next_spec p bd nx a f fst hE hle hend n' a' f' (h ▸ hg) (h ▸ hrel),
     fun at_f h => step_frag_end_spec p bd nx a f fst hE h40 hle hend at_f (h ▸ hg)⟩
 
 theorem walk_loop_frag_props (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
@@ -597,9 +596,7 @@ private theorem walk_match_frag_rt (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : b
       (show byteAt (wire p.val) (a.val + 3) = b3.val from by rw [← hi5_eq]; exact hb3v.symm).trans (by simpa using hb3z)⟩
 
 private theorem walk_match_frag_atom (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : bd.end.val ≤ p.length)
-    (hbd_40 : bd.end.val = 40 + bd.payload.val)
-    (nx n' : U8) (a a' f : Usize) (fst : Bool)
-    (h40a' : 40 ≤ a.val) (hle' : a.val ≤ bd.end.val) (h44' : nx.val = 44)
+    (nx n' : U8) (a a' f : Usize) (fst : Bool) (hle' : a.val ≤ bd.end.val) (h44' : nx.val = 44)
     (hg_is : ipv6.step fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd nx a f fst = ok (.Next n' a' a)) :
     Ipv6Walk.FragAtomProps p bd n' a a' := by
   have hx44 : nx = 44#u8 := UScalar.eq_of_val_eq h44'
@@ -611,9 +608,7 @@ private theorem walk_match_frag_atom (p : Slice U8) (bd : ipv6.Bounds) (hbd_le :
       v6_if_f (by decide : ¬ (((decide ((44#u8 : U8) = 0#u8) || decide ((44#u8 : U8) = 60#u8)) || decide ((44#u8 : U8) = 43#u8)) = true)),
       v6_if_t rfl] at hg_is
     exact hg_is
-  have shown := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hbd_le h40a' hle' hbd_40
-  rw [hg_frag, WP.spec_ok] at shown
-  exact shown.2
+  exact (Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hbd_le hle' hg_frag).2
 
 theorem walk_match_frag (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (p : Slice U8) (bd : ipv6.Bounds) (at_f fld : Usize)
@@ -726,7 +721,7 @@ theorem walk_match_frag (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
             v6_if_t rfl, v6_if_t hrt_step.2.2, ← hrt_step.1, ← hrt_step.2.1]
           exact hrec
         · have h44' : nx.val = 44 := h44
-          have hat_step := walk_match_frag_atom p bd hbd_le hbd_40 nx n' a a' f fst h40a' hle' h44' hg_is
+          have hat_step := walk_match_frag_atom p bd hbd_le nx n' a a' f fst hle' h44' hg_is
           have hnext : n'.val = byteAt (wire p.val) a.val := hat_step.next_eq
           rw [h44', v6_if_f (by decide : ¬ (44 : Nat) = 59),
             v6_if_f (fun h : (44 : Nat) = 0 ∧ fst = false => by cases h.1),
