@@ -575,8 +575,6 @@ public import FictionetLayerTcp.Groups.Tcp_memory
 public import FictionetLayerTcp.Groups.Tcp_memory_mut
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public import FictionetLayerTcp.Groups.Tcp_single_row_idle_wake
-public import FictionetLayerTcp.Groups.Tcp_seat
-public import FictionetLayerTcp.Groups.Tcp_unseat
 public import FictionetLayerTcp.Groups.Tcp_settle
 public import FictionetLayerTcp.Groups.tcp_report_of
 public import FictionetLayerTcp.Groups.send_of_owed

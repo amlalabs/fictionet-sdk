@@ -46,7 +46,7 @@ through unchanged:
 * `prepare_owed`: `Layer.prepare` on a related host returns, and with a
   nonempty reset queue it returns a header
   (`TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total`).
-  `PrepareTotal` is the run half of `Phase4Timers.prepare_step`.
+  `PrepareTotal` is the run half of `MeetsRfc.prepare`.
 * `time_wait_due`: the arrival on a TIME-WAIT row past its 2 MSL deadline
   (`TcpLayerTopCloseArriveDue`): with reset ring room the actual timeout closes
   the row and the segment goes to the CLOSED port path; with a full ring a
@@ -62,7 +62,7 @@ LAST-ACK, and a FIN on an open data row.
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `Layer.prepare` returns on every related host: the run half of
-`Phase4Timers.prepare_step`. -/
+`MeetsRfc.prepare`. -/
 def PrepareTotal (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey deviceMtu s l h →

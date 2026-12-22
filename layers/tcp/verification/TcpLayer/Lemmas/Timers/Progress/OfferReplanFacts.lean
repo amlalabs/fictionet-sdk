@@ -66,7 +66,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
-/-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
+/-! # Phase 4: `rank` and Clauses 1–4 of `MeetsRfc.progress`
 
 Defines `rank s := seq.FAR.val - s.clock.val` and proves:
 * `offer_reset_facts`, `offer_none_facts`, `offer_some_facts`,
@@ -75,9 +75,9 @@ Defines `rank s := seq.FAR.val - s.clock.val` and proves:
   `prepare_clock_le`: pure structural, clock-monotonicity, and cyclic-visit
   specifications of `Tcp.offer`, `Tcp.choose_len`, and `Layer.prepare`.
 * `progress_clause1`, `progress_clause2`, `progress_clause3`: Clauses 1–3 of
-  `Phase4Timers.progress_step` (`pull = Taken`, `pull = Nothing`,
+  `MeetsRfc.progress` (`pull = Taken`, `pull = Nothing`,
   `prepare = none`).
-* `progress_clause4_advance`: Clause 4 of `Phase4Timers.progress_step`
+* `progress_clause4_advance`: Clause 4 of `MeetsRfc.progress`
   (`r.clock l now < w.val` and `o''.isSome = true ∨ rank s3 < rank s'` at
   `prepare s' w`), parameterized only by the post-`none` quietness fact
   shared with `prepare_step`.

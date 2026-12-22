@@ -18,8 +18,6 @@ import StackWork.Tcp.Facts.StepClock
 import StackWork.Tcp.New
 import StackWork.Tcp.HostCall.Bounded
 import StackWork.Tcp.HostCall
-import StackWork.Tcp.Seat
-import StackWork.Tcp.Unseat
 import StackWork.Tcp.SetCookieKey
 import StackWork.Tcp.SendRoom
 import StackWork.Tcp.Readable

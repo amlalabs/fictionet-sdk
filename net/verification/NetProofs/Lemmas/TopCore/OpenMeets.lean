@@ -22,7 +22,7 @@ variable {R MB : Usize}
 TCP key `key` followed by the cookie key's installation when there is one
 (`TcpLayerTopStart.InstallsCookieKey`) and the device's IP MTU set on it
 (`Tcp.set_device_mtu`, as `Upper::new` does), with the inputs of
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, and `Udp.new`. -/
+`TcpLayerTopJoin.tcp_meets_open_resolution`, and `Udp.new`. -/
 structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)

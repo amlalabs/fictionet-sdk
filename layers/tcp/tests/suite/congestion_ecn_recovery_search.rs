@@ -1,4 +1,4 @@
-//! Native tests for premises of `tcp_meets_rfc_discharged` (closeGoInputs,
+//! Native tests for premises of the TCP proofs (closeGoInputs,
 //! the reduction marker and its `reduced_window_guard` clauses,
 //! dataQuietLeaf, rowEmitMinimal, synRecvGoInputs). Each claim is translated
 //! to what it says about the native rows, and checked two ways:

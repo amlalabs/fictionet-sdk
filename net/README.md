@@ -216,21 +216,35 @@ RFC text or picks one reading of it.
 
 The main results:
 
-- **Each layer follows its RFCs.** For TCP, IP, UDP and the link layer,
-  every call returns normally, whatever packet arrives and whatever the
-  user does, and everything the layer does is allowed by its
-  specification. The theorems are `tcp_meets_rfc_discharged`,
-  `ip_meets_rfc`, `udp_meets_rfc` and `link_meets_rfc`, in each layer's
-  `verification/` folder.
+- **What each layer does is allowed by its RFCs.** For IP, UDP and the
+  link layer, every call returns normally, whatever packet arrives and
+  whatever the user does, and everything the layer does is allowed by its
+  specification. For TCP this is proven only of a part of what `Net` does
+  with it: taking arriving segments, sending segments, opening a
+  connection, sending and receiving its data, changing an option and
+  giving it up. Even there the proof does not fix how many of the waiting
+  octets a receive gives, why a call is refused, or by when a lost segment
+  is sent again; and it takes a send as one step, where the stack asks for
+  room first and sends later. Not proven for a user of `Net`: closing and
+  aborting (the proof has them by connection name, the stack does them by
+  table row), every question about a connection's state or its waiting
+  octets, the answer that a closed place is free again, a change of the
+  device MTU after the start, and the notices about IPv6 next hops and
+  path sizes. `layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean`
+  has the list. The theorems are `TcpTop.tcp_meets_rfc`, `ip_meets_rfc`,
+  `udp_meets_rfc` and `link_meets_rfc`, in each layer's `verification/`
+  folder.
 - **The four layers joined follow their RFCs.** With the four layers
   joined by `fictionet-core`'s `Chain` and `Pair`, the same holds at any
   time, and a run that drives the join when it asks misses no deadline
   the RFCs set. See `net_meets_rfc_open` and `net_on_time_open` in
   `net/verification/NetProofs/Top/Top.lean`. These theorems are about the
   join, not yet about the calls `poll` makes (below).
-- **No crashes.** A panic, an out-of-bounds index or an arithmetic
-  overflow would make a call fail to return normally, so none can happen
-  in the proved code. This holds on 32-bit and 64-bit targets.
+- **No crashes in what is proven.** A panic, an out-of-bounds index or an
+  arithmetic overflow would make a call fail to return normally, so none
+  can happen in the calls the theorems above cover. For the TCP calls
+  listed there as not proven, the theorem does not show it. This holds on
+  32-bit and 64-bit targets.
 - **The layer theorems are not empty.** For each layer, a test file
   (`layers/*/verification/Layer*Acceptance.lean`) shows a case the theorem
   applies to, and a broken implementation that it rules out.
@@ -244,8 +258,8 @@ theorems rely only on Lean's standard axioms.
   itself is correct.
 - That Aeneas's library models the standard library's `AsRef` and
   `AsMut` correctly. The stack is generic over its storage, and its
-  general theorems take the storage laws (`SliceLawful`, `RowsLawful`,
-  `PlacesLawful` in `base/core/verification/StorageLaws.lean`) as
+  general theorems take the storage laws (`SliceLawful` and
+  `RowsLawful` in `base/core/verification/StorageLaws.lean`) as
   hypotheses. The laws are proved from that model for fixed-size arrays,
   and for `[T]`, `&mut [T]` and `Vec<T>`
   (`base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`). The

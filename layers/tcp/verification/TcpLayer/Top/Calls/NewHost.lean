@@ -1,0 +1,70 @@
+import TcpLayer.Lemmas.Reads.NewTotal
+import TcpLayer.Effect.Conn.TimersNone
+
+/-! # The host `Tcp::new` gives
+
+`new_host`: when the arenas fit the configuration, `Tcp::new` gives a host. Its table has as many
+places as the one it was given, every connection in it is closed with nothing owed and no timer
+set, and the host has no reset, report or offer waiting. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpTop
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The host `s` that `Tcp::new` gives for the rows `before`. -/
+structure NewHost (mem : memory.Memory M Bf Rn Rw Ow) (before : Rw) (s : Tcp M Bf Rn Rw Ow) :
+    Prop where
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before
+  rows : ∀ i row,
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR
+  owed_len : s.owed_len = 0#usize
+  deferred_mask : s.deferred_mask = 0#u8
+  prepared : s.prepared = .Nothing
+  reports_owed : s.reports_owed = false
+
+theorem new_host {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    (counts : Counts mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
+    (fits : Fits mem config arenas) (key : Std.Array U8 32#usize) :
+    ∃ s, Tcp.new mem config arenas key = ok (some s) ∧ NewHost mem arenas.rows s := by
+  obtain ⟨o, made, some_iff⟩ := new_answers laws counts config arenas key
+  obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp (some_iff.mpr fits)
+  refine ⟨s, made, ?_⟩
+  rw [TcpEffect.Tcp.new_eq] at made
+  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
+  split at made
+  · cases Library.ok_inj made
+  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
+  obtain ⟨n, counted, made⟩ := Library.bind_ok_inv made
+  split at made
+  · cases Library.ok_inj made
+  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
+  dsimp only at made
+  split at made
+  · cases Library.ok_inj made
+  obtain ⟨_, -, made⟩ := Library.bind_ok_inv made
+  split at made
+  swap
+  · cases Library.ok_inj made
+  obtain ⟨table, reset, made⟩ := Library.bind_ok_inv made
+  obtain rfl := Option.some.inj (Library.ok_inj made)
+  obtain ⟨after, cleared⟩ := TcpLayerTopStart.reset_rows_spec laws.rows counted reset
+  refine
+    { count := after.trans counted.symm
+      rows := fun i row present => ?_
+      owed_len := rfl, deferred_mask := rfl, prepared := rfl, reports_owed := rfl }
+  by_cases inside : i.val < n.val
+  swap
+  · cases Library.ok_inj (present.symm.trans (laws.rows.2.2.1 table n i after (by omega)))
+  obtain ⟨_, _, clear⟩ := cleared i inside row present
+  obtain ⟨state, owes, _, _, _, timers, _⟩ :=
+    TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ clear
+  have timers : row.incarnation.timers = conn.Timers.NONE := timers
+  exact ⟨state, owes, by rw [timers, conn.Timers.NONE_eq]⟩
+
+end TcpTop

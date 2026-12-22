@@ -573,7 +573,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-! ## Clauses 1–4 of `Phase4Timers.progress_step` -/
+/-! ## Clauses 1–4 of `MeetsRfc.progress` -/
 
 /-- Clause 1 of `progress_step`: `Takes.pull` never returns `.Taken`. -/
 theorem progress_clause1 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

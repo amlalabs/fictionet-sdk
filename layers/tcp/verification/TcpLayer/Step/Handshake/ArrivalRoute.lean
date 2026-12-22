@@ -572,7 +572,7 @@ theorem arrive_phase_one
 
 /-- Every Phase 1 arrival of every related state. The reply queue's
 `OwesPrepare` comes from `Layer.prepare` answering at the arrival state,
-which `Phase4Timers.prepare_step` gives for every related state. The
+which `MeetsRfc.prepare` gives for every related state. The
 listener Timestamp readback and the two connected handshake states stay
 continuations. -/
 theorem arrive_handshake_of_continuations

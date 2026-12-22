@@ -136,7 +136,7 @@ timer, selection, emission, deferral, and refusal lifecycle:
    * `TimerRowUnsentPlus`: the `TcpTopInvPlus` unsent interface.
 
 6. **Unified `PrepareStepPlus` & `Phase4TimersPlus` (`Section 6`):**
-   * `PrepareStepPlus`, `PrepareStepPlus.toPrepareStep`, `Phase4TimersPlus`,
+   * `PrepareStepPlus`, `Phase4TimersPlus`,
      `phase_four_timers_plus`, `prepareStepPlus_of_plus_inputs`, and
      `phaseFourTimersPlus_of_plus_inputs`.
 -/

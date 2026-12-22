@@ -385,7 +385,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [walkRow_reports]
           exact hdue.pending_report_pullable i row inc hrow hnp }
 
-/-- The `unblocked_step` field of `TcpLayerTopAssembly.Phase4Timers`. -/
+/-- The `unblocked_step` field of `MeetsRfc`. -/
 theorem unblocked_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧

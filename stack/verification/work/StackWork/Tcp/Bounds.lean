@@ -105,12 +105,6 @@ with the same ends and the owed ring's `O` places for a reset owed to them,
 or a setting that hashes the ends again. -/
 def hostCallBound (n O : Nat) : Nat := 3 * n + 3 * O + 350
 
-/-- `seat`: the row's buffers checked, the row reset and put in its place. -/
-def seatBound : Nat := 20
-
-/-- `unseat`: the row taken out of its place. -/
-def unseatBound : Nat := 9
-
 /-- `set_cookie_key`: the cookie codecs set. -/
 def setCookieKeyBound : Nat := 3
 

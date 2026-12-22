@@ -22,8 +22,8 @@ import LayerTcpAcceptance.Calls
 
 /-! # Examples: the release theorem
 
-The hosts the checks in `LayerTcpAcceptanceDischarged` give
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`.
+The hosts the checks in `LayerTcpAcceptanceRelease` give
+`TcpTop.tcp_meets_rfc`.
 
 * `borrowMem`, `borrowConfig`, `borrowArenas`: the TCP layer on borrowed
   `&mut [T]` storage, as `net`'s `BorrowTcp` instantiates it

@@ -31,29 +31,11 @@ namespace TcpLayerTopAssembly
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-/-! # Frozen 4-phase interfaces and top assembly (`tcp_meets_rfc_of_phases`)
+/-! # The obligation of one arrival, and which phase of a connection takes it
 
-Defines the four disjoint phase interfaces, and proves `tcp_meets_rfc_of_phases` directly on the foundations:
-
-* **`Phase1Handshake`**:
-  `arrive` on non-synchronized/control/unmatched/handshake arrivals, plus
-  `host_call` on `OpenActive`, `OpenPassive`, `Status`, `Set`.
-* **`Phase2Data`**:
-  `arrive` on non-FIN synchronized data/ACK/window/PAWS/SACK/ECN arrivals, plus
-  `host_call` on `Send`, `Receive`.
-* **`Phase3Close`**:
-  `arrive` on closing states (`Closing`, `LastAck`, `TimeWait`) and incoming
-  `<FIN>` segments, `host_call` on `Close`, `Abort`, and `Takes.pull` draining
-  asynchronous upward reports (`CloseReport`, `Urgent`, `Icmp`, `R1`).
-* **`Phase4Timers`**:
-  `Layer.prepare` (including `emit`, `unsent`, `deferred`, and quiet `none`
-  with `CleanAt` / `Due` / `Finished`), `Layer.unblocked`, `Layer.wake`
-  (`HostWakeEq` + `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`).
-
-When Phases 1–4 land, the final `tcp_meets_rfc` theorem in `TcpLayer/Top/CallForm/` is
-literally a 1-line call to `tcp_meets_rfc_of_phases` whose statement matches
-`#stack_shape` Checks B1/B2/B3 and C1–C4 verbatim!
--/
+`ArriveObl` is the `arrive` clause of `MeetsRfc` at one state and one arrival. `IsPhase1Arrival`,
+`IsPhase2Arrival` and `IsPhase3Arrival` split the arrivals between the proofs: the handshake with
+everything that finds no synchronized row, data on an open row, and closing rows with any FIN. -/
 
 /-! ## Disjoint arrival partition across Phases 1, 2, and 3 -/
 
@@ -138,57 +120,6 @@ malformed/dropped/ignored segments, CLOSED-port segments, and segments targeting
 def IsPhase1Arrival (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
   ¬ IsPhase2Arrival mem s b ∧ ¬ IsPhase3Arrival mem s b
-
-/-- **Phase 2 (`Data`):**
-Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
-window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` in `host_call`. `Receive` is taken apart
-(`TcpLayerTopJoin.ReceiveMeets`): it reads the names the host gave. -/
-structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
-  arrive_data : ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    IsPhase2Arrival mem s b →
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now b
-  call_send : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
-      (urgent : Bool) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.SendWritten nm count urgent, data)
-
-/-- **Phase 3 (`Close`):**
-Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close`,
-`Release` and `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
-structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
-  arrive_close_fin : ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    IsPhase3Arrival mem s b →
-    TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b →
-    ArriveObl mem laws config key cookieKey deviceMtu s l h now b
-  call_close : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.Close nm, data)
-  call_release : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.Release nm, data)
-  call_abort : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.Abort nm, data)
-  pull_step : ∀ {s l h} (now : U64),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
-    ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, (fun _ _ => True) why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
-        Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
 
 end TcpLayerTopAssembly
 

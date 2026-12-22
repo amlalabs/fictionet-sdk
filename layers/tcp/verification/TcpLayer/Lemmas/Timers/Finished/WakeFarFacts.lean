@@ -65,7 +65,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4: `prepare_none_finished` (`wake = U64.max → Finished`)
 
-Proves the 3rd and final obligation of `Phase4Timers.prepare_step`'s `o = none` branch:
+Proves the 3rd and final obligation of `MeetsRfc.prepare`'s `o = none` branch:
 given `prepare s now = ok (none, s')`, `pull s' now = ok (.Nothing, s'')`,
 `wake s' = ok w` with `w.val = U64.max`, `TcpTopRel` at `s'` and `l ++ es`, and
 `Recoverable (l ++ es) (latest (l ++ es))`, proves `(tcpHostForm ...).Finished (l ++ es)`.

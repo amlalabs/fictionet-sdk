@@ -193,8 +193,6 @@ structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
   udp_pull : ∃ r, (udpTakes umem).pull s.up.udp s.stack.last_now = ok r
   tcp_call : ∀ q, ∃ r, TcpProtoSpec.HostCalls.inPlaceCall tmem s.up.tcp s.stack.last_now q = ok r
   udp_call : ∀ q out, ∃ r, fictionet_layer_udp.Udp.call umem s.up.udp s.stack.last_now q out = ok r
-  seat : ∀ place row, ∃ r, fictionet_layer_tcp.Tcp.seat tmem s.up.tcp place row = ok r
-  unseat : ∀ place, ∃ r, fictionet_layer_tcp.Tcp.unseat tmem s.up.tcp place = ok r
   last_now : ∃ r, Stack.impl.last_now s.stack = ok r
   medium : ∃ r, Stack.medium s.stack = ok r
   is_ip_medium : ∃ r, Stack.is_ip_medium s.stack = ok r

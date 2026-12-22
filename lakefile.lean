@@ -483,12 +483,8 @@ input_file layerTcpAcceptanceTopPins where
   path := "layers/tcp/verification/LayerTcpAcceptanceTop.pins"
   text := true
 
-input_file layerTcpAcceptanceDischargedPins where
-  path := "layers/tcp/verification/LayerTcpAcceptanceDischarged.pins"
-  text := true
-
-input_file layerTcpAcceptanceStrictPins where
-  path := "layers/tcp/verification/LayerTcpAcceptanceStrict.pins"
+input_file layerTcpAcceptanceReleasePins where
+  path := "layers/tcp/verification/LayerTcpAcceptanceRelease.pins"
   text := true
 
 -- One acceptance file per topic, each with its manifest beside it; the
@@ -496,10 +492,9 @@ input_file layerTcpAcceptanceStrictPins where
 @[default_target] lean_lib layerTcpAcceptance where
   srcDir := "layers/tcp/verification"
   roots := #[`LayerTcpAcceptance, `LayerTcpAcceptanceCongestion, `LayerTcpAcceptanceTier1,
-    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceDischarged, `LayerTcpAcceptanceStrict]
+    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceRelease]
   needs := #[libraries, layerTcpAcceptancePins, layerTcpAcceptanceCongestionPins,
-    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins, layerTcpAcceptanceDischargedPins,
-    layerTcpAcceptanceStrictPins]
+    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins, layerTcpAcceptanceReleasePins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerTcpRfcForm where
@@ -517,7 +512,8 @@ input_file layerTcpAcceptanceStrictPins where
     `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,
     `RfcFormTcpR3Reopened, `RfcFormTcpR3Relisten, `RfcFormTcpR3TimeWaitSyn,
     `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses,
-    `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness]
+    `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness,
+    `RfcFormTcpSettle.Events, `RfcFormTcpSettle.Form]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 

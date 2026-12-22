@@ -95,9 +95,8 @@ pub use user::{EPHEMERAL_FIRST, ephemeral_port};
 use fictionet_codec::checksum::Internet;
 use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
 use fictionet_core::layer::{
-    Arrival, Header, Holds, Layer, Learns, NoUnit, Pulled, Sending, Takes,
+    Arrival, Header, Holds, Layer, Learns, NoUnit, Pulled, Rows, Sending, Takes,
 };
-use fictionet_core::layer::{Places, Rows};
 use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IpSend,
@@ -343,7 +342,7 @@ pub struct Tcp<M: Memory> {
     cookie_ack_mtu: u32,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
-    /// to a row seated again in the same place.
+    /// to a row that settled and is opened again.
     pub(crate) generation: u64,
     /// The row a pull looks at first.
     pub(crate) turn: usize,
@@ -390,8 +389,8 @@ pub struct Tcp<M: Memory> {
     /// used only after `matches_peer` says it is the segment's connection.
     ///
     /// It is written in two places, cleared by `Tcp::new` and one entry by
-    /// `file`, and read only by `find_in_flows`; no open, close, hand-off
-    /// or seat touches it, and an entry for a row that is no longer that
+    /// `file`, and read only by `find_in_flows`; no open, close or
+    /// hand-off touches it, and an entry for a row that is no longer that
     /// connection costs a compare, never a wrong row. Its limits:
     ///
     /// - A bucket names 4 rows. With connections spread evenly, the share
@@ -2872,67 +2871,13 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Puts `row` into the empty place `at`, a CLOSED row on its buffers
-    /// and run tables: whatever it held before is cleared. The reading of
-    /// the host's calls does not tell an empty place from a CLOSED row,
-    /// so seating a row changes nothing the application or the network
-    /// sees.
-    ///
-    /// # Errors
-    ///
-    /// `row`, when a buffer of it is larger than [`MAX_HALF`], or the place
-    /// at `at` holds a row or does not exist.
-    #[cold]
-    #[inline(never)]
-    #[allow(
-        clippy::result_large_err,
-        reason = "a row refused goes back to the caller, whose memory it is"
-    )]
-    pub fn seat(
-        &mut self,
-        at: usize,
-        mut row: Conn<M::Buffer, M::Runs>,
-    ) -> Result<(), Conn<M::Buffer, M::Runs>> {
-        if (row.recv_buffer.capacity() > MAX_HALF) | (row.send_buffer.capacity() > MAX_HALF) {
-            return Err(row);
-        }
-        row.reset_closed_in_place();
-        self.rows.place(at, row)
-    }
-
-    /// Takes the CLOSED row at `at` out of its place and gives it back,
-    /// with its buffers and run tables; a reset it still owes goes to the
-    /// host's ring first. `None` when the place holds no row, the row is
-    /// not CLOSED, it has a report the application has not pulled, or it
-    /// owes a reset and the ring is full.
-    #[cold]
-    #[inline(never)]
-    pub fn unseat(&mut self, at: usize) -> Option<Conn<M::Buffer, M::Runs>> {
-        let Some(row) = self.rows.row(at) else {
-            return None;
-        };
-        if !matches!(row.incarnation.state, State::Closed) | row.reports.pending {
-            return None;
-        }
-        if !matches!(row.reset, Reset::None) {
-            if self.owed_len >= self.owed.as_ref().len() {
-                return None;
-            }
-            self.flush_row_reset(at);
-        }
-        if matches!(self.prepared, Prepared::Row(p) if p == at) {
-            self.prepared = Prepared::Nothing;
-        }
-        self.rows.take(at)
-    }
-
     /// Whether the row at `at` is CLOSED and owes nothing more, for a place
     /// whose row stays in it: no report the application has not pulled,
     /// and no reset (a reset it still owes goes to the host's ring first).
-    /// A row that settles is cleared as [`Self::seat`] clears one, ready
-    /// for its place's next OPEN. `false`, with nothing changed, when the
-    /// place holds no row, the row is not CLOSED, it has a report not
-    /// pulled, or it owes a reset and the ring is full.
+    /// A row that settles is cleared to a new CLOSED row on its buffers
+    /// and run tables, ready for its place's next OPEN. `false`, with
+    /// nothing changed, when the place holds no row, the row is not CLOSED,
+    /// it has a report not pulled, or it owes a reset and the ring is full.
     #[cold]
     #[inline(never)]
     pub fn settle(&mut self, at: usize) -> bool {

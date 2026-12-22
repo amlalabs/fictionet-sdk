@@ -107,7 +107,7 @@ private local instance : DecidableEq conn.State := fun a b => by
 /-! # Phase 2: quiet non-`<FIN>` arrivals on open data rows (`TcpLayerTopDataArriveQuiet`)
 
 Discharges `dataQuietEst` (`Established`) and `dataQuietOther` (`FinWait1`,
-`FinWait2`, `CloseWait`) — and assembles `TcpLayerTopPhases.DataArrive` from
+`FinWait2`, `CloseWait`) — and assembles the arrivals of phase 2 from
 `dataDue` — for Phase 2 transport arrivals (`FIN = false`) whose row timer is
 not due at the effective arrival clock (`effNow base effective` / `effNow s now`):
 

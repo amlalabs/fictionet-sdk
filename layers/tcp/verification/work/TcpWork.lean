@@ -112,7 +112,6 @@ import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.TcpHostSet
 import TcpWork.Calls.TcpNew
 import TcpWork.Calls.TcpOwedMatchesEnds
-import TcpWork.Calls.TcpSeat
 import TcpWork.Calls.TsOffset
 import TcpWork.Calls.UserConnOpenActive
 import TcpWork.Calls.UserConnOpenActiveOnDevice

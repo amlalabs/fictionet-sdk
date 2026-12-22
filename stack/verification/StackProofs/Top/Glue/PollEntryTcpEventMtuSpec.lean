@@ -317,16 +317,16 @@ theorem dynamicMtuForm_projections_eq (config : memory.Config) (key : Std.Array 
       obtain ⟨h1, h2, h3, h4⟩ := ih
       refine ⟨?_, ?_, ?_, ?_⟩
       · simpa [dynamicMtuForm, projectDynamicMtu, TcpDynamicMtuEv.toSettle,
-          openResolutionFormWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
+          openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
           using congrArg ((openResolutionFormWithSettle config m key cookieKey).below ev ++ ·) h1
       · simpa [dynamicMtuForm, projectDynamicMtu, TcpDynamicMtuEv.toSettle,
-          openResolutionFormWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
+          openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
           using congrArg ((openResolutionFormWithSettle config m key cookieKey).above ev ++ ·) h2
       · simpa [dynamicMtuForm, projectDynamicMtu, TcpDynamicMtuEv.toSettle,
-          openResolutionFormWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
+          openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
           using congrArg ((openResolutionFormWithSettle config m key cookieKey).up ev ++ ·) h3
       · simpa [dynamicMtuForm, projectDynamicMtu, TcpDynamicMtuEv.toSettle,
-          openResolutionFormWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
+          openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution, HostCalls.form]
           using congrArg ((openResolutionFormWithSettle config m key cookieKey).down ev ++ ·) h4
 
 /-- Evolving per-incarnation / per-event MTU TCP relation: supports both

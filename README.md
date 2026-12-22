@@ -177,10 +177,13 @@ builds, whatever the layer below hands it and whatever call its API
 accepts, every call of the layer returns normally, and everything it does is
 allowed by its specification. Each theorem also states that the layer
 misses no deadline its specification sets.
+For TCP that API is not every function the stack calls: "What each layer
+does is allowed by its RFCs" in [`net/README.md`](net/README.md) says
+what is left out.
 
 | Layer | Theorem | File |
 |---|---|---|
-| TCP | `tcp_meets_rfc_discharged` | `layers/tcp/verification/TcpLayer/Top/Assembly/Discharges/TcpMeetsRfcDischarged.lean` |
+| TCP | `TcpTop.tcp_meets_rfc` | `layers/tcp/verification/TcpLayer/Top/Calls/MeetsRfc.lean` |
 | IP | `ip_meets_rfc` | `layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean` |
 | UDP | `udp_meets_rfc` | `layers/udp/verification/UdpLayer/Top/CallForm.lean` |
 | Link | `link_meets_rfc` | `layers/link/verification/LinkLayer/Top/Nd/Bridge.lean` |
@@ -227,9 +230,8 @@ reading the code, not checked by Lean.
 theorem to a concrete case, and shows that a deliberately broken version
 of the code would make it false. For IP, UDP and the link layer, the
 files check the top theorem above. For TCP,
-`LayerTcpAcceptanceStrict.lean` checks `tcp_meets_rfc_discharged`, and the
-other files check theorems it is built from, such as `tcp_meets_rfc`
-(`layers/tcp/verification/TcpLayer/Top/CallForm/TcpMeetsRfc.lean`).
+`LayerTcpAcceptanceRelease.lean` checks it, and the other files check
+theorems it is built from.
 
 No proof is left unfinished: the build refuses `sorry`, `axiom`
 declarations and `native_decide`. Each library's release theorems are
@@ -251,7 +253,7 @@ settlement and reuse traces.
   correct.
 - That Aeneas's library models the standard library's `AsRef` and
   `AsMut` correctly. The general theorems take storage laws as hypotheses
-  (`SliceLawful`, `RowsLawful` and `PlacesLawful` in
+  (`SliceLawful` and `RowsLawful` in
   `base/core/verification/StorageLaws.lean`). The laws are proved from
   that model for fixed-size arrays (`sliceLawful_array`, in the same
   file), and for `[T]`, `&mut [T]` and `Vec<T>` (`sliceLawful_slice`,

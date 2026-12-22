@@ -23,17 +23,15 @@ import TcpSegmentCheck
 import LayerTcpAcceptance.Segments
 import LayerTcpAcceptance.Calls
 
-/-! # Examples: the whole-layer theorem
+/-! # Examples: a host with no rows
 
-The host, configuration and log the checks in `LayerTcpAcceptanceTop` use:
-`TcpLayerTop.tcp_meets_rfc` and the cookie admission theorems. -/
+The host, the configuration and the arrival that the checks of the cookie admission theorems and of
+`TcpLayerTop.tcp_meets_rfc` (`LayerTcpAcceptanceTop`) and of the release theorem
+(`LayerTcpAcceptanceRelease`) use. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpSegmentCheck
 
 namespace TcpLayerAcceptance
-
-/-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
-
 
 /-- A host with no rows keeps no port. -/
 theorem top_slot_none (h : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed))

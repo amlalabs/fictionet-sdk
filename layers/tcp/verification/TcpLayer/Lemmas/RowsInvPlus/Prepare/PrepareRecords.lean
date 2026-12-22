@@ -229,7 +229,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     obtain ⟨i, len⟩ := row
     exact finish len (.Row i) selected
 
-/-- `TcpTopInvPlus` upgrade of `prepare_records_of_offers_at_prior`. -/
+/-- `prepare` keeps `TcpTopInvPlus`, given that each row's offer does. -/
 theorem prepare_records_of_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)

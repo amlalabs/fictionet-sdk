@@ -34,8 +34,9 @@ pub trait Memory: Sized {
     type Runs: AsRef<[Run]> + AsMut<[Run]>;
     /// The connection rows: a table arena of one row per connection, each
     /// CLOSED, in LISTEN, or a connection, on two buffers and two run
-    /// tables of its own. A place may be empty: [`Tcp::seat`](crate::Tcp::seat)
-    /// puts a row in and [`Tcp::unseat`](crate::Tcp::unseat) takes it out.
+    /// tables of its own. A place may be empty ([`Rows::row`] answers
+    /// `None`): the host skips it and refuses an OPEN there. No call of the
+    /// host puts a row in or takes one out.
     type Rows: Places<Conn<Self::Buffer, Self::Runs>>;
     /// The resets owed: a table arena, a ring of the resets the host owes
     /// for segments no connection took (RFC 9293 section 3.10.7.1).

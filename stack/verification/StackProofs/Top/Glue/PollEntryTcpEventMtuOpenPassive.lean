@@ -462,10 +462,10 @@ theorem TcpEventMtuOpenRel.step_open_passive
       · rw [hdyn_proj, hres_eq]; exact ⟨waits, trace⟩
     refine ⟨hall, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, rel.kept.below, tookBelow_append, List.nil_append]
-      simp [dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm, formWithResolution,
+      simp [dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution,
         HostCalls.form, ev, he, tg, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below, tookBelow]
     · rw [List.flatMap_append, rel.kept.above, tookAbove_append, List.nil_append]
-      simp [dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm, formWithResolution,
+      simp [dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution,
         HostCalls.form, ev, he, tg, aw, la, CallsEv.above, HostEv.above, Tagged.above,
         TcpProtoSpec.Ev.above, UserCall.toAsk, tookAbove, tcpReadingWithSettle, tcpReading]
     · change List.Forall₂ tcpReadingWithSettle.up (ups _) ((dynLog ++ _).flatMap _)
@@ -478,7 +478,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     · change List.Forall₂ tcpReadingWithSettle.down (downs _) ((dynLog ++ _).flatMap _)
       rw [downs_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append rel.kept.down
-        (by simp [downs, dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm,
+        (by simp [downs, dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm,
           formWithResolution, HostCalls.form, ev, he, tg, CallsEv.down, HostEv.down, Tagged.down])
   refine ⟨g, row', s', ev, hcall, hi_dev.trans rel.clock_inv.device_mtu_eq,
     (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩), hr'_st, hr'_lp, hr'_bnd,

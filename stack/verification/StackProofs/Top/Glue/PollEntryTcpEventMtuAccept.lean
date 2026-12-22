@@ -631,21 +631,21 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       · rw [hdyn_proj, hres_eq]; exact ⟨waits, trace⟩
     refine ⟨hall, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, rel.kept.below, tookBelow_append, List.nil_append]
-      simp [dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm, formWithResolution,
+      simp [dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution,
         HostCalls.form, ev, he, pair', CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below,
         hostBelowToCalls, tookBelow, hrx_input, hbelow_eq]
     · rw [List.flatMap_append, rel.kept.above, tookAbove_append, List.nil_append]
-      simp [dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm, formWithResolution,
+      simp [dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm, formWithResolution,
         HostCalls.form, ev, he, CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
     · change List.Forall₂ tcpReadingWithSettle.up (ups _) ((dynLog ++ _).flatMap _)
       rw [ups_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append rel.kept.up (by
-        simp [ups, Calls.Ev.asUp, dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm,
+        simp [ups, Calls.Ev.asUp, dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm,
           formWithResolution, HostCalls.form, ev, he, CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
     · change List.Forall₂ tcpReadingWithSettle.down (downs _) ((dynLog ++ _).flatMap _)
       rw [downs_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append rel.kept.down (by
-        simp [downs, Calls.Ev.asDown, dynamicMtuForm, openResolutionFormWithSettle, openResolutionForm,
+        simp [downs, Calls.Ev.asDown, dynamicMtuForm, openResolutionFormWithSettle, formWithSettle, openResolutionForm,
           formWithResolution, HostCalls.form, ev, he, CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down])
   have hrel' : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s2
       (dynLog ++ [.settle (.base ev)]) (h ++ [.below (.Upward (.Transport proto dg))]) :=

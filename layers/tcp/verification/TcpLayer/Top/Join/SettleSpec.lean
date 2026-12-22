@@ -1,6 +1,7 @@
-import TcpLayer.Top.Join.NamesSeat
+import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.ResolutionActiveFailure
 import RfcFormTcpReading
+import RfcFormTcpSettle.Form
 
 /-! The TCP call specification for closed-row settlement (RFC 9293 §3.10)
 and an addressed pull of the reports TCP already owes. -/
@@ -11,45 +12,6 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopJoin
-
-/-- An ordinary TCP host call, a closed-row settlement, or an addressed report pull. -/
-abbrev TcpSettleCall :=
-  Sum (fictionet_interface_streams.tcp.TcpHostCall × Slice U8) (Sum Usize Unit)
-
-/-- The ordinary answer, the settlement result, or the report that was pulled. -/
-abbrev TcpSettleAnswer :=
-  Sum (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) (Sum Bool (layer.Pulled Ab))
-
-/-- TCP boundary events with settlement and addressed report calls. -/
-abbrev LayerEvSettle :=
-  Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf TcpSettleCall TcpSettleAnswer Nr
-
-inductive TcpSettleAbove where
-  | base (a : HostForm.Above)
-  | settle (slot : Nat)
-  | pullReport
-
-inductive TcpSettleUp where
-  | base (u : HostForm.Up)
-  | settled (did : Bool)
-  | emptyReport (taken : Bool)
-
-inductive TcpSettleEv where
-  | base (e : CallsEv Msg)
-  | settleNoop (slot : Nat)
-  | settleClean (slot : Nat)
-  | settleFlush (slot : Nat) (t : Nat) (nm : Nat)
-  /-- The pull request and, when no record came up, its empty answer.
-  The TCP report itself keeps its original event and timing. -/
-  | pullReport (empty : Option Bool)
-
-def TcpSettleEv.toBase : TcpSettleEv → List (CallsEv Msg)
-  | .base e => [e]
-  | .settleNoop _ | .settleClean _ | .pullReport _ => []
-  | .settleFlush _ t nm => [.flushAbort t nm]
-
-def project (l : List TcpSettleEv) : List (CallsEv Msg) :=
-  l.flatMap TcpSettleEv.toBase
 
 @[simp] theorem project_nil : project [] = [] := rfl
 @[simp] theorem project_cons (e : TcpSettleEv) (rest : List TcpSettleEv) :
@@ -74,27 +36,7 @@ def settleLatest : List TcpSettleEv → Nat
   | .pullReport _ :: rest =>
       settleLatest rest
 
-/-- Timestamp invariant ensuring every `.settleFlush` carries a timestamp at or
-below the latest base timestamp seen before it. -/
-def SettleFlushTimeOkFrom (seen : Nat) : List TcpSettleEv → Prop
-  | [] => True
-  | .base e :: rest => SettleFlushTimeOkFrom (max ((CallsEv.time e).getD 0) seen) rest
-  | .settleNoop _ :: rest | .settleClean _ :: rest | .pullReport _ :: rest => SettleFlushTimeOkFrom seen rest
-  | .settleFlush _ t _ :: rest => t ≤ seen ∧ SettleFlushTimeOkFrom seen rest
-
-def SettleFlushTimeOk (l : List TcpSettleEv) : Prop := SettleFlushTimeOkFrom 0 l
 @[simp] theorem settleFlushTimeOk_nil : SettleFlushTimeOk [] := trivial
-
-/-- The slot a settlement cleared. -/
-def TcpSettleEv.cleared : TcpSettleEv → Option Nat
-  | .settleClean slot | .settleFlush slot _ _ => some slot
-  | _ => none
-
-/-- Before entry `i` of the base log of `l`, a settlement cleared the row of
-the record `nm`: its caller gave the name up, with what the row still held. -/
-def SettledBefore (l : List TcpSettleEv) (i nm : Nat) : Prop :=
-  ∃ before e after, l = before ++ e :: after ∧ e.cleared = some (nameRow nm) ∧
-    (project before).length ≤ i ∧ nm ∈ HostForm.names (toHostLog (project before))
 
 /-- Extended RFC specification over `TcpSettleEv`, keeping `below` and `down`
 types identical to `openResolutionForm`. -/
@@ -102,53 +44,7 @@ noncomputable def openResolutionFormWithSettle
     (config : memory.Config) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :
     Rfc TcpSettleEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down :=
-  let base := openResolutionForm config deviceMtu key cookieKey
-  let settled := fun l => openResolutionForm config deviceMtu key cookieKey (SettledBefore l)
-  { Allowed := fun l => (settled l).Allowed (project l) ∧ SettleFlushTimeOk l
-    Finished := fun l => (settled l).Finished (project l) ∧ SettleFlushTimeOk l
-    below := fun | .base e => base.below e | _ => []
-    above := fun
-      | .base e => (base.above e).map TcpSettleAbove.base
-      | .settleNoop s | .settleClean s | .settleFlush s _ _ => [.settle s]
-      | .pullReport _ => [.pullReport]
-    up := fun
-      | .base e => (base.up e).map TcpSettleUp.base
-      | .settleNoop _ => [.settled false]
-      | .settleClean _ | .settleFlush _ _ _ => [.settled true]
-      | .pullReport empty => empty.toList.map TcpSettleUp.emptyReport
-    down := fun | .base e => base.down e | _ => []
-    time := fun | .base e => base.time e | _ => none
-    Due := fun l t => base.Due (project l) t
-    controlOnly := fun l b => base.controlOnly (project l) b
-    Defers := fun | .base e => base.Defers e | _ => False
-    Waits := fun | .base d, .base e => base.Waits d e | _, _ => False }
-
-/-- Extended `Reading` matching `tcpReading` identically on `below`, `waiting`,
-`failed`, and `down`, while lifting `above` and `up` across `Sum`. -/
-def tcpReadingWithSettle :
-    Reading (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down
-      (Took Bl Nr) (Told Ab TcpSettleAnswer Nr)
-      (Asked fictionet_core.layer.NoUnit Ur TcpSettleCall) (Item Rd Rf) where
-  below := tcpReading.below
-  above := fun _ w =>
-    match w with
-    | .unit rq _ => nomatch rq | .request rq => nomatch rq
-    | .call (.inl q) => .base (tcpReading.above [] (.call q))
-    | .call (.inr (.inl at_)) => .settle at_.val
-    | .call (.inr (.inr ())) => .pullReport
-    | .refusal why => .base (tcpReading.above [] (.refusal why))
-  up := fun t u =>
-    match t, u with
-    | .record r, .base u₀ => tcpReading.up (.record r) u₀
-    | .answer (.inl a), .base u₀ => tcpReading.up (.answer a) u₀
-    | .answer (.inr (.inl did)), .settled did' => did = did'
-    | .answer (.inr (.inr (.Up record))), .base u₀ => tcpReading.up (.record record) u₀
-    | .answer (.inr (.inr .Nothing)), .emptyReport taken => taken = false
-    | .answer (.inr (.inr .Taken)), .emptyReport taken => taken = true
-    | _, _ => False
-  down := tcpReading.down
-  waiting := tcpReading.waiting
-  failed := tcpReading.failed
+  formWithSettle fun settled => openResolutionForm config deviceMtu key cookieKey settled
 
 def liftTold : Told Ab HostA Nr → Told Ab TcpSettleAnswer Nr
   | .record r => .record r | .answer a => .answer (.inl a) | .never f => .never f
@@ -293,7 +189,7 @@ theorem settle_at_settleFlush (t slot t₀ nm : Nat) :
 theorem settle_own_iff (e : TcpSettleEv) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Own e ↔
       ∃ e₀, e = .base e₀ ∧ (openResolutionForm config deviceMtu key cookieKey).Own e₀ := by
-  cases e <;> simp [Rfc.Own, openResolutionFormWithSettle]
+  cases e <;> simp [Rfc.Own, openResolutionFormWithSettle, formWithSettle]
 
 theorem settle_from_map_base (t : Nat) (ext : List (CallsEv Msg)) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).From t (ext.map TcpSettleEv.base) ↔

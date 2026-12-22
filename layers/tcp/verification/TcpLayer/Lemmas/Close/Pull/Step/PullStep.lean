@@ -641,7 +641,7 @@ theorem pull_up_clock (rb : Usize) (key : Std.Array U8 32#usize)
   exact Nat.le_trans (Nat.le_max_left (callTime now) _) beforeLatest
 
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
-proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
+proof for `MeetsRfc.pull`, over all valid configs,
 arenas, memory, and keys. -/
 theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :

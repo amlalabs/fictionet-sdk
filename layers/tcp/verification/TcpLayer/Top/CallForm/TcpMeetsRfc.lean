@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-! ## The top theorem -/
 
-/-- `tcp_meets_rfc`, with its relation kept by clearing `too_big` (the Too Big
+/-- TCP with no API, from closed rows, with its relation kept by clearing `too_big` (the Too Big
 lesson TCP took for IP): the relation does not read it. -/
 theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
@@ -777,45 +777,11 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
   · rintro s l h ⟨q, hc, hr, hd, qm, rest⟩
     exact ⟨q, hc, hr, hd, by cases qm; constructor <;> assumption, rest⟩
 
-theorem tcp_meets_rfc_quiet {Secret : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
-    (cfg : TcpProtoSpec.EndpointConfig)
-    (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
-    (hOwed : lawfulOwedN mem)
-    (hRows : rowsOkN mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (hlen : s₀.owed_len = 0#usize)
-    (hcap : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s₀.owed = ok places →
-      s₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
-    (hrep : s₀.reports_owed = false)
-    (hdef : s₀.deferred_mask = 0#u8)
-    (hclock : s₀.clock.val < seq.FAR.val - 1)
-    (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
-    (hclosed : ∀ i row, i.val < n.val →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
-      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR) :
-    ∃ Rel,
-      Rel s₀ [] [] ∧
-      MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
-          mem)
-        (Api.none (Tcp M Bf Rn Rw Ow))
-        (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)
-        tcpReadingN
-        TcpProtoSpec.maxIpPayload
-        tcpBackN
-        (fun _ _ => False)
-        Rel ∧
-      ∀ s l h, Rel s l h → Rel { s with too_big := none } l h := by
-  obtain ⟨Rel, starts, meets, learns, _⟩ :=
-    tcp_meets_rfc_quiet_of_rows mem cfgOf secret tolPpm cfg s₀ n hOwed hRows hlen hcap
-      hrep hdef hclock hn hclosed (fun _ => True) trivial (fun _ _ => trivial)
-  exact ⟨Rel, starts, meets, learns⟩
-
 /-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
 (`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`)
 from any valid initial state `s₀` with empty owed-reset queue and closed rows,
-whose clock is below the ceiling `FAR - 1` (`Tcp::new` starts it at `0`). -/
+whose clock is below the ceiling `FAR - 1` (`Tcp::new` starts it at `0`). It has no API: the release
+theorem of the layer, with its constructor and its calls, is `TcpTop.tcp_meets_rfc`. -/
 theorem tcp_meets_rfc {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
@@ -845,10 +811,10 @@ theorem tcp_meets_rfc {Secret : Type}
         tcpBackN
         (fun _ _ => False)
         Rel :=
-  let ⟨Rel, h₀, m, _⟩ := tcp_meets_rfc_quiet mem cfgOf secret tolPpm cfg s₀ n hOwed hRows hlen hcap hrep hdef hclock hn hclosed
+  let ⟨Rel, h₀, m, _⟩ := tcp_meets_rfc_quiet_of_rows mem cfgOf secret tolPpm cfg s₀ n hOwed hRows hlen
+    hcap hrep hdef hclock hn hclosed (fun _ => True) trivial (fun _ _ => trivial)
   ⟨Rel, h₀, m⟩
 
-#print axioms tcp_meets_rfc_quiet
 #print axioms tcp_meets_rfc
 
 end TcpLayerTop

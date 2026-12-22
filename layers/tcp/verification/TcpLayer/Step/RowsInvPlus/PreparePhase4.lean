@@ -17,7 +17,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Phases.PrepareStep
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.EmitDefs
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.IdleRestart.RestartAfterIdleTotalLocal
@@ -92,7 +91,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `TcpTopInvPlus` analogue of `TcpLayerTopPhases.PrepareStep`: preserves `TcpTopInvPlus`
+/-- `TcpTopInvPlus` form of the `prepare` clause of `MeetsRfc`: preserves `TcpTopInvPlus`
 across `Layer.prepare` and its `emit`, `unsent`, `deferred`, and `none` continuations. -/
 def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
@@ -125,24 +124,7 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
 
-/-- Project `PrepareStepPlus` onto `TcpTopRel` given a `RecordsInv` bridge. -/
-theorem PrepareStepPlus.toPrepareStep
-    (hprep : PrepareStepPlus mem laws config key cookieKey deviceMtu)
-    (hplus : ∀ {s l h}, TcpTopRel mem laws config key cookieKey deviceMtu s l h → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    TcpLayerTopPhases.PrepareStep mem laws config key cookieKey deviceMtu := by
-  intro s l h now rel
-  obtain ⟨o, s', es, hrun, hP', hat, hsome, hnone⟩ := hprep now (hplus rel)
-  refine ⟨o, s', es, hrun, hP'.toRel, hat, fun hd ho => ?_, hnone⟩
-  obtain ⟨hb, _, hot, hemit, huns, hdef⟩ := hsome hd ho
-  refine ⟨hb, trivial, hot, fun out hout => ?_, fun f => ?_, ?_⟩
-  · obtain ⟨s'', out', es', he, hl, hP'', ha, ho'⟩ := hemit out hout
-    exact ⟨s'', out', es', he, hl, hP''.toRel, ha, ho'⟩
-  · obtain ⟨s'', es', hu, hP'', ha, ho'⟩ := huns f
-    exact ⟨s'', es', hu, hP''.toRel, ha, ho'⟩
-  · obtain ⟨s'', es', hd', hP'', ha, ho'⟩ := hdef
-    exact ⟨s'', es', hd', hP''.toRel, ha, ho'⟩
-
-/-- `TcpTopInvPlus` analogue of `TcpLayerTopTimersProgressWrap.TimerProgress`. -/
+/-- The `progress` clause of `MeetsRfc`, over `TcpTopInvPlus`. -/
 abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   let m := tcpTakes mem
@@ -209,7 +191,7 @@ theorem progress_step_of_prepare_step_plus
   · exact Or.inl hsome
   · exact Or.inr (Or.inr (Or.inr hrk))
 
-/-- `TcpTopInvPlus` analogue of `TcpLayerTopAssembly.Phase4Timers`: complete Phase 4 interface
+/-- `TcpTopInvPlus` analogue of `MeetsRfc`: complete Phase 4 interface
 over `Rel := TcpTopInvPlus mem laws config key`. -/
 structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where

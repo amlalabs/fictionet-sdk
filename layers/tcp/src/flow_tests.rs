@@ -3,17 +3,14 @@
 //! connection.
 #![allow(clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::layer::{Places, Rows};
+use fictionet_core::layer::Rows;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 
 use crate::common::{
     A_TO_B, B_TO_A, F_ACK, F_FIN, F_RST, F_SYN, FireTimers, Opens, drain_reports, made_rows, pull,
     row_send,
 };
-use crate::{
-    Arenas, Arrived, Bound, Config, Conn, Ends, FLOW_NONE, FLOW_WAYS, Memory, NO_RESET, Owed,
-    RESETS, Run, State, Syns, Tcp, flow_of, layout, runs_for,
-};
+use crate::{Arrived, Bound, Ends, FLOW_NONE, FLOW_WAYS, Memory, State, Syns, Tcp, flow_of};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
 const BYTES: usize = 4096;
@@ -247,105 +244,6 @@ fn a_stale_entry_never_takes_a_segment() {
     assert_eq!(crate::common::seq_of(sent), crate::common::ack_of(&segment));
 }
 
-type Row = Conn<Vec<u8>, Vec<Run>>;
-
-/// Places that may be empty, as a socket set keeps them.
-struct Slots {
-    places: Vec<Option<Row>>,
-}
-
-impl Rows<Row> for Slots {
-    fn count(&self) -> usize {
-        self.places.len()
-    }
-    fn row(&self, at: usize) -> Option<&Row> {
-        self.places.get(at).and_then(Option::as_ref)
-    }
-    fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
-        self.places.get_mut(at).and_then(Option::as_mut)
-    }
-}
-
-impl Places<Row> for Slots {
-    fn place(&mut self, at: usize, row: Row) -> Result<(), Row> {
-        match self.places.get_mut(at) {
-            Some(p @ None) => {
-                *p = Some(row);
-                Ok(())
-            }
-            _ => Err(row),
-        }
-    }
-    fn take(&mut self, at: usize) -> Option<Row> {
-        self.places.get_mut(at).and_then(Option::take)
-    }
-}
-
-struct Set;
-
-impl Memory for Set {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Slots;
-    type Owed = Vec<Owed>;
-}
-
-fn slots_host(places: usize) -> Tcp<Set> {
-    let config = Config {
-        connections: 0,
-        receive_bytes: BYTES,
-        send_bytes: BYTES,
-        runs: runs_for(BYTES),
-        early_runs: runs_for(BYTES),
-        resets: RESETS,
-    };
-    let need = layout(&config);
-    let arenas = Arenas {
-        rows: Slots {
-            places: (0..places).map(|_| None).collect(),
-        },
-        owed: vec![NO_RESET; need.owed],
-    };
-    Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
-}
-
-fn slot_row() -> Row {
-    Conn::closed(
-        vec![0; BYTES],
-        vec![0; BYTES],
-        vec![Run::EMPTY; runs_for(BYTES)],
-        vec![Run::EMPTY; runs_for(BYTES)],
-    )
-}
-
-#[test]
-fn a_row_seated_again_is_not_found_by_its_old_entry() {
-    let mut h = slots_host(3);
-    assert!(h.seat(2, slot_row()).is_ok());
-    h.listen(2, 80, Bound::Any).unwrap();
-    let mut q = made_rows(1, BYTES, 2);
-    q.connect(0, ends(10000, 80), 1).unwrap();
-    settle(&mut q, &mut h, 1);
-    assert_eq!(state(&h, 2), State::Established);
-    let got = send(&mut q, 0, b"data", &mut h, 2);
-    assert!(all_row(&got, 2), "{got:?}");
-    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), Some(2), "not filed");
-    abort(&mut h, 2, 3);
-    settle(&mut q, &mut h, 3);
-    drain_reports(&mut h);
-    let back = h.unseat(2).expect("a CLOSED row comes out");
-    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
-    assert!(h.seat(2, back).is_ok());
-    h.listen(2, 81, Bound::Any).unwrap();
-    let mut q2 = made_rows(1, BYTES, 3);
-    q2.connect(0, ends(10001, 81), 4).unwrap();
-    settle(&mut q2, &mut h, 4);
-    assert_eq!(state(&h, 2), State::Established);
-    let got = send(&mut q2, 0, b"data", &mut h, 5);
-    assert!(all_row(&got, 2), "{got:?}");
-    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
-}
-
 #[test]
 fn a_settled_row_opens_again_in_its_place() {
     let mut h = made_rows(1, BYTES, 2);
@@ -354,6 +252,9 @@ fn a_settled_row_opens_again_in_its_place() {
     q.connect(0, ends(10000, 80), 1).unwrap();
     settle(&mut q, &mut h, 1);
     assert_eq!(state(&h, 0), State::Established);
+    let got = send(&mut q, 0, b"data", &mut h, 1);
+    assert!(all_row(&got, 0), "{got:?}");
+    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), Some(0), "not filed");
     assert!(!h.settle(0), "an open row does not settle");
     abort(&mut h, 0, 2);
     drain_reports(&mut h);
@@ -370,6 +271,7 @@ fn a_settled_row_opens_again_in_its_place() {
     assert_eq!(state(&h, 0), State::Established);
     let got = send(&mut q2, 0, b"data", &mut h, 5);
     assert!(all_row(&got, 0), "{got:?}");
+    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
 }
 
 // The randomized check (`find_filed_agrees_with_the_scan`): a host driven

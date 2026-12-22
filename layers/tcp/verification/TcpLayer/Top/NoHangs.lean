@@ -15,9 +15,9 @@ import CoreProofs.Lemmas.NoHangs
 
 /-! # TCP does not hang
 
-`tcp_no_hangs`: on the hypotheses of `tcp_meets_rfc_discharged`, a relation
+`tcp_no_hangs`: from the host the constructor gives, a relation
 the installed host `s₁` is related by, TCP meeting `tcpHostFormStrict` (with no name settled)
-word for word as `tcp_meets_rfc_discharged` states it, and on the states it relates
+(`tcp_meets_rfc_strict`), and on the states it relates
 `Machines.Calls.NoHangs` with `tcpTicks mem s₁` silent moves at one time
 (`Lemmas/NoHangs/Defs.lean`).
 
@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 built, `s₁` with the cookie key installed and `s₂` that host put on a device
 of IP MTU `deviceMtu`, for every lawful storage
 instance: a relation `s₂` is related by, TCP meeting its RFC spec on it (as
-`tcp_meets_rfc_discharged`), and on the related states
+`tcp_meets_rfc_strict`), and on the related states
 `Machines.Calls.NoHangs` with `tcpTicks mem s₂` silent moves. -/
 theorem tcp_no_hangs
     (mem : memory.Memory M Bf Rn Rw Ow)

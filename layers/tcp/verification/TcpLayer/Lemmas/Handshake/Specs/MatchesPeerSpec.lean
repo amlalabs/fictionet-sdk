@@ -52,7 +52,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas and no-op steppers
 
 Thin per-function specifications for the host-level helpers used by
-`Phase1Handshake` (`find_for`, `connection`, `connect_conflicts`,
+`MeetsRfc` (`find_for`, `connection`, `connect_conflicts`,
 `owed_matches_ends`, `row_reusable`, `owe_with`,
 `host_status`), using named field projections only (`s.field`, `{ s with ... }`),
 plus reusable `TcpTopRel` / `OnTime` preservation for host-level events that

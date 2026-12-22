@@ -657,7 +657,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Phase 2 `DataArrive` obligation over `TcpTopInvPlus` (parallel to `CloseInputs` in
+/-- The obligation of a data arrival over `TcpTopInvPlus` (parallel to `CloseInputs` in
 `tcp_meets_rfc_plus_of_close_plus`). -/
 def DataArrivePlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=

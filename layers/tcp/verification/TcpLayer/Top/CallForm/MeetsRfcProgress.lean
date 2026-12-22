@@ -30,7 +30,7 @@ import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Top.CallForm.SendOfOwedFacts
 import TcpLayer.Top.CallForm.TopRel
 
-/-! # `progress` of `tcp_meets_rfc`
+/-! # `progress` of `tcp_meets_rfc_quiet_of_rows`
 
 The `progress` clause of `MeetsRfc` for the translated TCP layer over `topRel`, with
 rank `0` and burst `owed_len`: `pull` takes nothing, a quiet `prepare` leaves no finite
@@ -50,7 +50,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The `progress` clause of `MeetsRfc` for `tcp_meets_rfc`, over `topRel`. -/
+/-- The `progress` clause of `MeetsRfc` for `tcp_meets_rfc_quiet_of_rows`, over `topRel`. -/
 theorem tcp_meets_rfc_progress {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)

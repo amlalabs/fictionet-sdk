@@ -43,14 +43,14 @@ in the call form (`Machines.Calls.MeetsRfc`):
 
 * `pads_nothing`: TCP's `header` asks for no padding (`Machines.Calls.PadsNothing`),
   which the whole-stack joins require of every layer above the link.
-* `tcp_meets_rfc`: the translated TCP layer (`FictionetLayerTcp`) meets
+* `tcp_meets_rfc_quiet_of_rows` (`TcpMeetsRfc.lean`): the translated TCP layer (`FictionetLayerTcp`) meets
   `TcpProtoSpec.HostCalls.form` in the call form (`Machines.Calls.MeetsRfc`) with
   bound `TcpProtoSpec.maxIpPayload`, from any valid initial state `s₀` with empty owed-reset queue
   and closed rows, for every lawful owed-reset arena and rows store.
 
 Every map between the translated layer's items and `rfc/tcp`'s is expressed
 through scoped notations so the elaborated statements of `pads_nothing` and
-`tcp_meets_rfc` name zero package-local constants. -/
+`tcp_meets_rfc_quiet_of_rows` name zero package-local constants. -/
 
 /-! ## Padding -/
 
@@ -68,7 +68,7 @@ theorem pads_nothing (mem : memory.Memory M Bf Rn Rw Ow) :
 
 Every conversion between the layer's translated types and `rfc/tcp`'s types is
 defined as a scoped notation so that no constant from `layers/tcp/verification/`
-appears in the elaborated type of `tcp_meets_rfc`. -/
+appears in the elaborated type of `tcp_meets_rfc_quiet_of_rows`. -/
 
 set_option quotPrecheck false in
 scoped notation:max "octsN " l:max =>

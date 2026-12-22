@@ -206,7 +206,7 @@ private theorem prepare_reset_continuations
     exact TcpLayerTopTimersReset.unsent_reset_rel now request refusal rel prepared positive sendHead
   · exact TcpLayerTopTimersReset.deferred_reset_rel now rel prepared positive deferral
 
-/-- The `prepare_step` field of `TcpLayerTopAssembly.Phase4Timers` on the queued-reset branch
+/-- The `prepare_step` field of `MeetsRfc` on the queued-reset branch
 (`prepare_owed_reset_spec`): `prepare` answers the owed head's header, keeps `TcpTopRel` with the
 clock step's events, and its `emit`, `unsent` and `deferred` keep it too
 (`TcpLayerTopTimersReset.emit_reset_rel`, `unsent_reset_rel`, `deferred_reset_rel`). -/

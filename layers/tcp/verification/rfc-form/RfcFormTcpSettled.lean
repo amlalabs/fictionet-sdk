@@ -4,8 +4,8 @@ import RfcFormTcpCalls
 
 `HostReceiveRefusedOk` (RFC 9293 section 3.10.3: "connection does not exist") lets a host
 refuse a RECEIVE on a name that is settled. `settled i nm` says that `nm` is settled from the
-first `i` events of the log on. The call form has no event for `Tcp::unseat`, which takes a
-CLOSED row and its name out of a place, so a statement says here which names it settles. -/
+first `i` events of the log on. The call form has no event for `Tcp::settle`, which clears a
+CLOSED row and its name, so a statement says here which names it settles. -/
 
 set_option autoImplicit false
 

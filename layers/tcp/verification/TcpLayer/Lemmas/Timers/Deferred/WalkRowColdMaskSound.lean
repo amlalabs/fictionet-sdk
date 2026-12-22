@@ -50,7 +50,7 @@ Proves, per function:
   `SlotSome` (every row is the old one, cleared when rows were deferred).
 * `unblocked_spec`: `Layer::unblocked`.
 * `unblocked_step`: the `unblocked_step` field of
-  `TcpLayerTopAssembly.Phase4Timers`: `unblocked` keeps `TcpTopRel` with the
+  `MeetsRfc`: `unblocked` keeps `TcpTopRel` with the
   same log and history.
 -/
 

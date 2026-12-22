@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.Status` and `TcpHostCall.Set`
 
-Implements two of the five `Phase1Handshake` obligations (parameterized by the
+Implements two of the five `MeetsRfc` obligations (parameterized by the
 shared `Recoverable` lemma from `TcpLayerTopRecoverable`):
 * `call_status`: refused (`call_status_refused`) + live (`host_status_spec` +
   `UserTrace` + `HostLog.hostReads_snoc_existing_conn`).
@@ -37,8 +37,8 @@ shared `Recoverable` lemma from `TcpLayerTopRecoverable`):
 - `TcpLayerTopHandshakeStatusSetRowStep`: SettingsMatch, RowStepOk and the observations of a setting
 - `TcpLayerTopHandshakeStatusSetStepConn`: the TcpTopRel step that updates one live slot with SettingPreserves
 - `TcpLayerTopHandshakeStatusSetStepLocal`: the TcpTopRel step for implementation-local Set calls
-- `TcpLayerTopHandshakeStatusSetStatus`: Phase1Handshake.call_status
-- `TcpLayerTopHandshakeStatusSetSet`: Phase1Handshake.call_set
+- `TcpLayerTopHandshakeStatusSetStatus`: MeetsRfc.call
+- `TcpLayerTopHandshakeStatusSetSet`: MeetsRfc.call
 - `TcpLayerTopHandshakeStatusSetChallenge`: the challenge-ACK policy settings
 -/
 

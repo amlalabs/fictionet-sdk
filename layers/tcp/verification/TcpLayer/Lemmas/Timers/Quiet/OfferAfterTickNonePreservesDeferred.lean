@@ -64,7 +64,7 @@ Proves:
    (`choose_rows_cold_loop`, `choose_len_loop0`, `choose_len_loop1`).
 4. **`progress_clause4_quiet`**: discharges `hquiet` of `progress_clause4_advance`.
 5. **`prepare_none_onTime`** & **`prepare_none_not_due`**: proves `OnTime r l es (clock + 1) clock`
-   and `¬ r.Due (l ++ es) clock` for the `o = none` branch of `Phase4Timers.prepare_step`.
+   and `¬ r.Due (l ++ es) clock` for the `o = none` branch of `MeetsRfc.prepare`.
 -/
 
 section QuietHost

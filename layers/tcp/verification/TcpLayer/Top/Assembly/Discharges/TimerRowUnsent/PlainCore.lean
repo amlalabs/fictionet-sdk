@@ -113,7 +113,6 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus TimerRowUnsentPlus RowEmit
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopAssembly
-open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 

@@ -36,7 +36,6 @@ public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcpCounted.Tcp_row_reusable
 public import FictionetLayerTcpCounted.Tcp_row_would_owe_reset
-public import FictionetLayerTcpCounted.Tcp_seat
 public import FictionetLayerTcpCounted.Tcp_set_cookie_key
 public import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
 public import FictionetLayerTcpCounted.Tcp_syn_would_owe_reset
@@ -44,7 +43,6 @@ public import FictionetLayerTcpCounted.Tcp_take_general_with_mtu
 public import FictionetLayerTcpCounted.Tcp_take_owed
 public import FictionetLayerTcpCounted.Tcp_take_predicted_state_ack
 public import FictionetLayerTcpCounted.Tcp_tick_row_for_take
-public import FictionetLayerTcpCounted.Tcp_unseat
 public import FictionetLayerTcpCounted.addresses_of
 public import FictionetLayerTcpCounted.after
 public import FictionetLayerTcpCounted.alive_Conn_arm_fin_wait_2

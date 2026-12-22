@@ -4,7 +4,8 @@ import StackProofs.Top.Glue.PollPublicTcpReadySend
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.Settle
-import TcpLayer.Lemmas.Seat.SettleKeeps
+import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
+import TcpLayer.Effect.Flight.Clear
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release

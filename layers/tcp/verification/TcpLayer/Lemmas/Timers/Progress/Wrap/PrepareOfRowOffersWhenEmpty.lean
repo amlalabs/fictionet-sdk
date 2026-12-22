@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 Exports:
 * `prepare_owed_reset_spec`: on the queued-reset branch (`0 < s.owed_len.val`, `DEFERRED_OWED`
   not blocking), what `Layer.prepare` answers and the host it leaves.
-* `prepare_owed_reset_step`: the `prepare_step` field of `Phase4Timers` on that branch, with
+* `prepare_owed_reset_step`: the `prepare_step` field of `MeetsRfc` on that branch, with
   its `emit`, `unsent` and `deferred` continuations.
 * `owes_prepare_of_owed_pos_no_def_owed`: unconditional `OwesPrepare (tcpTakes mem) s now`
   whenever `0 < s.owed_len.val` and either `(s.deferred_mask &&& DEFERRED_OWED) = 0#u8` or

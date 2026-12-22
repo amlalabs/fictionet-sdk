@@ -10,7 +10,7 @@ is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 
 Plugs `LinkLayerNdBridge.link_meets_rfc` into `NetTopCore` (`Stack.new` ↔
 `Link.new` + `Ip.build`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTop.tcp_meets_rfc` / `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`,
+`TcpLayerTopJoin.tcp_meets_open_resolution`,
 and `UdpLayerTop.udp_meets_rfc`) to discharge the top-level four-layer stack
 safety and timeliness theorems `net_meets_rfc`, `net_on_time`,
 `net_meets_rfc_open`, and `net_on_time_open`. -/
@@ -100,7 +100,7 @@ is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
 
 **Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
 plugs `LinkLayerNdBridge.link_meets_rfc` and
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (full `TcpHostCall` user API over
+`TcpLayerTopJoin.tcp_meets_open_resolution` (full `TcpHostCall` user API over
 `Tcp.new` on its own key) into the four-layer `StackMeetsRfc` join. -/
 theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack R MB)

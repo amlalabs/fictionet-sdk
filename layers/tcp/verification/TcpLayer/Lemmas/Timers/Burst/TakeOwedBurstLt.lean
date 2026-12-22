@@ -106,7 +106,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 noncomputable def L1 (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows rowSendProgress
 noncomputable def L2 (s : Tcp M Bf Rn Rw Ow) : Nat := s.owed_len.val + sumRows mem s.rows resetBit
-/-- 6-level lexicographic `burst` measure for Clauses 5 & 6 of `Phase4Timers.progress_step`. -/
+/-- 6-level lexicographic `burst` measure for Clauses 5 & 6 of `MeetsRfc.progress`. -/
 noncomputable def burst (s : Tcp M Bf Rn Rw Ow) : Nat :=
   lex6 B1 B2 B3 B4 B5 (L6 s) (L5 s) (L4 mem s) (L3 mem s) (L2 mem s) (L1 mem s)
 

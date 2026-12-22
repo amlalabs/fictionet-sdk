@@ -76,7 +76,6 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmi
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopAssembly
-open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
@@ -97,7 +96,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
-Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` directly over
+What `tcp_meets_rfc_strict` is put together from, directly over
 `TcpTopInvPlus mem laws config key` with zero parallel copies:
 
 1. **Shared helpers:**
@@ -123,7 +122,7 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      `timerOfferRowResidual` and all 5 Phase-4 `RecordsPreserved` obligations, and reducing
      `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
      `timerRowEmitResidual` to their minimal `RowsInvPlus` residuals.
-6. **Host / Call / Pull / Arrive Records & Canonical `tcp_meets_rfc_discharged`:**
+6. **Host / Call / Pull / Arrive Records:**
    - Discharges all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
      unconditionally (`TcpLayerTopRowsInvPlusHost`, `TcpLayerTopRowsInvPlusArrive`,
      `Phase4TimersPlus`), the unicast decode-error arrival

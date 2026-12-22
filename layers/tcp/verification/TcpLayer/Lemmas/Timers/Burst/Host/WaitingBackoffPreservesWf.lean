@@ -65,7 +65,7 @@ namespace TcpLayerTopTimersBurstHost
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
 `choose_len_retryBurst_le`, and Clauses 5–6 (`prepare_emit_burst_lt`, `prepare_unsent_burst_lt`)
 
-Completes the `retryBurst` termination measure for `Phase4Timers.progress_step`.
+Completes the `retryBurst` termination measure for `MeetsRfc.progress`.
 - `write_ok_of_built`: `output.Conn.write c b out` always returns `true` when `b`
   came from `output.Conn.build c pl` and `out.length = b.header + b.plan.text`.
 - `built_len_le_65535`: any `b` returned by `output.Conn.build` has total segment

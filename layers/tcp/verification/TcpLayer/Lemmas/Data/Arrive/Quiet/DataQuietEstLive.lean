@@ -758,7 +758,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-! ## Section 5: Direct producers for `dataQuietEst`, `dataQuietOther`, & `DataArrive` -/
+/-! ## Section 5: Direct producers for `dataQuietEst`, `dataQuietOther` and data arrivals -/
 
 /-- **Direct discharge of `dataQuietEst`** (`row.state = .Established`, `FIN = false`,
 not due at `effNow base effective`, unicast destination): requires only

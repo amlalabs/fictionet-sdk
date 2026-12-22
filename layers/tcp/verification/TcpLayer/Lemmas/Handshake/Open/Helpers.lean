@@ -46,7 +46,7 @@ import TcpLayer.Effect.Arrive.ListenAgain
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
-Implements two more of the five `Phase1Handshake` obligations. Each `OnTime`
+Implements two more of the five `MeetsRfc` obligations. Each `OnTime`
 comes from its own premise (the old log recoverable at the call's clock), and
 each closed incarnation's ACK clause from the new log's own `Recoverable`:
 * `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on a `Closed` row with

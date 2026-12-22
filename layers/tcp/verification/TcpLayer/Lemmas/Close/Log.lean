@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 (`Neutral`: a `hostRefused` answer to a stale name, say) changes neither
 what the RFC allows nor what it requires. These lemmas say so for
 `Allowed`, `Finished`, `Recoverable` (`OnTime`) and `Kept`, so the
-refusal branches of `Phase3Close` reuse them.
+refusal branches of `MeetsRfc` reuse them.
 -/
 
 open Aeneas Aeneas.Std Result

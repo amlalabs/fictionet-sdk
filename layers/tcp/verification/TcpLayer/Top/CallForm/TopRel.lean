@@ -9,14 +9,14 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.ClockLog
 import TcpLayer.Top.CallForm.HostNoConn
 
-/-! # The relation `tcp_meets_rfc` keeps
+/-! # The relation `tcp_meets_rfc_quiet_of_rows` keeps
 
 `topRel`: the rows stay closed, no report is owed, the only deferral is the owed-reset
 queue's, the queue matches the log's owed replies (`QueueMatch`), the log's host events
 name no connection (`HostNoConnOk`), its times do not decrease, the clock stays within
 the log, and the log is kept against what crossed (`Kept`).
 
-The lemmas after it are the facts every call of `tcp_meets_rfc` uses to step the
+The lemmas after it are the facts every call of `tcp_meets_rfc_quiet_of_rows` uses to step the
 relation: such a log is recoverable and allowed, a call at its clock keeps the clock
 within the log, a clock tick keeps the log's queues, and stepping the clock keeps
 `QueueMatch`. -/
@@ -43,7 +43,7 @@ theorem RowsUntagged.of_reads {mem : memory.Memory M Bf Rn Rw Ow} {before after 
     (untagged : RowsUntagged mem before) : RowsUntagged mem after :=
   fun i row read => untagged i row ((reads i).symm.trans read)
 
-/-- The relation `tcp_meets_rfc` keeps between the host, the RFC log and what crossed. -/
+/-- The relation `tcp_meets_rfc_quiet_of_rows` keeps between the host, the RFC log and what crossed. -/
 abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)

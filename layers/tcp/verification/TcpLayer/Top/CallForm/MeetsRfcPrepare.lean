@@ -31,7 +31,7 @@ import TcpLayer.Top.CallForm.SendOfOwedFacts
 import TcpLayer.Top.CallForm.HostNoConn
 import TcpLayer.Top.CallForm.TopRel
 
-/-! # `prepare` of `tcp_meets_rfc`
+/-! # `prepare` of `tcp_meets_rfc_quiet_of_rows`
 
 The `prepare` clause of `MeetsRfc` for the translated TCP layer over `topRel`. With
 the owed-reset queue empty, `prepare` answers nothing and the log is finished once
@@ -54,7 +54,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The `prepare` clause of `MeetsRfc` for `tcp_meets_rfc`, over `topRel`. -/
+/-- The `prepare` clause of `MeetsRfc` for `tcp_meets_rfc_quiet_of_rows`, over `topRel`. -/
 theorem tcp_meets_rfc_prepare {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)

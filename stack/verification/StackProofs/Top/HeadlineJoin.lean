@@ -12,7 +12,7 @@ import IpLayer.Top.Join.MeetsRfcJoin
 /-! # Headline whole-stack joins over the four real layer theorems
 
 The four layers' own theorems (`LinkLayerNdBridge.link_meets_rfc`,
-`IpLayerTop.ip_meets_rfc_join`, TCP's `TcpLayerTop.tcp_meets_rfc_quiet` or
+`IpLayerTop.ip_meets_rfc_join`, TCP's `TcpLayerTop.tcp_meets_rfc_quiet_of_rows` or
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`, and
 `UdpLayerTop.udp_meets_rfc_with_relation`) joined in both shapes of the
 stack (`Machines.Calls.stack_reach_joined_below`,
@@ -34,7 +34,7 @@ open scoped TcpLayerTop
 
 /-- **Headline theorem (interface shape, TCP with no API).** The four layers
 just built, joined as the interface builds them (`Chain (Chain Link Ip)
-(Pair Tcp Udp)`), with TCP (`TcpLayerTop.tcp_meets_rfc_quiet`): every state
+(Pair Tcp Udp)`), with TCP (`TcpLayerTop.tcp_meets_rfc_quiet_of_rows`): every state
 a run of the stack's calls reaches has each layer's log allowed by its own
 RFC spec on what crossed it, Link joined to IP, and IP joined to the pair on
 its history with its lesson events (the `pathTooBig` calls it was told as,

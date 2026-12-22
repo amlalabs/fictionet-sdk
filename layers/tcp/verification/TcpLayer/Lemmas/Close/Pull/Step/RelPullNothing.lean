@@ -51,7 +51,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! # Phase 3 (close): `Takes.pull` step (`pull_core`)
 
-Proves the `Takes.pull` transition of `TcpLayerTopAssembly.Phase3Close` for all
+Proves the `Takes.pull` transition of `MeetsRfc` for all
 valid configs, arenas, memory, and keys:
 
 * When `s.reports_owed = false`: `pull` returns `(.Nothing, s)` with `es = []`.
@@ -418,7 +418,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         pending_report_pullable := fun i r inc ha hno =>
           absurd ha.2.2.2.no_pending_obl hno }
 
-/-! ## Complete `Phase3Close.pull_step` (including `Takes.refused` via `CallsEv.upperRefusal`) -/
+/-! ## Complete `MeetsRfc.pull` (including `Takes.refused` via `CallsEv.upperRefusal`) -/
 
 theorem neutral_upperRefusal (t : Nat) : Neutral (.upperRefusal t) :=
   ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩

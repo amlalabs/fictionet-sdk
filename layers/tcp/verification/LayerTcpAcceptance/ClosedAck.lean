@@ -7,7 +7,7 @@ import LayerTcpAcceptance.Top
 from below is the worked ACK to a closed port (`ackDg`), with nothing from
 above, nothing down, and every event at time 0, is not finished: the spec
 owes a reset for it. The whole-layer checks refute a layer that drops the ACK
-with it (`LayerTcpAcceptanceTop`, `LayerTcpAcceptanceDischarged`). -/
+with it (`LayerTcpAcceptance/ReleaseMutants.lean`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpSegmentCheck
 

@@ -35,7 +35,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # Phase 3 (close): CLOSE and ABORT on a name that holds no connection
 
 `call_close_stale_records` and `call_abort_stale_records` prove the `call_close` and
-`call_abort` fields of `TcpLayerTopAssembly.Phase3Close` for every
+`call_abort` fields of `MeetsRfc` for every
 configuration, in every state the invariant allows, for a name whose slot
 holds no row, a row of another generation, or a row in CLOSED: the host
 answers "connection does not exist" (or, for CLOSE on a CLOSED row with a

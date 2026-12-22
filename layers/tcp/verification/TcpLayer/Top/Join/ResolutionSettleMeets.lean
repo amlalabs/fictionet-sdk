@@ -1,8 +1,8 @@
 import TcpLayer.Top.Join.ResolutionMeets
 import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.SettleRel
-import TcpLayer.Lemmas.Seat.SettleKeeps
-import TcpLayer.Top.Join.NamesSeat
+import TcpLayer.Lemmas.Settle.SettleKeeps
+import TcpLayer.Top.Join.NamesSettle
 
 /-! The open TCP resolution proof with closed-row settlement and addressed
 report pulls. -/
@@ -51,8 +51,8 @@ theorem tcp_settle_keeps_open_resolution
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
   obtain ⟨topInv, named, waits, trace, agrees, accounted⟩ := baseRel
-  obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSeat.settle_step at_ topInv
-  have hwaits' := TcpLayerSeat.settle_waiters_accounted laws accounted hrun
+  obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSettle.settle_step at_ topInv
+  have hwaits' := TcpLayerSettle.settle_waiters_accounted laws accounted hrun
   have hlatest :
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log) =
         r.latest log := by

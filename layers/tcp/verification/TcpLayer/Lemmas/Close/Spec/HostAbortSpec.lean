@@ -47,7 +47,7 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 Thin, invariant-independent specifications of the translated functions that
 CLOSE, ABORT and the upward reports run, one lemma per function, so the
-Phase 3 proofs of `TcpLayerTopAssembly.Phase3Close` use these and never
+Phase 3 proofs of `MeetsRfc` use these and never
 unfold the generated bodies:
 
 * `close_row_spec`: `Conn::close_row` (CLOSED, timers stopped, FIN cleared).

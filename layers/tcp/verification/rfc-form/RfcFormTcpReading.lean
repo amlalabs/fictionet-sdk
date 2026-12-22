@@ -530,7 +530,7 @@ noncomputable def tcpHostForm (receiveBytes : Usize) (mtu : U32) (key : Std.Arra
 
 /-- `tcpHostForm` with no name settled unless `settled` says which:
 `HostReceiveRefusedOk` asks in full that a name the host refuses a RECEIVE on
-was given up. A name is settled when its place was emptied (`Tcp::unseat`,
+was given up. A name is settled when its row was cleared (`Tcp::settle`,
 `SettledFrom`), and `settled` is "no name" by default. -/
 noncomputable def tcpHostFormStrict (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (cookies : Option Cookie.Tag := none) (settled : Nat → Nat → Prop := fun _ _ => False) :

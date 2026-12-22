@@ -1,5 +1,5 @@
-//! Work counts: the calls lane's entrances (`new`, the host calls, `seat`,
-//! `unseat`, `set_cookie_key`, the in-place stream calls), counted on the
+//! Work counts: the calls lane's entrances (`new`, the host calls,
+//! `set_cookie_key`, the in-place stream calls), counted on the
 //! counting host on two sizes against the bounds of
 //! `stack/verification/work/StackWork/Tcp/Bounds.lean` (section "Calls lane").
 //!
@@ -35,8 +35,6 @@ const fn read_recv_at_bound(l: usize) -> usize {
     2 * l + 40
 }
 
-const SEAT_BOUND: usize = 20;
-const UNSEAT_BOUND: usize = 9;
 const SET_COOKIE_KEY_BOUND: usize = 3;
 const SEND_ROOM_BOUND: usize = 8;
 const READABLE_BOUND: usize = 8;
@@ -169,22 +167,6 @@ fn an_active_open_scans_the_rows_and_the_owed_ring() {
         run(SMALL, 1500),
         run(LARGE, 1500),
     );
-}
-
-#[test]
-fn seat_and_unseat_one_row() {
-    let tally = Tally::default();
-    let run = |sizes: Sizes| {
-        let mut h = host(sizes, 1, &tally);
-        let (cu, row) = counted(&tally, || h.unseat(1));
-        let row = row.expect("a CLOSED row");
-        let (cs, r) = counted(&tally, || h.seat(1, row));
-        assert!(r.is_ok());
-        ((cu, UNSEAT_BOUND), (cs, SEAT_BOUND))
-    };
-    let (s, l) = (run(SMALL), run(LARGE));
-    check("unseat", s.0, l.0);
-    check("seat", s.1, l.1);
 }
 
 #[test]

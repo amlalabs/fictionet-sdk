@@ -10,8 +10,6 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Top.CallForm.TcpMeetsRfc
-import TcpLayer.Lemmas.Phases.PrepareStep
-import TcpLayer.Top.Phases.PhaseFourTimers
 import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged

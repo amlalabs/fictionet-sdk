@@ -64,7 +64,7 @@ Proves:
 * `recoverable_of_rel_due_at_sync`: `DueInv`-powered `Recoverable` theorem
   allowing `COLD_DEFERRED` rows to be discharged via `AckDeferredBelow` (from
   `deferred_row_logged` when `s.clock = s.deferred_at`).
-* `wake_step_core`: proves `Phase4Timers.wake_step` (given the `clock != deferred_at`
+* `wake_step_core`: proves `MeetsRfc.wake` (given the `clock != deferred_at`
   and `deferred_row_logged` conditions, plus `plan_lost` `h_cwnd`).
 -/
 

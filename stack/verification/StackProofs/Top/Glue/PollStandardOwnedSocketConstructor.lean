@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollStandardInterfaceConstructor
-import TcpLayer.Step.Start.TcpStartsNetDefault
-import TcpLayer.Lemmas.Seat.SettleKeeps
+import TcpLayer.Top.Calls.DefaultConfig
+import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Effect.Seq.ClockAt
@@ -154,64 +154,51 @@ private theorem row_mut_zero (row : Row) :
       ok (some row, fun next => alloc.vec.Vec.mk ((oneRow row).slice.set_opt 0#usize next)) :=
   vector_row_mut (oneRow row) 0#usize
 
-private theorem row_replace (row next : Row) :
-    alloc.vec.Vec.mk ((oneRow row).slice.set_opt 0#usize (some next)) = oneRow next := by
-  rfl
-
-private theorem tcp_reset (row : Row) :
-    ∃ next, memory.reset_rows bRef bMut eRef eMut tcpRows (oneRow row) = ok (oneRow next) ∧
-      next.incarnation.state = .Closed ∧ next.owes = false ∧
-      next.incarnation.timers.wake = seq.FAR := by
-  obtain ⟨next, reset⟩ := TcpLayerSeat.reset_closed_in_place_total (mem := vecTcpMemory) row
-  refine ⟨next, ?_, ?_⟩
-  swap
-  · rw [conn.Conn.reset_closed_in_place_eq] at reset
-    obtain ⟨inc, init, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
-    obtain rfl := TcpLayerScoreboard.ok_inj reset
-    rw [conn.Incarnation.EMPTY_eq] at init
-    obtain ⟨_, -, init⟩ := TcpLayerScoreboard.bind_ok_inv init
-    obtain ⟨_, -, init⟩ := TcpLayerScoreboard.bind_ok_inv init
-    obtain rfl := TcpLayerScoreboard.ok_inj init
-    exact ⟨rfl, rfl, by simp [conn.Timers.NONE_eq]⟩
-  unfold memory.reset_rows
-  rw [row_count_one, Std.bind_ok, memory.reset_rows_loop]
-  simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
-  refine thenOk (row_mut_zero row) ?_
-  have rowReset : (do
-      let fresh ← conn.Conn.reset_closed_in_place bRef bMut eRef eMut row
-      ok (alloc.vec.Vec.mk ((oneRow row).slice.set_opt 0#usize (some fresh)))) = ok (oneRow next) :=
-    thenOk reset (congrArg ok (row_replace row next))
-  refine thenOk rowReset ?_
-  rw [StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok, memory.reset_rows_loop]
-  simp
-
-private theorem tcp_layout_fits (row : Row)
+/-- The standard arenas fit the standard configuration. -/
+private theorem tcp_arenas_fit (row : Row)
     (rx : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize)
     (tx : ring.Ring.capacity bRef bMut row.send_buffer = ok 8192#usize)
     (early : assemble.Runs.capacity eRef eMut row.early = ok 8#usize)
     (sacked : assemble.Runs.capacity eRef eMut row.sacked = ok 8#usize) :
-    memory.buffers_fit bRef bMut eRef eMut tcpRows (oneRow row) (TcpEffect.layoutOf tcpCfg) = ok true := by
+    TcpTop.Fits vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } := by
   have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
     change 8192 ≤ TcpEffect.maxHalf.val
     rw [TcpEffect.maxHalf_val]
     scalar_tac
-  have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf tcpCfg) = ok true := by
-    apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
-    exact .runs ⟨rx, tx⟩ ⟨le_rfl, half, le_rfl, half⟩
-      ⟨TcpEffect.shift_for_eq _, TcpEffect.shift_for_eq _⟩ early sacked rfl
-  unfold memory.buffers_fit
-  rw [row_count_one, Std.bind_ok, memory.buffers_fit_loop]
-  simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
-  refine thenOk (row_at_zero row) ?_
-  refine thenOk fits ?_
-  simp only [↓reduceIte, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
-  rw [memory.buffers_fit_loop]
-  simp
+  refine
+    { receive_bytes := by change 8192 ≤ Usize.max / 2; scalar_tac
+      send_bytes := by change 8192 ≤ Usize.max / 2; scalar_tac
+      places := fun n counted => ?_
+      owed := fun places read => ?_
+      rows := fun n counted i inside present found => ?_ }
+  · obtain rfl := Library.ok_inj ((row_count_one row).symm.trans counted)
+    exact le_rfl
+  · obtain rfl : owed.slice = places := Library.ok_inj read
+    have four : owed.slice.length = 4 := by
+      unfold owed
+      rw [vecOf_length, List.length_replicate]
+    rw [four]
+    exact ⟨le_rfl, by decide, by scalar_tac⟩
+  · obtain rfl := Library.ok_inj ((row_count_one row).symm.trans counted)
+    obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+      have inside : i.val < 1 := inside
+      change i.val = 0
+      omega)
+    obtain rfl := Option.some.inj (Library.ok_inj ((row_at_zero row).symm.trans found))
+    exact (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2 (.runs ⟨rx, tx⟩ ⟨le_rfl, half, le_rfl, half⟩
+      ⟨TcpEffect.shift_for_eq _, TcpEffect.shift_for_eq _⟩ early sacked rfl)
+
+/-- A table that counts one row is that row. -/
+private theorem one_row_of_count {rows : alloc.vec.Vec Row} (counted : tcpRows.count rows = ok 1#usize) :
+    ∃ row, rows = oneRow row := by
+  have len : rows.slice.len = 1#usize := Library.ok_inj ((vector_count rows).symm.trans counted)
+  have size : rows.slice.val.length = 1 := by
+    have := congrArg UScalar.val len
+    simpa [Slice.len] using this
+  obtain ⟨row, single⟩ := List.length_eq_one_iff.mp size
+  refine ⟨row, ?_⟩
+  obtain ⟨slice⟩ := rows
+  exact congrArg alloc.vec.Vec.mk (Slice.ext _ _ (single.trans (Slice.from_val _ _).symm))
 
 /-- The unused TCP allocation contains one reset row and has no queued work. -/
 structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
@@ -255,29 +242,15 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     ∃ row tcp, Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } key = ok (some tcp) ∧
       tcpRows.count tcp.rows = ok 1#usize ∧ OwnedTcpIdle tcp ∧ tcp.reports_owed = false := by
   obtain ⟨row, _, rx, tx, early, sacked⟩ := initial_tcp_row
-  obtain ⟨next, reset, closed, noOwed, far⟩ := tcp_reset row
-  have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
-    change 8192 ≤ TcpEffect.maxHalf.val
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
-  have owedHalf : (4#usize : Usize) ≤ TcpEffect.maxHalf := by
-    change 4 ≤ TcpEffect.maxHalf.val
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
-  have owedRead : vecTcpMemory.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref owed = ok owed.slice := rfl
-  have owedSize : owed.slice.len = 4#usize := rfl
-  have cfgRx : tcpCfg.receive_bytes = 8192#usize := rfl
-  have cfgTx : tcpCfg.send_bytes = 8192#usize := rfl
-  have needRows : (TcpEffect.layoutOf tcpCfg).rows = 1#usize := rfl
-  have needOwed : (TcpEffect.layoutOf tcpCfg).owed = 4#usize := rfl
-  refine ⟨row, ?_⟩
-  rw [TcpEffect.Tcp.new_eq, TcpEffect.max_half_eq, Std.bind_ok]
-  simp only [cfgRx, cfgTx, not_lt_of_ge half, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-  rw [TcpEffect.layout_eq, Std.bind_ok, row_count_one, Std.bind_ok]
-  simp only [needRows, lt_irrefl, ↓reduceIte, owedRead, Std.bind_ok, owedSize, needOwed,
-    show (4#usize : Usize) ≠ 0#usize by decide, not_lt_of_ge owedHalf,
-    decide_false, Bool.or_self, Bool.false_eq_true, tcp_layout_fits row rx tx early sacked, reset]
-  exact ⟨_, rfl, row_count_one next, ⟨⟨next, rfl, closed, noOwed, far, row_at_zero next⟩, row_count_one next, rfl, rfl, rfl⟩, rfl⟩
+  obtain ⟨tcp, made, new⟩ := TcpTop.new_host vecTcpStorageLaws TcpTop.vecs_count
+    (tcp_arenas_fit row rx tx early sacked) key
+  have count : tcpRows.count tcp.rows = ok 1#usize := new.count.trans (row_count_one row)
+  obtain ⟨next, same⟩ := one_row_of_count count
+  have present : tcpRows.row tcp.rows 0#usize = ok (some next) := same ▸ row_at_zero next
+  obtain ⟨closed, noOwed, far⟩ := new.rows 0#usize next present
+  exact ⟨row, tcp, made, count,
+    ⟨⟨next, same, closed, noOwed, far, present⟩, count, new.owed_len, new.deferred_mask,
+      new.prepared⟩, new.reports_owed⟩
 
 end Tcp
 

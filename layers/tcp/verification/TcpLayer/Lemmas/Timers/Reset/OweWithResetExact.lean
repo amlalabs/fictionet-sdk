@@ -55,7 +55,6 @@ All same-host-log Phase 4 transitions (`toHostLog (l ++ es) = toHostLog l`):
 * `step_clock_rel`: `Tcp.step_clock` preserves `TcpTopRel` + `r.At` + `OnTime`.
 * `deferred_reset_rel`: `Layer.deferred` on `Prepared.Reset`.
 * `deferred_row_rel`: `Layer.deferred` on `Prepared.Row at_`.
-* `offer_reset_rel`: `Tcp.offer_reset` flushing a closed row's `Reset.Owed` into `self.owed`.
 * `emit_reset_rel` & `unsent_reset_rel`: `Layer.emit` & `Layer.unsent` on `Prepared.Reset`.
 -/
 

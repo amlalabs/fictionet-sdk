@@ -109,7 +109,6 @@ import TcpLayer.Step.RowsInvPlus.Host.Status
 import TcpLayer.Step.Timers.RowUnsent.Cond.ChangedDueUnsentOfEmit
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
-import TcpLayer.Top.Phases.PhaseFourTimers
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Lemmas.Cookie.Tag
 import LayerDeferred
@@ -155,7 +154,6 @@ open TcpLayerTopRowsInvPlusArrive (arrive_probe_due_plus arrive_transport_of_dec
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
-open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt)
 open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)

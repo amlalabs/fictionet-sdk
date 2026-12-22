@@ -53,7 +53,7 @@ namespace TcpLayerTopStart
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
-/-! # Base case (`Tcp.new`) and Check B2 witness (`tcp_starts_net_default`)
+/-! # Base case (`Tcp.new`)
 
 Proves:
 * Per-function thin `*_spec` lemmas for `memory.MAX_HALF`, `memory.layout`,
@@ -63,8 +63,6 @@ Proves:
   `key` accepted by `Tcp.new mem config arenas key = ok (some s₀)`, under ONLY
   the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`), `TcpTopRel` holds
   at `(s₀, [], [])`.
-* `tcp_starts_net_default`: Check B2 closed witness proving `∃ s, Tcp.new ... = ok (some s)`
-  on `net`'s real default TCP configuration (proved directly on the foundations).
 -/
 
 /-! ## Per-function thin `*_spec` lemmas -/

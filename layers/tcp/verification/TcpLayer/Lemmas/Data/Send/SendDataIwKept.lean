@@ -41,7 +41,7 @@ namespace TcpLayerTopDataSend
 
 /-! # Phase 2 `call_send` (`Tcp.host_call` on `TcpHostCall.Send`)
 
-Proves `Phase2Data.call_send`: for every state `(s, l, h)` satisfying
+Proves `MeetsRfc.call`: for every state `(s, l, h)` satisfying
 `TcpTopRel`, every timestamp `now`, every handle `nm`, `urgent`, `data`, `out`,
 `tcpHostApi.call s now (.SendWritten nm count urgent, data)` succeeds and preserves
 `TcpTopRel`, `At`, and `OnTime`:

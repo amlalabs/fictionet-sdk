@@ -27,8 +27,7 @@ translated upper it is driven with, `Transports` (the TCP and UDP hosts);
 * `tcpIp`, `tcpIpEmit`, `tcpEth`, `tcpEthEmit`: TCP's outputs (`:917-965`);
 * `udpIp`, `udpIpEmit`, `udpEth`, `udpEthEmit`: UDP's (`drain_udp_tx_body`);
 * `udpErrors`: one `pull` of `drain_udp_send_errors` (`:2710`);
-* `tcpCall`, `udpCall`: a socket call on either host;
-* `seat`, `unseat`: `Tcp::seat`, `Tcp::unseat`.
+* `tcpCall`, `udpCall`: a socket call on either host.
 
 A prepare alone is a call (`lower`, `tcpIp` and the rest, whatever it
 answers), as core's `OneCall.prepare` is: `net` prepares and stops without
@@ -223,17 +222,5 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       fictionet_layer_udp.Udp.call umem s.up.udp s.stack.last_now q out = ok (x, udp', out') →
       Call tmem umem s { s with up := { s.up with udp := udp' } } .quiet
-  /-- A connection row seated in the TCP host. -/
-  | seat {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
-      {row : fictionet_layer_tcp.conn.Conn Bf Rn}
-      {r : core.result.Result Unit (fictionet_layer_tcp.conn.Conn Bf Rn)}
-      {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
-      fictionet_layer_tcp.Tcp.seat tmem s.up.tcp place row = ok (r, tcp') →
-      Call tmem umem s { s with up := { s.up with tcp := tcp' } } .quiet
-  /-- A connection row taken out of the TCP host. -/
-  | unseat {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
-      {r : Option (fictionet_layer_tcp.conn.Conn Bf Rn)} {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
-      fictionet_layer_tcp.Tcp.unseat tmem s.up.tcp place = ok (r, tcp') →
-      Call tmem umem s { s with up := { s.up with tcp := tcp' } } .quiet
 
 end StackDriven

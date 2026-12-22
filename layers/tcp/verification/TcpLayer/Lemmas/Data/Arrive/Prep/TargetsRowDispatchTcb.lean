@@ -49,7 +49,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 /-! # Phase 2 arrival preparation: datagram/reading bridge, dispatch, `take ≠ Dropped`, clock step, and `controlOnly`
 
-Provides the shared ingress plumbing for `Phase2Data.arrive_data` (`IsPhase2Arrival`:
+Provides the shared ingress plumbing for `MeetsRfc.arrive` (`IsPhase2Arrival`:
 decoded, non-ignored `Transport` segment targeting an open data row with `FIN = false`):
 * `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`: exact correspondence
   between `DatagramSharedASliceU8.{addresses, datagram}`, `network_of`, `ce_of`,
