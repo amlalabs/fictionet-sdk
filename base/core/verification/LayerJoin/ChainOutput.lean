@@ -9,22 +9,16 @@ import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsen
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_arrive
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
 import all FictionetCore.Groups.layer_Layer_deferred_for_default
 import all FictionetCore.Groups.layer_Layer_lower_progress_default
 import all FictionetCore.Groups.layer_Layer_want_retry_default
-import all FictionetCore.Groups.layer_arrive_through
 import all FictionetCore.Groups.layer_deferred_through
 import all FictionetCore.Groups.layer_emit_through
 import all FictionetCore.Groups.layer_header_through
 import all FictionetCore.Groups.layer_prepare_lower
 import all FictionetCore.Groups.layer_prepare_through
-import all FictionetCore.Groups.layer_pull_through
-import all FictionetCore.Groups.layer_pulled_up
 import all FictionetCore.Groups.layer_unsent_through
-import all FictionetCore.Groups.layer_up_through
 import all FictionetCore.Groups.layer_wrap_through
 @[expose] public section
 
@@ -828,120 +822,54 @@ theorem JoinLessons.of_stutter
 So a chain is a lower layer like any other, and chains nest on either
 side. -/
 theorem chain_answers {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    (res : JoinResolution lo up I₁ I₂ okT)
+    (_ : JoinResolution lo up I₁ I₂ okT)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
-    (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    (_ : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     (hau : Answers up backU I₂ okT okU) (hand : HandsOff I₁ okU) :
     Answers (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) okT okL where
   refused := by
     intro s H s' now ht b y why okb inv ea hb
     obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea', eh, dk⟩ := inv
-    obtain ⟨a₁, s₁, e₁, hb₁, j₁⟩ := hl.arrive now ht b okb i₁
-    rcases j₁ with ⟨ls₁, j₁, hk₁⟩ | ⟨rfl, j₁⟩
-    · cases a₁ with
-      | Done =>
-        obtain ⟨u', eu', -⟩ := hu.unblocked i₂
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu'] at ea
-      | Refused f =>
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
-      | Held =>
-        obtain ⟨l', u', eht, -⟩ := chain_held lessons.toHeldLessons hu hand now ht b i₂ lk eb ev ed eu ea' eh dk ls₁
-          ⟨_, _, _, _, e₁⟩ (hk₁ rfl)
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁,
-          eht] at ea
-      | Up x =>
-        have j₁ := j₁ (by intro c; cases c)
-        have okx := hand _ _ x j₁ (by simp [answer])
-        obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x okx i₂
-        rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
-        · cases a₂ with
-          | Done =>
-            obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ (j₂ (by intro c; cases c))
-            simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
-              e₂] at ea
-          | Held =>
-            obtain ⟨_,_,et,-⟩ := lessons.toHeldLessons.teach_held ht j₁ (hk₂ rfl)
-            simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
-              e₂] at ea
-          | Refused w =>
-            obtain ⟨s₃, e₃, j₃⟩ := ha.refused now ht b x w okb i₁ e₁ hb₂
-            obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₃ (j₂ (by intro c; cases c))
-            simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
-              e₂, e₃] at ea
-          | Up y' =>
-            obtain ⟨l',_,et,il,_,o,elearn⟩ := lessons.toLessons.teach_read ht j₁ (j₂ (by intro c; cases c))
-            simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
-              e₂] at ea
-            obtain ⟨rfl, rfl⟩ := ea
-            obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
-            obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
-            refine ⟨{ s with lower := l', upper := s₄ }, ?_, _, _, il, j₄,
-              ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-            · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er']
-            all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
-        · obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ j₂
-          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
-            e₂] at ea
-    · obtain ⟨u', eu', -⟩ := hu.unblocked i₂
-      simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu'] at ea
+    obtain ⟨x, s₁, s₂, l', u', e₁, e₂, et, rfl⟩ := chain_arrive_up ea
+    obtain ⟨_, _, e₁', hb₁, j₁⟩ := hl.arrive now ht b okb i₁
+    cases Result.ok_injective (e₁.symm.trans e₁')
+    obtain ⟨ls₁, j₁, -⟩ := j₁.resolve_right (fun left => nomatch left.1)
+    have j₁ := j₁ (by intro c; cases c)
+    have okx := hand _ _ x j₁ (by simp [answer])
+    obtain ⟨_, _, e₂', hb₂, j₂⟩ := hu.arrive now ht x okx i₂
+    cases Result.ok_injective (e₂.symm.trans e₂')
+    obtain ⟨ls₂, j₂, -⟩ := j₂.resolve_right (fun left => nomatch left.1)
+    obtain ⟨_, _, et', il, _, o, elearn⟩ := lessons.toLessons.teach_read ht j₁ (j₂ (by intro c; cases c))
+    cases Result.ok_injective (et.symm.trans et')
+    obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y why okx i₂ e₂ hb
+    obtain ⟨s₄, er', j₄⟩ := lessons.compat ht elearn er j₃
+    refine ⟨{ s with lower := l', upper := s₄ }, ?_, _, _, il, j₄,
+      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er']
+    all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
   pulled := by
     intro s H s' now ht y why inv ep hb
     obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea', eh, dk⟩ := inv
-    obtain ⟨p₁, s₁, e₁, j₁⟩ := hl.pull now ht i₁
-    cases p₁ with
-    | Nothing =>
-      obtain ⟨p₂, s₂, e₂, j₂⟩ := hu.pull now ht i₂
-      cases p₂ with
-      | Up y' =>
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
-        obtain ⟨rfl, rfl⟩ := ep
-        obtain ⟨s₃, er, j₃⟩ := hau.pulled now ht y' why i₂ e₂ hb
-        refine ⟨{ s with lower := s₁, upper := s₃ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er], _, _,
-          (by simpa [pulled] using j₁), j₃, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
-      | Taken => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
-      | Nothing => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
-    | Taken =>
-      -- A pull whose lower part took a step answers `Taken` whatever comes
-      -- after (a resolution failure it owes goes to the upper part first),
-      -- so it never hands up the record refused here.
-      obtain ⟨notice, l', read, -⟩ := res.takeFailed j₁
-      cases notice with
-      | none =>
-        obtain ⟨_, eu', -⟩ := hu.unblocked i₂
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, eu'] at ep
-      | some t =>
-        obtain ⟨u₁, report, iu⟩ := res.failed t j₁ read ht i₂
-        obtain ⟨_, eu', -⟩ := hu.unblocked iu
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, read, report,
-          eu'] at ep
-    | Up x =>
+    rcases chain_pull_up ep with ⟨s₁, s₂, e₁, e₂, rfl⟩ | ⟨x, s₁, s₂, l', u', e₁, e₂, et, rfl⟩
+    · obtain ⟨_, _, e₁', j₁⟩ := hl.pull now ht i₁
+      cases Result.ok_injective (e₁.symm.trans e₁')
+      obtain ⟨s₃, er, j₃⟩ := hau.pulled now ht y why i₂ e₂ hb
+      refine ⟨{ s with lower := s₁, upper := s₃ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er], _, _,
+        (by simpa [pulled] using j₁), j₃, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
+    · obtain ⟨_, _, e₁', j₁⟩ := hl.pull now ht i₁
+      cases Result.ok_injective (e₁.symm.trans e₁')
       have okx := hand _ _ x j₁ (by simp [pulled])
-      obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x okx i₂
-      rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
-      · cases a₂ with
-        | Done =>
-          obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ (j₂ (by intro c; cases c))
-          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂] at ep
-        | Held =>
-          obtain ⟨s₂', er₂, j₂'⟩ := (hk₂ rfl).drop
-          obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ j₂'
-          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂, er₂] at ep
-        | Refused w =>
-          obtain ⟨s₃, e₃, j₃⟩ := ha.pulled now ht x w i₁ e₁ hb₂
-          obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₃ (j₂ (by intro c; cases c))
-          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂, e₃] at ep
-        | Up y' =>
-          obtain ⟨l',_,et,il,_,o,elearn⟩ := lessons.toLessons.teach_read ht j₁ (j₂ (by intro c; cases c))
-          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂] at ep
-          obtain ⟨rfl, rfl⟩ := ep
-          obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
-          obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
-          refine ⟨{ s with lower := l', upper := s₄ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er'], _, _, il, j₄,
-            ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
-      · obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₁ j₂
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂] at ep
+      obtain ⟨_, _, e₂', hb₂, j₂⟩ := hu.arrive now ht x okx i₂
+      cases Result.ok_injective (e₂.symm.trans e₂')
+      obtain ⟨ls₂, j₂, -⟩ := j₂.resolve_right (fun left => nomatch left.1)
+      obtain ⟨_, _, et', il, _, o, elearn⟩ := lessons.toLessons.teach_read ht j₁ (j₂ (by intro c; cases c))
+      cases Result.ok_injective (et.symm.trans et')
+      obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y why okx i₂ e₂ hb
+      obtain ⟨s₄, er', j₄⟩ := lessons.compat ht elearn er j₃
+      refine ⟨{ s with lower := l', upper := s₄ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er'], _, _, il, j₄,
+        ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea', eh]
 
 /-- A chain pads nothing behind its header when neither of its layers
 does: its least length is its lower layer's, or its upper layer's behind

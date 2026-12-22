@@ -2,14 +2,11 @@ module
 public import LayerJoin.Reach
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_pull
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_prepare
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_pull
 import all FictionetCore.Groups.layer_prepare_lower
 import all FictionetCore.Groups.layer_prepare_through
-import all FictionetCore.Groups.layer_pull_through
-import all FictionetCore.Groups.layer_pulled_up
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -318,60 +315,9 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         by_cases c : w₁.val < w₂.val
         · simp [c] at hwake; subst hwake; omega
         · simp [c] at hwake; subst hwake; omega
-      obtain ⟨p₁, u₁, -, epu₁, -⟩ := m₁.pull now r₁'
-      obtain ⟨p₂, u₂, -, epu₂, -⟩ := m₂.pull now r₂'
-      have hpboth : p₁ = .Nothing ∧ p₂ = .Nothing := by
-        simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, epu₁] at hpull
-        cases p₁ with
-        | Up x =>
-          obtain ⟨a₂, s₂', ea₂, hb₂, h2⟩ := m₂.lawful.arrive now trivial x trivial ⟨_, r₂'⟩
-          simp [layer.pulled_up, ea₂] at hpull
-          cases a₂ with
-          | Done =>
-            cases et : layer.teach rx t u₁ s₂' now <;> simp [et] at hpull
-            rename_i pair
-            cases pair
-            simp at hpull
-          | Up _ =>
-            cases et : layer.teach rx t u₁ s₂' now <;> simp [et] at hpull
-            rename_i pair
-            cases pair
-            simp at hpull
-          | Held =>
-            rcases h2 with ⟨_, _, hk₂⟩ | ⟨c, _⟩
-            · obtain ⟨s₂'', er₂, -⟩ := (hk₂ rfl).drop
-              cases et : layer.teach rx t u₁ s₂'' now <;> simp [er₂, et] at hpull
-              rename_i pair
-              cases pair
-              simp at hpull
-            · cases c
-          | Refused why =>
-            obtain ⟨u₁', er₁, -⟩ := m₁.answers.pulled now trivial x why ⟨_, r₁'⟩ epu₁ hb₂
-            cases et : layer.teach rx t u₁' s₂' now <;> simp [er₁, et] at hpull
-            rename_i pair
-            cases pair
-            simp at hpull
-        | Taken =>
-          cases read : lo.LayerInst.take_failed_v6 u₁ <;> simp [read] at hpull
-          rename_i result
-          obtain ⟨notice, _⟩ := result
-          cases notice with
-          | none =>
-            obtain ⟨_, eu, -⟩ := m₂.lawful.unblocked ⟨_, r₂'⟩
-            simp [eu] at hpull
-          | some token =>
-            cases report : up.LayerInst.failed_v6 t₂ now token <;> simp [report] at hpull
-            rename_i upperWaiting
-            cases unblocked : up.LayerInst.unblocked upperWaiting <;> simp [unblocked] at hpull
-        | Nothing =>
-          simp [epu₂] at hpull
-          cases p₂ with
-          | Up _ => simp at hpull
-          | Taken => simp at hpull
-          | Nothing => exact ⟨rfl, rfl⟩
-      obtain ⟨rfl, rfl⟩ := hpboth
-      exact ⟨es₁, es₂, r₁', r₂', ((hn₁ rfl).2 ⟨u₁, epu₁⟩).2 w₁ ew₁ hwboth.1,
-        ((hn₂ rfl).2 ⟨u₂, epu₂⟩).2 w₂ ew₂ hwboth.2⟩
+      obtain ⟨epu₁, epu₂⟩ := chain_pull_nothing hpull
+      exact ⟨es₁, es₂, r₁', r₂', ((hn₁ rfl).2 ⟨_, epu₁⟩).2 w₁ ew₁ hwboth.1,
+        ((hn₂ rfl).2 ⟨_, epu₂⟩).2 w₂ ew₂ hwboth.2⟩
 
 
 end Whole
