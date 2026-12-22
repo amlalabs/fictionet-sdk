@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicMulticastApplicationWrite4
+import StackProofs.Top.Glue.PollPublicMulticastApplicationState
+import IpLayer.Top.Multicast.WriteIgmpPacket
 import StackProofs.Lemmas.Driven.IpMemory
 import IpLayer.Lemmas.Queue.SlotPush
 
@@ -133,7 +134,7 @@ theorem control_append {ip : StackDriven.IpState R MB} {frames : List StackBound
       ∀ (octets : List UInt8) (written : Slice U8) (n : Usize)
         (hop : fictionet_core.addresses.Address),
         n.val = octets.length → octets.length ≤ ip.host.icmp.size.val →
-        PacketWritten octets place written →
+        IpLayerMulticast.PacketWritten octets place written →
         ∃ ring, icmp.Icmp.push (ipMem R MB) (back (some written)) n hop = ok ring ∧
           Owes (ipMem R MB) ring (frames ++ [⟨addrOf hop, octets, 0⟩]) ∧
           ∀ ip' : StackDriven.IpState R MB, ip'.host.icmp = ring →

@@ -407,7 +407,9 @@ theorem ip_build_spec
     { mtu_ge := hmtu_lo, mtu_le := hmtu_hi, hop_limit_pos := hhop_pos,
       reassembly_timeout_pos := hto_pos, addrs4_ok := hv4_ok,
       addrs6_ok := hv6_ok, groups4_ok := fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
-      groups6_ok := fun g hg => hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg) }
+      groups6_ok := fun g hg => by
+        have := hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg)
+        rwa [← post3.config_mtu.1, hcfg4] at this }
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
     layout hneed_dm_le hneed_dm_mod ⟨sl, refSl, hssl_len⟩

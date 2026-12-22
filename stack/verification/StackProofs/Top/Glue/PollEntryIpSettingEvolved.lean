@@ -33,7 +33,8 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     (take4 : out.host.groups4.val.take out.host.groups4_len.val = g4')
     (take6 : out.host.groups6.val.take out.host.groups6_len.val = g6')
     (ok4 : ∀ g ∈ g4', g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32)
-    (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES)
+    (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+      g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
@@ -88,7 +89,7 @@ theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 :
 theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {mtu : Usize} {old4 new4 : List U32}
     {old6 new6 : List U128} {answer : Bool} (change : call.Tables mtu old4 old6 answer new4 new6) :
     (∀ g ∈ new4, g ∈ old4 ∨ igmpReportableGroup g.bv) ∧
-    (∀ g ∈ new6, g ∈ old6 ∨ mldReportableGroup g.bv) := by
+    (∀ g ∈ new6, g ∈ old6 ∨ (1280 ≤ mtu.val ∧ mldReportableGroup g.bv)) := by
   have joined : ∀ {α : Type} {P : α → Prop} {group : α} {room : Nat} {old new : List α} {yes : Bool},
       GroupJoin (P group) group room old yes new → ∀ g ∈ new, g ∈ old ∨ P g := by
     intro α P group room old new yes change g inside
@@ -109,14 +110,25 @@ theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {mtu :
     exact ⟨joined (P := fun g : U32 => igmpReportableGroup g.bv) change.1, fun g h => .inl (change.2 ▸ h)⟩
   | leave4 => exact ⟨fun g h => .inl (left change.1 g h), fun g h => .inl (change.2 ▸ h)⟩
   | join6 =>
-    exact ⟨fun g h => .inl (change.2 ▸ h), fun g inside =>
-      (joined (P := fun g : U128 => 1280 ≤ mtu.val ∧ mldReportableGroup g.bv) change.1 g inside).imp_right (·.2)⟩
+    exact ⟨fun g h => .inl (change.2 ▸ h),
+      joined (P := fun g : U128 => 1280 ≤ mtu.val ∧ mldReportableGroup g.bv) change.1⟩
   | leave6 => exact ⟨fun g h => .inl (change.2 ▸ h), fun g h => .inl (left change.1 g h)⟩
 
 open IpLayerTop.MulticastCall in
-theorem _root_.IpLayerTop.MulticastCall.octetsFrom_length (call : MulticastCall) (addrs4 : List Cidr4)
-    (addrs6 : List Cidr6) : (call.octetsFrom addrs4 addrs6).length ≤ 68 := by
-  cases call <;> simp only [octetsFrom, igmpPacket_length, mldPacket_length] <;> decide
+/-- The message of a call that changed a table fits the link: an IGMP message always does, and an MLD
+message goes only where IPv6 runs. -/
+theorem _root_.IpLayerTop.MulticastCall.Tables.octets_fit {call : MulticastCall} {mtu : Usize}
+    {old4 new4 : List U32} {old6 new6 : List U128} (change : call.Tables mtu old4 old6 true new4 new6)
+    (floor : 68 ≤ mtu.val) (held : old6 ≠ [] → 1280 ≤ mtu.val) (addrs4 : List Cidr4)
+    (addrs6 : List Cidr6) : (call.octetsFrom addrs4 addrs6).length ≤ mtu.val := by
+  cases call with
+  | join4 | leave4 => simp only [octetsFrom, IpLayerMulticast.igmpPacket_length]; omega
+  | join6 =>
+    have := change.1.reportable.1
+    simp only [octetsFrom, IpLayerMulticast.mldPacket_length]; omega
+  | leave6 =>
+    have := held (List.ne_nil_of_mem (change.1.perm.mem_iff.mpr List.mem_cons_self))
+    simp only [octetsFrom, IpLayerMulticast.mldPacket_length]; omega
 
 theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -125,8 +137,16 @@ theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : List Ci
   have floor := inv.cfgOk.mtu_ge
   have size := inv.icmpSizeMtu
   have bounds := inv.bounds
-  exact ⟨inv.groups4Len, inv.groups6Len, bounds.v4Len, bounds.v6Len, inv.icmpCountHalf,
-    by split at floor <;> omega, inv.owed⟩
+  have mtu : s.host.config.mtu = c.mtu := by rw [inv.cfgEq]
+  exact {
+    groups4 := inv.groups4Len, groups6 := inv.groups6Len
+    addresses4 := bounds.v4Len, addresses6 := bounds.v6Len, countHalf := inv.icmpCountHalf
+    slot := by split at floor <;> omega
+    slot6 := by rw [mtu]; omega
+    held6 := fun some => by
+      obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
+      rw [mtu]; exact (inv.cfgOk.groups6_ok g (inv.groups6Take ▸ inside)).2.2.2
+    owes := inv.owed }
 
 /-- The addresses a state's relation names are the live ones. -/
 theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -156,7 +176,8 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
   obtain ⟨live4, live6⟩ := atSt.inv.live
   obtain ⟨tables, kept, count, size, ready⟩ := stack_group_call_native run atSt.inv.multicastReady
     (live4.trans atSt.addrs4Eq.symm) atSt.inv.groups4Take atSt.inv.groups6Take atSt.inv.ringFrozen
-  rw [show before.ip.host.config.mtu = c₀.mtu by rw [atSt.inv.cfgEq, atSt.cfgBase]] at tables
+  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  rw [show before.ip.host.config.mtu = c₀.mtu by rw [atSt.inv.cfgEq, mtu]] at tables
   have kept : out.ip = { before.ip with host := { before.ip.host with
       groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
       groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
@@ -168,18 +189,20 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
       (fun g inside => (ok4 g inside).elim (atSt.inv.cfgOk.groups4_ok g) fun ok =>
         ⟨ok.1, fun same => ok.2 (by rw [same]; rfl)⟩)
       (fun g inside => (ok6 g inside).elim (atSt.inv.cfgOk.groups6_ok g) fun ok =>
-        ⟨by simpa [MulticastWire.v6IsMulticast] using ok.1, ok.2.2, fun same =>
-          ok.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv)⟩)
+        ⟨by simpa [MulticastWire.v6IsMulticast] using ok.2.1, ok.2.2.2, fun same =>
+          ok.2.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by rw [mtu]; exact ok.1⟩)
       count size ready.owes (fun f inside => by
         have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := atSt.inv.owedWire
         rcases List.mem_append.mp inside with was | added
         · exact old f was
         · split at added
-          · rw [List.mem_singleton.mp added]
-            have short := MulticastCall.octetsFrom_length call st.addrs4 change.addrs6
-            have floor := atSt.inv.cfgOk.mtu_ge
-            exact ⟨by show (call.octetsFrom st.addrs4 change.addrs6).length ≤ c.mtu.val
-                      split at floor <;> omega, rfl⟩
+          · rename_i yes
+            rw [List.mem_singleton.mp added]
+            exact ⟨MulticastCall.Tables.octets_fit ((show answer = true from yes.1) ▸ tables)
+              (by have := atSt.inv.cfgOk.mtu_ge; rw [← mtu]; split at this <;> omega) (fun some => by
+                obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
+                rw [← mtu]; exact (atSt.inv.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
+              |>.trans (by rw [mtu]), rfl⟩
           · cases added)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [atSt.inv.six.held, ← live6]; rfl,

@@ -38,7 +38,7 @@ theorem NativeConfigOk.toConfigOkWithMtu1280
   addrs4_ok := h.addrs4_ok
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok
-  groups6_ok := h.groups6_ok
+  groups6_ok := h.groups6_1280
 
 /-- Updating only `want_wake` preserves `IpNativeEvolvedInv`. -/
 theorem IpNativeEvolvedInv.with_want_wake

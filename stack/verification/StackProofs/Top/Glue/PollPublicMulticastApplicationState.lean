@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfigNative
-import IpLayer.Top.Multicast.WriteMldReportPacket
+import IpLayer.Top.Multicast.MessageOctets
+import Ip.Spec.RouterAlert
 import FictionetStack.Groups.Stack_join_group4
 import FictionetStack.Groups.Stack_leave_group4
 import FictionetStack.Groups.Stack_join_group6
@@ -123,8 +124,8 @@ inductive MulticastReceipt (call : MulticastCall) (s : Stack R MB)
       (appended : ControlAppended s.ip out.ip call.hop (call.octets s.ip)) :
       MulticastReceipt call s owed true out (owed ++ [call.frame s.ip])
 
-/-- What the call reads of IP: the two tables fit, the ring owes `owed`, and a ring slot holds
-the longest of the four messages. -/
+/-- What the call reads of IP: the two tables fit, the ring owes `owed`, and a ring slot holds the
+IGMP messages, and the MLD message where IPv6 runs, as it does where an IPv6 group is held. -/
 structure MulticastReady (ip : StackDriven.IpState R MB) (owed : List StackBoundary.Frame) :
     Prop where
   groups4 : ip.host.groups4_len.val ≤ 8
@@ -132,7 +133,9 @@ structure MulticastReady (ip : StackDriven.IpState R MB) (owed : List StackBound
   addresses4 : ip.host.v4_len.val ≤ 4
   addresses6 : ip.host.v6_len.val ≤ 4
   countHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
-  slot : 68 ≤ ip.host.icmp.size.val
+  slot : 32 ≤ ip.host.icmp.size.val
+  slot6 : 1280 ≤ ip.host.config.mtu.val → 76 ≤ ip.host.icmp.size.val
+  held6 : liveGroups6 ip ≠ [] → 1280 ≤ ip.host.config.mtu.val
   owes : IpLayerQueue.Owes (ipMem R MB) ip.host.icmp owed
 
 /-- The octets are the RFC message of the call, from the source IP holds for it. -/
@@ -140,23 +143,25 @@ inductive MulticastMessage (cfg : Ipv6Config) (ip : StackDriven.IpState R MB) :
     MulticastCall → List UInt8 → Prop where
   | join4 (group : U32) (octets : List UInt8) (d : Ipv4Datagram)
       (encodes : Ipv4Encodes d octets) (source : d.header.src = (multicastSource4 ip).bv)
-      (plain : d.header.options = [])
+      (options : d.header.options = [.routerAlert 0#16]) (alert : Igmp2RouterAlert d)
       (report : Igmp2JoinReport group.bv d.header.dst d.header.ttl.toNat d.header.protocol.toNat
         d.payload) : MulticastMessage cfg ip (.join4 group) octets
   | leave4 (group : U32) (octets : List UInt8) (d : Ipv4Datagram)
       (encodes : Ipv4Encodes d octets) (source : d.header.src = (multicastSource4 ip).bv)
-      (plain : d.header.options = [])
+      (options : d.header.options = [.routerAlert 0#16]) (alert : Igmp2RouterAlert d)
       (leave : Igmp2LeaveMessage group.bv d.header.dst d.header.ttl.toNat
         d.header.protocol.toNat d.payload) : MulticastMessage cfg ip (.leave4 group) octets
-  | join6 (group : U128) (octets : List UInt8) (p : Ipv6Packet)
+  | join6 (group : U128) (octets : List UInt8) (p : Ipv6Packet) (protocol offset : Nat)
       (encodes : Ipv6Encodes cfg p octets) (source : p.header.src = (multicastSource6 ip).bv)
-      (plain : p.exts = [])
+      (extensions : p.exts = [⟨40, .hopByHop [.routerAlert 0#16, .padN []], nhIcmpv6⟩])
+      (alert : MldRouterAlert p) (upper : p.tail = .upper protocol offset)
       (report : Mld2JoinReport p.header.src p.header.dst group.bv p.header.hopLimit.toNat
-        p.header.nextHeader.toNat p.body) : MulticastMessage cfg ip (.join6 group) octets
-  | leave6 (group : U128) (octets : List UInt8) (p : Ipv6Packet)
+        protocol p.body) : MulticastMessage cfg ip (.join6 group) octets
+  | leave6 (group : U128) (octets : List UInt8) (p : Ipv6Packet) (protocol offset : Nat)
       (encodes : Ipv6Encodes cfg p octets) (source : p.header.src = (multicastSource6 ip).bv)
-      (plain : p.exts = [])
+      (extensions : p.exts = [⟨40, .hopByHop [.routerAlert 0#16, .padN []], nhIcmpv6⟩])
+      (alert : MldRouterAlert p) (upper : p.tail = .upper protocol offset)
       (report : Mld2LeaveReport p.header.src p.header.dst group.bv p.header.hopLimit.toNat
-        p.header.nextHeader.toNat p.body) : MulticastMessage cfg ip (.leave6 group) octets
+        protocol p.body) : MulticastMessage cfg ip (.leave6 group) octets
 
 end StackGlue.Poll

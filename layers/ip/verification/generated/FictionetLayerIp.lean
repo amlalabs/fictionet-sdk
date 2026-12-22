@@ -137,8 +137,11 @@ public import FictionetLayerIp.Groups.multicast_has_group6_loop
 public import FictionetLayerIp.Groups.mld_ALL_NODES
 public import FictionetLayerIp.Groups.multicast_leave_group6_loop
 public import FictionetLayerIp.Groups.Host_has_group6
-public import FictionetLayerIp.Groups.multicast_IGMP_PACKET_LEN
+public import FictionetLayerIp.Groups.multicast_IGMP_IPV4_HEADER
 public import FictionetLayerIp.Groups.multicast_is_link_local6
+public import FictionetLayerIp.Groups.multicast_MLD_HOP_BY_HOP
+public import FictionetLayerIp.Groups.multicast_valid_mld_report_source
+public import FictionetLayerIp.Groups.multicast_MLD_REPORT_AT
 public import FictionetLayerIp.Groups.mld_SINGLE_REPORT_LEN
 public import FictionetLayerIp.Groups.mld_put128
 public import FictionetLayerIp.Groups.mld_put16

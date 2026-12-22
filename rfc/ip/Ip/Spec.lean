@@ -5,6 +5,7 @@ import Ip.Spec.Multicast
 import Ip.Spec.Padding
 import Ip.Spec.PortUnreachable
 import Ip.Spec.Reassemble6
+import Ip.Spec.RouterAlert
 import Ip.Spec.Routing
 import Ip.Spec.SourceRoute
 import Ip.Spec.Transport

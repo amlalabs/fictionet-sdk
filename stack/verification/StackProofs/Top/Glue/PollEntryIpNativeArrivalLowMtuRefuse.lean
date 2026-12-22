@@ -92,7 +92,7 @@ theorem NativeConfigOk.liftConfigOk_576
   addrs4_ok := h.addrs4_ok
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok
-  groups6_ok := h.groups6_ok
+  groups6_ok := fun g inside => by have := (h.groups6_ok g inside).2.2.2; omega
 
 theorem hostOf_with_mtu_addressed4 (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (p : List UInt8) (lc : StackBoundary.LinkCast) :

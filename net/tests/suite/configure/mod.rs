@@ -321,7 +321,9 @@ fn read(f: &[u8]) -> Option<Sent> {
                 let o: [u8; 16] = p[i..i + 16].try_into().unwrap();
                 IpAddress::Ipv6(o.into())
             };
-            (a(8), a(24), p[6], p[40..].to_vec())
+            // Behind a Hop-by-Hop Options header of eight octets, if any.
+            let (protocol, at) = if p[6] == 0 { (p[40], 48) } else { (p[6], 40) };
+            (a(8), a(24), protocol, p[at..].to_vec())
         }
         _ => return None,
     };

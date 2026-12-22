@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoIp.Groups.icmp_quads
 public import FictionetProtoIp.Groups.ipv6_HEADER
-public import FictionetProtoIp.Groups.ipv6_ICMPV6
+public import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_next
@@ -12,6 +12,9 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.mld_ALL_NODES
 public import FictionetLayerIp.Groups.multicast_is_link_local6
+public import FictionetLayerIp.Groups.multicast_MLD_HOP_BY_HOP
+public import FictionetLayerIp.Groups.multicast_valid_mld_report_source
+public import FictionetLayerIp.Groups.multicast_MLD_REPORT_AT
 public import FictionetLayerIp.Groups.mld_SINGLE_REPORT_LEN
 public import FictionetLayerIp.Groups.mld_put128
 public import FictionetLayerIp.Groups.mld_put16
@@ -90,10 +93,11 @@ def multicast.write_mld_report_packet
       if i < i1
       then ok (none, out)
       else
+        let i2 ← multicast.MLD_REPORT_AT
         let (s, index_mut_back) ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-            { start := fictionet_proto_ip.ipv6.HEADER, «end» := i1 }
+            { start := i2, «end» := i1 }
         let (b2, s1) ←
           mld.write_v2_report_single src mld.ALL_MLDV2_ROUTERS
             { record_type, multicast_address := group } s
@@ -109,14 +113,23 @@ def multicast.write_mld_report_packet
               {
                 traffic_class := 0#u8,
                 flow_label := 0#u32,
-                next_header := fictionet_proto_ip.ipv6.ICMPV6,
+                next_header := fictionet_proto_ip.ipv6.HOP_BY_HOP,
                 hop_limit := 1#u8,
                 source := src,
                 destination := mld.ALL_MLDV2_ROUTERS
               }
           if b3
-          then let out2 := index_mut_back1 s3
-               ok (some i1, out2)
+          then
+            let out2 := index_mut_back1 s3
+            let (s4, index_mut_back2) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
+                { start := fictionet_proto_ip.ipv6.HEADER, «end» := i2 }
+            let s5 ← lift (Array.to_slice multicast.MLD_HOP_BY_HOP)
+            let s6 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 s5
+            let out3 := index_mut_back2 s6
+            ok (some i1, out3)
           else let out2 := index_mut_back1 s3
                ok (none, out2)
         else let out1 := index_mut_back s1

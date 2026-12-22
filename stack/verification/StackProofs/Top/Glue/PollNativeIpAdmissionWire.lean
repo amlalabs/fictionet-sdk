@@ -17,32 +17,38 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- An encoding with a header of twenty octets is sound, and its octets name what it carries. -/
+/-- An encoding is sound, and its octets name what it carries. -/
 theorem encoded4_reads {datagram : Ipv4Datagram} {bytes : List UInt8}
-    (written : Ipv4Encodes datagram bytes) (plain : datagram.header.ihl.toNat = 5) :
-    WellFormed4 bytes ∧ Clean4 bytes ∧
+    (written : Ipv4Encodes datagram bytes) :
+    WellFormed4 bytes ∧
       wireSource4 bytes = ⟨datagram.header.src⟩ ∧ wireDestination4 bytes = ⟨datagram.header.dst⟩ ∧
       wireTos4 bytes = ⟨datagram.header.tos⟩ ∧ v4Protocol bytes = datagram.header.protocol.toNat := by
   have fields := written.fields
   obtain ⟨long, version, ihl, header, checksum⟩ := FictionetSpec.Ip.Witness.valid_trusted fields.valid
   obtain ⟨_, _, _, _, _, options, _, rfl⟩ := FictionetSpec.Ip.Witness.meaning_parts fields.meaning
+  have total := fields.length_eq
+  refine ⟨⟨long, version, ihl, ?_, Nat.le_of_eq total.symm, checksum⟩, rfl, rfl, rfl, ?_⟩
+  · unfold v4HeaderLen at header; omega
+  · change _ = (BitVec.ofNat 8 (v4Protocol bytes)).toNat
+    rw [BitVec.toNat_ofNat]
+    exact (Nat.mod_eq_of_lt (FictionetSpec.Ip.Witness.byteAt_lt bytes 9)).symm
+
+/-- An encoding with a header of twenty octets has no option to refuse. -/
+theorem encoded4_clean {datagram : Ipv4Datagram} {bytes : List UInt8}
+    (written : Ipv4Encodes datagram bytes) (plain : datagram.header.ihl.toNat = 5) : Clean4 bytes := by
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := FictionetSpec.Ip.Witness.meaning_parts written.fields.meaning
   have five : v4Ihl bytes = 5 := by
     have small : v4Ihl bytes < 2 ^ 4 := by unfold v4Ihl; omega
     rw [← Nat.mod_eq_of_lt small, ← BitVec.toNat_ofNat]
     exact plain
-  have total := fields.length_eq
   have size : (header4 bytes).length ≤ 20 := by
     rw [header4, List.length_take, five]; omega
   have nothing : (header4 bytes).drop 20 = [] := List.drop_eq_nil_of_le size
-  refine ⟨⟨long, version, ihl, ?_, Nat.le_of_eq total.symm, checksum⟩, ⟨?_, ?_⟩, rfl, rfl, rfl, ?_⟩
-  · rw [← total, five]; exact long
+  constructor
   · rw [optionsFault4, nothing]
     simp [optionFault, frameIpv4Options, interpretAll]
   · rw [routeOpen4, nothing]
     simp [frameIpv4Options, interpretAll]
-  · change _ = (BitVec.ofNat 8 (v4Protocol bytes)).toNat
-    rw [BitVec.toNat_ofNat]
-    exact (Nat.mod_eq_of_lt (FictionetSpec.Ip.Witness.byteAt_lt bytes 9)).symm
 
 /-- A slice as long as before, after a window of it was written back. -/
 theorem back_to_length {whole part other : Slice U8} {back : Slice U8 → Slice U8}

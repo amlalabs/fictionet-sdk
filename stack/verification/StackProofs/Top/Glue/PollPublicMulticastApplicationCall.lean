@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicMulticastApplicationEmit
 import StackProofs.Top.Glue.PollPublicMulticastApplicationGroups4
 import StackProofs.Top.Glue.PollPublicMulticastApplicationGroups6
+import StackProofs.Top.Glue.PollPublicMulticastApplicationMembers
 
 /-! Each public group call is a table change and then, when it answers `true`, one queueing call. -/
 
@@ -35,8 +36,7 @@ theorem receipt_refused {s : Stack R MB} {owed : List StackBoundary.Frame}
 cases. -/
 theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
     {owed : List StackBoundary.Frame} {call : MulticastCall}
-    (fits4 : ip.host.groups4_len.val ≤ 8) (fits6 : ip.host.groups6_len.val ≤ 8)
-    (ready : MulticastReady s.ip owed)
+    (ready : MulticastReady ip owed)
     (table : ip = { s.ip with host := { s.ip.host with
       groups4 := ip.host.groups4, groups4_len := ip.host.groups4_len
       groups6 := ip.host.groups6, groups6_len := ip.host.groups6_len } })
@@ -50,8 +50,6 @@ theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
   have icmp : ip.host.icmp = s.ip.host.icmp := by rw [table]
   have frame : call.frame ip = call.frame s.ip := by rw [table]; cases call <;> rfl
   have octets : call.octets ip = call.octets s.ip := by rw [table]; cases call <;> rfl
-  have v4 : ip.host.v4_len = s.ip.host.v4_len := by rw [table]
-  have v6 : ip.host.v6_len = s.ip.host.v6_len := by rw [table]
   cases queued with
   | full isFull emitEq =>
     refine ⟨true, { s with ip := { s.ip with host := ip.host } }, owed, runEq _ _ emitEq,
@@ -61,10 +59,7 @@ theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
       conv_lhs => rw [table]
       rw [icmp]
     · rw [← icmp]; exact isFull
-    · exact ⟨fits4, fits6, by show ip.host.v4_len.val ≤ 4; rw [v4]; exact ready.addresses4,
-        by show ip.host.v6_len.val ≤ 4; rw [v6]; exact ready.addresses6,
-        by rw [icmp]; exact ready.countHalf, by rw [icmp]; exact ready.slot,
-        by rw [icmp]; exact ready.owes⟩
+    · exact { ready with }
   | queued ring emitEq owes appended =>
     have added := appended { s.ip with host := { ip.host with icmp := ring } } rfl
     have slots : nextControlSlot ip = nextControlSlot s.ip := by unfold nextControlSlot; rw [icmp]
@@ -81,10 +76,11 @@ theorem receipt_joined {s : Stack R MB} {ip : StackDriven.IpState R MB}
     · cases call <;> exact groups
     · unfold MulticastKept
       conv_lhs => rw [table]
-    · exact ⟨fits4, fits6, by show ip.host.v4_len.val ≤ 4; rw [v4]; exact ready.addresses4,
-        by show ip.host.v6_len.val ≤ 4; rw [v6]; exact ready.addresses6,
-        by rw [added'.count_eq]; exact ready.countHalf, by rw [added'.size_eq]; exact ready.slot,
-        owes⟩
+    · exact { ready with
+        countHalf := by rw [added'.count_eq, ← icmp]; exact ready.countHalf
+        slot := by rw [added'.size_eq, ← icmp]; exact ready.slot
+        slot6 := by rw [added'.size_eq, ← icmp]; exact ready.slot6
+        owes := owes }
 
 /-- Every group call returns, in one of the three cases. -/
 theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
@@ -107,7 +103,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       have next : MulticastReady { s.ip with host := { s.ip.host with
           groups4_len := len, groups4 := groups } } owed :=
         { ready with groups4 := table.len_le }
-      refine receipt_joined (call := .join4 group) next.groups4 next.groups6 ready
+      refine receipt_joined (call := .join4 group) next
         rfl ⟨change, rfl, rfl⟩
         (emit_join4 next group yes) ?_
       intro sent host emitEq
@@ -132,7 +128,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       have next : MulticastReady { s.ip with host := { s.ip.host with
           groups4_len := len, groups4 := groups } } owed :=
         { ready with groups4 := table.len_le }
-      refine receipt_joined (call := .leave4 group) next.groups4 next.groups6 ready
+      refine receipt_joined (call := .leave4 group) next
         rfl ⟨change, rfl, rfl⟩
         (emit_leave4 next group yes) ?_
       intro sent host emitEq
@@ -156,10 +152,10 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       have yes := change.reportable
       have next : MulticastReady { s.ip with host := { s.ip.host with
           groups6_len := len, groups6 := groups } } owed :=
-        { ready with groups6 := table.len_le }
-      refine receipt_joined (call := .join6 group) next.groups4 next.groups6 ready
+        { ready with groups6 := table.len_le, held6 := fun _ => yes.1 }
+      refine receipt_joined (call := .join6 group) next
         rfl ⟨change, rfl, rfl⟩
-        (emit_mld next group yes.2 true) ?_
+        (emit_mld next yes.1 group yes.2 true) ?_
       intro sent host emitEq
       show Stack.join_group6 s group = _
       unfold Stack.join_group6
@@ -179,12 +175,13 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       rfl
     | true =>
       have yes := change.reportable
+      have runs := ready.held6 (List.ne_nil_of_mem (change.perm.mem_iff.mpr List.mem_cons_self))
       have next : MulticastReady { s.ip with host := { s.ip.host with
           groups6_len := len, groups6 := groups } } owed :=
-        { ready with groups6 := table.len_le }
-      refine receipt_joined (call := .leave6 group) next.groups4 next.groups6 ready
+        { ready with groups6 := table.len_le, held6 := fun _ => runs }
+      refine receipt_joined (call := .leave6 group) next
         rfl ⟨change, rfl, rfl⟩
-        (emit_mld next group yes false) ?_
+        (emit_mld next runs group yes false) ?_
       intro sent host emitEq
       show Stack.leave_group6 s group = _
       unfold Stack.leave_group6

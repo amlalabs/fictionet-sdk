@@ -41,7 +41,8 @@ structure NativeConfigOk
   addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
     e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   groups4_ok : ∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32
-  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES
+  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+    g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val
 
 theorem configOk_toNative {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} (h : ConfigOk c e4 e6 g4 g6) :
@@ -75,6 +76,14 @@ theorem NativeConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok
   groups6_ok := h.groups6_ok
+
+/-- The groups are as good on a link of 1280 octets. -/
+theorem NativeConfigOk.groups6_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6) :
+    ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+      g ≠ mld.ALL_NODES ∧ 1280 ≤ (1280#usize : Usize).val := fun g inside =>
+  have ok := h.groups6_ok g inside
+  ⟨ok.1, ok.2.1, ok.2.2.1, by decide⟩
 
 theorem nativeConfigOk_mtu4_ge_68 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} (h : NativeConfigOk c e4 e6 g4 g6) :

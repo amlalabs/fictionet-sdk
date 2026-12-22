@@ -1,3 +1,4 @@
+import IpLayer.Top.Multicast.GroupTables
 import StackProofs.Top.Glue.PollPublicMulticastApplicationGroupList
 
 /-! `Host.join_group4` and `Host.leave_group4`, with the exact table they return. -/

@@ -197,7 +197,9 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     let hd = ip.prepare(10).expect("IGMPv2 report queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(10, &mut out);
+    assert_eq!(out[20..24], [0x94, 4, 0, 0], "RFC 2113 Router Alert");
     let ip_hdr = ipv4::decode(&out, Direction::Deliver).expect("valid IPv4 + Router Alert");
+    assert_eq!(ip_hdr.header_len, 24);
     assert_eq!(ip_hdr.protocol, 2);
     assert_eq!(ip_hdr.ttl, 1);
     assert_eq!(ip_hdr.destination, group);
@@ -211,6 +213,7 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     let hd = ip.prepare(20).expect("IGMPv2 leave queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(20, &mut out);
+    assert_eq!(out[20..24], [0x94, 4, 0, 0], "RFC 2113 Router Alert");
     let ip_hdr = ipv4::decode(&out, Direction::Deliver).expect("valid IPv4 leave");
     assert_eq!(ip_hdr.destination, 0xe000_0002);
     let igmp_msg = igmp::decode(&out[ip_hdr.header_len..ip_hdr.total_len]).expect("valid IGMPv2");
@@ -281,7 +284,13 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
     ip.emit(10, &mut out);
     let dec = ipv6::decode::<ipv6::Receiver>(&out).expect("valid IPv6 MLDv2 packet");
     assert_eq!(dec.destination, mld::ALL_MLDV2_ROUTERS);
-    let rec = mld::decode_v2_report_single(dec.source, dec.destination, &out[40..])
+    assert_eq!(out[6], 0, "Next Header: Hop-by-Hop Options");
+    assert_eq!(
+        out[40..48],
+        [58, 0, 5, 2, 0, 0, 1, 0],
+        "RFC 2711 Router Alert of MLD"
+    );
+    let rec = mld::decode_v2_report_single(dec.source, dec.destination, &out[48..])
         .expect("valid MLDv2 report");
     assert_eq!(rec.record_type, mld::RecordType::ChangeToExclude);
     assert_eq!(rec.multicast_address, group);

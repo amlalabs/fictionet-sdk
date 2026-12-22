@@ -72,7 +72,7 @@ structure Addr4Ok (e4 : List Cidr4) (e : Cidr4) : Prop where
   prefix ≤ 32);
 * valid IPv6 unicast addresses (prefix ≤ 128, non-multicast, non-unspecified,
   non-loopback);
-* reportable IPv4/IPv6 multicast groups (`g4`, `g6`). -/
+* reportable IPv4/IPv6 multicast groups (`g4`, `g6`), IPv6 ones only with an MTU `≥ 1280`. -/
 structure ConfigOk
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) : Prop where
@@ -88,8 +88,9 @@ structure ConfigOk
     e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   /-- Every IPv4 group is reportable. -/
   groups4_ok : ∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32
-  /-- Every IPv6 group is reportable. -/
-  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES
+  /-- Every IPv6 group is reportable, and IPv6 runs on the link. -/
+  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+    g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val
 
 theorem hostOf_local4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :

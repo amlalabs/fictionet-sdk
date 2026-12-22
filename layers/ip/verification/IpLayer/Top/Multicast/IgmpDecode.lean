@@ -90,18 +90,29 @@ theorem k_ipv6_hdr : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
 
 theorem k_ipv6_icmpv6 : ipv6.ICMPV6 = 58#u8 := by unfold ipv6.ICMPV6; rfl
 
-theorem k_igmp_pkt_len : multicast.IGMP_PACKET_LEN = ok 28#usize := by
+theorem k_igmp_ipv4_header : multicast.IGMP_IPV4_HEADER = 24#usize := by
+  unfold multicast.IGMP_IPV4_HEADER; rfl
+
+theorem k_igmp_pkt_len : multicast.IGMP_PACKET_LEN = ok 32#usize := by
   unfold multicast.IGMP_PACKET_LEN
-  rw [k_ipv4_hdr_min, k_igmp_hdr]
-  have h : (20#usize : Usize) + 8#usize ⦃ x => x = 28#usize ⦄ := by
+  rw [k_igmp_ipv4_header, k_igmp_hdr]
+  have h : (24#usize : Usize) + 8#usize ⦃ x => x = 32#usize ⦄ := by
     step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
   obtain ⟨x, hx, rfl⟩ := ok_of_spec h
   exact hx
 
-theorem k_mld_pkt_len : multicast.MLD_REPORT_PACKET_LEN = ok 68#usize := by
+theorem k_mld_report_at : multicast.MLD_REPORT_AT = ok 48#usize := by
+  unfold multicast.MLD_REPORT_AT
+  rw [k_ipv6_hdr]
+  have h : (40#usize : Usize) + 8#usize ⦃ x => x = 48#usize ⦄ := by
+    step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
+  obtain ⟨x, hx, rfl⟩ := ok_of_spec h
+  exact hx
+
+theorem k_mld_pkt_len : multicast.MLD_REPORT_PACKET_LEN = ok 76#usize := by
   unfold multicast.MLD_REPORT_PACKET_LEN
-  rw [k_ipv6_hdr, k_mld_single_report]
-  have h : (40#usize : Usize) + 28#usize ⦃ x => x = 68#usize ⦄ := by
+  rw [k_mld_report_at, k_mld_single_report, bind_ok]
+  have h : (48#usize : Usize) + 28#usize ⦃ x => x = 76#usize ⦄ := by
     step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
   obtain ⟨x, hx, rfl⟩ := ok_of_spec h
   exact hx

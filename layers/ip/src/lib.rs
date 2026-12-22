@@ -41,8 +41,7 @@ pub use memory::{
 };
 pub use multicast::{
     GROUPS, NO_GROUP4, NO_GROUP6, has_group4, has_group6, is_link_local6, join_group4, join_group6,
-    leave_group4, leave_group6, write_igmp_leave_packet, write_igmp_report_packet,
-    write_mld_report_packet,
+    leave_group4, leave_group6, write_igmp_packet, write_mld_report_packet,
 };
 pub use reasm::{FREE, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes};
 pub use routes::{
@@ -1211,7 +1210,7 @@ impl<M: Memory> Host<M> {
         let Some(place) = self.icmp.slot() else {
             return false;
         };
-        let Some(len) = write_igmp_report_packet(src, group, place) else {
+        let Some(len) = write_igmp_packet(src, igmp::Kind::V2Report, group, place) else {
             return false;
         };
         self.icmp.push(len, Address::v4(group));
@@ -1231,7 +1230,7 @@ impl<M: Memory> Host<M> {
         let Some(place) = self.icmp.slot() else {
             return false;
         };
-        let Some(len) = write_igmp_leave_packet(src, group, place) else {
+        let Some(len) = write_igmp_packet(src, igmp::Kind::Leave, group, place) else {
             return false;
         };
         self.icmp.push(len, Address::v4(igmp::ALL_ROUTERS));

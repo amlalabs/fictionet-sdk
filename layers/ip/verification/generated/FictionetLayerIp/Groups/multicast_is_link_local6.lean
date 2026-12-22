@@ -73,11 +73,4 @@ def Host.mld_report_source
       self.v6
   Host.mld_report_source_loop self.v6_len addresses 0#usize
 
-/-- [fictionet_layer_ip::multicast::valid_mld_report_source]:
-    Source: 'layers/ip/src/multicast.rs'
-    Visibility: public -/
-def multicast.valid_mld_report_source (src : Std.U128) : Result Bool := do
-  let b ← multicast.is_link_local6 src
-  ok ((src = 0#u128) || b)
-
 end fictionet_layer_ip

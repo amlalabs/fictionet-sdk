@@ -86,7 +86,7 @@ theorem NativeConfigOk.asConfigOk (valid : NativeConfigOk c e4 e6 g4 g6) :
   addrs4_ok := valid.addrs4_ok
   addrs6_ok := valid.addrs6_ok
   groups4_ok := valid.groups4_ok
-  groups6_ok := valid.groups6_ok
+  groups6_ok := valid.groups6_1280
 
 open scoped Classical in
 /-- The native address class of a datagram is the RFC one at the wider host. -/

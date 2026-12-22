@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicMulticastApplicationWrite6
+import IpLayer.Top.Multicast.WriteMldPacket
 import StackProofs.Top.Glue.PollPublicMulticastApplicationRing
 import StackProofs.Top.Glue.PollPublicMulticastApplicationSource
 
@@ -28,6 +28,31 @@ inductive ControlQueued (call : MulticastCall) (ip : StackDriven.IpState R MB)
       (appended : ∀ ip' : StackDriven.IpState R MB, ip'.host.icmp = ring →
         ControlAppended ip ip' call.hop (call.octets ip)) : ControlQueued call ip owed run
 
+/-- `write_igmp_packet` into a place that holds the message. -/
+private theorem igmp_written (src : U32) (kind : igmp.Kind) (notQuery : kind ≠ .Query) {group : U32}
+    (reportable : igmpReportableGroup group.bv) {place : Slice U8} (room : 32 ≤ place.length) :
+    ∃ n written, multicast.write_igmp_packet src kind group place = ok (some n, written) ∧
+      n.val = 32 ∧ IpLayerMulticast.PacketWritten (igmpPacket (IpLayerMulticast.igmpKindOf kind) src
+        (IpLayerMulticast.igmpTo kind group) group) place written := by
+  obtain ⟨⟨answer, written⟩, run, post⟩ :=
+    IpLayerMulticast.write_igmp_packet_spec src kind notQuery group place
+  cases answer with
+  | none => exact post.2.elim (absurd reportable) (fun short => by omega)
+  | some n => exact ⟨n, written, run, post.2.2⟩
+
+/-- `write_mld_report_packet` into a place that holds the message. -/
+private theorem mld_written {src : U128} (kind : mld.RecordType) {group : U128}
+    (reportable : mldReportableGroup group.bv) (valid : mldValidReportSource src.bv)
+    {place : Slice U8} (room : 76 ≤ place.length) :
+    ∃ n written, multicast.write_mld_report_packet src group kind place = ok (some n, written) ∧
+      n.val = 76 ∧ IpLayerMulticast.PacketWritten
+        (mldPacket (IpLayerMulticast.mldRecordTypeOf kind) src group) place written := by
+  obtain ⟨⟨answer, written⟩, run, post⟩ :=
+    IpLayerMulticast.write_mld_report_packet_spec src group kind place
+  cases answer with
+  | none => exact post.2.elim (absurd reportable) (·.elim (absurd valid) fun short => by omega)
+  | some n => exact ⟨n, written, run, post.2.2.2⟩
+
 theorem emit_join4 {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
     (ready : MulticastReady ip owed) (group : U32) (reportable : igmpReportableGroup group.bv) :
     ControlQueued (.join4 group) ip owed (Host.emit_igmp_report (ipMem R MB) ip.host group) := by
@@ -41,9 +66,11 @@ theorem emit_join4 {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Fr
     simp only [uncurry_apply_pair, same]
   · have le := ready.owes.len_le
     obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
-    obtain ⟨n, written, wrote, nv, packet, -⟩ :=
-      igmp_report_written (multicastSource4 ip) group place reportable (by have := ready.slot; omega)
-    have len := igmpPacket_length .v2Report (multicastSource4 ip) group group
+    obtain ⟨n, written, wrote, nv, packet⟩ := igmp_written (multicastSource4 ip) .V2Report (by simp)
+      reportable (place := place) (by have := ready.slot; omega)
+    have len := IpLayerMulticast.igmpPacket_length .v2Report (multicastSource4 ip) group group
+    change IpLayerMulticast.PacketWritten (igmpPacket .v2Report (multicastSource4 ip) group group) _ _
+      at packet
     obtain ⟨ring, push, owes, appended⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes group)) (by omega) (by have := ready.slot; omega) packet
     refine .queued ring ?_ owes appended
@@ -63,9 +90,11 @@ theorem emit_leave4 {ip : StackDriven.IpState R MB} {owed : List StackBoundary.F
     simp only [uncurry_apply_pair, same]
   · have le := ready.owes.len_le
     obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
-    obtain ⟨n, written, wrote, nv, packet, -⟩ :=
-      igmp_leave_written (multicastSource4 ip) group place reportable (by have := ready.slot; omega)
-    have len := igmpPacket_length .leave (multicastSource4 ip) igmp.ALL_ROUTERS group
+    obtain ⟨n, written, wrote, nv, packet⟩ := igmp_written (multicastSource4 ip) .Leave (by simp)
+      reportable (place := place) (by have := ready.slot; omega)
+    have len := IpLayerMulticast.igmpPacket_length .leave (multicastSource4 ip) igmp.ALL_ROUTERS group
+    change IpLayerMulticast.PacketWritten
+      (igmpPacket .leave (multicastSource4 ip) igmp.ALL_ROUTERS group) _ _ at packet
     obtain ⟨ring, push, owes, appended⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes igmp.ALL_ROUTERS)) (by omega)
       (by have := ready.slot; omega) packet
@@ -79,11 +108,12 @@ def mldCall (group : U128) : Bool → MulticastCall
   | false => .leave6 group
 
 theorem emit_mld {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
-    (ready : MulticastReady ip owed) (group : U128) (reportable : mldReportableGroup group.bv)
-    (join : Bool) :
+    (ready : MulticastReady ip owed) (runs : 1280 ≤ ip.host.config.mtu.val) (group : U128)
+    (reportable : mldReportableGroup group.bv) (join : Bool) :
     ControlQueued (mldCall group join) ip owed
       (Host.emit_mld_report (ipMem R MB) ip.host group join) := by
   unfold Host.emit_mld_report
+  have slot := ready.slot6 runs
   have kind : (if join then ok mld.RecordType.ChangeToExclude
       else ok mld.RecordType.ChangeToInclude : Result mld.RecordType) =
       ok (if join then .ChangeToExclude else .ChangeToInclude) := by cases join <;> rfl
@@ -96,20 +126,19 @@ theorem emit_mld {ip : StackDriven.IpState R MB} {owed : List StackBoundary.Fram
     simp only [uncurry_apply_pair, same]
   · have le := ready.owes.len_le
     obtain ⟨place, back, run, placeLen, put⟩ := control_append ready.owes ready.countHalf (by omega)
-    obtain ⟨n, written, wrote, nv, packet, -⟩ :=
-      mld_report_written ⟨fun _ => true, fun _ => true, fun _ => 0⟩ (multicastSource6 ip) group
-        (if join then .ChangeToExclude else .ChangeToInclude) place reportable
-        (multicastSource6_valid ip) (by have := ready.slot; omega)
+    obtain ⟨n, written, wrote, nv, packet⟩ := mld_written
+      (if join then .ChangeToExclude else .ChangeToInclude) reportable (multicastSource6_valid ip)
+      (place := place) (by omega)
     have octets : mldPacket (IpLayerMulticast.mldRecordTypeOf
         (if join then .ChangeToExclude else .ChangeToInclude)) (multicastSource6 ip) group =
         (mldCall group join).octets ip := by cases join <;> rfl
     have hop : (mldCall group join).hop = .V6 (core.num.U128.to_be_bytes mld.ALL_MLDV2_ROUTERS) := by
       cases join <;> rfl
-    have len := mldPacket_length (IpLayerMulticast.mldRecordTypeOf
+    have len := IpLayerMulticast.mldPacket_length (IpLayerMulticast.mldRecordTypeOf
       (if join then .ChangeToExclude else .ChangeToInclude)) (multicastSource6 ip) group
     rw [octets] at packet len
     obtain ⟨ring, push, owes, appended⟩ := put _ written n (mldCall group join).hop (by omega)
-      (by have := ready.slot; omega) packet
+      (by omega) packet
     refine .queued ring ?_ owes appended
     rw [hop] at push
     rw [run, bind_ok]

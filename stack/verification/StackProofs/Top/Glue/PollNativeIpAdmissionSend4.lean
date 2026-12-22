@@ -31,7 +31,8 @@ theorem recheck_written4 {view : IpAdmissionView} {clock : U64} {out written : S
       some ⟨natBytes 4 hop.val, wire written.val, 0⟩ ∧
     Datagram4Of outgoing.protocol.val outgoing.source outgoing.destination
       ⟨natBytes 4 hop.val, wire written.val, 0⟩ := by
-  obtain ⟨sound, clean, src, dst, tos, protocol⟩ := encoded4_reads header.encodes header.ihl_eq
+  obtain ⟨sound, src, dst, tos, protocol⟩ := encoded4_reads header.encodes
+  have clean := encoded4_clean header.encodes header.ihl_eq
   have src' : wireSource4 (wire written.val) = outgoing.source :=
     src.trans (UScalar.eq_of_val_eq header.src_eq)
   have dst' : wireDestination4 (wire written.val) = outgoing.destination :=

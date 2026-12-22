@@ -585,10 +585,11 @@ structure HostJoinGroup6Post
   ident4_eq : h'.ident4 = h.ident4
   ident4_wake_eq : h'.ident4_wake = h.ident4_wake
   acquiring4_eq : h'.acquiring4 = h.acquiring4
-  /-- When the group was joined, it is a reportable group and the group list reads back with it
-    appended. -/
+  /-- When the group was joined, it is a reportable group, IPv6 runs on the link, and the group list
+    reads back with it appended. -/
   joined : b = true →
     group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
+    1280 ≤ h.config.mtu.val ∧
     ∀ x, (h'.groups6.val.take h'.groups6_len.val).any (fun g => decide (g = x)) =
       (g6 ++ [group]).any (fun g => decide (g = x))
 
@@ -714,6 +715,7 @@ theorem host_join_group6_spec
   obtain ⟨hff, hsc2, hne_all, hall⟩ := hm_post hb
   have hfrom : (Array.from_slice h.groups6 s1).val = s1.val :=
     Array.from_slice_val h.groups6 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
-  exact ⟨hff, hsc2, hne_all, fun x => by rw [hfrom]; exact hall x⟩
+  have large : 1280 ≤ h.config.mtu.val := by unfold v6.MTU_MIN at small; scalar_tac
+  exact ⟨hff, hsc2, hne_all, large, fun x => by rw [hfrom]; exact hall x⟩
 
 end IpLayerHost

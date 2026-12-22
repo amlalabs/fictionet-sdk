@@ -24,6 +24,8 @@ claim that an implementation has proved it. Membership sets are unbounded predic
 | 2236 2.3, 2.5 | Compute checksum over the entire IP payload with field zero on transmit; verify on receive; ignore octets past byte 8 | `MulticastWire.checksumVerifies`, `Igmp2Valid`, `Igmp2Meaning`, `Igmp2Encodes` |
 | 2236 2.4 | Group Address is 0 in General Query, queried group in Group-Specific Query, and reported/left group in Report/Leave | `Igmp2Message`, `igmpReportableGroup`, `Igmp2JoinReport`, `Igmp2LeaveMessage`, `Igmp2QueryResponse` |
 | 2236 3, 6 | All-systems 224.0.0.1 is always joined, never transitions, and is never reported; join/leave update membership; join sends V2 Report to group; leave sends Leave Group to 224.0.0.2; respond to General and Group-Specific Queries | `igmpReportableGroup`, `Igmp2HostFilter`, `Igmp2JoinTransition`, `Igmp2LeaveTransition`, `Igmp2JoinReport`, `Igmp2LeaveMessage`, `Igmp2QueryResponse` |
+| 2236 2; 2113 2.1 | IGMP messages contain the IP Router Alert option | `Igmp2RouterAlert` |
+| 3810 5; 2711 2.1 | MLDv2 messages have a Hop-by-Hop Options header with the Router Alert option of MLD | `MldRouterAlert` |
 | 3810 5 | MLDv2 uses ICMPv6 (Next Header 58), Hop Limit 1, and link-local source (or `::` for Reports prior to link-local acquisition) | `Mld2JoinReport`, `Mld2LeaveReport`, `Mld2QueryResponse`, `mldValidReportSource` |
 | 3810 5.1, 5.1.2, 5.1.5, 5.1.10, 5.1.12 | Query uses Type 130, ICMPv6 pseudo-header checksum verified over entire message, 28-octet minimum plus N source addresses, additional octets ignored | `Mld2Query`, `Mld2QueryValid`, `Mld2QueryMeaning` |
 | 3810 5.1.3 | Maximum Response Delay derived from Maximum Response Code | `mldMaxResponseDelayMs` |

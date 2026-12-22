@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicMulticastApplicationCall
 import StackProofs.Top.Glue.PollPublicMulticastApplicationMembers
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
+import IpLayer.Top.Multicast.IgmpPacketRead
+import IpLayer.Top.Multicast.MldPacketRead
 
 /-! The public group calls, read at the state they return. -/
 
@@ -41,8 +43,16 @@ theorem IpNativeUnifiedAt.multicastReady {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
   have config : s.host.config.mtu = c.mtu := routed.mtuEq
   have floor := bounds.mtuGe
   rw [config] at floor
-  exact ⟨routed.groups4Len, routed.groups6Len, bounds.v4Len, bounds.v6Len, bounds.icmpCountHalf,
-    floor.trans size, routed.owed⟩
+  exact {
+    groups4 := routed.groups4Len, groups6 := routed.groups6Len
+    addresses4 := bounds.v4Len, addresses6 := bounds.v6Len, countHalf := bounds.icmpCountHalf
+    slot := by omega
+    slot6 := by rw [config]; omega
+    held6 := fun some => by
+      obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
+      rw [config]
+      exact (atSt.inv.toRoutedInv.cfgOk.groups6_ok g (routed.groups6Take ▸ inside)).2.2.2
+    owes := routed.owed }
 
 /-- What a successful group call did at a configured history of IP. -/
 theorem IpNativeUnifiedAt.multicast_call {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st}
@@ -57,37 +67,30 @@ theorem MulticastReceipt.message {s out : Stack R MB} {owed after : List StackBo
     {call : MulticastCall} (receipt : MulticastReceipt call s owed true out after)
     (cfg : Ipv6Config) : MulticastMessage cfg s.ip call (call.octets s.ip) := by
   have groups : call.Groups s.ip out.ip true := by cases receipt <;> assumption
-  have buffer : ∃ out : Slice U8, 68 ≤ out.length :=
-    ⟨(Std.Array.repeat 68#usize 0#u8).to_slice, by simp [Array.to_slice, Slice.length]⟩
-  obtain ⟨buffer, room⟩ := buffer
   cases call with
   | join4 group =>
-    have yes := groups.1.reportable
-    obtain ⟨_, _, _, _, _, d, read⟩ :=
-      igmp_report_written (multicastSource4 s.ip) group buffer yes (by omega)
-    exact .join4 group _ d read.encodes read.source read.plain
-      ⟨yes, read.destination, read.ttl, read.protocol, read.message⟩
+    obtain ⟨d, read⟩ := IpLayerMulticast.igmpPacket_read .V2Report (by simp) (multicastSource4 s.ip)
+      group group
+    exact .join4 group _ d read.encodes read.source read.options read.alert
+      ⟨groups.1.reportable, read.destination, read.ttl, read.protocol, read.message⟩
   | leave4 group =>
-    have yes := groups.1.reportable
-    obtain ⟨_, _, _, _, _, d, read⟩ :=
-      igmp_leave_written (multicastSource4 s.ip) group buffer yes (by omega)
-    exact .leave4 group _ d read.encodes read.source read.plain
-      ⟨yes, read.destination.trans IpLayerMulticast.igmp_all_routers_bv, read.ttl, read.protocol,
-        read.message⟩
+    obtain ⟨d, read⟩ := IpLayerMulticast.igmpPacket_read .Leave (by simp) (multicastSource4 s.ip)
+      igmp.ALL_ROUTERS group
+    exact .leave4 group _ d read.encodes read.source read.options read.alert
+      ⟨groups.1.reportable, read.destination.trans IpLayerMulticast.igmp_all_routers_bv, read.ttl,
+        read.protocol, read.message⟩
   | join6 group =>
-    have yes := groups.1.reportable.2
-    obtain ⟨_, _, _, _, _, p, read⟩ := mld_report_written cfg (multicastSource6 s.ip) group
-      .ChangeToExclude buffer yes (multicastSource6_valid s.ip) room
-    exact .join6 group _ p read.encodes read.source read.plain
-      ⟨yes, by rw [read.source]; exact multicastSource6_valid s.ip, read.destination,
-        read.hopLimit, read.nextHeader, read.message⟩
+    obtain ⟨p, read⟩ := IpLayerMulticast.mldPacket_read cfg .ChangeToExclude (multicastSource6 s.ip)
+      group
+    exact .join6 group _ p _ _ read.encodes read.source read.extensions read.alert read.upper
+      ⟨groups.1.reportable.2, by rw [read.source]; exact multicastSource6_valid s.ip,
+        read.destination, read.hopLimit, rfl, read.message⟩
   | leave6 group =>
-    have yes := groups.1.reportable
-    obtain ⟨_, _, _, _, _, p, read⟩ := mld_report_written cfg (multicastSource6 s.ip) group
-      .ChangeToInclude buffer yes (multicastSource6_valid s.ip) room
-    exact .leave6 group _ p read.encodes read.source read.plain
-      ⟨yes, by rw [read.source]; exact multicastSource6_valid s.ip, read.destination,
-        read.hopLimit, read.nextHeader, read.message⟩
+    obtain ⟨p, read⟩ := IpLayerMulticast.mldPacket_read cfg .ChangeToInclude (multicastSource6 s.ip)
+      group
+    exact .leave6 group _ p _ _ read.encodes read.source read.extensions read.alert read.upper
+      ⟨groups.1.reportable, by rw [read.source]; exact multicastSource6_valid s.ip,
+        read.destination, read.hopLimit, rfl, read.message⟩
 
 /-- A message is made exactly when the call answered `true` and the ring had a place. -/
 theorem MulticastReceipt.owed_after {s out : Stack R MB} {owed after : List StackBoundary.Frame}

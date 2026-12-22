@@ -31,7 +31,7 @@ theorem configOk_withTaken6 (ok_ : NativeConfigOk c e4 e6 g4 g6) {taken : TakenA
   addrs4_ok := ok_.addrs4_ok
   addrs6_ok := addrs6_withTaken6 ok_.addrs6_ok unicast
   groups4_ok := ok_.groups4_ok
-  groups6_ok := ok_.groups6_ok
+  groups6_ok := ok_.groups6_1280
 
 theorem walkFrom_hostOf (x4 y4 : List Cidr4) (x6 y6 : List Cidr6) (c' : Config) :
     walkFrom (hostOf c' x4 x6 g4 g6) = walkFrom (hostOf c y4 y6 g4 g6) :=

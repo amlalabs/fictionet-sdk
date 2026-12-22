@@ -20,17 +20,18 @@ def linkLocalSource6 : List Cidr6 → U128
     if MulticastWire.v6IsLinkLocal held.address.bv.toNat = true then held.address
     else linkLocalSource6 rest
 
-/-- The 28 octets of an IGMPv2 message in IPv4: no options, Identification 0, Don't Fragment,
-Time to Live 1, protocol 2. -/
+/-- The 32 octets of an IGMPv2 message in IPv4: Identification 0, Don't Fragment, Time to Live 1,
+protocol 2, and the Router Alert option. -/
 def igmpPacket (kind : Igmp2Kind) (src dst group : U32) : List UInt8 :=
-  withChecksum ([0x45, 0, 0, 28, 0, 0, 0x40, 0, 1, 2, 0, 0] ++ natBytes 4 src.val ++
-    natBytes 4 dst.val) 10 ++
+  withChecksum ([0x46, 0, 0, 32, 0, 0, 0x40, 0, 1, 2, 0, 0] ++ natBytes 4 src.val ++
+    natBytes 4 dst.val ++ [0x94, 4, 0, 0]) 10 ++
   withChecksum ([UInt8.ofNat kind.wireType, 0, 0, 0] ++ natBytes 4 group.val) 2
 
-/-- The 68 octets of an MLDv2 Report with one record in IPv6: no extension header, Hop Limit 1,
-Next Header 58, to ff02::16. -/
+/-- The 76 octets of an MLDv2 Report with one record in IPv6: Hop Limit 1, to ff02::16, behind a
+Hop-by-Hop Options header with the Router Alert of MLD and two octets of padding. -/
 def mldPacket (kind : Mld2RecordType) (src group : U128) : List UInt8 :=
-  [0x60, 0, 0, 0, 0, 28, 58, 1] ++ natBytes 16 src.val ++ natBytes 16 mldAllMldv2Routers.toNat ++
+  [0x60, 0, 0, 0, 0, 36, 0, 1] ++ natBytes 16 src.val ++ natBytes 16 mldAllMldv2Routers.toNat ++
+  [58, 0, 5, 2, 0, 0, 1, 0] ++
   (withChecksum (pseudoHeader6 src.bv mldAllMldv2Routers 28 58 ++
     [143, 0, 0, 0, 0, 0, 0, 1, UInt8.ofNat kind.wireType, 0, 0, 0] ++ natBytes 16 group.val)
     42).drop 40

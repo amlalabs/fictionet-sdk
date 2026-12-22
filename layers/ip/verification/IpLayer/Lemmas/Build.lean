@@ -505,7 +505,8 @@ structure BuildGroup6Post
   /-- When the loop answers `true`, it was entered with `true`, the rest of the groups are
     reportable, and the group list reads back with them appended. -/
   joined : ok' = true → ok1 = true ∧
-    (∀ g ∈ groups6.val.drop g6i.val, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES) ∧
+    (∀ g ∈ groups6.val.drop g6i.val, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+      g ≠ mld.ALL_NODES ∧ 1280 ≤ ip.host.config.mtu.val) ∧
     ∀ x, (ip'.host.groups6.val.take ip'.host.groups6_len.val).any (fun g => decide (g = x)) =
       (acc6 ++ groups6.val.drop g6i.val).any (fun g => decide (g = x))
 
@@ -560,7 +561,7 @@ theorem build_group6_post
                 ident4_eq := hostPost.ident4_eq, ident4_wake_eq := hostPost.ident4_wake_eq, acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
     | true =>
-      obtain ⟨hff, hsc2, hgne, hmem'⟩ := hostPost.joined rfl
+      obtain ⟨hff, hsc2, hgne, large, hmem'⟩ := hostPost.joined rfl
       have post := ih (acc6 ++ [g]) hostPost.groups6_len_le hmem'
       refine { reasm_eq := post.reasm_eq,
                config_mtu := ⟨post.config_mtu.1.trans hostPost.config_mtu.1,
@@ -588,8 +589,9 @@ theorem build_group6_post
       refine ⟨rfl, fun g' hg' => ?_, fun x => ?_⟩
       · rw [← hcons, List.mem_cons] at hg'
         rcases hg' with rfl | htl
-        · exact ⟨hff, hsc2, hgne⟩
-        · exact hrest_ok g' htl
+        · exact ⟨hff, hsc2, hgne, large⟩
+        · have := hrest_ok g' htl
+          rwa [hostPost.config_mtu.1] at this
       · rw [hfin x, List.append_assoc, List.singleton_append, hcons]
 
 end IpLayerBuild

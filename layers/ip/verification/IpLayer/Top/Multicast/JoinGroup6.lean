@@ -1,7 +1,7 @@
 import IpLayer.Effect.Host.JoinGroup6
 import IpLayer.Top.Form.Groups
 import IpLayer.Top.Multicast.TableList
-import IpLayer.Top.Multicast.WriteIgmpReportPacket
+import IpLayer.Top.Multicast.GroupTables
 
 /-! The public call `Host.join_group6`: what it answers and what it leaves. -/
 

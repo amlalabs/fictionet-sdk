@@ -70,7 +70,8 @@ theorem inv_reconfigured4
       hop_limit_pos := by rw [hCfg]; exact hBase.cfgOk.hop_limit_pos
       reassembly_timeout_pos := by rw [hTimeout]; exact hBase.cfgOk.reassembly_timeout_pos
       addrs4_ok := hV4Ok, addrs6_ok := hBase.cfgOk.addrs6_ok
-      groups4_ok := hBase.cfgOk.groups4_ok, groups6_ok := hBase.cfgOk.groups6_ok }
+      groups4_ok := hBase.cfgOk.groups4_ok
+      groups6_ok := by rw [hMtu]; exact hBase.cfgOk.groups6_ok }
   case base.pmax =>
     exact {
       payload4 := by rw [hMtu]; exact hPay4, payload6 := by rw [hCfg6Eq, hBase.pmax.mtu6_eq]; exact hPay6

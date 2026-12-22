@@ -5,6 +5,7 @@ import Ip.Facts.Machines
 import Ip.Facts.Multicast
 import Ip.Facts.Padding
 import Ip.Facts.Reassemble6
+import Ip.Facts.RouterAlert
 import Ip.Facts.Routing
 import Ip.Facts.SourceRoute
 import Ip.Facts.Transport

@@ -1,35 +1,20 @@
-import StackProofs.Top.Glue.PollPublicMulticastApplicationState
+import Ip.Spec.Multicast
+import IpLayer.Lemmas.SpecFields.WireFacts
 
 /-! The octets of an IGMPv2 or MLDv2 message and of its header, from what their fields read. -/
 
 open Aeneas Aeneas.Std Result
-open FictionetSpec.Ip IpLayerWire
+open FictionetSpec.Ip IpLayerWire IpLayerWireFacts
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerMulticast
 
 theorem octet_lt (m : List UInt8) (k : Nat) : byteAt m k < 256 := by
   unfold byteAt
   cases m[k]? with
   | none => simp
   | some x => simpa using x.toNat_lt
-
-/-- Any `n` octets of a message are the number they read, written back. -/
-theorem slice_natBytes (m : List UInt8) (at' n : Nat) (room : at' + n ≤ m.length) :
-    slice m at' n = natBytes n (beNat m at' n) := by
-  have len : (slice m at' n).length = n := by simp [slice]; omega
-  have read : beNat (slice m at' n) 0 n = beNat m at' n := by
-    unfold beNat
-    apply List.foldl_ext
-    intro acc k hk
-    have hk' := List.mem_range.mp hk
-    have one : byteAt (slice m at' n) k = byteAt m (at' + k) := by
-      unfold byteAt slice
-      rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop]
-    rw [Nat.zero_add, one]
-  rw [← read]
-  exact (beNat_of_wire_length (slice m at' n) n len).symm
 
 /-- `withChecksum` reads only the octets outside the checksum. -/
 theorem eq_withChecksum {m plain : List UInt8} {at' : Nat} (summed : m = withChecksum m at')
@@ -133,13 +118,13 @@ theorem mld_octets {kind : Mld2RecordType} {src dst : BitVec 128} {group : U128}
       rfl)
   rw [← seal_, List.drop_left' plen]
 
-/-- The 40 octets of an IPv6 header with Traffic Class 0, Flow Label 0, 28 octets of payload,
-Next Header 58 and Hop Limit 1. -/
+/-- The 40 octets of an IPv6 header with Traffic Class 0, Flow Label 0, 36 octets of payload,
+Next Header 0 (Hop-by-Hop Options) and Hop Limit 1. -/
 theorem header6_octets {b : List UInt8} {src dst : Nat} (len : 40 ≤ b.length)
     (version : v6Version b = 6) (traffic : v6TrafficClass b = 0) (flow : v6FlowLabel b = 0)
-    (payload : v6PayloadLength b = 28) (next : v6NextHeader b = 58) (hop : v6HopLimit b = 1)
+    (payload : v6PayloadLength b = 36) (next : v6NextHeader b = 0) (hop : v6HopLimit b = 1)
     (srcEq : v6Src b = src) (dstEq : v6Dst b = dst) :
-    b.take 40 = [0x60, 0, 0, 0, 0, 28, 58, 1] ++ natBytes 16 src ++ natBytes 16 dst := by
+    b.take 40 = [0x60, 0, 0, 0, 0, 36, 0, 1] ++ natBytes 16 src ++ natBytes 16 dst := by
   have word : beNat b 0 4 = 0x60000000 := by
     unfold v6Version at version
     unfold v6TrafficClass be16 at traffic
@@ -150,8 +135,8 @@ theorem header6_octets {b : List UInt8} {src dst : Nat} (len : 40 ≤ b.length)
     omega
   have first : slice b 0 4 = [0x60, 0, 0, 0] := by
     rw [slice_natBytes b 0 4 (by omega), word]; rfl
-  have second : slice b 4 2 = [0, 28] := by
-    rw [slice_natBytes b 4 2 (by omega), show beNat b 4 2 = 28 from payload]; rfl
+  have second : slice b 4 2 = [0, 36] := by
+    rw [slice_natBytes b 4 2 (by omega), show beNat b 4 2 = 36 from payload]; rfl
   have all : b = slice b 0 4 ++ (slice b 4 2 ++ (slice b 6 1 ++ (slice b 7 1 ++ (slice b 8 16 ++
       (slice b 24 16 ++ b.drop 40))))) := by
     conv_lhs => rw [← List.drop_zero (l := b), slice_split b 0 4, slice_split b (0 + 4) 2,
@@ -165,4 +150,4 @@ theorem header6_octets {b : List UInt8} {src dst : Nat} (len : 40 ≤ b.length)
   rw [List.take_left' (by simp)]
   rfl
 
-end StackGlue.Poll
+end IpLayerMulticast

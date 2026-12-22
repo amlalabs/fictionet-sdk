@@ -69,7 +69,11 @@ theorem ipv4_built_of_write_ge_68
     addrs4_ok := hok.addrs4_ok
     addrs6_ok := hok.addrs6_ok
     groups4_ok := hok.groups4_ok
-    groups6_ok := hok.groups6_ok }
+    groups6_ok := fun g inside => by
+      have ok := hok.groups6_ok g inside
+      refine ⟨ok.1, ok.2.1, ok.2.2.1, ?_⟩
+      show 1280 ≤ (if c.mtu.val < 576 then 576#usize else c.mtu).val
+      rw [ite_eq_right (by omega)]; exact ok.2.2.2 }
   obtain ⟨out', dg, hwb⟩ := ipv4_built_of_write c576 e4 e6 g4 g6 hok576 rq s d out clockMs
     hsrc_eq hdst_eq h20 hmax httl hsrc_ok hdst_nz hdst_nlb floorHeld identification
   have hbf := hwb.built.fields

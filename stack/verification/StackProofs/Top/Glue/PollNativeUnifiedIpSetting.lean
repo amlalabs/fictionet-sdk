@@ -30,7 +30,8 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List
     (take4 : out.host.groups4.val.take out.host.groups4_len.val = g4')
     (take6 : out.host.groups6.val.take out.host.groups6_len.val = g6')
     (ok4 : ∀ g ∈ g4', g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32)
-    (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES)
+    (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
+      g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
@@ -112,7 +113,8 @@ theorem IpNativeUnifiedAt.group_step
   obtain ⟨live4, live6⟩ := whole.live
   obtain ⟨tables, kept, count, size, ready⟩ := stack_group_call_native run atSt.multicastReady
     (live4.trans atSt.addrs4Eq.symm) whole.groups4Take whole.groups6Take whole.ringFrozen
-  rw [show before.ip.host.config.mtu = c₀.mtu by rw [whole.cfgEq, atSt.cfgBase]] at tables
+  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  rw [show before.ip.host.config.mtu = c₀.mtu by rw [whole.cfgEq, mtu]] at tables
   have kept : out.ip = { before.ip with host := { before.ip.host with
       groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
       groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
@@ -126,16 +128,20 @@ theorem IpNativeUnifiedAt.group_step
       (fun g inside => (ok4 g inside).elim (whole.cfgOk.groups4_ok g) fun ok =>
         ⟨ok.1, fun same => ok.2 (by rw [same]; rfl)⟩)
       (fun g inside => (ok6 g inside).elim (whole.cfgOk.groups6_ok g) fun ok =>
-        ⟨by simpa [MulticastWire.v6IsMulticast] using ok.1, ok.2.2, fun same =>
-          ok.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv)⟩)
+        ⟨by simpa [MulticastWire.v6IsMulticast] using ok.2.1, ok.2.2.2, fun same =>
+          ok.2.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by rw [mtu]; exact ok.1⟩)
       count size ready.owes (fun f inside => by
         have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := whole.owedWire
         rcases List.mem_append.mp inside with was | added
         · exact old f was
         · split at added
-          · rw [List.mem_singleton.mp added]
-            have short := MulticastCall.octetsFrom_length call st.addrs4 change.addrs6
-            exact ⟨short.trans (nativeConfigOk_mtu4_ge_68 whole.cfgOk).1, rfl⟩
+          · rename_i yes
+            rw [List.mem_singleton.mp added]
+            exact ⟨MulticastCall.Tables.octets_fit ((show answer = true from yes.1) ▸ tables)
+              (by rw [← mtu]; exact (nativeConfigOk_mtu4_ge_68 whole.cfgOk).1) (fun some => by
+                obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
+                rw [← mtu]; exact (whole.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
+              |>.trans (by rw [mtu]), rfl⟩
           · cases added)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,

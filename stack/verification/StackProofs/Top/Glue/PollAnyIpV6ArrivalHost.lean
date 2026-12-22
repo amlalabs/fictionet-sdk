@@ -104,7 +104,7 @@ theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
       addrs4_ok := inv.cfgOk.addrs4_ok
       addrs6_ok := inv.cfgOk.addrs6_ok
       groups4_ok := inv.cfgOk.groups4_ok
-      groups6_ok := inv.cfgOk.groups6_ok } p
+      groups6_ok := inv.cfgOk.groups6_1280 } p
   change Addressed6 (hostOf c e4 e6 g4 g6) p ↔ _ at plain
   unfold hostTaking6 at *
   rw [addressed6_taking fun d named => takes6_unicast (by
