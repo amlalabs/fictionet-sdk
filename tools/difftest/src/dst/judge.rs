@@ -1066,6 +1066,13 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         || matches!(*r, "forged-rst-in-window" | "forged-syn")
                             && !side.synchronized()
                             && no_reset_owed(out, side, &s.conns[i])
+                        // So may one whose half-open row a hard ICMP error
+                        // ended (RFC 1122 4.2.3.9), while the peer's connect
+                        // still waits (300005771890).
+                        || *r == "hard-icmp"
+                            && s.conns[i].open == Open::SubjectListens
+                            && !side.synchronized()
+                            && hard_icmp_returned_to_listen(s, out, side, i)
                 }))
         {
             j.findings.push(finding(
@@ -1247,6 +1254,22 @@ fn moving(out: &Outcome, s: &Scenario, i: usize) -> bool {
 /// still open, one that was done, or a listener that never synchronized
 /// after the peer's attempt ended (the peer's connect was reset or ended by
 /// an ICMP error before the listener saw it).
+/// Whether a hard ICMP error about a segment of row `i` reached the stack
+/// under test while the row was in SYN-RECEIVED, and the row's next state, at
+/// or after it, is LISTEN: the error ended the half-open row (RFC 1122
+/// 4.2.3.9).
+fn hard_icmp_returned_to_listen(s: &Scenario, out: &Outcome, side: &SubjectSide, i: usize) -> bool {
+    out.injected.iter().any(|inj| {
+        matches!(inj.net, Net::Icmp(k, Direction::Out, icmp) if k == i && hard_icmp(icmp, s.conns[i].v6))
+            && side.states.windows(2).any(|w| {
+                w[0].1 == TcpState::SynReceived
+                    && w[0].0 <= inj.at
+                    && w[1].1 == TcpState::Listen
+                    && w[1].0 >= inj.at
+            })
+    })
+}
+
 fn stuck_allowed(side: &SubjectSide, peer_ended: bool) -> bool {
     side.state().is_some_and(|st| {
         !matches!(st, TcpState::Closed | TcpState::TimeWait | TcpState::Listen)
@@ -3788,6 +3811,51 @@ mod tests {
     /// A default-profile scenario whose first connection is a passive open
     /// with no spoiler of its own, and an outcome where the stack under
     /// test stays in LISTEN and the peer's connect is over.
+    #[test]
+    fn a_listener_row_a_hard_icmp_error_ends_is_back_in_listen() {
+        // 300005771890 (ours>ours, ours>linux): the listener's row went
+        // LISTEN, SYN-RECEIVED, LISTEN when a hard ICMP error ended the
+        // half-open row (RFC 1122 4.2.3.9); the listener waits for the next
+        // SYN, which is no hang.
+        let (s, mut out) = listener_left_listening();
+        let mut hard = s;
+        hard.conns[0].v6 = false;
+        hard.conns[0].peer.close_rst = false;
+        // The peer's connect had not ended when the run did.
+        out.peer_ended[0] = false;
+        out.subject[0].states = vec![
+            (0, TcpState::Listen),
+            (10, TcpState::SynReceived),
+            (30, TcpState::Listen),
+        ];
+        let hang = |s: &Scenario, out: &Outcome| {
+            judge(s, out)
+                .findings
+                .iter()
+                .any(|f| f.rule == "hang" && f.item == "conn 0")
+        };
+        assert!(hang(&hard, &out), "control: nothing ended the row");
+        out.injected.push(Injected {
+            at: 20,
+            net: Net::Icmp(0, Direction::Out, Icmp::Unreachable(3)),
+            receiver_synchronized: false,
+            replay_flags: None,
+            in_window: false,
+        });
+        assert!(!hang(&hard, &out), "{:?}", judge(&hard, &out).findings);
+        // Control, the shape of 300005770058: the row is back in LISTEN, and
+        // the one hard ICMP error came before its SYN-RECEIVED; still a hang.
+        out.injected[0].at = 5;
+        assert!(
+            hang(&hard, &out),
+            "an ICMP before SYN-RECEIVED ended nothing"
+        );
+        // Nor does one about a segment the peer sent.
+        out.injected[0].at = 20;
+        out.injected[0].net = Net::Icmp(0, Direction::In, Icmp::Unreachable(3));
+        assert!(hang(&hard, &out), "an ICMP to the peer ended nothing here");
+    }
+
     fn listener_left_listening() -> (Scenario, Outcome) {
         for seed in 8_000_001..8_010_000 {
             let s = generate(seed, 300, &crate::dst::plan::DrawSettings::from_env());
