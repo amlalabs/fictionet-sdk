@@ -658,7 +658,7 @@ spec JsonProtoSpec.Base64 JsonProtoSpec.Base64.encode._f 26688457867754744
 spec JsonProtoSpec.Base64 _private.JsonProtoSpec.Base64.0.JsonProtoSpec.Base64.encode.match_1 3626154035302286230
 
 theorem JoseJwkRfc.key_members_rfc
-statement 391408654
+statement 888778921
 spec Jose.Spec.ProtoSpec JoseProtoSpec.DuplicatePolicy 9702396279698988557
 spec Jose.Spec.ProtoSpec JoseProtoSpec.Ed25519Okp 3318638933111345037
 spec Jose.Spec.ProtoSpec JoseProtoSpec.JwkValidation 14483545526608449702
@@ -1157,7 +1157,7 @@ spec JsonProtoSpec.Rfc _private.JsonProtoSpec.Rfc.0.JsonProtoSpec.Rfc.decodeAtom
 spec JsonProtoSpec.Rfc _private.JsonProtoSpec.Rfc.0.JsonProtoSpec.Rfc.decodeAtoms.match_5 7893966194870193298
 
 theorem JosePublicRfc.decode_jwk_rfc
-statement 1560716437
+statement 2994483327
 spec Jose.Spec.ProtoSpec JoseProtoSpec.DuplicatePolicy 9702396279698988557
 spec Jose.Spec.ProtoSpec JoseProtoSpec.Ed25519Okp 3318638933111345037
 spec Jose.Spec.Rfc JoseProtoSpec.JoseObject 7601354570808597961

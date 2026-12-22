@@ -412,7 +412,7 @@ spec DomainNames.Spec.Part DomainNames.WildcardPosition.match_1 2022356161959754
 spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
 
 theorem DomainNameRfc.conforms_rfc
-statement 2987186072
+statement 1411520643
 spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
 spec DomainNames.Spec.Part DomainNames.Choices 2093703970320645292
 spec DomainNames.Spec.Part DomainNames.Conforms 5840516290901413135
@@ -609,7 +609,7 @@ spec DomainNames.Spec.Part DomainNames.ServerName.payload 13478107972504820617
 spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
 
 theorem DomainNameRfc.uncompressed_rfc
-statement 1664509560
+statement 576323546
 spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
 spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
 spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255

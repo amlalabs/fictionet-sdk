@@ -135,7 +135,7 @@ namespace JoseAcceptance
       emptyJson_string emptyJson_copies model_decodes_only (jwk.Jwk.mk key0 none) rfl
     simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
       JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
-  (pin := 12114072795341130806)
+  (pin := 7856485470769883168)
 
 #rfc_acceptance JoseJwkRfc.public_key_members_rfc
   (witness := by
@@ -290,7 +290,7 @@ namespace JoseAcceptance
     obtain ⟨members, object, _⟩ := claim JosePublicExample.values none0 JosePublicExample.limitsJ
       (jwk.Jwk.mk (jwk.PublicJwk.mk (Array.repeat 32#usize 0#u8)) none) rfl
     exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
-  (pin := 8622676637626418294)
+  (pin := 13607480085297817123)
 
 #rfc_acceptance JosePublicRfc.decode_public_jwk_rfc
   (witness := by
