@@ -69,11 +69,13 @@ theorem poll_before_egress_tcp_polled
       · exact sync_sockets_slow_tcp_polled tcpRows run
       · cases Library.ok_inj run; exact .refl _
   cases rest with
-  | regular rx pull =>
-    have medium := medium_of_isIpMediumBool (isIpEq.trans (by rw [← timedMedium, ← cfgMedium]))
+  | regular firstPull rx pull =>
+    obtain ⟨prePulled, preClock⟩ := pull_phase_tcp_polled tcpRows tcpEntries cfgBound firstPull
+    have preMed := pull_phase_keeps_medium tcp udp firstPull
+    have medium := medium_of_isIpMediumBool (isIpEq.trans (by rw [← timedMedium, ← cfgMedium, ← preMed]))
     obtain ⟨received, rxClock⟩ := receive_frames_tcp_polled tcpRows (fun _ => ⟨medium.1, medium.2.1⟩) rx
-    obtain ⟨pulled, pullClock⟩ := pull_phase_tcp_polled tcpRows tcpEntries (by rw [rxClock]; exact cfgBound) pull
-    exact ⟨(sync.trans received).trans pulled, by rw [pullClock, rxClock]; exact cfgBound⟩
+    obtain ⟨pulled, pullClock⟩ := pull_phase_tcp_polled tcpRows tcpEntries (by rw [rxClock, preClock]; exact cfgBound) pull
+    exact ⟨((sync.trans prePulled).trans received).trans pulled, by rw [pullClock, rxClock, preClock]; exact cfgBound⟩
   | bootstrap refresh firstPull prepare acquire rx clear lastPull _ =>
     have refreshed {out : Socks} {active : Bool}
         (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (active, out)) :

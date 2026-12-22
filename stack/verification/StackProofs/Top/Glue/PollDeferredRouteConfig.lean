@@ -82,21 +82,25 @@ private theorem poll_before_egress_route_commit_and_keep
       input.state.ifaceState.changed = false := by
   have hRxPull : ∀ {isIp : Bool} {st0 : State} {now0 : time.Instant},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st0.ifaceState now0 st0.dev st0.sockets
+          driver tcp udp state now0 st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ now0 isIp received udpEmpty)) = ok input →
       SameInstalledRoutes st0.ifaceState.stack.ip.host input.state.ifaceState.stack.ip.host ∧
         input.state.ifaceState.cx = st0.ifaceState.cx ∧
         input.state.ifaceState.changed = st0.ifaceState.changed := by
     intro isIp st0 now0 hrun
+    obtain ⟨⟨_, s0, _⟩, hpull0, hrun⟩ := Library.bind_ok_inv hrun
+    simp only [Std.uncurry_apply_pair] at hrun
     obtain ⟨⟨_, s1, _, _⟩, hrx, hrun⟩ := Library.bind_ok_inv hrun
     simp only [Std.uncurry_apply_pair] at hrun
     obtain ⟨⟨_, s2, _⟩, hpull, hrun⟩ := Library.bind_ok_inv hrun
     cases Library.ok_inj hrun
+    obtain ⟨hR0, hCx0, hC0⟩ := pull_phase_keeps_installed_routes tcp udp hpull0
     obtain ⟨hR1, hCx1, hC1⟩ := receive_frames_keeps_installed_routes isIp false driver tcp udp hrx
     obtain ⟨hR2, hCx2, hC2⟩ := pull_phase_keeps_installed_routes tcp udp hpull
-    exact ⟨hR1.trans hR2, hCx2.trans hCx1, hC2.trans hC1⟩
+    exact ⟨(hR0.trans hR1).trans hR2, hCx2.trans (hCx1.trans hCx0), hC2.trans (hC1.trans hC0)⟩
   unfold pollBeforeEgress at hPre
   obtain ⟨isIp, -, hPre⟩ := Library.bind_ok_inv hPre
   obtain ⟨⟨eff, timed⟩, hAdv, hPre⟩ := Library.bind_ok_inv hPre

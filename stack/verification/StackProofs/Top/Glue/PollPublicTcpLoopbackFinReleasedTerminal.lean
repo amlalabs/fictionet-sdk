@@ -125,7 +125,15 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     leavingState := rfl
     leavingTag := rfl
     oldTagNonzero, generationFits, oldSlot, oldTag, clientNamed, clientSlot, clientTag, spareKept }
-  exact ⟨start, bare_ip_loopback_tcp_fifth_close_poll_and_reuse arrive pull due input prepare
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter fourth.socketsAfter =
+      ok (true, fourth.ifcAfter, fourth.socketsAfter) := by
+    have hEq : { fourth.socketsAfter with udp_quiet := true } = fourth.socketsAfter :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) fourth.socketsAfter fourth.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter fourth.socketsAfter fourth.quiet
+      fourth.reports udpErr udpCount
+    rwa [hEq] at h
+  exact ⟨start, bare_ip_loopback_tcp_fifth_close_poll_and_reuse prePull arrive pull due input prepare
     fourth.quiet now changed config start⟩
 
 #print axioms bare_ip_loopback_tcp_released_final_pull_poll_and_reuse

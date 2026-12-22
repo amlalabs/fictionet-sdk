@@ -263,6 +263,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have pull := bare_ip_loopback_pull_phase_quiet ifc queued quiet reports udpErr udpCount
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
@@ -273,8 +274,8 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    queued queued pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced
-    (bare_ip_loopback_receive_empty ifc queued) pull egress
+    queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced
+    pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     clientLookup := lookup
     queued := queued

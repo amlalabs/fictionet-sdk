@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
+import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
@@ -93,11 +94,12 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
   unfold iface.InterfaceOf.poll
   rw [isIpStaged, isIpConfigured]
   simp only [Std.bind_ok, ↓reduceIte]
-  unfold iface.InterfaceOf.poll_medium
-  rw [advanceStaged, advanceConfigured]
-  simp only [Std.bind_ok, Std.uncurry_apply_pair, unchanged, Bool.false_eq_true, ↓reduceIte]
-  change (do let self2 ← iface.InterfaceOf.routes_due staged; _) = _
-  exact thenOk committed rfl
+  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
+        staged staged configured stamp stamp dev sockets advanceStaged
+        (by simp [staged, committed]),
+      poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
+        configured configured configured stamp stamp dev sockets advanceConfigured
+        (by simp [unchanged])]
 
 #print axioms routed_loopback_set_addressing_poll
 

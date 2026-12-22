@@ -172,27 +172,33 @@ def iface.InterfaceOf.poll_medium
       let socket_set1 ←
         iface.InterfaceOf.sync_sockets_slow socketsTcpMemoryInst
           socketsUdpMemoryInst self2 socket_set
-      let (received, self3, device1, socket_set2) ←
-        iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
-          socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
-          socket_set1
-      let (udp_tx_empty, self4, socket_set3) ←
+      let (_, self3, socket_set2) ←
         iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-          self3 socket_set2
+          self2 socket_set1
+      let (received, self4, device1, socket_set3) ←
+        iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
+          socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
+          socket_set2
+      let (udp_tx_empty, self5, socket_set4) ←
+        iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
+          self4 socket_set3
       iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self4 eff_ts device1
-        socket_set3 received udp_tx_empty
+        socketsTcpMemoryInst socketsUdpMemoryInst self5 eff_ts device1
+        socket_set4 received udp_tx_empty
   else
-    let (received, self3, device1, socket_set1) ←
-      iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
-        socketsTcpMemoryInst socketsUdpMemoryInst self2 eff_ts device
-        socket_set
-    let (udp_tx_empty, self4, socket_set2) ←
+    let (_, self3, socket_set1) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
-        self3 socket_set1
+        self2 socket_set
+    let (received, self4, device1, socket_set2) ←
+      iface.ingress.InterfaceOf.receive_frames IS_IP false deviceDeviceInst
+        socketsTcpMemoryInst socketsUdpMemoryInst self3 eff_ts device
+        socket_set1
+    let (udp_tx_empty, self5, socket_set3) ←
+      iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
+        self4 socket_set2
     iface.InterfaceOf.finish_frame_cycle IS_IP deviceDeviceInst
-      socketsTcpMemoryInst socketsUdpMemoryInst self4 eff_ts device1
-      socket_set2 received udp_tx_empty
+      socketsTcpMemoryInst socketsUdpMemoryInst self5 eff_ts device1
+      socket_set3 received udp_tx_empty
 
 /-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::poll]:
     Source: 'stack/src/iface.rs'

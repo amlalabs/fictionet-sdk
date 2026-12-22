@@ -35,14 +35,18 @@ the loop starts from. While a socket acquires its address, IP is told so for the
 between two pulls. -/
 inductive ReceiveSteps (cfg : p.Iface) (eff : time.Instant) (dev : p.D) (first : p.Sockets) :
     Bool → PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr → Steps → Prop
-  | regular {isIp received quiet : Bool} {rx : p.State} {final : p.Iface} {last : p.Sockets} {frames pull : Steps}
+  | regular {isIp beforeQuiet received quiet : Bool} {ready final : p.Iface} {pulled0 last : p.Sockets}
+      {rx : p.State} {before frames pull : Steps}
       (medium : Stack.is_ip_medium cfg.stack = ok isIp)
-      (ran : iface.ingress.InterfaceOf.receive_frames isIp false p.driver p.tcp p.udp cfg eff dev first =
+      (firstPull : iface.InterfaceOf.pull_phase p.tcp p.udp cfg first = ok (beforeQuiet, ready, pulled0))
+      (first_ : PullSteps p cfg.stack first before)
+      (ran : iface.ingress.InterfaceOf.receive_frames isIp false p.driver p.tcp p.udp ready eff dev pulled0 =
         ok (received, rx.toTuple))
-      (taken : FrameSteps p isIp false eff ⟨cfg, dev, first⟩ frames)
+      (taken : FrameSteps p isIp false eff ⟨ready, dev, pulled0⟩ frames)
       (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp rx.ifaceState rx.sockets = ok (quiet, final, last))
       (pull_ : PullSteps p rx.ifaceState.stack rx.sockets pull) :
-      ReceiveSteps cfg eff dev first false ⟨⟨final, rx.dev, last⟩, eff, isIp, received, quiet⟩ (frames ++ pull)
+      ReceiveSteps cfg eff dev first false ⟨⟨final, rx.dev, last⟩, eff, isIp, received, quiet⟩
+        (before ++ frames ++ pull)
   | acquiring {active quiet received after_ isIp : Bool} {pulled waiting last : p.Sockets} {ready final : p.Iface}
       {open_ closed : Stack p.R p.MB} {rx : p.State} {before frames after : Steps}
       (firstPull : iface.InterfaceOf.pull_phase p.tcp p.udp cfg first = ok (quiet, ready, pulled))

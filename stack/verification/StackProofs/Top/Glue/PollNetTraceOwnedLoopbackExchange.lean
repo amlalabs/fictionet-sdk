@@ -290,7 +290,13 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       (by rw [senderRow]; exact atA) atB distinctPorts nonzeroB (by rw [senderRow, frameA]) (by rw [frameB])
       (by rw [senderRow, frameA]; exact remoteA) space fits ipPacket startBound endBound (by omega) endpoints
       specificDst unicastSrc (payload ▸ udpWire)
-  have arrived := bare_ip_loopback_deliver_udp next.stack final frame packet d received framing ihl
+  have nextLower : BareIpLoopbackLowerIdle next.stack := by rw [nextFrame]; exact { lower with }
+  have prePull2 := bare_ip_loopback_pull_after_receive next final sender rowB
+    (by rw [finalUdp]; exact sentRows) drained emptySendB
+    (by rw [finalUdp, sentUdp]; exact noError)
+    (by rw [finalTcp]; exact reports.trans idle.tcpReports)
+    (by rw [nextFrame]; exact noNotices) nextLower.linkLater (by rw [nextFrame]; exact sixCurrent)
+  have arrived := bare_ip_loopback_deliver_udp next.stack { final with udp_quiet := true } frame packet d received framing ihl
     (by
       rw [nextFrame]
       change frame.len ≤ s.stack.link.receive_limit
@@ -298,11 +304,10 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       exact frame_fits_usize frame)
     (by rw [nextFrame]; exact sync_link_due_after_ip s.stack _ .First dueCurrent)
     (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
-  have nextPoll := bare_ip_loopback_poll_after_send next final _ next.stack stamp frame
-    (by rw [nextFrame]; exact now) (by rw [nextFrame]; exact unchanged) (by rw [nextFrame]; exact medium) finalGen arrived
-  have nextLower : BareIpLoopbackLowerIdle next.stack := by rw [nextFrame]; exact { lower with }
+  have nextPoll := bare_ip_loopback_poll_after_send next final { final with udp_quiet := true } _ next.stack stamp frame true
+    (by rw [nextFrame]; exact now) (by rw [nextFrame]; exact unchanged) (by rw [nextFrame]; exact medium) finalGen prePull2 arrived
   have pulled := bare_ip_loopback_pull_after_receive next
-    { final with udp := { final.udp with udp := received } } sender receiver deliveredRows drained
+    { final with udp := { final.udp with udp := received }, udp_quiet := true } sender receiver deliveredRows drained
     (by rw [receiverRow]; exact emptySendB)
     (by change received.send_error = none; rw [udpAfter, finalUdp, sentUdp]; exact noError)
     (by change final.tcp.host.reports_owed = false; rw [finalTcp]; exact reports.trans idle.tcpReports)

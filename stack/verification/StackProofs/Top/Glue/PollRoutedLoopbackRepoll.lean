@@ -107,9 +107,6 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
       facade.aux_gen_set reconfigured.stack.config_gen false = ok out.config_gen ∧
       out.udp.entries = ss.udp.entries ∧ out.udp.udp.rows = ss.udp.udp.rows ∧ out.tcp.host = ss.tcp.host ∧
       RoutedSyncedSockets out ∧ out.udp.count = ss.udp.count := by
-  have isIp : Stack.is_ip_medium s.stack = ok true := by
-    unfold Stack.is_ip_medium
-    rw [medium]
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, time.Instant.total_micros]
@@ -141,6 +138,8 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     config_gen := gen }
   have pulled := bare_ip_loopback_pull_after_receive reconfigured synced x x rowsVal empty empty
     settled.udpError settled.reports ready.noNotices ready.linkLater ready.sixCurrent
+  have pulled2 := bare_ip_loopback_pull_after_receive reconfigured { synced with udp_quiet := true } x x rowsVal empty empty
+    settled.udpError settled.reports ready.noNotices ready.linkLater ready.sixCurrent
   have syncedIdle : OwnedTcpIdle synced.tcp.host :=
     ⟨settled.idle.row, settled.idle.count, settled.idle.owed, settled.idle.deferred, settled.idle.prepared⟩
   have finish := routed_finish reconfigured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle
@@ -161,21 +160,16 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     rw [sameMtu]
   refine ⟨out, ?_, ?_, genCall, rfl, vec_ext _ _ (rowsVal.trans rowsNow.symm), hostSame,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-  · unfold iface.InterfaceOf.poll
-    apply thenOk isIp
-    change iface.InterfaceOf.poll_medium true bareIpLoopbackDevice vecTcpSocketsMemory
-      udpSockMem s stamp ⟨[], none⟩ ss = _
-    unfold iface.InterfaceOf.poll_medium
-    apply thenOk effective
-    simp only [Std.uncurry_apply_pair, changed, ↓reduceIte]
-    apply thenOk due
-    apply thenOk (a := reconfigured.stack.config_gen) rfl
+  · rw [poll_dispatch, medium]
+    rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      s s reconfigured stamp stamp ⟨[], none⟩ ss effective (by simp [changed, due])]
     simp only [unequal, ↓reduceIte]
     apply thenOk notAcquiring
     simp only [Bool.false_eq_true, ↓reduceIte]
     apply thenOk syncRun
-    apply thenOk (empty_receive reconfigured synced stamp)
-    simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair]
+    apply thenOk pulled
+    apply thenOk (empty_receive reconfigured { synced with udp_quiet := true } stamp)
+    simp only [pulled2, Std.bind_ok, Std.uncurry_apply_pair]
     rw [finish, quiet]; rfl
   · exact {
       tcpDeferred := settled.tcpDeferred

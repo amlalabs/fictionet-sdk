@@ -204,11 +204,15 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   have count : apps.consumed.tcp.count ≠ 0#usize := by
     rw [apps.consumedState]
     exact fun h => tcpCount (prev.readback.tcpCount ▸ h)
-  have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter apps.consumed prev.frame prev.datagram
+  have prePull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter apps.consumed prev.quiet
+    (by rw [apps.consumedState]; exact prev.reports)
+    (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
+    (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
+  have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { apps.consumed with udp_quiet := true } prev.frame prev.datagram
     (.Row 1#usize) hostRx prev.quiet count (by rw [prev.frameLength]; decide) (by rw [prev.frameLength]; decide)
     prev.ipv4 prev.ihl (by rw [prev.total, prev.frameLength]) prev.tos prev.mf prev.offset prev.protocol
     prev.source prev.destination take
-  have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter received prev.quiet reports
+  have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter { received with udp_quiet := true } prev.quiet reports
     (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
     (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
   have noRoom : beforeFinish.tcp.room_given = false := by show apps.consumed.tcp.room_given = false; rw [apps.consumedState]
@@ -225,8 +229,9 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     rw [apps.consumedState]
     exact prev.readback.socketConfig.trans (synced.trans prev.readback.stackConfig.symm)
   have poll := bare_ip_loopback_poll_synced prev.ifcAfter prev.ifcAfter prev.ifcAfter ifcAfter
-    ⟨[prev.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ apps.consumed received pulled socketsAfter true true
-    .SocketStateChanged prev.quiet (prev.readback.now.trans now) (prev.readback.changed.trans unchanged) config receive pull egress
+    ⟨[prev.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ apps.consumed { apps.consumed with udp_quiet := true }
+    { received with udp_quiet := true } pulled socketsAfter true true
+    .SocketStateChanged prev.quiet (prev.readback.now.trans now) (prev.readback.changed.trans unchanged) config prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter
     socketsAfter := socketsAfter

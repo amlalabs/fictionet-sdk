@@ -94,8 +94,9 @@ private theorem FirstSyncToEgress.keeps_lower_ready
     (run : FirstSyncToEgress driver tcp udp cfg tick dev synced input)
     (ready : LowerStackReady cfg.stack) : LowerStackReady input.state.ifaceState.stack := by
   cases run with
-  | regular rx pull =>
-    have next := (receive_frames_keeps_ready _ _ driver tcp udp rx ready).1
+  | regular firstPull rx pull =>
+    have beforeRx := (pull_phase_keeps_ready tcp udp firstPull ready).1
+    have next := (receive_frames_keeps_ready _ _ driver tcp udp rx beforeRx).1
     exact (pull_phase_keeps_ready tcp udp pull next).1
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     have beforeRx := (pull_phase_keeps_ready tcp udp firstPull ready).1

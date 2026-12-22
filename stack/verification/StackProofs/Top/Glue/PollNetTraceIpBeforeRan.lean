@@ -37,20 +37,27 @@ theorem routes_keep_medium {timed cfg : p.Iface}
 private theorem plain_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets} {isIp : Bool} {input : Input}
     (medium : isIp = isIpMediumBool cfg.stack.link.medium)
     (run : (do
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.tcp p.udp cfg set
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false p.driver p.tcp p.udp
-        cfg eff dev set
+        state eff dev sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase p.tcp p.udp state sockets
       ok (⟨⟨state, dev, sockets⟩, eff, isIp, received, udpEmpty⟩ : Input)) = ok input) :
     ∃ steps, ReceiveSteps p cfg eff dev set false input steps ∧
       IpCallsRan (ipCallsOf steps) cfg.stack.ip input.state.ifaceState.stack.ip := by
+  obtain ⟨⟨_, ready, pulled0⟩, firstPull, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
   obtain ⟨⟨received, i, d, rx⟩, frames, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨⟨quiet, final, last⟩, pulled, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  obtain ⟨_, taken, ran⟩ := receive_frames_steps (start := ⟨cfg, dev, set⟩) (after := ⟨i, d, rx⟩) (fun _ => medium) frames
+  obtain ⟨_, first_, ran0⟩ := pull_phase_steps firstPull
+  have medium0 : isIp = isIpMediumBool ready.stack.link.medium := by
+    rw [pull_phase_keeps_medium p.tcp p.udp firstPull]; exact medium
+  obtain ⟨_, taken, ran⟩ := receive_frames_steps (start := ⟨ready, dev, pulled0⟩) (after := ⟨i, d, rx⟩) (fun _ => medium0) frames
   obtain ⟨_, pull_, after⟩ := pull_phase_steps pulled
-  exact ⟨_, .regular (rx := ⟨i, d, rx⟩) (by rw [medium]; exact (stack_is_ip_medium_spec cfg.stack).1) frames taken pulled
-    pull_, ran.steps after⟩
+  refine ⟨_, .regular (rx := ⟨i, d, rx⟩) (by rw [medium]; exact (stack_is_ip_medium_spec cfg.stack).1)
+    firstPull first_ frames taken pulled pull_, ?_⟩
+  simpa only [List.append_assoc] using (ran0.steps ran).steps after
 
 /-- The branch of a socket that acquires its address. -/
 private theorem acquiring_branch_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {input : Input}

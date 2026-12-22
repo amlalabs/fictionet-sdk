@@ -287,6 +287,40 @@ theorem acquisition_poll_order
     Std.bind_ok, uncurry_apply_pair]
   cases isIp <;> rfl
 
+/-- Full specification equation of `InterfaceOf.poll_medium`: advance time,
+apply pending routes, synchronize or run acquisition on a generation mismatch,
+pull before frames, receive frames, pull after frames, and finish the cycle. -/
+theorem poll_medium_eq
+    (IS_IP : Bool) (dev : device.Device D)
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (d : D)
+    (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
+    iface.InterfaceOf.poll_medium IS_IP dev tcp udp self timestamp d ss = (do
+      let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
+      let self2 ← if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1
+      if ss.config_gen != self2.stack.config_gen
+      then do
+        let b ← facade.has_aux_flag ss.config_gen
+        if b
+        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d ss
+        else do
+          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 ss
+          let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
+          let (received, self4, d1, ss3) ←
+            iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
+          let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
+          iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
+      else do
+        let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2 ss
+        let (received, self4, d1, ss2) ←
+          iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
+        let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
+        iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
+  unfold iface.InterfaceOf.poll_medium Stack.impl.config_gen
+    sockets.upper.SocketSet.has_ipv4_bootstrap
+  simp only [Std.bind_ok]
+
 /-- Exact 3-way dispatch of `InterfaceOf.poll_medium` after `advance_time`
 and optional `routes_due`. -/
 theorem poll_medium_dispatch
@@ -306,17 +340,18 @@ theorem poll_medium_dispatch
          then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d ss
          else do
            let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2 ss
-           let (received, self3, d1, ss2) ←
-             iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self2 eff d ss1
-           let (udp_tx_empty, self4, ss3) ← iface.InterfaceOf.pull_phase tcp udp self3 ss2
-           iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self4 eff d1 ss3 received udp_tx_empty
+           let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
+           let (received, self4, d1, ss3) ←
+             iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
+           let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
+           iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
        else do
-         let (received, self3, d1, ss1) ←
-           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self2 eff d ss
-         let (udp_tx_empty, self4, ss2) ← iface.InterfaceOf.pull_phase tcp udp self3 ss1
-         iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self4 eff d1 ss2 received udp_tx_empty) := by
-  unfold iface.InterfaceOf.poll_medium Stack.impl.config_gen
-    sockets.upper.SocketSet.has_ipv4_bootstrap
+         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2 ss
+         let (received, self4, d1, ss2) ←
+           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
+         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
+         iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
+  rw [poll_medium_eq]
   simp only [hadv, hroutes, Std.bind_ok, uncurry_apply_pair]
 
 /-- Top-level `InterfaceOf.poll` dispatches directly to `poll_medium` on the
@@ -345,6 +380,7 @@ end AcquisitionAndDispatch
 #print axioms routes_due_related
 #print axioms set_acquiring4_related
 #print axioms acquisition_poll_order
+#print axioms poll_medium_eq
 #print axioms poll_medium_dispatch
 #print axioms poll_dispatch
 

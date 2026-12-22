@@ -43,7 +43,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
         seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row slot, hostRx))
     (rows : hostRx.rows = loopbackTcpRowsOf server client extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
-    (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
+    (reports : hostRx.reports_owed = false) (reportsBefore : ss.tcp.host.reports_owed = false) (clock : hostRx.clock = 0#u64)
     (turn : hostRx.turn = loopbackEchoAfterAckTurn clientAck extra) (prepared : hostRx.prepared = .Nothing)
     (now : ack.ifcAfter.now = loopbackZeroInstant) (unchanged : ack.ifcAfter.changed = false)
     (synced : ss.config_gen = ack.ifcAfter.stack.config_gen)
@@ -78,19 +78,22 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter ss ack.frame ack.datagram
+  have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter ss ack.quiet reportsBefore
+    udpErr udpCount
+  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { ss with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
     ack.source ack.destination take
-  have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter received ack.quiet reports
+  have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter { received with udp_quiet := true } ack.quiet reports
     udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
-    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss received pulled socketsAfter true true
+    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { ss with udp_quiet := true }
+    { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged ack.quiet now unchanged
-    synced receive pull egress
+    synced prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, ack.quiet,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
     rfl, rows⟩⟩
@@ -122,7 +125,8 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     Nonempty (LoopbackTcpEchoFifthPoll fourth.ifcAfter app.read fourth.frame hostRx
       serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra) :=
   bare_ip_loopback_tcp_echo_quiet_poll fourth app.read 0#usize hostRx serverAcked
-    (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) take rows owed deferred reports clock turn prepared
+    (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) take rows owed deferred reports
+    (by rw [app.host]; exact fourth.reports) clock turn prepared
     (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged)
     (by rw [app.otherSockets]
         exact fourth.readback.socketConfig.trans (synced.trans fourth.readback.stackConfig.symm))

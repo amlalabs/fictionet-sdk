@@ -111,20 +111,38 @@ theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} 
   rw [ipCallsOf_one]
   exact pulled.still
 
-/-- The frames and the pull after them. -/
-private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets} {isIp received quiet : Bool}
-    {rx : p.State} {final : p.Iface} {last : p.Sockets}
+/-- The pull before frames, the frames, and the pull after them. -/
+private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets}
+    {isIp beforeQuiet received quiet : Bool}
+    {ready final : p.Iface} {pulled0 last : p.Sockets} {rx : p.State}
     (medium : isIp = isIpMediumBool cfg.stack.link.medium)
-    (frames : iface.ingress.InterfaceOf.receive_frames isIp false p.driver p.tcp p.udp cfg eff dev set = ok (received, rx.toTuple))
+    (firstPull : iface.InterfaceOf.pull_phase p.tcp p.udp cfg set = ok (beforeQuiet, ready, pulled0))
+    (frames : iface.ingress.InterfaceOf.receive_frames isIp false p.driver p.tcp p.udp ready eff dev pulled0 = ok (received, rx.toTuple))
     (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp rx.ifaceState rx.sockets = ok (quiet, final, last))
     {m : PublicModel p} (at_ : PublicPollAt p ⟨cfg, dev, set⟩ m) (synced : PublicSynced p ⟨cfg, dev, set⟩ m) :
     PublicPollMade p ⟨cfg, dev, set⟩ ⟨final, rx.dev, last⟩ m (PublicDeviceTook p eff ⟨cfg, dev, set⟩ ⟨final, rx.dev, last⟩)
       (ReceiveSteps p cfg eff dev set false ⟨⟨final, rx.dev, last⟩, eff, isIp, received, quiet⟩)
-      (PublicSynced p ⟨final, rx.dev, last⟩) :=
-  (public_receive_frames_ran laws (before := ⟨cfg, dev, set⟩) (fun _ => medium) frames at_ synced).then
-    (fun _ _ at_ synced => public_pull_phase_ran laws pulled at_ synced)
-    (fun _ _ ⟨taken, trace, x⟩ ⟨y, dev⟩ => ⟨taken, dev ▸ trace, by rw [x, y, List.append_nil]⟩)
-    fun _ _ a b => .regular (by rw [medium]; exact (stack_is_ip_medium_spec cfg.stack).1) frames a pulled b
+      (PublicSynced p ⟨final, rx.dev, last⟩) := by
+  have medium0 : isIp = isIpMediumBool ready.stack.link.medium := by
+    rw [pull_phase_keeps_medium p.tcp p.udp firstPull]; exact medium
+  have rest {m' : PublicModel p} (at' : PublicPollAt p ⟨ready, dev, pulled0⟩ m')
+      (synced' : PublicSynced p ⟨ready, dev, pulled0⟩ m') :
+      PublicPollMade p ⟨ready, dev, pulled0⟩ ⟨final, rx.dev, last⟩ m'
+        (PublicDeviceTook p eff ⟨ready, dev, pulled0⟩ ⟨final, rx.dev, last⟩)
+        (fun steps => ∃ x y, FrameSteps p isIp false eff ⟨ready, dev, pulled0⟩ x ∧
+          PullSteps p rx.ifaceState.stack rx.sockets y ∧ steps = x ++ y)
+        (PublicSynced p ⟨final, rx.dev, last⟩) :=
+    (public_receive_frames_ran laws (before := ⟨ready, dev, pulled0⟩) (fun _ => medium0) frames at' synced').then
+      (fun _ _ at_ synced => public_pull_phase_ran laws pulled at_ synced)
+      (fun _ _ ⟨taken, trace, x⟩ ⟨y, dev⟩ => ⟨taken, dev ▸ trace, by rw [x, y, List.append_nil]⟩)
+      fun x y a b => ⟨x, y, a, b, rfl⟩
+  refine PublicPollMade.then (public_pull_phase_ran laws (state := ⟨cfg, dev, set⟩) firstPull at_ synced)
+    (fun _ _ at_ synced => rest at_ synced)
+    (fun _ _ ⟨x, _⟩ y => by rw [x]; exact y) ?_
+  rintro x _ a ⟨y, z, b, c, rfl⟩
+  have listed := ReceiveSteps.regular (by rw [medium]; exact (stack_is_ip_medium_spec cfg.stack).1)
+    firstPull a frames b pulled c
+  simpa only [List.append_assoc] using listed
 
 /-- **`poll` up to its egress loop**: what it took from the device, the state egress starts from,
 and the list of the steps of IP on the branch the poll's own two tests choose. -/
@@ -162,9 +180,9 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
     PublicPollMade.then entered (fun _ _ at_ synced => then_ _ at_ synced) (fun _ _ ⟨x, _⟩ y => by rw [x]; exact y)
       fun x y a b => ⟨eff, timed, cfg, acquiring, first, x, y, advance, owed, entry, a, b, rfl⟩
   cases receive with
-  | regular medium frames _ pulled _ =>
+  | regular medium firstPull _ frames _ pulled _ =>
     exact whole fun _ at_ synced => plain_ran laws
-      (Library.ok_inj (medium.symm.trans (stack_is_ip_medium_spec cfg.stack).1)) frames pulled at_ synced
+      (Library.ok_inj (medium.symm.trans (stack_is_ip_medium_spec cfg.stack).1)) firstPull frames pulled at_ synced
   | @acquiring active quiet received after_ isIp pulled waiting last ready final opened closed rx _ _ _ firstPull _ prepare
       enter frames _ leave lastPull _ medium =>
     refine whole fun _ at_ synced => ?_

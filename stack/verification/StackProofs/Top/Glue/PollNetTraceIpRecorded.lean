@@ -246,9 +246,9 @@ theorem ReceiveSteps.recorded {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {
     {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (made : ReceiveSteps p cfg eff dev first acquiring input steps) (l : Entries) :
     ∃ after, ReceiveSteps p.recording cfg eff (dev, l) first acquiring (input.recorded after) steps := by
   cases made with
-  | @regular _ _ _ rx _ _ _ _ medium ran taken pulled pull =>
+  | @regular _ _ _ _ _ _ _ _ rx _ _ _ medium firstPull first_ ran taken pulled pull =>
     obtain ⟨after, again⟩ := (receive_frames_recorded ran).from l
-    exact ⟨after, .regular (rx := PublicProfile.withEntries rx after) medium again (taken.recorded l) pulled pull⟩
+    exact ⟨after, .regular (rx := PublicProfile.withEntries rx after) medium firstPull first_ again (taken.recorded l) pulled pull⟩
   | @acquiring _ _ _ _ _ _ _ _ _ _ _ _ rx _ _ _ firstPull first_ prepare enter ran taken leave lastPull last_ medium =>
     obtain ⟨after, again⟩ := (receive_frames_recorded ran).from l
     exact ⟨after, .acquiring (rx := PublicProfile.withEntries rx after) firstPull first_ prepare enter again (taken.recorded l)

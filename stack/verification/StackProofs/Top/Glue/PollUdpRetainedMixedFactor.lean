@@ -257,6 +257,9 @@ structure PollBothSlowSyncLocations
   timed : iface.InterfaceOf R MB
   cfg : iface.InterfaceOf R MB
   preSynced : Socks
+  prePullEmpty : Bool
+  prePullIface : iface.InterfaceOf R MB
+  prePullSocks : Socks
   rxIface : iface.InterfaceOf R MB
   rxSocks : Socks
   rxFrames : List (Slice U8)
@@ -265,6 +268,7 @@ structure PollBothSlowSyncLocations
   maintSocks : Socks
   mediumEq : Stack.is_ip_medium start.ifaceState.stack = ok input.isIp
   cfgMedium : cfg.stack.link.medium = start.ifaceState.stack.link.medium
+  prePullMedium : prePullIface.stack.link.medium = cfg.stack.link.medium
   advanced : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (input.now, timed)
   routed : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg
   location1 :
@@ -272,8 +276,10 @@ structure PollBothSlowSyncLocations
     (start.sockets.config_gen ≠ cfg.stack.config_gen ∧
       sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
       iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok preSynced)
+  prePulled : iface.InterfaceOf.pull_phase tcp udp cfg preSynced =
+    ok (prePullEmpty, prePullIface, prePullSocks)
   received : iface.ingress.InterfaceOf.receive_frames input.isIp false driver tcp udp
-    cfg input.now start.dev preSynced = ok (input.received, rxIface, input.state.dev, rxSocks)
+    prePullIface input.now start.dev prePullSocks = ok (input.received, rxIface, input.state.dev, rxSocks)
   rxTrace : RxDeviceTrace driver input.now start.dev rxFrames input.state.dev
   rxFlag : input.received = !rxFrames.isEmpty
   pulled : iface.InterfaceOf.pull_phase tcp udp rxIface rxSocks =
@@ -348,12 +354,17 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
          sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp start.sockets = ok false ∧
          iface.InterfaceOf.sync_sockets_slow tcp udp cfg start.sockets = ok preSynced)) →
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp cfg preSynced
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
-          cfg now start.dev preSynced
+          state now start.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩ : Result Input) = ok input →
       Nonempty (PollBothSlowSyncLocations driver tcp udp start timestamp input) := by
     intro preSynced hLoc1 hRP
+    obtain ⟨⟨prePullEmpty, prePullIface, prePullSocks⟩, hPrePull, hRP⟩ := Library.bind_ok_inv hRP
+    simp only [Std.uncurry_apply_pair] at hRP
+    have hPrePullMed : prePullIface.stack.link.medium = cfg.stack.link.medium :=
+      pull_phase_keeps_medium tcp udp hPrePull
     obtain ⟨⟨received, rxIface, rxDev, rxSocks⟩, hRx, hRP⟩ := Library.bind_ok_inv hRP
     simp only [Std.uncurry_apply_pair] at hRP
     obtain ⟨⟨udpEmpty, pullIface, pullSocks⟩, hPull, hRP⟩ := Library.bind_ok_inv hRP
@@ -361,7 +372,7 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
     have hInEq : (⟨⟨pullIface, rxDev, pullSocks⟩, now, isIp, received, udpEmpty⟩ : Input) = input :=
       Library.ok_inj hRP
     subst hInEq
-    have hRun := (receive_frames_loop_iff isIp false driver tcp udp now cfg start.dev preSynced false
+    have hRun := (receive_frames_loop_iff isIp false driver tcp udp now prePullIface start.dev prePullSocks false
       (received, rxIface, rxDev, rxSocks)).1 hRx
     obtain ⟨rxFrames, hRxTrace, hRxFlag⟩ := receive_loop_run_rx_trace hRun
     have hRxFlag' : received = !rxFrames.isEmpty := by simpa only [Bool.false_or] using hRxFlag
@@ -375,9 +386,10 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPull
       obtain ⟨_, hIfaceEq, hSockEq⟩ := hPull
-      exact ⟨⟨timed, cfg, preSynced, rxIface, rxSocks, rxFrames, false, maintStack, maintSocks,
-        hMed, hCfgMed, hAdv, hCfg, hLoc1, hRx, hRxTrace, hRxFlag', hPullOrig, hMaint, hIfaceEq.symm,
-        Or.inl ⟨Or.inl rfl, hSockEq.symm⟩⟩⟩
+      exact ⟨⟨timed, cfg, preSynced, prePullEmpty, prePullIface, prePullSocks,
+        rxIface, rxSocks, rxFrames, false, maintStack, maintSocks,
+        hMed, hCfgMed, hPrePullMed, hAdv, hCfg, hLoc1, hPrePull, hRx, hRxTrace, hRxFlag',
+        hPullOrig, hMaint, hIfaceEq.symm, Or.inl ⟨Or.inl rfl, hSockEq.symm⟩⟩⟩
     | true =>
       simp only [↓reduceIte] at hPull
       obtain ⟨needs, hNeeds, hPull⟩ := Library.bind_ok_inv hPull
@@ -385,17 +397,19 @@ theorem pollBeforeEgress_factor_both_slow_sync_locations
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPull
         obtain ⟨_, hIfaceEq, hSockEq⟩ := hPull
-        exact ⟨⟨timed, cfg, preSynced, rxIface, rxSocks, rxFrames, true, maintStack, maintSocks,
-          hMed, hCfgMed, hAdv, hCfg, hLoc1, hRx, hRxTrace, hRxFlag', hPullOrig, hMaint, hIfaceEq.symm,
-          Or.inl ⟨Or.inr hNeeds, hSockEq.symm⟩⟩⟩
+        exact ⟨⟨timed, cfg, preSynced, prePullEmpty, prePullIface, prePullSocks,
+          rxIface, rxSocks, rxFrames, true, maintStack, maintSocks,
+          hMed, hCfgMed, hPrePullMed, hAdv, hCfg, hLoc1, hPrePull, hRx, hRxTrace, hRxFlag',
+          hPullOrig, hMaint, hIfaceEq.symm, Or.inl ⟨Or.inr hNeeds, hSockEq.symm⟩⟩⟩
       | true =>
         simp only [↓reduceIte] at hPull
         obtain ⟨synced2, hSync2, hPull⟩ := Library.bind_ok_inv hPull
         simp only [ok.injEq, Prod.mk.injEq] at hPull
         obtain ⟨_, hIfaceEq, hSockEq⟩ := hPull
-        exact ⟨⟨timed, cfg, preSynced, rxIface, rxSocks, rxFrames, true, maintStack, maintSocks,
-          hMed, hCfgMed, hAdv, hCfg, hLoc1, hRx, hRxTrace, hRxFlag', hPullOrig, hMaint, hIfaceEq.symm,
-          Or.inr ⟨rfl, hNeeds, hSockEq ▸ hSync2⟩⟩⟩
+        exact ⟨⟨timed, cfg, preSynced, prePullEmpty, prePullIface, prePullSocks,
+          rxIface, rxSocks, rxFrames, true, maintStack, maintSocks,
+          hMed, hCfgMed, hPrePullMed, hAdv, hCfg, hLoc1, hPrePull, hRx, hRxTrace, hRxFlag',
+          hPullOrig, hMaint, hIfaceEq.symm, Or.inr ⟨rfl, hNeeds, hSockEq ▸ hSync2⟩⟩⟩
   by_cases hGenNe : start.sockets.config_gen = cfg.stack.config_gen
   · have hBne : (start.sockets.config_gen != cfg.stack.config_gen) = false := by simp [hGenNe]
     simp only [hBne, Bool.false_eq_true, ↓reduceIte] at hUnfold
@@ -437,12 +451,17 @@ theorem poll_preserves_tableInv_nonbootstrap
   have hTable1 : UdpSocketTableInv udp hFac.preSynced.udp :=
     PollFrameInvariant.of_tableInv udp hTable hFr1
   obtain ⟨n1, hCnt1, _⟩ := hTable1.count
+  have hFrPrePull := pull_phase_pollFrame udpRows entries ⟨n1, hCnt1⟩ hFac.prePulled
+  have hTablePrePull : UdpSocketTableInv udp hFac.prePullSocks.udp :=
+    PollFrameInvariant.of_tableInv udp hTable1 hFrPrePull
+  obtain ⟨nPre, hCntPre, _⟩ := hTablePrePull.count
   have hMedSpec := is_ip_medium_spec hFac.mediumEq
-  have hFrRx := receive_frames_pollFrame udpRows entries ⟨n1, hCnt1⟩
-    (fun _ => ⟨fun ip => hFac.cfgMedium.trans (hMedSpec.1 ip), fun eth => hFac.cfgMedium.trans (hMedSpec.2 eth)⟩)
+  have hFrRx := receive_frames_pollFrame udpRows entries ⟨nPre, hCntPre⟩
+    (fun _ => ⟨fun ip => hFac.prePullMedium.trans (hFac.cfgMedium.trans (hMedSpec.1 ip)),
+      fun eth => hFac.prePullMedium.trans (hFac.cfgMedium.trans (hMedSpec.2 eth))⟩)
     hFac.received
   have hTableRx : UdpSocketTableInv udp hFac.rxSocks.udp :=
-    PollFrameInvariant.of_tableInv udp hTable1 hFrRx
+    PollFrameInvariant.of_tableInv udp hTablePrePull hFrRx
   obtain ⟨nRx, hCntRx, _⟩ := hTableRx.count
   have hFrPull := pull_phase_pollFrame udpRows entries ⟨nRx, hCntRx⟩ hFac.pulled
   have hTableIn : UdpSocketTableInv udp input.state.sockets.udp :=

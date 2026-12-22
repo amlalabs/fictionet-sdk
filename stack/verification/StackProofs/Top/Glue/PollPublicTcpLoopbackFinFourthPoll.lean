@@ -105,6 +105,7 @@ structure LoopbackTcpFourthClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   prepared : socketsAfter.tcp.host.prepared = .Nothing
   reports : socketsAfter.tcp.host.reports_owed = false
   udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
   seqWire : seq.wire receiver.incarnation.send.max = ok sequence
   ackWire : seq.wire receiver.incarnation.recv.next = ok acknowledgment
   frameLength : frame.length = 40
@@ -149,6 +150,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpQuiet : ss.udp_quiet = true)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpFourthClosePoll ifc ss packet sentServer receiver extra) := by
   let hostRx := loopbackReverseFinHost ss.tcp.host sentServer client receiver extra
@@ -235,14 +237,21 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl owed deferred quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
+      ok (true, ifc, ss) := by
+    have hEq : { ss with udp_quiet := true } = ss :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) ss udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet ifc ss quietBefore reportsBefore udpErr udpCount
+    rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter
-    ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss received pulled socketsAfter
-    true true .SocketStateChanged quietBefore now unchanged synced receive pulling egress
+    ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss ss received pulled socketsAfter
+    true true .SocketStateChanged quietBefore now unchanged synced prePull receive pulling egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := d, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, pending := rfl
     tcpSet := rfl, room, now, changed := unchanged, config := synced
-    hostClock := clock, cookie := rfl, mtu := rfl, owed, deferred, prepared := rfl, reports, udp := rfl
+    hostClock := clock, cookie := rfl, mtu := rfl, owed, deferred, prepared := rfl, reports, udp := rfl, udpQuiet := rfl
     seqWire, ackWire
     frameLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩
@@ -276,7 +285,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll
   exact bare_ip_loopback_tcp_fourth_close_poll_of_sockets third.ifcAfter third.socketsAfter third.frame
     third.sent client extra third.quiet third.turn third.sentState third.sentWake third.sentOwes receiver state
     ackOwed fields receive clock owed deferred reportsBefore clientReports receivedReports room pending
-    now unchanged synced udpErr udpCount spareQuiet
+    now unchanged synced udpErr udpCount third.udpQuiet spareQuiet
 
 #print axioms loopback_native_time_wait_ack_plan
 #print axioms bare_ip_loopback_tcp_fourth_close_poll_of_sockets

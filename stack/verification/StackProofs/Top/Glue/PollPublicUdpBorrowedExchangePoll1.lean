@@ -603,13 +603,14 @@ theorem borrowed_udp_loopback_poll1_egress
     cases m; simp only at hEnt; subst hEnt; rfl
   rw [hM'Eq] at hView' hOct'
   have hTxPos : 0 < qTx'.len.val := by rw [hView'.len]; simp
+  let sPull : AppBorrowSockets := { sSync with udp_quiet := false }
   have hRxEmpty : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      borrowTcpSocketsMemory borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ sSync =
-      ok (false, iface1, ⟨[], none⟩, sSync) :=
+      borrowTcpSocketsMemory borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ sPull =
+      ok (false, iface1, ⟨[], none⟩, sPull) :=
     (receive_frames_loop_iff true false bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
-      iface1.now iface1 ⟨[], none⟩ sSync false _).mpr (.stop rfl)
+      iface1.now iface1 ⟨[], none⟩ sPull false _).mpr (.stop rfl)
   have hPullRun : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
-      ok (false, iface1, { sSync with udp_quiet := false }) := by
+      ok (false, iface1, sPull) := by
     apply borrow_pull_phase_queued cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax
       cfg.generationEq (by rw [hSyncTcp, hTcpEq]; exact start.tcpReportsOwed)
       (by rw [hSyncCnt]; exact hUdpCount) (by rw [hSyncUdp])
@@ -620,7 +621,18 @@ theorem borrowed_udp_loopback_poll1_egress
       (by rw [hSyncUdp]) (by rw [hSyncUdp]) hTxPos
       (UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite hView')
       hRem hEnt (by omega)
-  let sPull : AppBorrowSockets := { sSync with udp_quiet := false }
+  have hPullRun2 : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface1 sPull =
+      ok (false, iface1, sPull) := by
+    apply borrow_pull_phase_queued cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax
+      cfg.generationEq (by rw [hSyncTcp, hTcpEq]; exact start.tcpReportsOwed)
+      (by rw [hSyncCnt]; exact hUdpCount) (by rw [hSyncUdp])
+      (by rw [hSyncUdp, hUdpState]; exact start.udpTurn)
+      (by rw [hSyncUdp, hUdpState]; exact start.udpSendErr)
+      (by rw [hSyncUdp, hUdpState]; exact start.udpDeferredAt)
+      (by rw [hSyncUdp, hUdpState]; exact start.udpBootstrap)
+      (by rw [hSyncUdp]) (by rw [hSyncUdp]) hTxPos
+      (UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite hView')
+      hRem hEnt (by omega)
   obtain ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
     hGen6, hTcpHost6, hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hSet6,
     hSE6, hDef6, hTurn6, hQEmptyLen, hRows6,
@@ -670,8 +682,9 @@ theorem borrowed_udp_loopback_poll1_egress
     apply thenOk (by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero)
     rw [ite_eq_right (by decide)]
     apply thenOk hSyncRun
-    apply thenOk hRxEmpty
     apply thenOk hPullRun
+    apply thenOk hRxEmpty
+    apply thenOk hPullRun2
     exact hFinishCycle
   have hLinkMed : link'.medium = .Ip := by rcases hLinkShape with rfl | ⟨_, rfl⟩ <;> exact cfg.mediumIp
   have hLinkRL : link'.receive_limit = core.num.Usize.MAX := by

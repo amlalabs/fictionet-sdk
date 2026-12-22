@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReceiveLoop
+import StackProofs.Top.Glue.PollReceivePrep
 
 /-! Split public poll at the entry to egress, including IPv4 acquisition. -/
 
@@ -28,8 +29,9 @@ variable (driver : device.Device D)
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 private def receiveAndPull (isIp : Bool) (start : State) (now : time.Instant) : Result Input := do
+  let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
   let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
-    start.ifaceState now start.dev start.sockets
+    state now start.dev sockets
   let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
   ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩
 
@@ -100,12 +102,17 @@ private theorem acquisition_finish (start : State) (now : time.Instant) :
 
 private theorem receive_finish (isIp : Bool) (start : State) (now : time.Instant) :
     Std.bind (receiveAndPull driver tcp udp isIp start now) (finishPoll driver tcp udp) = (do
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-        driver tcp udp start.ifaceState now start.dev start.sockets
+        driver tcp udp state now start.dev sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
       iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp state now dev sockets received udpEmpty) := by
   unfold receiveAndPull finishPoll
   rw [Std.bind_assoc]
+  congr 1
+  funext pulled0
+  rcases pulled0 with ⟨_, state, sockets⟩
+  simp [Std.bind_assoc]
   congr 1
   funext received
   rcases received with ⟨changed, state, dev, sockets⟩
@@ -118,24 +125,21 @@ private theorem receive_finish (isIp : Bool) (start : State) (now : time.Instant
 private theorem poll_finish (start : State) (timestamp : time.Instant) :
     Std.bind (pollBeforeEgress driver tcp udp start timestamp) (finishPoll driver tcp udp) =
       iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets := by
-  unfold pollBeforeEgress iface.InterfaceOf.poll
-  rw [Std.bind_assoc]
-  congr 1
-  funext medium
-  cases medium <;>
-    (unfold iface.InterfaceOf.poll_medium
-     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
+  rw [poll_dispatch]
+  unfold pollBeforeEgress Stack.is_ip_medium
+  cases start.ifaceState.stack.link.medium <;>
+    (rw [poll_medium_eq]
+     simp only [Std.bind_ok, Std.bind_assoc]
      congr 1
      funext advanced
      rcases advanced with ⟨now, state⟩
-     simp [Std.bind_assoc]
+     simp only [Std.uncurry_apply_pair, Std.bind_assoc]
      congr 1
      funext configured
-     congr 1
-     funext generation
+     simp only [Stack.impl.config_gen, Std.bind_ok]
      split
-     · exact receive_finish driver tcp udp _ _ _
      · rw [Std.bind_assoc]
+       simp only [sockets.upper.SocketSet.has_ipv4_bootstrap]
        congr 1
        funext bootstrap
        cases bootstrap
@@ -143,7 +147,9 @@ private theorem poll_finish (start : State) (timestamp : time.Instant) :
          congr 1
          funext sockets
          exact receive_finish driver tcp udp _ _ _
-       · exact acquisition_finish driver tcp udp _ _)
+       · simp only [↓reduceIte]
+         exact acquisition_finish driver tcp udp _ _
+     · exact receive_finish driver tcp udp _ _ _)
 
 /-- Observe the public result and the full stack, device and typed socket writebacks
 after selecting the queue mode and running egress and its closing sweep. -/
@@ -180,11 +186,13 @@ private theorem receive_and_pull_observed {now : time.Instant} {start : State} {
     ∃ frames, RxDeviceTrace driver input.now start.dev frames input.state.dev ∧
       input.received = !frames.isEmpty := by
   unfold receiveAndPull at returned
-  obtain ⟨⟨received, state, dev, sockets⟩, rx, rest⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨_, state0, sockets0⟩, _, rest⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨received, state, dev, sockets⟩, rx, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨⟨udpEmpty, state', sockets'⟩, _, eq⟩ := Library.bind_ok_inv rest
   have same := Library.ok_inj eq
   subst input
-  exact received_frames_observed driver tcp udp (start := start) (out := ⟨state, dev, sockets⟩) rx
+  exact received_frames_observed driver tcp udp (start := ⟨state0, start.dev, sockets0⟩)
+    (out := ⟨state, dev, sockets⟩) rx
 
 private theorem acquisition_observed {now : time.Instant} {start : State} {input : Input}
     (returned : acquisitionBeforeEgress driver tcp udp start now = ok input) :
@@ -208,10 +216,13 @@ private theorem acquisition_observed {now : time.Instant} {start : State} {input
 public poll's real receive, maintenance and egress-entry transitions. -/
 inductive FirstSyncToEgress (cfg : iface.InterfaceOf R MB) (eff : time.Instant)
     (dev : D) (synced : Socks) : Input → Prop where
-  | regular {isIp received quiet : Bool} {rxIface final : iface.InterfaceOf R MB}
-      {rxDev : D} {rxSockets finalSockets : Socks}
+  | regular {isIp beforeRx received quiet : Bool}
+      {beforeRxIface rxIface final : iface.InterfaceOf R MB}
+      {rxDev : D} {beforeRxSockets rxSockets finalSockets : Socks}
+      (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg synced =
+        ok (beforeRx, beforeRxIface, beforeRxSockets))
       (rx : iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
-        cfg eff dev synced = ok (received, rxIface, rxDev, rxSockets))
+        beforeRxIface eff dev beforeRxSockets = ok (received, rxIface, rxDev, rxSockets))
       (pull : iface.InterfaceOf.pull_phase tcp udp rxIface rxSockets = ok (quiet, final, finalSockets)) :
       FirstSyncToEgress cfg eff dev synced ⟨⟨final, rxDev, finalSockets⟩, eff, isIp, received, quiet⟩
   | bootstrap {firstActive beforeRx active received afterRx isIp : Bool}
@@ -252,11 +263,13 @@ theorem pollBeforeEgress_after_first_sync
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, sync, Std.bind_ok] at ran
     unfold receiveAndPull at ran
+    obtain ⟨⟨beforeRx, beforeRxIface, beforeRxSockets⟩, firstPull, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
     obtain ⟨⟨received, rxIface, rxDev, rxSockets⟩, rx, ran⟩ := Library.bind_ok_inv ran
     simp only [uncurry_apply_pair] at ran
     obtain ⟨⟨quiet, final, finalSockets⟩, pull, ran⟩ := Library.bind_ok_inv ran
     obtain rfl := Library.ok_inj ran
-    exact .regular rx pull
+    exact .regular firstPull rx pull
   | true =>
     simp only [↓reduceIte] at ran
     unfold acquisitionBeforeEgress at ran
@@ -301,11 +314,13 @@ private theorem receiveAndPull_first_sync_to_egress
     (run : receiveAndPull driver tcp udp isIp start tick = ok input) :
     FirstSyncToEgress driver tcp udp start.ifaceState tick start.dev start.sockets input := by
   unfold receiveAndPull at run
+  obtain ⟨⟨beforeRx, iface0, socket0⟩, firstPull, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
   obtain ⟨⟨received, ifaceRx, deviceRx, socketRx⟩, receive, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨⟨quiet, ifaceOut, socketOut⟩, pull, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  exact .regular receive pull
+  exact .regular firstPull receive pull
 
 /-- Read the first socket phase and the continuing native path from an
 arbitrary actual pre-egress run, including warm polls. -/

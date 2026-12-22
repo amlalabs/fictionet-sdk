@@ -47,6 +47,7 @@ structure LoopbackTcpServerFinPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
   changed : ifcAfter.changed = false
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
   readback : LoopbackFinSentReadback (loopbackServerCloseRow server) sent
   sentOwes : sent.owes = false
   sentWake : 0#u64 < sent.incarnation.timers.wake
@@ -123,6 +124,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       arrived_changed := false }
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have pull := bare_ip_loopback_pull_phase_quiet ifc ss quietStack reports udpErr udpCount
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quietStack reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf server.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment window) [] [])
   obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
@@ -134,13 +136,13 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       prepare emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    ss ss pulled socketsAfter false true .SocketStateChanged quietStack now unchanged synced
-    (bare_ip_loopback_receive_empty ifc ss) pull egress
+    ss pulled pulled pulled socketsAfter false true .SocketStateChanged quietStack now unchanged synced
+    pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     poll, quiet, rows := rfl, entries := rfl, tcpSet := rfl, count := rfl, turn := rfl
     clock, cookie := rfl, mtu := rfl, owed, deferred, reports, pending, room
-    now, changed := unchanged, config := synced, udp := rfl
+    now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     readback, sentOwes, sentWake := wake, seqWire, ackWire
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
     source := src, destination := dst, payload }⟩

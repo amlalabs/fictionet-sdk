@@ -176,21 +176,25 @@ theorem poll_before_egress_keeps_ready_and_clock_bound
   have hRxPull : ∀ {isIp : Bool} {st0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {now0 : time.Instant},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st0.ifaceState now0 st0.dev st0.sockets
+          driver tcp udp state now0 st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ now0 isIp received udpEmpty)) = ok input →
       LowerStackReady st0.ifaceState.stack →
       LowerStackReady input.state.ifaceState.stack ∧
         input.state.ifaceState.stack.last_now = st0.ifaceState.stack.last_now := by
     intro isIp st0 now0 hrun hr0
+    obtain ⟨⟨_, s0, _⟩, hpull0, hrun⟩ := Library.bind_ok_inv hrun
+    simp only [uncurry_apply_pair] at hrun
     obtain ⟨⟨_, s1, _, _⟩, hrx, hrun⟩ := Library.bind_ok_inv hrun
     simp only [uncurry_apply_pair] at hrun
     obtain ⟨⟨_, s2, _⟩, hpull, hrun⟩ := Library.bind_ok_inv hrun
     cases Library.ok_inj hrun
-    obtain ⟨hr1, hl1, _⟩ := receive_frames_keeps_ready isIp false driver tcp udp hrx hr0
+    obtain ⟨hr0', hl0, _⟩ := pull_phase_keeps_ready tcp udp hpull0 hr0
+    obtain ⟨hr1, hl1, _⟩ := receive_frames_keeps_ready isIp false driver tcp udp hrx hr0'
     obtain ⟨hr2, hl2, _⟩ := pull_phase_keeps_ready tcp udp hpull hr1
-    exact ⟨hr2, hl2.trans hl1⟩
+    exact ⟨hr2, hl2.trans (hl1.trans hl0)⟩
   unfold pollBeforeEgress at hPre
   obtain ⟨_, -, hPre⟩ := Library.bind_ok_inv hPre
   obtain ⟨⟨_, s1⟩, hAdv, hPre⟩ := Library.bind_ok_inv hPre

@@ -94,9 +94,10 @@ private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {dri
   have configured : SixAs start.ifaceState.stack.ip timed.stack.ip := by
     rw [advance_time_keeps_ip advance]; exact .refl _
   cases rest with
-  | regular rx pull =>
+  | regular firstPull rx pull =>
     exact (pull_phase_keeps_ip_property keep tcp udp pull).1
-      ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1 configured)
+      ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1
+        ((pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     have first := (pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured
     refine (pull_phase_keeps_ip_property keep tcp udp lastPull).1 ?_

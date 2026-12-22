@@ -275,7 +275,10 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     have hEq : segBytes = synSlice := by apply Slice.ext; rw [hVal, hSynSliceVal]
     rw [hEq, hMtu1500, p1.ss1TcpHost]
     exact hTakeMtu
-  have hRecv := bare_ip_loopback_receive_one_tcp_frame p1.iface1 p1.ss1 p1.synFrame p1.ipDatagram
+  have hPrePull := bare_ip_loopback_pull_phase_quiet p1.iface1 p1.ss1 p1.quiet1
+    (by rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
+    p1.ss1UdpSendErr p1.ss1UdpCount
+  have hRecv := bare_ip_loopback_receive_one_tcp_frame p1.iface1 { p1.ss1 with udp_quiet := true } p1.synFrame p1.ipDatagram
     (.Row 0#usize) hostRx p1.quiet1
     (by rw [p1.ss1TcpCount]; decide)
     (by rw [p1.frameLen]; decide) (by rw [p1.frameLen]; decide)
@@ -288,7 +291,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
   have hHostRxRep : ssRx.tcp.host.reports_owed = false := by
     change p1.synTx.hostAfter.reports_owed = false
     rw [p1.synTx.hostAfterEq]; exact opened.hostReportsOwed
-  have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
+  have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 { ssRx with udp_quiet := true } p1.quiet1
     hHostRxRep p1.ss1UdpSendErr p1.ss1UdpCount
   obtain ⟨synAckTx, hServer, hAfterStorage⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_storage opened p1.synTx
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hReady
@@ -320,12 +323,6 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
   have hPoll2 : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p1.iface1 loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1 =
       ok (.SocketStateChanged, iface2, ⟨[synAckFrame], none⟩, ss2) := by
-    unfold iface.InterfaceOf.poll
-    have hMed : Stack.is_ip_medium p1.iface1.stack = ok true := by
-      unfold Stack.is_ip_medium; rw [p1.quiet1.medium]
-    apply thenOk hMed
-    rw [ite_eq_left rfl]
-    unfold iface.InterfaceOf.poll_medium
     have hAdv : iface.InterfaceOf.advance_time p1.iface1 loopbackZeroInstant =
         ok (loopbackZeroInstant, p1.iface1) := by
       unfold iface.InterfaceOf.advance_time
@@ -333,11 +330,13 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       apply thenOk (a := 0#i64) rfl
       apply thenOk (a := 0#i64) rfl
       rw [ite_eq_left rfl]
-    apply thenOk2 hAdv
-    rw [p1.iface1Changed, ite_eq_right (by decide : ¬ false = true)]
-    apply thenOk (a := p1.iface1) rfl
-    apply thenOk (a := p1.iface1.stack.config_gen) rfl
+    rw [poll_dispatch, p1.quiet1.medium]
+    dsimp only
+    rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      p1.iface1 p1.iface1 p1.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1
+      hAdv (by simp [p1.iface1Changed])]
     rw [p1.ss1ConfigGen, ite_eq_right (by simp)]
+    apply thenOk3 hPrePull
     apply thenOk4 hRecv
     apply thenOk3 hPull
     exact hFin

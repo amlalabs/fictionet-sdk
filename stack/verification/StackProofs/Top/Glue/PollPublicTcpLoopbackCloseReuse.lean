@@ -325,10 +325,12 @@ private theorem close_first_polls {serverPort clientPort : U16}
       (w.poll1Prep tsCliClose.host (by rw [hCliCloseHost, hCliNextEq]))
       w.poll1Emit w.host1Rows w.host1Owed w.host1Def w.poll1Quiet hFin1Poll
   let iface1 : iface.InterfaceOf R0 MB0 := { a.iface0 with stack := { a.iface0.stack with ip := ip1, turn := .Second } }
+  have hPull1b := bare_ip_loopback_pull_phase_quiet a.iface0 ss1Pull a.quiet0
+    (by show tsCliClose.host.reports_owed = false; rw [hCliCloseHost]; exact a.hostReportsOwed) a.udpSendErr a.udpCount
   have hPoll1 := bare_ip_loopback_poll_synced a.iface0 a.iface0 a.iface0 iface1
-    ⟨[], none⟩ ⟨[], none⟩ ⟨[f1], none⟩ ssCliClose ssCliClose ss1Pull ss1 false true .SocketStateChanged
+    ⟨[], none⟩ ⟨[], none⟩ ⟨[f1], none⟩ ssCliClose ss1Pull ss1Pull ss1Pull ss1 false true .SocketStateChanged
     a.quiet0 a.iface0Now a.iface0Changed a.ss0ConfigGen
-    (bare_ip_loopback_receive_empty a.iface0 ssCliClose) hPull1 hFin1
+    hPull1 (bare_ip_loopback_receive_empty a.iface0 ss1Pull) hPull1b hFin1
   -- 3. Second close poll: server receives client FIN (Established -> CloseWait), emits 40B ACK
   have hRecv2 := bare_ip_loopback_receive_one_tcp_frame iface1 ss1 f1 d1 (.Row 0#usize) w.host2Rx hQ1
     (by show tsCliClose.count ≠ 0#usize; rw [hCliCloseCnt]; exact hCountNz)
@@ -360,9 +362,11 @@ private theorem close_first_polls {serverPort clientPort : U16}
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       w.poll2Prep w.poll2Emit w.host2Rows w.host2Owed w.host2Def w.poll2Quiet hFin2Poll
   let iface2 : iface.InterfaceOf R0 MB0 := { iface1 with stack := { iface1.stack with ip := ip2, turn := .Second } }
+  have hPrePull2 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface1 ss1 = ok (true, iface1, ss1) :=
+    bare_ip_loopback_pull_phase_quiet iface1 ss1 hQ1 w.host1Rep a.udpSendErr a.udpCount
   have hPoll2 := bare_ip_loopback_poll_synced iface1 iface1 iface1 iface2
-    ⟨[f1], none⟩ ⟨[], none⟩ ⟨[f2], none⟩ ss1 ss2Rx ss2Pull ss2 true true .SocketStateChanged
-    hQ1 a.iface0Now a.iface0Changed a.ss0ConfigGen hRecv2 hPull2 hFin2
+    ⟨[f1], none⟩ ⟨[], none⟩ ⟨[f2], none⟩ ss1 ss1 ss2Rx ss2Pull ss2 true true .SocketStateChanged
+    hQ1 a.iface0Now a.iface0Changed a.ss0ConfigGen hPrePull2 hRecv2 hPull2 hFin2
   exact ⟨{
     ssCliClose, ss1, ss2, iface1, iface2, f1, f2, d1, d2, hCliClose, hPoll1, hPoll2
     hEnc1, hEnc2, hQ2, hF2Len, hIhl2, hTot2, hTos2, hMf2, hOff2, hPr2, hSrc2, hDst2, hPay2
@@ -541,7 +545,11 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
       (by rw [hRelHostEq, noRow]; exact loopbackTcpRowsOf_count _ _ none)
       (by rw [hRelEntList, noEntry]; rfl) hE0Leav a.clientEntryNamed
   -- 6. Third close poll: client receives server ACK (FinWait1 -> FinWait2), server emits FIN (CloseWait -> LastAck)
-  have hRecv3 := bare_ip_loopback_receive_one_tcp_frame iface2 ssRel f2 d2 (.Row 1#usize) w.host3Rx hQ2
+  have hPrePull3 := bare_ip_loopback_pull_phase_quiet iface2 ssRel hQ2
+    (by rw [hRelHostEq]; exact w.host2Rep)
+    (by rw [hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpSendErr)
+    (by rw [hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpCount)
+  have hRecv3 := bare_ip_loopback_receive_one_tcp_frame iface2 { ssRel with udp_quiet := true } f2 d2 (.Row 1#usize) w.host3Rx hQ2
     hRelCntNz (by rw [hF2Len]; decide) (by rw [hF2Len]; decide)
     hEnc2 hIhl2 (by rw [hTot2, hF2Len]) hTos2 hMf2 hOff2 hPr2 hSrc2 hDst2
     (fun seg hVal => by
@@ -552,7 +560,7 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     { ssRel with
       tcp := { ssRel.tcp with host := w.host3Rx, due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
-  have hPull3 := bare_ip_loopback_pull_phase_quiet iface2 ss3Rx hQ2 w.host3RxRep
+  have hPull3 := bare_ip_loopback_pull_phase_quiet iface2 { ss3Rx with udp_quiet := true } hQ2 w.host3RxRep
     (by rw [show ss3Rx.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpSendErr)
     (by rw [show ss3Rx.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpCount)
   let ss3Pull : AppVecSockets := { ss3Rx with udp_quiet := true }
@@ -580,8 +588,9 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
   have hRelCfg : ssRel.config_gen = iface2.stack.config_gen :=
     hRelCfg0.trans (hCfg2.trans (a.ss0ConfigGen.trans hIfCfg2.symm))
   have hPoll3 := bare_ip_loopback_poll_synced iface2 iface2 iface2 iface3
-    ⟨[f2], none⟩ ⟨[], none⟩ ⟨[f3], none⟩ ssRel ss3Rx ss3Pull ss3 true true .SocketStateChanged
-    hQ2 hIfNow2 hIfChg2 hRelCfg hRecv3 hPull3 hFin3
+    ⟨[f2], none⟩ ⟨[], none⟩ ⟨[f3], none⟩ ssRel { ssRel with udp_quiet := true }
+    { ss3Rx with udp_quiet := true } ss3Pull ss3 true true .SocketStateChanged
+    hQ2 hIfNow2 hIfChg2 hRelCfg hPrePull3 hRecv3 hPull3 hFin3
   -- 7. Fourth close poll: client receives server FIN (FinWait2 -> TimeWait), emits 40B final ACK
   have hRecv4 := bare_ip_loopback_receive_one_tcp_frame iface3 ss3 f3 d3 (.Row 1#usize) w.host4Rx hQ3
     hRelCntNz (by rw [hF3Len]; decide) (by rw [hF3Len]; decide)
@@ -617,9 +626,13 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       w.poll4Prep w.poll4Emit w.host4Rows w.host4Owed w.host4Def w.poll4Quiet hFin4Poll
   let iface4 : iface.InterfaceOf R0 MB0 := { iface3 with stack := { iface3.stack with ip := ip4, turn := .Second } }
+  have hPrePull4 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface3 ss3 = ok (true, iface3, ss3) :=
+    bare_ip_loopback_pull_phase_quiet iface3 ss3 hQ3 w.host3Rep
+      (by rw [show ss3.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpSendErr)
+      (by rw [show ss3.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpCount)
   have hPoll4 := bare_ip_loopback_poll_synced iface3 iface3 iface3 iface4
-    ⟨[f3], none⟩ ⟨[], none⟩ ⟨[f4], none⟩ ss3 ss4Rx ss4Pull ss4 true true .SocketStateChanged
-    hQ3 hIfNow2 hIfChg2 hRelCfg hRecv4 hPull4 hFin4
+    ⟨[f3], none⟩ ⟨[], none⟩ ⟨[f4], none⟩ ss3 ss3 ss4Rx ss4Pull ss4 true true .SocketStateChanged
+    hQ3 hIfNow2 hIfChg2 hRelCfg hPrePull4 hRecv4 hPull4 hFin4
   -- 8. Fifth close poll (settling poll): server receives final ACK (LastAck -> Closed), settles slot 0 -> Use.Free
   have hRecv5 := bare_ip_loopback_receive_one_tcp_frame iface4 ss4 f4 d4 (.Row 0#usize) w.host5Rx hQ4
     hRelCntNz (by rw [hF4Len]; decide) (by rw [hF4Len]; decide)
@@ -657,9 +670,13 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
         now := 0#u64, input := false, touched := false, called := false, reported := false, pending := false }
       arrived_changed := false }
   have hFin5 := bare_ip_loopback_egress_quiet_multi iface4 ss5Pull ss5 _ hQ4 rfl rfl w.poll5Quiet hFin5Poll
+  have hPrePull5 : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem iface4 ss4 = ok (true, iface4, ss4) :=
+    bare_ip_loopback_pull_phase_quiet iface4 ss4 hQ4 w.host4Rep
+      (by rw [show ss4.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpSendErr)
+      (by rw [show ss4.udp = ssRel.udp from rfl, hRelUdp, show ssSrvClose.udp = ss2.udp from rfl, hUdp2]; exact a.udpCount)
   have hPoll5 := bare_ip_loopback_poll_synced iface4 iface4 iface4 iface4
-    ⟨[f4], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss4 ss5Rx ss5Pull ss5 true true .SocketStateChanged
-    hQ4 hIfNow2 hIfChg2 hRelCfg hRecv5 hPull5 hFin5
+    ⟨[f4], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss4 ss4 ss5Rx ss5Pull ss5 true true .SocketStateChanged
+    hQ4 hIfNow2 hIfChg2 hRelCfg hPrePull5 hRecv5 hPull5 hFin5
   -- 9. Same-slot native add_tcp reuse on row 0 preserving hClient and optional replenished hFresh
   have hCnt5Lt : ss5.tcp.count.val < Usize.max := by
     show ssRel.tcp.count.val < Usize.max; rw [hRelCntVal]

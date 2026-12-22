@@ -95,9 +95,10 @@ theorem poll_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp
   obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have configured := cfg_ready configure advance routes ready
   cases rest with
-  | regular rx pull =>
+  | regular firstPull rx pull =>
     exact (pull_phase_keeps_ip_property keep tcp udp pull).1
-      ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1 configured)
+      ((receive_frames_keeps_ip_property keep _ _ driver tcp udp rx).1
+        ((pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     have first := (pull_phase_keeps_ip_property keep tcp udp firstPull).1 configured
     refine (pull_phase_keeps_ip_property keep tcp udp lastPull).1 ?_

@@ -210,6 +210,93 @@ structure EgressEntryInv
     control.transportPending = controlStart.transportPending
   live : Live input.state.ifaceState input.state.sockets control joined
 
+private theorem pull_phase_reaches_core
+    (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
+    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
+    {Q A : Type} {api : Api Layers Q A} {initial joined : Layers}
+    (Live : iface.InterfaceOf R MB → Socks → Control → Layers → Prop)
+    (reportFailedV6 : FailedV6ReportHook (R := R) (MB := MB) tcp udp api initial)
+    (idleLink : IdleLinkPullReplay tcp udp api)
+    (transportReports : TransportReportReplay tcp udp api)
+    (liveMaint : ∀ (s : iface.InterfaceOf R MB) (s1 : Stack R MB) (ss ss1 : Socks)
+      (changed : Bool) (control : Control) (joined : Layers),
+      Related s ss control joined → Live s ss control joined →
+      Stack.poll_maintenance_now (socketUpper tcp udp) s.stack ss = ok (changed, s1, ss1) →
+      PollReach tcp udp api initial (joinedView { s with stack := s1 } ss1 control) →
+      s1.last_now = s.stack.last_now →
+      Live { s with stack := s1 } ss1 control (joinedView { s with stack := s1 } ss1 control))
+    {self self' : iface.InterfaceOf R MB} {ss ss' : Socks} {udpEmpty : Bool} {control : Control}
+    (syncSocketsSlow : ∀ (s1 : Stack R MB) (ss1 ss2 : Socks),
+      Stack.poll_maintenance_now (socketUpper tcp udp) self.stack ss = ok (true, s1, ss1) →
+      facade.needs_config_sync ss1.config_gen s1.config_gen = ok true →
+      PollReach tcp udp api initial (joinedView { self with stack := s1 } ss1 control) →
+      Related { self with stack := s1 } ss1 control (joinedView { self with stack := s1 } ss1 control) →
+      Live { self with stack := s1 } ss1 control (joinedView { self with stack := s1 } ss1 control) →
+      iface.InterfaceOf.sync_sockets_slow tcp udp { self with stack := s1 } ss1 = ok ss2 →
+      let j' := joinedView { self with stack := s1 } ss2 control
+      PollReach tcp udp api initial j' ∧
+      ss2.tcp.host.too_big = ss1.tcp.host.too_big ∧
+      ss2.udp.udp.too_big = ss1.udp.udp.too_big ∧
+      (ss1.tcp.host.reports_owed = false → ss2.tcp.host.reports_owed = false) ∧
+      (sockets.udp.UdpSockets.waiting udp ss1.udp = ok false →
+        ss2.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss2.udp = ok false) ∧
+      Live { self with stack := s1 } ss2 control j')
+    (prior : PollReach tcp udp api initial joined)
+    (related : Related self ss control joined)
+    (linkDue : self.stack.link_due.val = min self.stack.link.due.val self.stack.link.arp_due.val)
+    (live : Live self ss control joined)
+    (hpull : iface.InterfaceOf.pull_phase tcp udp self ss = ok (udpEmpty, self', ss')) :
+    let joined' : Layers := joinedView self' ss' control
+    PollReach tcp udp api initial joined' ∧
+    Related self' ss' control joined' ∧
+    RelatedByRows (tcpRows tcp) self' ss' control joined' ∧
+    self'.now = self.now ∧ self'.cx = self.cx ∧ self'.changed = self.changed ∧
+    self'.stack.last_now = self.stack.last_now ∧
+    self'.stack.turn = self.stack.turn ∧
+    self'.stack.link.medium = self.stack.link.medium ∧
+    self'.stack.link_due.val = min self'.stack.link.due.val self'.stack.link.arp_due.val ∧
+    ss'.tcp.host.reports_owed = false ∧
+    ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
+    ss'.udp.udp.too_big = ss.udp.udp.too_big ∧
+    (udpEmpty = true →
+      ss'.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
+    Live self' ss' control joined' := by
+  have hpull0 := hpull
+  unfold iface.InterfaceOf.pull_phase at hpull
+  obtain ⟨⟨changed, s1, ss1⟩, hmaint, _⟩ := Library.bind_ok_inv hpull
+  rw [pull_phase_eq tcp udp self ss hmaint] at hpull0
+  obtain ⟨hreach1, hrel1, hnow1, hturn1, hdue1, hro1, htbT1, htbU1, hq1⟩ :=
+    poll_maintenance_now_reaches tcp udp prior related linkDue hmaint reportFailedV6
+      idleLink transportReports
+  have hmed1 := maintenance_keeps_medium tcp udp (self := self) hmaint
+  have hlive1 := liveMaint self s1 ss ss1 changed control joined related live hmaint hreach1 hnow1
+  cases changed with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
+    obtain ⟨rfl, rfl, rfl⟩ := hpull0
+    exact ⟨hreach1, hrel1, relatedByRows_of_related tcp hrel1,
+      rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro1, htbT1, htbU1, hq1, hlive1⟩
+  | true =>
+    simp only [↓reduceIte] at hpull0
+    obtain ⟨needs, hneeds, hpull0⟩ := Library.bind_ok_inv hpull0
+    cases needs with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
+      obtain ⟨rfl, rfl, rfl⟩ := hpull0
+      exact ⟨hreach1, hrel1, relatedByRows_of_related tcp hrel1,
+        rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro1, htbT1, htbU1, hq1, hlive1⟩
+    | true =>
+      simp only [↓reduceIte] at hpull0
+      obtain ⟨ss2, hsync, hpull0⟩ := Library.bind_ok_inv hpull0
+      have hEq := Library.ok_inj hpull0
+      simp only [Prod.mk.injEq] at hEq
+      obtain ⟨rfl, rfl, rfl⟩ := hEq
+      obtain ⟨hreach2, htbT2, htbU2, hro2, hq2, hlive2⟩ :=
+        syncSocketsSlow s1 ss1 ss2 hmaint hneeds hreach1 hrel1 hlive1 hsync
+      exact ⟨hreach2, rfl, relatedByRows_of_related tcp rfl,
+        rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro2 hro1,
+        htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => hq2 (hq1 quiet).2, hlive2⟩
+
 /-- Lift `InterfaceOf.pull_phase` across both the no-sync and `sync_sockets_slow`
 branches into `PollReach`, `Related`, and post-pull invariants. -/
 theorem pull_phase_reaches
@@ -238,42 +325,12 @@ theorem pull_phase_reaches
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧
     (udpEmpty = true →
       ss'.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
-    Live self' ss' control joined' := by
-  have hpull0 := hpull
-  unfold iface.InterfaceOf.pull_phase at hpull
-  obtain ⟨⟨changed, s1, ss1⟩, hmaint, _⟩ := Library.bind_ok_inv hpull
-  rw [pull_phase_eq tcp udp self ss hmaint] at hpull0
-  obtain ⟨hreach1, hrel1, hnow1, hturn1, hdue1, hro1, htbT1, htbU1, hq1⟩ :=
-    poll_maintenance_now_reaches tcp udp prior related linkDue hmaint bridge.reportFailedV6
-      bridge.idleLink bridge.transportReports
-  have hmed1 := maintenance_keeps_medium tcp udp (self := self) hmaint
-  have hlive1 := bridge.liveMaint self s1 ss ss1 changed control joined related live hmaint hreach1 hnow1
-  cases changed with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
-    obtain ⟨rfl, rfl, rfl⟩ := hpull0
-    exact ⟨hreach1, hrel1, relatedByRows_of_related tcp hrel1,
-      rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro1, htbT1, htbU1, hq1, hlive1⟩
-  | true =>
-    simp only [↓reduceIte] at hpull0
-    obtain ⟨needs, _, hpull0⟩ := Library.bind_ok_inv hpull0
-    cases needs with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
-      obtain ⟨rfl, rfl, rfl⟩ := hpull0
-      exact ⟨hreach1, hrel1, relatedByRows_of_related tcp hrel1,
-        rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro1, htbT1, htbU1, hq1, hlive1⟩
-    | true =>
-      simp only [↓reduceIte] at hpull0
-      obtain ⟨ss2, hsync, hpull0⟩ := Library.bind_ok_inv hpull0
-      have hEq := Library.ok_inj hpull0
-      simp only [Prod.mk.injEq] at hEq
-      obtain ⟨rfl, rfl, rfl⟩ := hEq
-      obtain ⟨hreach2, htbT2, htbU2, hro2, hq2, hlive2⟩ :=
-        bridge.syncSocketsSlow { self with stack := s1 } ss1 ss2 control _ hreach1 hrel1 hlive1 hsync
-      exact ⟨hreach2, rfl, relatedByRows_of_related tcp rfl,
-        rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro2 hro1,
-        htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => hq2 (hq1 quiet).2, hlive2⟩
+    Live self' ss' control joined' :=
+  pull_phase_reaches_core tcp udp Live bridge.reportFailedV6 bridge.idleLink
+    bridge.transportReports bridge.liveMaint
+    (fun s1 ss1 ss2 _ _ hreach1 hrel1 hlive1 hsync =>
+      bridge.syncSocketsSlow { self with stack := s1 } ss1 ss2 control _ hreach1 hrel1 hlive1 hsync)
+    prior related linkDue live hpull
 
 /-- Read the native IP-medium flag as a fact about the link medium. -/
 theorem is_ip_medium_spec {st : Stack R MB} {isIp : Bool}
@@ -313,8 +370,9 @@ theorem ordinary_before_egress_prefix
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
     (live : Live start.ifaceState start.sockets control joined)
     (hrun : (do
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-        driver tcp udp start.ifaceState now start.dev start.sockets
+        driver tcp udp state now start.dev sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
       ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input) :
     ∃ frames controlOut joinedOut,
@@ -322,24 +380,30 @@ theorem ordinary_before_egress_prefix
       input.received = !frames.isEmpty ∧
       PollReach tcp udp api initial joinedOut ∧
       EgressEntryInv tcp udp Live control input controlOut joinedOut := by
+  obtain ⟨⟨_, st0, ss0⟩, hpull0, hrun⟩ := Library.bind_ok_inv hrun
   obtain ⟨⟨received, stRx, devRx, ssRx⟩, hrx, hrun⟩ := Library.bind_ok_inv hrun
   obtain ⟨⟨udpEmpty, stPull, ssPull⟩, hpull, hrun⟩ := Library.bind_ok_inv hrun
   cases Library.ok_inj hrun
+  obtain ⟨hreach0, hrel0, _, hnow0, _, hchg0, hlast0, _, hmed0, hdue0, _,
+      htbT0, htbU0, _, hlive0⟩ :=
+    pull_phase_reaches tcp udp Live bridge prior related linkDue live hpull0
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, hmedRx, hdueRx, hliveRx⟩ :=
     receive_frames_reaches isIp false driver tcp udp now Live bridge.udpEntriesLaw
-      bridge.liveArrive prior hrx (fun _ => mediumMatch) related quiet linkDue live
+      bridge.liveArrive hreach0 hrx
+      (fun _ => ⟨fun h => hmed0.trans (mediumMatch.1 h), fun h => hmed0.trans (mediumMatch.2 h)⟩)
+      hrel0 ⟨htbT0.trans quiet.1, htbU0.trans quiet.2⟩ hdue0 hlive0
   obtain ⟨hreachP, hrelP, hrelRowsP, hnowP, _, hchgP, hlastP, _, hmedP, hdueP, hroP,
       htbTP, htbUP, hqP, hliveP⟩ :=
     pull_phase_reaches tcp udp Live bridge hreachRx hrelRx hdueRx hliveRx hpull
   refine ⟨frames, ctrlRx, joinedView stPull ssPull ctrlRx, htrace, hflag, hreachP,
     ⟨hrelP, hrelRowsP,
-     ⟨fun h => (hmedP.trans hmedRx).trans (mediumMatch.1 h),
-      fun h => (hmedP.trans hmedRx).trans (mediumMatch.2 h)⟩,
-     hnowP.trans (hnowRx.trans nowEq),
-     by rw [hlastP, hlastRx]; exact lastNowLeMax,
-     by rw [hlastP, hlastRx]; exact clockMicros,
-     hchgP.trans (hchgRx.trans changedFalse),
+     ⟨fun h => (hmedP.trans (hmedRx.trans hmed0)).trans (mediumMatch.1 h),
+      fun h => (hmedP.trans (hmedRx.trans hmed0)).trans (mediumMatch.2 h)⟩,
+     hnowP.trans (hnowRx.trans (hnow0.trans nowEq)),
+     by rw [hlastP, hlastRx, hlast0]; exact lastNowLeMax,
+     by rw [hlastP, hlastRx, hlast0]; exact clockMicros,
+     hchgP.trans (hchgRx.trans (hchg0.trans changedFalse)),
      hdueP, ⟨htbTP.trans hqtRx, htbUP.trans hquRx⟩, hroP, hqP, ⟨hnpRx, htpRx⟩, hliveP⟩⟩
 
 /-- Acquisition pre-egress branch (`prepare_sockets_bootstrap` -> pre-RX
@@ -612,41 +676,34 @@ theorem poll_before_egress_steady_reaches
   unfold Stack.impl.config_gen at hgen
   cases Library.ok_inj hgen
   simp only [hgenEq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hrun
+  obtain ⟨⟨_, st0, ss0⟩, hprePull, hrun⟩ := Library.bind_ok_inv hrun
   obtain ⟨⟨received, stRx, devRx, ssRx⟩, hrx, hrun⟩ := Library.bind_ok_inv hrun
   obtain ⟨⟨udpEmpty, stPull, ssPull⟩, hpull, hrun⟩ := Library.bind_ok_inv hrun
   cases Library.ok_inj hrun
+  obtain ⟨hreach0, hrel0, _, hnowSelf0, _, hchgSelf0, hnow0, _, hmed0p, hdue0, _,
+      htbT0, htbU0, _, hlive0⟩ :=
+    pull_phase_reaches_core tcp udp Live reportFailedV6 idleLink transportReports liveMaint
+      (fun s1 ss1 _ hmaint hneeds _ _ _ _ => by cases Library.ok_inj (hneeds.symm.trans (noPostSync _ s1 _ ss1 hmaint)))
+      prior hrelTime hdueTime hliveTime hprePull
   obtain ⟨frames, ctrlRx, jRx, htrace, hflag, hreachRx, hrelRx, _, hqtRx, hquRx, hnpRx, htpRx,
       hnowRx, _, hchgRx, hlastRx, _, hmedRx, hdueRx, hliveRx⟩ :=
     receive_frames_reaches isIp false driver tcp udp now Live udpEntriesLaw liveArrive
-      prior hrx (fun _ => hmedTime) hrelTime quiet hdueTime hliveTime
-  have hpull0 := hpull
-  unfold iface.InterfaceOf.pull_phase at hpull
-  obtain ⟨⟨changed, s1, ss1⟩, hmaint, _⟩ := Library.bind_ok_inv hpull
-  rw [pull_phase_eq tcp udp stRx ssRx hmaint] at hpull0
-  obtain ⟨hreach1, hrel1, hnow1, _, hdue1, hro1, htbT1, htbU1, hq1⟩ :=
-    poll_maintenance_now_reaches tcp udp hreachRx hrelRx hdueRx hmaint reportFailedV6
-      idleLink transportReports
-  have hmed1 := maintenance_keeps_medium tcp udp (self := stRx) hmaint
-  have hlive1 := liveMaint stRx s1 ssRx ss1 changed ctrlRx jRx hrelRx hliveRx hmaint hreach1 hnow1
-  have hfin : udpEmpty = ss1.udp_quiet ∧ stPull = { stRx with stack := s1 } ∧ ssPull = ss1 := by
-    cases changed with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hpull0
-      exact ⟨hpull0.1.symm, hpull0.2.1.symm, hpull0.2.2.symm⟩
-    | true =>
-      have hno := noPostSync stRx s1 ssRx ss1 hmaint
-      simp only [↓reduceIte, hno, bind_ok, Bool.false_eq_true,
-        ok.injEq, Prod.mk.injEq] at hpull0
-      exact ⟨hpull0.1.symm, hpull0.2.1.symm, hpull0.2.2.symm⟩
-  obtain ⟨rfl, rfl, rfl⟩ := hfin
-  refine ⟨frames, ctrlRx, joinedView { stRx with stack := s1 } ssPull ctrlRx, htrace, hflag, hreach1,
-    ⟨hrel1, relatedByRows_of_related tcp hrel1,
-     ⟨fun h => (hmed1.trans hmedRx).trans (hmedTime.1 h),
-      fun h => (hmed1.trans hmedRx).trans (hmedTime.2 h)⟩,
-     hnowRx.trans hnowEq,
-     by rw [hnow1, hlastRx]; exact hmaxTime,
-     by rw [hnow1, hlastRx]; exact hmicTime,
-     hchgRx.trans hchgTime,
+      hreach0 hrx
+      (fun _ => ⟨fun h => hmed0p.trans (hmedTime.1 h), fun h => hmed0p.trans (hmedTime.2 h)⟩)
+      hrel0 ⟨htbT0.trans quiet.1, htbU0.trans quiet.2⟩ hdue0 hlive0
+  obtain ⟨hreach1, hrel1, hrelRows1, hnowSelf1, _, hchgSelf1, hnow1, _, hmed1, hdue1, hro1,
+      htbT1, htbU1, hq1, hlive1⟩ :=
+    pull_phase_reaches_core tcp udp Live reportFailedV6 idleLink transportReports liveMaint
+      (fun s1 ss1 _ hmaint hneeds _ _ _ _ => by cases Library.ok_inj (hneeds.symm.trans (noPostSync _ s1 _ ss1 hmaint)))
+      hreachRx hrelRx hdueRx hliveRx hpull
+  refine ⟨frames, ctrlRx, joinedView stPull ssPull ctrlRx, htrace, hflag, hreach1,
+    ⟨hrel1, hrelRows1,
+     ⟨fun h => (hmed1.trans (hmedRx.trans hmed0p)).trans (hmedTime.1 h),
+      fun h => (hmed1.trans (hmedRx.trans hmed0p)).trans (hmedTime.2 h)⟩,
+     hnowSelf1.trans (hnowRx.trans (hnowSelf0.trans hnowEq)),
+     by rw [hnow1, hlastRx, hnow0]; exact hmaxTime,
+     by rw [hnow1, hlastRx, hnow0]; exact hmicTime,
+     hchgSelf1.trans (hchgRx.trans (hchgSelf0.trans hchgTime)),
      hdue1, ⟨htbT1.trans hqtRx, htbU1.trans hquRx⟩, hro1, hq1, ⟨hnpRx, htpRx⟩, hlive1⟩⟩
 
 #print axioms pull_phase_reaches

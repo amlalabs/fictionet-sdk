@@ -135,8 +135,9 @@ theorem mixed_poll_before_egress_with_sync
       AdmittedStagedOuter bundle laws.linkLaws st0.ifaceState.stack j0 →
       st0.dev = start.dev →
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st0.ifaceState now st0.dev st0.sockets
+          driver tcp udp state now st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input →
       ∃ control' final,
@@ -148,26 +149,36 @@ theorem mixed_poll_before_egress_with_sync
         AdmittedStagedOuter bundle laws.linkLaws input.state.ifaceState.stack final ∧
         input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none := by
     intro st0 j0 r0 rel0 rdy0 pred0 mIp mEth _ _ inv0 q0 mtu0 stO0 _ ordRun
+    obtain ⟨⟨_, _, _⟩, prePulled, ordRun⟩ := Library.bind_ok_inv ordRun
     obtain ⟨⟨_, _, _, _⟩, received, ordRun⟩ := Library.bind_ok_inv ordRun
     obtain ⟨⟨_, _, _⟩, pulled, ordRun⟩ := Library.bind_ok_inv ordRun
     cases Library.ok_inj ordRun
+    obtain ⟨_, preReach, preRows, preReady, prePred, preNow, preCtx, _, preClk, _, preMed,
+      _, _, preTcp, preUdp, _, preSt⟩ :=
+      mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries r0 rel0 rdy0
+        pred0 stO0 copyValid
+        (fun _ _ _ pr rl rdy hP stS hSync =>
+          emptySixFit_staged_outer_sync_sockets_slow laws tcpRows pr rl rdy hP mtu0 stS hSync)
+        prePulled
     have rxPred : socketPred _ :=
-      hInvPred pred0 (receive_frames_pollFrame udpRows entries rdy0.socketsReady.readable (fun _ => ⟨mIp, mEth⟩) received)
+      hInvPred prePred (receive_frames_pollFrame udpRows entries preReady.socketsReady.readable
+        (fun _ => ⟨fun ip => preMed.trans (mIp ip), fun eth => preMed.trans (mEth eth)⟩) received)
     obtain ⟨_, control', midJ, _, _, rxReach, rxRows, rxTcp, rxUdp, _, _,
       rxNow, rxCtx, _, rxClk, _, _, rxReady, rxSt⟩ :=
-      emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries r0
-        (fun _ => ⟨mIp, mEth⟩) rel0 q0 rdy0 stO0 received
+      emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries preReach
+        (fun _ => ⟨fun ip => preMed.trans (mIp ip), fun eth => preMed.trans (mEth eth)⟩) preRows
+        ⟨preTcp.trans q0.1, preUdp.trans q0.2⟩ preReady preSt received
     obtain ⟨final, pullReach, keptRows, pullReady, pullPred, pullNow, _, _, pullClk, _, _,
       due, _, tcpNot, udpNot, _, pullSt⟩ :=
       mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries rxReach rxRows rxReady
         rxPred rxSt copyValid
         (fun _ _ _ pr rl rdy hP stS hSync =>
           emptySixFit_staged_outer_sync_sockets_slow laws tcpRows pr rl rdy hP
-            (fun d => by rw [rxCtx]; exact mtu0 d) stS hSync)
+            (fun d => by rw [rxCtx, preCtx]; exact mtu0 d) stS hSync)
         pulled
     exact ⟨control', final, pullReach, keptRows,
-      ⟨by rw [pullClk, rxClk]; exact inv0.lastNowLeMax,
-       by rw [pullNow, rxNow, pullClk, rxClk]; exact inv0.clockMicros, due⟩,
+      ⟨by rw [pullClk, rxClk, preClk]; exact inv0.lastNowLeMax,
+       by rw [pullNow, rxNow, preNow, pullClk, rxClk, preClk]; exact inv0.clockMicros, due⟩,
       pullReady, pullPred, pullSt, tcpNot.trans rxTcp, udpNot.trans rxUdp⟩
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run
@@ -302,7 +313,7 @@ theorem mixed_poll_before_egress_no_sync
   have medium := is_ip_medium_spec mediumRead
   obtain ⟨⟨now, timed⟩, advance, run⟩ := Library.bind_ok_inv run
   obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
-  obtain ⟨hGenEq, hMaintNoSync⟩ := hNoSync isIp now timed cfg mediumRead advance config
+  obtain ⟨hGenEq, hPreMaintNoSync, hMaintNoSync⟩ := hNoSync isIp now timed cfg mediumRead advance config
   obtain ⟨current, reached, cfgRows, cfgInv, cfgReady, _, _, _, cfgMedium, cfgSt⟩ :=
     emptySixFit_prefix_advance_and_routes laws prior related ready inv sixFitCtx ipMtuEq stagedIn copyValid advance config
   have cfgMedIp : isIp = true → cfg.stack.link.medium = .Ip := fun ip => cfgMedium.trans (medium.1 ip)
@@ -314,28 +325,39 @@ theorem mixed_poll_before_egress_no_sync
     rw [hGenEq]; simp
   rw [hNoPre] at run
   simp only [Bool.false_eq_true, ↓reduceIte] at run
+  obtain ⟨⟨_, _, _⟩, prePulled, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _, _⟩, received, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, pulled, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
+  obtain ⟨_, preReach, preRows, preReady, prePred, preNow, _, _, preClk, _, preMed,
+    _, _, preTcp, preUdp, _, preSt⟩ :=
+    mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries reached cfgRows cfgReady
+      hSock cfgSt copyValid
+      (fun hMaint hChg hNeeds _ _ _ _ _ _ => by
+        rcases hPreMaintNoSync _ _ _ hMaint with hFalse | hNo
+        · cases hChg.symm.trans hFalse
+        · cases Library.ok_inj (hNeeds.symm.trans hNo))
+      prePulled
   have rxPred : socketPred _ :=
-    hInvPred hSock (receive_frames_pollFrame udpRows entries cfgReady.socketsReady.readable
-      (fun _ => ⟨cfgMedIp, cfgMedEth⟩) received)
+    hInvPred prePred (receive_frames_pollFrame udpRows entries preReady.socketsReady.readable
+      (fun _ => ⟨fun ip => preMed.trans (cfgMedIp ip), fun eth => preMed.trans (cfgMedEth eth)⟩) received)
   obtain ⟨_, control', midJ, _, _, rxReach, rxRows, rxTcp, rxUdp, _, _,
     rxNow, _, _, rxClk, _, _, rxReady, rxSt⟩ :=
-    emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries reached
-      (fun _ => ⟨cfgMedIp, cfgMedEth⟩) cfgRows quiet cfgReady cfgSt received
+    emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries preReach
+      (fun _ => ⟨fun ip => preMed.trans (cfgMedIp ip), fun eth => preMed.trans (cfgMedEth eth)⟩) preRows
+      ⟨preTcp.trans quiet.1, preUdp.trans quiet.2⟩ preReady preSt received
   obtain ⟨final, pullReach, keptRows, pullReady, pullPred, pullNow, _, _, pullClk, _, _,
     due, _, tcpNot, udpNot, _, pullSt⟩ :=
     mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries rxReach rxRows rxReady
       rxPred rxSt copyValid
       (fun hMaint hChg hNeeds _ _ _ _ _ _ => by
-        rcases hMaintNoSync _ _ _ _ _ _ _ received hMaint with hFalse | hNo
+        rcases hMaintNoSync _ _ _ _ _ _ _ _ _ _ prePulled received hMaint with hFalse | hNo
         · cases hChg.symm.trans hFalse
         · cases Library.ok_inj (hNeeds.symm.trans hNo))
       pulled
   exact ⟨control', final, pullReach, keptRows,
-    ⟨by rw [pullClk, rxClk]; exact cfgInv.lastNowLeMax,
-     by rw [pullNow, rxNow, pullClk, rxClk]; exact cfgInv.clockMicros, due⟩,
+    ⟨by rw [pullClk, rxClk, preClk]; exact cfgInv.lastNowLeMax,
+     by rw [pullNow, rxNow, preNow, pullClk, rxClk, preClk]; exact cfgInv.clockMicros, due⟩,
     pullReady, pullPred, pullSt, tcpNot.trans rxTcp, udpNot.trans rxUdp⟩
 
 /-- Unified single-poll step theorem dispatching all four

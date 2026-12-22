@@ -36,7 +36,8 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
+    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (reportsBefore : ss.tcp.host.reports_owed = false) (udpQuiet : ss.udp_quiet = true) :
     Nonempty (LoopbackTcpEchoFifthPoll ifc ss pkt
       { receivedHost with rows := loopbackTcpRowsOf server { after with owes := false } extra }
       server { after with owes := false } extra) := by
@@ -73,8 +74,15 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan finish
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
+      ok (true, ifc, ss) := by
+    have hEq : { ss with udp_quiet := true } = ss :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) ss udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet ifc ss quiet reportsBefore udpErr udpCount
+    rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
-    ss received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced receive pull egress
+    ss ss received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, quiet,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
     rfl, rfl⟩⟩

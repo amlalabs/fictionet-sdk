@@ -81,13 +81,15 @@ private theorem receive_and_pull_recorded {isIp : Bool} {start : State} {input :
     PublicRecordedRun driver now start.dev input.state.dev fun a b =>
       receiveAndPull (recordingDevice driver) tcp udp isIp (start.recorded a) now = ok (input.recorded b) := by
   unfold receiveAndPull at returned
+  obtain ⟨⟨_, _, _⟩, pull0, returned⟩ := Library.bind_ok_inv returned
+  simp only [uncurry_apply_pair] at returned
   obtain ⟨⟨_, _, _, _⟩, receive, returned⟩ := Library.bind_ok_inv returned
   simp only [uncurry_apply_pair] at returned
   obtain ⟨⟨_, _, _⟩, pull, returned⟩ := Library.bind_ok_inv returned
   cases Library.ok_inj returned
   refine ⟨rfl, (receive_frames_recorded receive).imp fun _ _ again => ?_⟩
   unfold receiveAndPull
-  simp only [again, pull, Std.bind_ok, uncurry_apply_pair]
+  simp only [pull0, again, pull, Std.bind_ok, uncurry_apply_pair]
 
 private theorem acquisition_recorded {start : State} {input : Input}
     (returned : acquisitionBeforeEgress driver tcp udp start now = ok input) : input.now = now ∧

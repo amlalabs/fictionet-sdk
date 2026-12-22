@@ -36,6 +36,7 @@ structure LoopbackTcpThirdClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVe
   entries : socketsAfter.tcp.entries = closed.tcp.entries
   count : socketsAfter.tcp.count = ss.tcp.count
   turn : socketsAfter.tcp.host.turn = 1#usize
+  udpQuiet : socketsAfter.udp_quiet = true
   sentState : sent.incarnation.state = .LastAck
   sentFin : sent.incarnation.send.fin = .Sent server.incarnation.send.next
   sentNext : sent.incarnation.send.next.val = server.incarnation.send.next.val + 1
@@ -158,13 +159,17 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
       (prepareEq.trans prepare) emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter closed =
+      ok (true, second.ifcAfter, closed) := by
+    simpa [closed, loopbackServerCloseSockets, second.udpQuiet] using
+      bare_ip_loopback_pull_phase_quiet second.ifcAfter closed second.quiet second.reports udpErr udpCount
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
-    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ closed received pulled socketsAfter
-    true true .SocketStateChanged second.quiet now unchanged synced receive pull egress
+    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ closed closed received pulled socketsAfter
+    true true .SocketStateChanged second.quiet now unchanged synced prePull receive pull egress
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment,
     close, poll, quiet, rows := rfl, entries := rfl, count := rfl, turn := rfl,
-    sentState, sentFin, sentNext, sentMax, sentUna, sentRecvNext := recvNext, sentRecvEdge := recvEdge,
+    udpQuiet := rfl, sentState, sentFin, sentNext, sentMax, sentUna, sentRecvNext := recvNext, sentRecvEdge := recvEdge,
     sentOwes, sentWake := wake, sentGeneration := generation, sentOwnership := ownership, seqWire, ackWire,
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto,
     source := src, destination := dst, payload }⟩

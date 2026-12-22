@@ -232,9 +232,15 @@ def PollNoSlowSyncReceipt
     iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (now, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
     cfg.stack.config_gen = before.sockets.config_gen ∧
-    ∀ (received : Bool) (rxIface : iface.InterfaceOf R MB) (rxDev : D) (rxSocks : Socks)
+    (∀ (preChg : Bool) (preStack : Stack R MB) (preSocks : Socks),
+      Stack.poll_maintenance_now (socketUpper tcp udp) cfg.stack before.sockets =
+        ok (preChg, preStack, preSocks) →
+      preChg = false ∨ facade.needs_config_sync preSocks.config_gen preStack.config_gen = ok false) ∧
+    ∀ (preEmpty : Bool) (preIface : iface.InterfaceOf R MB) (preSocks : Socks)
+      (received : Bool) (rxIface : iface.InterfaceOf R MB) (rxDev : D) (rxSocks : Socks)
       (changed : Bool) (maintStack : Stack R MB) (maintSocks : Socks),
-      iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp cfg now before.dev before.sockets =
+      iface.InterfaceOf.pull_phase tcp udp cfg before.sockets = ok (preEmpty, preIface, preSocks) →
+      iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp preIface now before.dev preSocks =
         ok (received, rxIface, rxDev, rxSocks) →
       Stack.poll_maintenance_now (socketUpper tcp udp) rxIface.stack rxSocks =
         ok (changed, maintStack, maintSocks) →
@@ -258,9 +264,9 @@ theorem PollNoSlowSyncReceipt.toTrimmed {before : State} {timestamp : time.Insta
     (h : PollNoSlowSyncReceipt driver tcp udp before timestamp) :
     PollNoSlowSyncReceipt (trimmedDriver driver) tcp udp before timestamp := by
   intro isIp now timed cfg hIp hAdv hCfg
-  obtain ⟨hGen, hMaint⟩ := h isIp now timed cfg hIp hAdv hCfg
-  exact ⟨hGen, fun rec rxI rxD rxS chg mSt mS hRx hM =>
-    hMaint rec rxI rxD rxS chg mSt mS (receive_frames_native_of_trimmed hRx) hM⟩
+  obtain ⟨hGen, hPreMaint, hMaint⟩ := h isIp now timed cfg hIp hAdv hCfg
+  exact ⟨hGen, hPreMaint, fun preEmp preI preS rec rxI rxD rxS chg mSt mS hPre hRx hM =>
+    hMaint preEmp preI preS rec rxI rxD rxS chg mSt mS hPre (receive_frames_native_of_trimmed hRx) hM⟩
 
 /-- Step-local UDP synchronization admission witness for a single actual
 `InterfaceOf.poll` call `before` at `timestamp`:

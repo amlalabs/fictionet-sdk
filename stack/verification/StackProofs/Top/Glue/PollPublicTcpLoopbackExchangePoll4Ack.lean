@@ -96,7 +96,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     have segmentEq : segment = bytes := Slice.ext segment bytes (same.trans payload.symm)
     rw [segmentEq]
     exact nativeTake
-  have received := bare_ip_loopback_receive_one_tcp_frame p3.iface3 p3.ss3 p3.ackFrame p3.ipDatagram
+  have received := bare_ip_loopback_receive_one_tcp_frame p3.iface3 { p3.ss3 with udp_quiet := true } p3.ackFrame p3.ipDatagram
     (.Row 0#usize) ackedHost p3.quiet3
     (by rw [p3.ss3TcpCount]; decide)
     (by rw [p3.frameLen]; decide) (by rw [p3.frameLen]; decide)
@@ -106,7 +106,10 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     { p3.ss3 with
       tcp := { p3.ss3.tcp with host := ackedHost, due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
-  have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 receivedSockets p3.quiet3
+  have prePulled := bare_ip_loopback_pull_phase_quiet p3.iface3 p3.ss3 p3.quiet3
+    (by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
+    p3.ss3UdpSendErr p3.ss3UdpCount
+  have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 { receivedSockets with udp_quiet := true } p3.quiet3
     noReports p3.ss3UdpSendErr p3.ss3UdpCount
   let pulledSockets : AppVecSockets := { receivedSockets with udp_quiet := true }
   let waitingSweep : AppVecSockets :=
@@ -130,9 +133,10 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=
     bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 p3.iface3
-      ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
+      ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 { p3.ss3 with udp_quiet := true }
+      { receivedSockets with udp_quiet := true } pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
-      received pulled finished
+      prePulled received pulled finished
   exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
 
 /-- The two actual established rows and final public poll are tied to

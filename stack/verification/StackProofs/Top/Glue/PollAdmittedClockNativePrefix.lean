@@ -162,8 +162,9 @@ theorem admitted_poll_before_egress_native
       AdmittedStagedOuter bundle laws.linkLaws st0.ifaceState.stack j0 →
       st0.dev = start.dev →
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st0.ifaceState now st0.dev st0.sockets
+          driver tcp udp state now st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input →
       ∃ frames control' final,
@@ -174,23 +175,28 @@ theorem admitted_poll_before_egress_native
         AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
         AdmittedStagedOuter bundle laws.linkLaws input.state.ifaceState.stack final := by
     intro st0 j0 r0 rel0 rdy0 mIp mEth nEq cEq inv0 q0 mtu0 stO0 dev0 ordRun
+    obtain ⟨⟨_, _, _⟩, prePulled, ordRun⟩ := Library.bind_ok_inv ordRun
     obtain ⟨⟨_, _, _, _⟩, received, ordRun⟩ := Library.bind_ok_inv ordRun
     obtain ⟨⟨_, _, _⟩, pulled, ordRun⟩ := Library.bind_ok_inv ordRun
     cases Library.ok_inj ordRun
+    obtain ⟨_, preReach, preRows, preReady, preNow, preCtx, preChg, preClk, _, preMed,
+      _, _, preTcp, preUdp, _, preSt⟩ :=
+      admitted_staged_outer_pull_phase laws tcpRows udpRows r0 rel0 rdy0 mtu0 stO0 copyValid prePulled
     obtain ⟨frames, control', midJ, trace, flag, rxReach, rxRows, rxTcp, rxUdp, netP, trP,
       rxNow, rxCtx, rxChg, rxClk, _, rxMed, rxReady, rxSt⟩ :=
-      admitted_staged_outer_receive_frames laws tcpRows tcpArrival udpRows entries r0
-        (fun _ => ⟨mIp, mEth⟩) rel0 q0 rdy0 stO0 received
+      admitted_staged_outer_receive_frames laws tcpRows tcpArrival udpRows entries preReach
+        (fun _ => ⟨fun ip => preMed.trans (mIp ip), fun eth => preMed.trans (mEth eth)⟩) preRows
+        ⟨preTcp.trans q0.1, preUdp.trans q0.2⟩ preReady preSt received
     obtain ⟨final, pullReach, keptRows, pullReady, pullNow, _, pullChg, pullClk, _, pullMed,
       due, reports, tcpNot, udpNot, udpEmp, pullSt⟩ :=
       admitted_staged_outer_pull_phase laws tcpRows udpRows rxReach rxRows rxReady
-        (fun d => by rw [rxCtx]; exact mtu0 d) rxSt copyValid pulled
-    have keptMed := pullMed.trans rxMed
+        (fun d => by rw [rxCtx, preCtx]; exact mtu0 d) rxSt copyValid pulled
+    have keptMed := pullMed.trans (rxMed.trans preMed)
     refine ⟨frames, control', final, dev0 ▸ trace, flag, pullReach,
-      ⟨⟨keptRows, pullReady.socketsReady⟩, ⟨by rw [pullClk, rxClk]; exact inv0.lastNowLeMax,
-        by rw [pullNow, rxNow, pullClk, rxClk]; exact inv0.clockMicros, due⟩,
+      ⟨⟨keptRows, pullReady.socketsReady⟩, ⟨by rw [pullClk, rxClk, preClk]; exact inv0.lastNowLeMax,
+        by rw [pullNow, rxNow, preNow, pullClk, rxClk, preClk]; exact inv0.clockMicros, due⟩,
         ⟨fun ip => keptMed.trans (mIp ip), fun eth => keptMed.trans (mEth eth)⟩,
-        pullNow.trans (rxNow.trans nEq), pullChg.trans (rxChg.trans cEq),
+        pullNow.trans (rxNow.trans (preNow.trans nEq)), pullChg.trans (rxChg.trans (preChg.trans cEq)),
         ⟨tcpNot.trans rxTcp, udpNot.trans rxUdp⟩, reports, udpEmp, ⟨netP, trP⟩⟩,
       pullReady, pullSt⟩
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

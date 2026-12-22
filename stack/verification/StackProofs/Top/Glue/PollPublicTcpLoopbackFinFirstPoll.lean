@@ -58,6 +58,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
   changed : ifcAfter.changed = false
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
   sentFin : sent.incarnation.send.fin = .Sent client.incarnation.send.next
   sentReadback : LoopbackFinSentReadback (loopbackClientCloseRow client) sent
   sentOwes : sent.owes = false
@@ -172,6 +173,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
   have room : beforeFinish.tcp.room_given = false := noRoom
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have pull := bare_ip_loopback_pull_phase_quiet ifc closed stackQuiet reports udpErr udpCount
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf client.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoing queued sequence acknowledgment) [] [])
   obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
@@ -182,8 +184,8 @@ theorem bare_ip_loopback_tcp_client_close_poll
       (by decide) prepare emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    closed closed pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced
-    (bare_ip_loopback_receive_empty ifc closed) pull egress
+    closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced
+    pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     close, closedSockets := rfl, poll, rows := rfl, entries := rfl
@@ -195,7 +197,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       slice_set_opt_some_getElem?_ne ss.tcp.entries.slice 1#usize slot { entry with room := 0#usize } other.symm
     tcpSet := rfl, count := rfl, pending, room, quiet, prepared := rfl
     owed, deferred, mtu := rfl, clock, cookie := rfl, turn := rfl
-    reports, now, changed := unchanged, config := synced, udp := rfl
+    reports, now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     sentFin := fin, sentReadback, sentOwes, sentWake := wake
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
     source := src, destination := dst, payload, sequenceWire, acknowledgmentWire }⟩

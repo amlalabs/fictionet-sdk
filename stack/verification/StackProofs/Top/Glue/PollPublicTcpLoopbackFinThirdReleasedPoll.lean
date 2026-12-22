@@ -50,6 +50,7 @@ structure LoopbackTcpThirdReleasedPoll (ifc : iface.InterfaceOf R0 MB0) (ss : Ap
   changed : ifcAfter.changed = false
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
   sentState : sent.incarnation.state = .LastAck
   sentFin : sent.incarnation.send.fin = .Sent server.incarnation.send.next
   sentNext : sent.incarnation.send.next.val = server.incarnation.send.next.val + 1
@@ -187,16 +188,24 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (prepareEq.trans prepare) emit rfl owed deferred quietAfter finish
   let after : iface.InterfaceOf R0 MB0 :=
     { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem second.ifcAfter release.released =
+      ok (true, second.ifcAfter, release.released) := by
+    have hEq : { release.released with udp_quiet := true } = release.released :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) release.released (release.udpQuiet.trans second.udpQuiet)
+    have h := bare_ip_loopback_pull_phase_quiet second.ifcAfter release.released second.quiet
+      (by rw [release.host]; exact second.reports) udpErr udpCount
+    rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
-    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released received pulled socketsAfter
+    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released release.released received pulled socketsAfter
     true true .SocketStateChanged second.quiet second.now second.changed
-      (release.config.trans second.config) receive pull egress
+      (release.config.trans second.config) prePull receive pull egress
   exact ⟨{
     ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     poll, quiet, rows := rfl, entries := rfl, tcpSet := rfl, count := rfl, turn := rfl
     clock := planningClock, tcpNow := rfl, cookie, mtu, owed, deferred, prepared := rfl
     reports := planningReports, pending := rfl, room := release.room
-    now := second.now, changed := second.changed, config := release.config.trans second.config, udp := rfl
+    now := second.now, changed := second.changed, config := release.config.trans second.config, udp := rfl, udpQuiet := rfl
     sentState, sentFin, sentNext, sentMax, sentUna, sentRecvNext := recvNext, sentRecvEdge := recvEdge,
     sentOwes, sentWake := wake, sentGeneration := generation, sentOwnership := ownership, seqWire, ackWire,
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto,

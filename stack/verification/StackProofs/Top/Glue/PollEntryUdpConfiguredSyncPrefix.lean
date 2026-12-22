@@ -338,8 +338,9 @@ theorem ordinary_before_egress_reaches_guarded_config_by_rows
     (inv : PollIfaceInvariants start.ifaceState)
     (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
     (run : (do
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-        driver tcp udp start.ifaceState now start.dev start.sockets
+        driver tcp udp state now start.dev sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
       ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input)
     (contextMtu : allowTcp = false → start.ifaceState.cx.device_ip_mtu = deviceMtu)
@@ -349,23 +350,30 @@ theorem ordinary_before_egress_reaches_guarded_config_by_rows
       PollReach tcp udp (openPollGuardedConfigApi tcp udp deviceMtu allowTcp (UdpSyncCallAdmit setSourcesAdmit))
         initial final ∧
       EgressEntryByRows tcp udp input control control' final := by
+  obtain ⟨⟨_, _, _⟩, prePulled, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _, _⟩, received, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, pulled, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
+  obtain ⟨_, preReach, preRows, preReady, preNow, preContext, preChanged, preClock, _, preMedium,
+    preDue, _, preTcp, preUdp, _⟩ :=
+    pull_phase_reaches_guarded_config_by_rows tcpRows udpRows prior related ready inv.linkDue
+      prePulled contextMtu admitSync
   obtain ⟨frames, control', _, trace, flag, rxReach, rxRows, rxTcp, rxUdp, networkPending,
     transportPending, rxNow, rxContext, rxChanged, rxClock, _, rxMedium, rxReady, rxDue⟩ :=
-    receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries prior (fun _ => medium) related quiet
-      ready inv.linkDue received
+    receive_frames_reaches_by_rows tcpRows tcpArrival udpRows entries preReach
+      (fun _ => ⟨fun ip => preMedium.trans (medium.1 ip), fun eth => preMedium.trans (medium.2 eth)⟩)
+      preRows ⟨preTcp.trans quiet.1, preUdp.trans quiet.2⟩ preReady preDue received
   obtain ⟨final, reached, keptRows, keptReady, pullNow, _, pullChanged, pullClock, _, pullMedium,
     due, reports, tcpNotice, udpNotice, udpEmpty⟩ :=
     pull_phase_reaches_guarded_config_by_rows tcpRows udpRows rxReach rxRows rxReady rxDue pulled
-      (fun disabled => by rw [rxContext]; exact contextMtu disabled) admitSync
-  have keptMedium := pullMedium.trans rxMedium
+      (fun disabled => by rw [rxContext, preContext]; exact contextMtu disabled) admitSync
+  have keptMedium := pullMedium.trans (rxMedium.trans preMedium)
   exact ⟨frames, control', final, trace, flag, reached, ⟨⟨keptRows, keptReady⟩,
-    ⟨by rw [pullClock, rxClock]; exact inv.lastNowLeMax,
-     by rw [pullNow, rxNow, pullClock, rxClock]; exact inv.clockMicros, due⟩,
+    ⟨by rw [pullClock, rxClock, preClock]; exact inv.lastNowLeMax,
+     by rw [pullNow, rxNow, preNow, pullClock, rxClock, preClock]; exact inv.clockMicros, due⟩,
     ⟨fun ip => keptMedium.trans (medium.1 ip), fun eth => keptMedium.trans (medium.2 eth)⟩,
-    pullNow.trans (rxNow.trans nowEq), pullChanged.trans (rxChanged.trans changedFalse),
+    pullNow.trans (rxNow.trans (preNow.trans nowEq)),
+    pullChanged.trans (rxChanged.trans (preChanged.trans changedFalse)),
     ⟨tcpNotice.trans rxTcp, udpNotice.trans rxUdp⟩, reports, udpEmpty, ⟨networkPending, transportPending⟩⟩⟩
 
 /-- Guarded replay of the acquisition ingress and pull phase before egress. -/

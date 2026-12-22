@@ -63,17 +63,20 @@ theorem poll_before_egress_keeps_context {start : State} {timestamp : time.Insta
     input.state.ifaceState.cx = start.ifaceState.cx := by
   have receivePull : ∀ {isIp : Bool} {ready : State} {tick : time.Instant},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp ready.ifaceState ready.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp ready.ifaceState tick ready.dev ready.sockets
+          driver tcp udp state tick ready.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ tick isIp received udpEmpty)) = ok input →
       input.state.ifaceState.cx = ready.ifaceState.cx := by
     intro _ _ _ run
+    obtain ⟨⟨_, _, _⟩, pull0, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, _, _, _⟩, receive, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, _, _⟩, pull, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact (pull_phase_keeps_context pull).trans (receive_frames_keeps_context receive)
+    exact (pull_phase_keeps_context pull).trans ((receive_frames_keeps_context receive).trans (pull_phase_keeps_context pull0))
   unfold pollBeforeEgress at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, timed⟩, advance, run⟩ := Library.bind_ok_inv run

@@ -62,7 +62,8 @@ private theorem before_egress (frame : TcpEntriesFrame tcp I) {start : State} {t
       · exact frame.sync_sockets_slow run held
       · cases Library.ok_inj run; exact held
   cases rest with
-  | regular rx pull => exact frame.pull_phase pull (frame.receive_frames rx sync)
+  | regular firstPull rx pull =>
+    exact frame.pull_phase pull (frame.receive_frames rx (frame.pull_phase firstPull sync))
   | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
     exact frame.pull_phase lastPull (frame.receive_frames rx (frame.prepare_sockets_bootstrap prepare
       (frame.pull_phase firstPull (frame.refresh_ipv4_bootstrap refresh sync))))

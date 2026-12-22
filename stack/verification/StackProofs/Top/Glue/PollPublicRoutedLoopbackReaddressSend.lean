@@ -203,6 +203,11 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     ⟨portA, 0#u8, none, .Want, held⟩
     (by rw [size4, size6]; exact bare_ip_loopback_ipv4_fits m routedPeerOctets remote length)
     noError noDeferred (by rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
+  have maintenance2 := bare_ip_loopback_pull_phase s { queued with udp_quiet := false }
+    rowA rowB m met pay rows names emptyTxB view
+    ⟨portA, 0#u8, none, .Want, held⟩
+    (by rw [size4, size6]; exact bare_ip_loopback_ipv4_fits m routedPeerOctets remote length)
+    noError noDeferred (by rw [tcpSame]; exact settled.reports) ready.noNotices ready.linkLater ready.sixCurrent
   -- the send inside the frame cycle
   obtain ⟨packetLen, packetSize, prepare⟩ :=
     routed_loopback_udp_prepare queued.udp.udp rowA rowB m met pay s.stack.last_now rows emptyTxB view
@@ -242,13 +247,11 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     noError waiting (by rw [polled]; exact sentStep) quietStep
   -- the third poll: the generation is current, so no synchronization runs
   have received : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpMemory s stamp ⟨[], none⟩ queued = ok (false, s, ⟨[], none⟩, queued) := by
+      udpMemory s stamp ⟨[], none⟩ { queued with udp_quiet := false } =
+      ok (false, s, ⟨[], none⟩, { queued with udp_quiet := false }) := by
     unfold iface.ingress.InterfaceOf.receive_frames
     exact (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory
-      udpMemory stamp s ⟨[], none⟩ queued false _).mpr (.stop rfl)
-  have isIp : Stack.is_ip_medium s.stack = ok true := by
-    unfold Stack.is_ip_medium
-    rw [ready.medium]
+      udpMemory stamp s ⟨[], none⟩ { queued with udp_quiet := false } false _).mpr (.stop rfl)
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, time.Instant.total_micros]
@@ -264,17 +267,13 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
   have equal : (queued.config_gen != s.stack.config_gen) = false := by rw [genSame]; simp
   have pollRun : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp
       ⟨[], none⟩ queued = ok (.SocketStateChanged, s, ⟨[frame], none⟩, final) := by
-    unfold iface.InterfaceOf.poll
-    apply thenOk isIp
-    change iface.InterfaceOf.poll_medium true bareIpLoopbackDevice vecTcpSocketsMemory
-      udpMemory s stamp ⟨[], none⟩ queued = _
-    unfold iface.InterfaceOf.poll_medium
-    apply thenOk effective
-    simp only [Std.uncurry_apply_pair, unchanged, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-    apply thenOk (a := s.stack.config_gen) rfl
+    rw [poll_dispatch, ready.medium]
+    rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+      s s s stamp stamp ⟨[], none⟩ queued effective (by simp [unchanged])]
     simp only [equal, Bool.false_eq_true, ↓reduceIte]
+    apply thenOk maintenance
     apply thenOk received
-    simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [maintenance2, Std.bind_ok, Std.uncurry_apply_pair]
     exact finish
   have isUdp : packet.header.protocol.toNat = 17 := by
     rw [proto]

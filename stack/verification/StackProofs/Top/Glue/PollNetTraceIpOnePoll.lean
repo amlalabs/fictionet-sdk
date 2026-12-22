@@ -38,15 +38,17 @@ theorem ReceiveSteps.one {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first
     {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : ReceiveSteps p cfg eff dev first f input a)
     (y : ReceiveSteps p cfg eff dev first f input' b) : input = input' ∧ a = b := by
   cases x with
-  | regular medium ran taken pulled pull =>
+  | regular medium firstPull first_ ran taken pulled pull =>
     cases y with
-    | regular medium' ran' taken' pulled' pull' =>
+    | regular medium' firstPull' first_' ran' taken' pulled' pull' =>
       obtain rfl := Library.ok_inj (medium.symm.trans medium')
+      obtain ⟨_, same⟩ := Library.ok_pair_inj (firstPull.symm.trans firstPull')
+      cases same
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (ran.symm.trans ran')
       obtain rfl := EgressState.toTuple_inj same
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (pulled.symm.trans pulled')
       cases same
-      exact ⟨rfl, by rw [taken.one taken', pull.one pull']⟩
+      exact ⟨rfl, by rw [first_.one first_', taken.one taken', pull.one pull']⟩
   | acquiring firstPull first_ prepare enter ran taken leave lastPull last_ medium =>
     cases y with
     | acquiring firstPull' first_' prepare' enter' ran' taken' leave' lastPull' last_' medium' =>

@@ -33,9 +33,10 @@ theorem ColdWildcardResolvingToEgress.reached {cfg : iface.InterfaceOf R MB} {ef
   obtain ⟨at_, follows, free⟩ : final.At udp c₀ facts₀ n input.state.sockets ∧ history.FollowedBy final reports ∧
       input.state.sockets.udp.udp.send_error = none := by
     cases path with
-    | regular _ _ _ phase =>
+    | regular _ firstPhase _ _ _ phase =>
+      obtain ⟨firstFollows, _, _⟩ := firstPhase.followedBy
       obtain ⟨follows, at_, free⟩ := phase.followedBy
-      exact ⟨at_, (history.followedBy_arrived _ _).trans follows, free⟩
+      exact ⟨at_, firstFollows.trans ((ColdWildcardResolvingHistory.followedBy_arrived _ _ _).trans follows), free⟩
     | acquiring _ _ firstPhase _ ready _ _ _ _ _ lastPhase _ =>
       obtain ⟨_, _, sync, _, _⟩ := ready
       obtain ⟨first, atPulled, _⟩ := firstPhase.followedBy
@@ -74,20 +75,28 @@ theorem coldWildcardResolving_first_sync_to_egress
       StackUdpSourcesValid input.state.ifaceState.stack ∧ LowerStackReady input.state.ifaceState.stack := by
   have sendFacts := layerFacts.send_facts
   cases run with
-  | @regular _ _ _ rxIface _ _ _ _ rx pull =>
-    obtain ⟨isIp, isEth, _⟩ := medium_of_isIpMediumBool medium
-    obtain ⟨tagged, queued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp initial
+  | @regular _ _ _ _ beforeRxIface rxIface _ _ _ _ _ firstPull rx pull =>
+    obtain ⟨_, firstQueued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp initial
+    obtain ⟨pulled, firstReports, le0, lhe0, ie0, ihe0, firstPhase, firstValid, firstLower, noFirst, noFirstUnit⟩ :=
+      coldWildcardResolving_pull_phase storage entries addresses sendFacts hands ipMtu lower valid firstQueued firstPull
+    have firstMed : beforeRxIface.stack.link.medium = cfg.stack.link.medium :=
+      pull_phase_keeps_medium tcp udp firstPull
+    obtain ⟨isIp, isEth, _⟩ := medium_of_isIpMediumBool (medium.trans (congrArg isIpMediumBool firstMed.symm))
+    have readyPre := (pull_phase_keeps_ready tcp udp firstPull ready).1
+    obtain ⟨_, atPulled, _⟩ := firstPhase.followedBy
+    obtain ⟨tagged, queued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp atPulled
     obtain ⟨frames, le, lhe, ie, ihe, events, pulls, trace, flag, afterRx, arrived, device, quiet⟩ :=
       coldWildcardResolving_receive_device_frames tcp udp storage entries layerFacts pack laws hands ipMtu
-        (fun _ => ⟨isIp, isEth⟩) lower queued rx
+        (fun _ => ⟨isIp, isEth⟩) firstLower queued rx
     obtain ⟨primary, cached⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
-    have readyRx := (receive_frames_keeps_ready _ _ driver tcp udp rx ready).1
+    have readyRx := (receive_frames_keeps_ready _ _ driver tcp udp rx readyPre).1
     obtain ⟨final, reports, le', lhe', ie', ihe', phase, validPull, lowerPull, noFrame, noUnit⟩ :=
       coldWildcardResolving_pull_phase storage entries addresses sendFacts hands ipMtu afterRx
-        (valid.of_cache_eq primary cached) arrived.at_ pull
-    refine ⟨final, reports, frames, le ++ le', lhe ++ lhe', ie ++ ie', ihe ++ ihe', .regular rx arrived pull phase,
-      trace, flag, ?_, quiet.append noUnit, ?_, validPull, (pull_phase_keeps_ready tcp udp pull readyRx).1⟩
-    · rw [linkDeviceFrames_append, noFrame, List.append_nil, device]
+        (firstValid.of_cache_eq primary cached) arrived.at_ pull
+    refine ⟨final, firstReports ++ reports, frames, (le0 ++ le) ++ le', (lhe0 ++ lhe) ++ lhe',
+      (ie0 ++ ie) ++ ie', (ihe0 ++ ihe) ++ ihe', .regular firstPull firstPhase rx arrived pull phase,
+      trace, flag, ?_, (noFirstUnit.append quiet).append noUnit, ?_, validPull, (pull_phase_keeps_ready tcp udp pull readyRx).1⟩
+    · simp only [linkDeviceFrames_append, noFirst, device, noFrame, List.nil_append, List.append_nil]
     · simpa only [List.append_assoc] using lowerPull
   | @bootstrap _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ refresh firstPull prepare acquire rx clear lastPull isIp =>
     obtain ⟨_, firstQueued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp (initial.refreshed refresh)

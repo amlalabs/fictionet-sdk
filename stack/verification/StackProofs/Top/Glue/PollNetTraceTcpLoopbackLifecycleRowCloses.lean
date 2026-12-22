@@ -109,7 +109,7 @@ theorem row_closes_runs : RowClosesRuns := by
     receiver received.state received.ack fields ingress a.client.now third.owed third.deferred third.reports
     clientReports receiverReports third.room (.inl third.pending) third.now third.changed third.config
     ((congrArg (fun u => u.udp.send_error) third.udp).trans table.udpError)
-    ((congrArg (fun u => u.count) third.udp).trans table.udpCount) spareQuiet
+    ((congrArg (fun u => u.count) third.udp).trans table.udpCount) third.udpQuiet spareQuiet
   -- the server takes the last ACK
   have last := loopback_last_ack_server_inputs_of_native_fin a.serverReady a.serverBeforeFin sentRead third.sentWake
   have receiverEnds : receiver.incarnation.ends = a.clientRow.incarnation.ends := frame.ends

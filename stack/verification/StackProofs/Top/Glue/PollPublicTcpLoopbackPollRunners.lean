@@ -522,13 +522,15 @@ theorem bare_ip_loopback_egress_quiet_multi
 theorem bare_ip_loopback_poll_synced
     (ifc ifcRx ifcPull ifcOut : iface.InterfaceOf R0 MB0)
     (dev devRx devOut : BareIpLoopbackState)
-    (ss ssRx ssPull ssOut : AppVecSockets) (received pulled : Bool) (res : iface.PollResult)
+    (ss ssPre ssRx ssPull ssOut : AppVecSockets) (received pulled : Bool) (res : iface.PollResult)
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hNow : ifc.now = loopbackZeroInstant)
     (hChg : ifc.changed = false)
     (hCfg : ss.config_gen = ifc.stack.config_gen)
+    (hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
+      ok (true, ifc, ssPre))
     (hRecv : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-        vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant dev ss =
+        vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant dev ssPre =
       ok (received, ifcRx, devRx, ssRx))
     (hPull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifcRx ssRx =
       ok (pulled, ifcPull, ssPull))
@@ -537,19 +539,15 @@ theorem bare_ip_loopback_poll_synced
       ok (res, ifcOut, devOut, ssOut)) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       ifc loopbackZeroInstant dev ss = ok (res, ifcOut, devOut, ssOut) := by
-  unfold iface.InterfaceOf.poll
-  apply thenOk (show Stack.is_ip_medium ifc.stack = ok true by
-    unfold Stack.is_ip_medium; rw [hQuiet.medium])
-  rw [ite_eq_left rfl]
-  unfold iface.InterfaceOf.poll_medium
   have hAdv : iface.InterfaceOf.advance_time ifc loopbackZeroInstant = ok (loopbackZeroInstant, ifc) := by
     unfold iface.InterfaceOf.advance_time; rw [hNow]
     apply thenOk (a := 0#i64) rfl; apply thenOk (a := 0#i64) rfl; rw [ite_eq_left rfl]
-  apply thenOk2 hAdv
-  rw [hChg, ite_eq_right (by decide : ¬ false = true)]
-  apply thenOk (a := ifc) rfl
-  apply thenOk (a := ifc.stack.config_gen) rfl
+  rw [poll_dispatch, hQuiet.medium]
+  dsimp only
+  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    ifc ifc ifc loopbackZeroInstant loopbackZeroInstant dev ss hAdv (by simp [hChg])]
   rw [hCfg, ite_eq_right (by simp)]
+  apply thenOk3 hPrePull
   apply thenOk4 hRecv
   apply thenOk3 hPull
   exact hFin

@@ -353,26 +353,30 @@ theorem borrowed_udp_loopback_poll2_ingress
       UdpQueue.octetsOf payRx.val mRx = data.val := by
   obtain ⟨qTxEmpty, hQEmptyLen, hRows6⟩ := p1.udpRows
   let rowA : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTxEmpty }
+  let s₆Pre : AppBorrowSockets := { s₆ with udp_quiet := true }
+  have hPrePull : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface2 s₆ =
+      ok (true, iface2, s₆Pre) :=
+    borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
+      p1.generationEq p1.tcpRepOwed hRows6 p1.udpSendErr hQEmptyLen rfl
   obtain ⟨qRx1, mRx, metRx, payRx, hDeliv, hRxView, hMRxLoc, hMRxRem, hMRxPort, hMRxEnt, hMRxOct⟩ :=
-    borrow_deliver_frame_ip_loopback iface2.stack s₆ rowA pkt udpOut data portA portB d
+    borrow_deliver_frame_ip_loopback iface2.stack s₆Pre rowA pkt udpOut data portA portB d
       p1.mediumIp p1.receiveLimit p1.linkDue p1.linkArpDue p1.stackLinkDue
       (by rw [p1.ipConfig]; rfl) p1.ipV4Len p1.ipV4Head p1.ipRoutes4Len hRows6 rfl hPortNe hPortBNz
       p1.pktLen p1.udpOutLen p1.pktDrop20 hFit p1.ipEnc p1.ipIhl p1.ipTot p1.ipMf p1.ipFrag
       p1.ipProto p1.ipSrc p1.ipDst p1.udpEnc
   let rowB1 : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held, rx := qRx1 }
   let uRx : AppBorrowUdpState := { s₆.udp.udp with rows := mkSlice [rowA, rowB1] (by simp) }
-  let sRx : AppBorrowSockets := { s₆ with udp := { s₆.udp with udp := uRx } }
+  let sPull : AppBorrowSockets := { s₆Pre with udp := { s₆.udp with udp := uRx } }
   have hRxRun : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-      borrowTcpSocketsMemory borrowUdpSockMem iface2 iface2.now ⟨[pkt], none⟩ s₆ =
-      ok (true, iface2, ⟨[], none⟩, sRx) :=
+      borrowTcpSocketsMemory borrowUdpSockMem iface2 iface2.now ⟨[pkt], none⟩ s₆Pre =
+      ok (true, iface2, ⟨[], none⟩, sPull) :=
     (receive_frames_loop_iff true false bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
-      iface2.now iface2 ⟨[pkt], none⟩ s₆ false _).mpr
+      iface2.now iface2 ⟨[pkt], none⟩ s₆Pre false _).mpr
       (.step rfl hDeliv rfl (.stop rfl))
-  have hPullEmpty : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface2 sRx =
-      ok (true, iface2, { sRx with udp_quiet := true }) :=
+  have hPullEmpty : iface.InterfaceOf.pull_phase borrowTcpSocketsMemory borrowUdpSockMem iface2 sPull =
+      ok (true, iface2, sPull) :=
     borrow_pull_phase_empty p1.linkOwedUpLen p1.stackLinkDue p1.lastNowLeMax
       p1.generationEq p1.tcpRepOwed rfl p1.udpSendErr hQEmptyLen rfl
-  let sPull : AppBorrowSockets := { sRx with udp_quiet := true }
   obtain ⟨iface3, s₇, hFinishCycle, hUdpEq7⟩ :=
     borrow_poll2_finish_cycle iface2 sPull p1.linkOwedLen p1.stackLinkDue p1.lastNowLeMax
       p1.turnFirst p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
@@ -382,12 +386,14 @@ theorem borrowed_udp_loopback_poll2_ingress
       iface2 iface2.now ⟨[pkt], none⟩ s₆ =
       ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) := by
     rw [poll_dispatch, p1.mediumIp]
+    dsimp only
     rw [poll_medium_dispatch true bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface2 iface2 iface2 iface2.now iface2.now ⟨[pkt], none⟩ s₆
       (borrow_advance_time_same iface2) (by simp [p1.changedFalse])]
     have hGenEq : ¬ (s₆.config_gen != iface2.stack.config_gen) = true := by
       rw [p1.configGenEq]; simp
     rw [ite_eq_right hGenEq]
+    apply thenOk hPrePull
     apply thenOk hRxRun
     apply thenOk hPullEmpty
     exact hFinishCycle

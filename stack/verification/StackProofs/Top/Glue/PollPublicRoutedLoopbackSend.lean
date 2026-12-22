@@ -219,9 +219,13 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
       called := false
       reported := false }
     arrived_changed := false }
+  have maintenance2 := bare_ip_loopback_pull_phase configured { synced with udp_quiet := false }
+    rowA rowB held met' pay syncedRows names
+    empty syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
+    ready.noNotices ready.linkLater ready.sixCurrent
   have pollRun := bare_ip_loopback_first_poll configured queued synced stamp now unchanged ready.medium
     idle.generation ready.generation sync
-  simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
+  simp only [maintenance, maintenance2, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
   have configuredPoll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured
       stamp ⟨[], none⟩ queued = ok (.SocketStateChanged, routedPolled configured, ⟨[frame], none⟩, final) := by
     rw [← polledAfter]

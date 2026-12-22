@@ -186,8 +186,9 @@ theorem TcpRoomStands.over_by_poll {laws : TcpStorageLaws TcpMem} (law : SliceLa
   have one := (first_sync_marks laws loan.slot first).toTcpSlotMarks
   have two : TcpSlotMarks tcp loan.slot synced.tcp input.state.sockets.tcp := by
     cases rest with
-    | regular rx pull =>
-      exact (receive_frames_marks rx).marks.trans (pull_phase_frame laws law loan.slot pull).toTcpSlotMarks
+    | regular firstPull rx pull =>
+      exact ((pull_phase_frame laws law loan.slot firstPull).toTcpSlotMarks.trans
+        (receive_frames_marks rx).marks).trans (pull_phase_frame laws law loan.slot pull).toTcpSlotMarks
     | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
       have refreshed := refresh_ipv4_bootstrap_tcp refresh
       have pulled := (pull_phase_frame laws law loan.slot firstPull).toTcpSlotMarks

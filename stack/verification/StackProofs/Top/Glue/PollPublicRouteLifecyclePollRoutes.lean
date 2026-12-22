@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollEgressSteps
+import StackProofs.Top.Glue.PollReceivePrep
 
 /-! # Installed static-route preservation across `InterfaceOf.poll`
 
@@ -227,29 +228,34 @@ theorem poll_keeps_installed_routes
   have hRxPullFinish : ∀ {isIp : Bool} {s0 : iface.InterfaceOf R MB} {now0 : time.Instant}
       {dev0 : D} {ss0 : Socks},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp s0 ss0
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp s0 now0 dev0 ss0
+          driver tcp udp state now0 dev0 sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp state now0 dev sockets received udpEmpty) =
         ok (answer, out.toTuple) →
       SameInstalledRoutes s0.stack.ip.host out.ifaceState.stack.ip.host ∧
         out.ifaceState.cx = s0.cx ∧ out.ifaceState.changed = s0.changed := by
     intro isIp s0 now0 dev0 ss0 hrun
+    obtain ⟨⟨_, _, _⟩, hpull0, hrun⟩ := Library.bind_ok_inv hrun
+    simp only [Std.uncurry_apply_pair] at hrun
     obtain ⟨⟨_, _, _, _⟩, hrx, hrun⟩ := Library.bind_ok_inv hrun
     simp only [Std.uncurry_apply_pair] at hrun
     obtain ⟨⟨_, _, _⟩, hpull, hrun⟩ := Library.bind_ok_inv hrun
     simp only [Std.uncurry_apply_pair] at hrun
+    obtain ⟨hr0, hcx0, hch0⟩ := pull_phase_keeps_installed_routes tcp udp hpull0
     obtain ⟨hr1, hcx1, hch1⟩ := receive_frames_keeps_installed_routes isIp false driver tcp udp hrx
     obtain ⟨hr2, hcx2, hch2⟩ := pull_phase_keeps_installed_routes tcp udp hpull
     obtain ⟨hr3, hcx3, hch3⟩ := hFinish hrun
-    exact ⟨(hr1.trans hr2).trans hr3, hcx3.trans (hcx2.trans hcx1), hch3.trans (hch2.trans hch1)⟩
+    exact ⟨((hr0.trans hr1).trans hr2).trans hr3, hcx3.trans (hcx2.trans (hcx1.trans hcx0)),
+      hch3.trans (hch2.trans (hch1.trans hch0))⟩
   have hPollMed : ∀ {isIp : Bool},
       iface.InterfaceOf.poll_medium isIp driver tcp udp start.ifaceState timestamp start.dev start.sockets =
         ok (answer, out.toTuple) →
       SameInstalledRoutes start.ifaceState.stack.ip.host out.ifaceState.stack.ip.host ∧
         out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = false := by
     intro isIp hm
-    unfold iface.InterfaceOf.poll_medium at hm
+    rw [poll_medium_eq] at hm
     obtain ⟨⟨now, s1⟩, hAdv, hm⟩ := Library.bind_ok_inv hm
     simp only [Std.uncurry_apply_pair] at hm
     have hAdvFields : s1.stack.ip = start.ifaceState.stack.ip ∧ s1.cx = start.ifaceState.cx ∧
@@ -265,7 +271,7 @@ theorem poll_keeps_installed_routes
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hRoutes
       exact hRoutes.symm
     subst hs2Eq
-    obtain ⟨_, _, hm2⟩ := Library.bind_ok_inv hm1
+    have hm2 := hm1
     split at hm2
     · obtain ⟨boot, -, hm2⟩ := Library.bind_ok_inv hm2
       cases boot with

@@ -515,7 +515,8 @@ theorem poll_neighbour {start out : State} {timestamp : time.Instant} {answer : 
   obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have configured := cfg_ready advance routes ready
   cases rest with
-  | regular rx pull => exact pull_phase_neighbour pull (receive_frames_neighbour rx configured)
+  | regular firstPull rx pull =>
+    exact pull_phase_neighbour pull (receive_frames_neighbour rx (pull_phase_neighbour firstPull configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     have first := pull_phase_neighbour firstPull configured
     refine pull_phase_neighbour lastPull ?_

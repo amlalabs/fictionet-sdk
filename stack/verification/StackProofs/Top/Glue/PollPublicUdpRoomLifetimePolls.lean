@@ -71,8 +71,9 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
       | true => exact udpSyncSlow_aged storage entriesLaw sync
   have frames : UdpTableAged udp synced.udp input.state.sockets.udp := by
     cases rest with
-    | regular rx pull =>
-      exact (udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw pull)
+    | regular firstPull rx pull =>
+      exact ((udpPullPhase_aged storage entriesLaw firstPull).trans
+        (udpReceiveFrames_aged storage entriesLaw rx)).trans (udpPullPhase_aged storage entriesLaw pull)
     | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
       have pulled := udpPullPhase_aged storage entriesLaw firstPull
       rw [udpBootstrapRead_same refresh] at pulled

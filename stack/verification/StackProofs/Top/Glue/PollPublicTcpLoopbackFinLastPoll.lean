@@ -83,9 +83,17 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     now := 0#u64, input := false, touched := true } }
   have finish := finish_egress_poll_no_pending beforeFinish rfl fourth.room pending
   have quiet := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled _ _ fourth.quiet rfl rfl prepare finish
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter fourth.socketsAfter =
+      ok (true, fourth.ifcAfter, fourth.socketsAfter) := by
+    have hEq : { fourth.socketsAfter with udp_quiet := true } = fourth.socketsAfter :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) fourth.socketsAfter fourth.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter fourth.socketsAfter fourth.quiet
+      fourth.reports udpErr udpCount
+    rwa [hEq] at h
   exact bare_ip_loopback_poll_synced fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter
-    ⟨[fourth.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ fourth.socketsAfter received pulled _
-    true true .SocketStateChanged fourth.quiet fourth.now fourth.changed fourth.config receive pull quiet
+    ⟨[fourth.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ fourth.socketsAfter fourth.socketsAfter received pulled _
+    true true .SocketStateChanged fourth.quiet fourth.now fourth.changed fourth.config prePull receive pull quiet
 
 #print axioms bare_ip_loopback_tcp_last_ack_poll
 

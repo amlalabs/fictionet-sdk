@@ -194,11 +194,13 @@ private theorem regular_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} 
       receiveAndPull (recordingDevice p.driver) p.tcp p.udp input.isIp ⟨cfg, (dev, a), first⟩ eff =
         ok (input.recorded b) := by
   cases made with
-  | regular _ ran taken pulled pull =>
-    have walked := (receive_frames_walked ran taken).within StillSteps.nil pull.no_device
-    refine ⟨rfl, walked.imp fun _ _ again => ?_⟩
+  | regular _ firstPull first_ ran taken pulled pull =>
+    have walked := (receive_frames_walked ran taken).within first_.no_device pull.no_device
+    refine ⟨rfl, ?_⟩
+    simp only [List.append_assoc] at walked ⊢
+    refine walked.imp fun _ _ again => ?_
     unfold receiveAndPull
-    simp only [again, pulled, Std.bind_ok, uncurry_apply_pair]
+    simp only [firstPull, again, pulled, Std.bind_ok, uncurry_apply_pair]
 
 private theorem acquiring_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set first : p.Sockets}
     {active : Bool} {input : _} {steps : Steps}

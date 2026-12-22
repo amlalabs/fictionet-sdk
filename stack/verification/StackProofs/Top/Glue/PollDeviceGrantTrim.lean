@@ -111,16 +111,20 @@ theorem pollBeforeEgress_trimmed_of_native {driver : device.Device D}
   have hRxPull : ∀ {isIp : Bool} {st : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {now : time.Instant},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st.ifaceState st.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st.ifaceState now st.dev st.sockets
+          driver tcp udp state now st.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input →
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st.ifaceState st.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          (trimmedDriver driver) tcp udp st.ifaceState now st.dev st.sockets
+          (trimmedDriver driver) tcp udp state now st.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input := by
     intro isIp st now h
+    obtain ⟨⟨_, st0, ss0⟩, hPull0, h⟩ := Library.bind_ok_inv h
+    rw [hPull0, Std.bind_ok]; simp only [uncurry_apply_pair] at h ⊢
     obtain ⟨⟨received, state, dev, sockets⟩, hRx, hRest⟩ := Library.bind_ok_inv h
     rw [receive_frames_trimmed_of_native hRx, Std.bind_ok]
     exact hRest

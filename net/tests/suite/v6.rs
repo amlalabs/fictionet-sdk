@@ -1334,3 +1334,74 @@ fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_sile
         );
     }
 }
+
+#[test]
+fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
+    // Host B has an IPv6 address installed on bare IP and has never been polled.
+    // An incoming IPv6 TCP SYN to a closed port must be answered with RST on
+    // host B's very first poll, matching IPv4 behavior.
+    {
+        let mut w = World::new(Medium::Ip);
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        let client = w.a.connect(IpEndpoint::new(v6(B), 9999), 40000).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
+
+        // Host B's first poll receives the SYN and must reply with RST immediately.
+        w.b.poll(Instant::from_millis(0), &mut w.db);
+        assert!(
+            !w.da.rx.borrow().is_empty(),
+            "host B must answer IPv6 SYN with RST on its very first poll"
+        );
+        let reply = w.da.rx.borrow()[0].clone();
+        assert!(reply.len() >= 60 && (reply[0] >> 4) == 6 && reply[6] == 6);
+        assert_ne!(reply[53] & 0x04, 0, "reply must have TCP RST set");
+
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        assert_eq!(
+            w.a.tcp_mut(&client).recv(&mut [0u8; 8]),
+            Err(Error::Refused)
+        );
+        w.a.close(client).unwrap();
+    }
+
+    // Same setup when host B also bound a UDP socket before its first poll
+    // (synchronizing socket config generation before poll 1).
+    {
+        let mut w = World::new(Medium::Ip);
+        let _udp = w.b.bind_udp(IpListenEndpoint::from(5000)).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        let _client = w.a.connect(IpEndpoint::new(v6(B), 9999), 40001).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
+
+        w.b.poll(Instant::from_millis(0), &mut w.db);
+        assert!(
+            !w.da.rx.borrow().is_empty(),
+            "host B must answer IPv6 SYN with RST on first poll even after bind_udp"
+        );
+        let reply = w.da.rx.borrow()[0].clone();
+        assert!(reply.len() >= 60 && (reply[0] >> 4) == 6 && reply[6] == 6);
+        assert_ne!(reply[53] & 0x04, 0, "reply must have TCP RST set");
+    }
+
+    // Same setup with a TCP listener on host B: host B answers SYN-ACK on poll 1.
+    {
+        let mut w = World::new(Medium::Ip);
+        let listener = w.b.listen(IpListenEndpoint::from(8080)).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        let _client = w.a.connect(IpEndpoint::new(v6(B), 8080), 40002).unwrap();
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
+
+        w.b.poll(Instant::from_millis(0), &mut w.db);
+        assert!(
+            !w.da.rx.borrow().is_empty(),
+            "host B listener must answer IPv6 SYN with SYN-ACK on its very first poll"
+        );
+        let reply = w.da.rx.borrow()[0].clone();
+        assert!(reply.len() >= 60 && (reply[0] >> 4) == 6 && reply[6] == 6);
+        assert_eq!(reply[53] & 0x12, 0x12, "reply must have TCP SYN+ACK set");
+        w.b.close(listener).unwrap();
+    }
+}

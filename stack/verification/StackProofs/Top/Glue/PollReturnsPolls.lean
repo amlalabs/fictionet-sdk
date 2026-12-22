@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsEgressLoop
+import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReturnsReceive
 
 /-! # `poll` and `poll_egress` return
@@ -107,18 +108,20 @@ variable {waiting : p.D → Nat}
 private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : PollPremises p)
     (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out, (do
+        let (_, i, set) ← iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets
         let (received, i, d, set) ← iface.ingress.InterfaceOf.receive_frames (isIpMediumBool b.medium) false p.driver p.tcp p.udp
-          s.ifaceState now s.dev s.sockets
+          i now s.dev set
         let (empty, i, set) ← iface.InterfaceOf.pull_phase p.tcp p.udp i set
         iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.driver p.tcp p.udp i now d set received empty) =
       ok (answer, EgressState.toTuple out) := by
+  obtain ⟨_, _, _, pull0, live⟩ := live.pull_phase premises
   obtain ⟨got, mid, frames, live, holds⟩ := live.receive_loop device premises now _ false (fun _ => rfl) holds false
   obtain ⟨empty, next, set, pull, live⟩ := live.pull_phase premises
   obtain ⟨answer, out, cycle⟩ := live.frame_cycle steps sends now got empty holds
   refine ⟨answer, out, ?_⟩
   unfold iface.ingress.InterfaceOf.receive_frames
   dsimp only [EgressState.toTuple] at frames
-  simp only [frames, pull, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [pull0, frames, pull, Std.bind_ok, Std.uncurry_apply_pair]
   exact cycle
 
 /-- The poll while a socket acquires its address. -/
@@ -152,10 +155,10 @@ theorem PublicReached.poll_returns {before : p.State} {m : PublicModel p} (reach
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
   have whole : ∃ answer next, iface.InterfaceOf.poll_medium (isIpMediumBool m.base.medium) p.driver p.tcp p.udp before.ifaceState
       timestamp before.dev before.sockets = ok (answer, EgressState.toTuple next) := by
-    unfold iface.InterfaceOf.poll_medium Stack.impl.config_gen
-    simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [poll_medium_dispatch _ _ _ _ _ _ _ _ _ _ _ clock configured]
     split
     · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns before.sockets
+      unfold sockets.upper.SocketSet.has_ipv4_bootstrap at reads
       simp only [reads, Std.bind_ok]
       cases has with
       | true => exact entered.acquisition steps premises device sends eff holds

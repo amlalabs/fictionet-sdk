@@ -49,22 +49,28 @@ theorem coldWildcardMany_first_sync_to_egress
       StackUdpSourcesValid input.state.ifaceState.stack ∧
       history.Reaches udp cfg facts n input.state.sockets := by
   cases run with
-  | @regular _ _ _ rxIface _ _ _ _ rx pull =>
-    obtain ⟨isIp, isEth, _⟩ := medium_of_isIpMediumBool medium
+  | @regular _ _ _ _ beforeRxIface rxIface _ _ _ _ _ firstPull rx pull =>
+    obtain ⟨firstReach, beforeRxValid, le0, lhe0, ie0, ihe0, beforeRxLower⟩ :=
+      coldWildcardMany_public_pull_with_lower_of_run storage addresses layerFacts.send_facts
+        hands ipMtu lower valid initial firstPull
+    obtain ⟨hFirst, esFirst, hFirstLive, hFirstEq⟩ := firstReach
+    have firstMed : beforeRxIface.stack.link.medium = start.stack.link.medium :=
+      pull_phase_keeps_medium tcp udp firstPull
+    obtain ⟨isIp, isEth, _⟩ := medium_of_isIpMediumBool (medium.trans (congrArg isIpMediumBool firstMed.symm))
     obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, afterRx, udpRx⟩ :=
       coldWildcardMany_public_receive_of_run storage entries layerFacts pack hands ipMtu
-        (fun _ => ⟨isIp, isEth⟩) lower initial rx
+        (fun _ => ⟨isIp, isEth⟩) beforeRxLower hFirstLive rx
     have validRx : StackUdpSourcesValid rxIface.stack := by
       obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields _ false driver tcp udp rx
-      exact valid.of_cache_eq primary addresses
+      exact beforeRxValid.of_cache_eq primary addresses
     obtain ⟨afterPull, validPull, le', lhe', ie', ihe', lowerPull⟩ :=
       coldWildcardMany_public_pull_with_lower_of_run storage addresses layerFacts.send_facts
         hands ipMtu afterRx validRx udpRx pull
     obtain ⟨last, added, lastLive, eq⟩ := afterPull
-    refine ⟨frames, le ++ le', lhe ++ lhe', ie ++ ie', ihe ++ ihe', trace, flag,
-      ?_, validPull, last, (⟨es, hs, []⟩ : ColdWildcardEgressEvents).append added, lastLive, ?_⟩
+    refine ⟨frames, (le0 ++ le) ++ le', (lhe0 ++ lhe) ++ lhe', (ie0 ++ ie) ++ ie', (ihe0 ++ ihe) ++ ihe',
+      trace, flag, ?_, validPull, last, (esFirst.append ⟨es, hs, []⟩).append added, lastLive, ?_⟩
     · simpa only [List.append_assoc] using lowerPull
-    · rw [eq, ColdWildcardEgressEvents.append_assoc]
+    · rw [eq, hFirstEq]; simp only [ColdWildcardEgressEvents.append_assoc]
   | @bootstrap _ _ active _ _ _ firstSockets beforeRxSockets waiting _ _
       beforeRxIface rxIface _ _ _ _ refresh firstPull prepare acquire rx clear lastPull _ =>
     have firstLive : history.At udp cfg facts n firstSockets := by

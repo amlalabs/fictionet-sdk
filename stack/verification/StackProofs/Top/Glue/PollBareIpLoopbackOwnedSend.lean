@@ -214,6 +214,10 @@ theorem bare_ip_loopback_owned_send_and_sync
   have maintenance := bare_ip_loopback_pull_phase s synced rowA rowB held met' pay syncedRows names empty
     syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
     noNotices linkLater sixCurrent
+  have maintenance2 := bare_ip_loopback_pull_phase s { synced with udp_quiet := false }
+    rowA rowB held met' pay syncedRows names empty
+    syncedView ⟨portA, 0#u8, none, .Want, rfl⟩ fit noError noDeferred (reports.trans idle.tcpReports)
+    noNotices linkLater sixCurrent
   obtain ⟨packetLen, packetSize, prepare⟩ :=
     bare_ip_loopback_udp_prepare synced.udp.udp rowA rowB held met' pay s.stack.last_now syncedRows empty
       syncedView noError noDeferred source4
@@ -324,15 +328,6 @@ theorem bare_ip_loopback_owned_send_and_sync
   have dueCurrent : Stack.sync_link_due afterSend.stack = ok afterSend.stack := by
     rw [nextFrame]
     exact sync_link_due_after_ip s.stack _ .First linkDueCurrent
-  have deliveredByStack : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) afterSend.stack
-      final frame = ok (afterSend.stack, delivered) :=
-    bare_ip_loopback_deliver_udp afterSend.stack final frame packet d receivedUdp framing ihl receiveFits
-      dueCurrent (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
-  have afterNow : afterSend.now = stamp := by rw [nextFrame]; exact now
-  have afterChanged : afterSend.changed = false := by rw [nextFrame]; exact unchanged
-  have afterMedium : afterSend.stack.link.medium = .Ip := by rw [nextFrame]; exact medium
-  have nextPoll := bare_ip_loopback_poll_after_send afterSend final delivered afterSend.stack stamp frame
-    afterNow afterChanged afterMedium genPreserved deliveredByStack
   have afterLower : BareIpLoopbackLowerIdle afterSend.stack := by
     rw [nextFrame]
     exact ⟨lower.linkOwed, lower.linkLater, lower.linkClock, lower.noIdentificationRetry,
@@ -341,6 +336,19 @@ theorem bare_ip_loopback_owned_send_and_sync
   have afterNotices : afterSend.stack.link.owed_up_len = 0#usize := by rw [nextFrame]; exact noNotices
   have afterSix : afterSend.stack.ip.host.six.changes = afterSend.stack.generation := by
     rw [nextFrame]; exact sixCurrent
+  have prePull2 := bare_ip_loopback_pull_after_receive afterSend final sender rowB sentRows
+    drained empty (by rw [sentUdp]; exact noError) (reports.trans idle.tcpReports)
+    afterNotices afterLower.linkLater afterSix
+  have deliveredByStack : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) afterSend.stack
+      { final with udp_quiet := true } frame = ok (afterSend.stack, { delivered with udp_quiet := true }) :=
+    bare_ip_loopback_deliver_udp afterSend.stack { final with udp_quiet := true } frame packet d receivedUdp framing ihl receiveFits
+      dueCurrent (by rw [nextFrame]; exact lower.routes4Empty) ipTake specificDst takeUdp
+  have afterNow : afterSend.now = stamp := by rw [nextFrame]; exact now
+  have afterChanged : afterSend.changed = false := by rw [nextFrame]; exact unchanged
+  have afterMedium : afterSend.stack.link.medium = .Ip := by rw [nextFrame]; exact medium
+  have nextPoll := bare_ip_loopback_poll_after_send afterSend final { final with udp_quiet := true }
+    { delivered with udp_quiet := true } afterSend.stack stamp frame true
+    afterNow afterChanged afterMedium genPreserved prePull2 deliveredByStack
   have afterTurn : afterSend.stack.turn = .First := by rw [nextFrame]
   have receiveEmpty : receiver.tx.len = 0#usize := by rw [recvFrame]; exact empty
   have receiveNoError : delivered.udp.udp.send_error = none := by
@@ -348,7 +356,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     rw [udpAfter, sentUdp]
     exact noError
   have receiveNoReports : delivered.tcp.host.reports_owed = false := reports.trans idle.tcpReports
-  have pulled := bare_ip_loopback_pull_after_receive afterSend delivered sender receiver deliveredRows
+  have pulled := bare_ip_loopback_pull_after_receive afterSend { delivered with udp_quiet := true } sender receiver deliveredRows
     drained receiveEmpty receiveNoError receiveNoReports afterNotices afterLower.linkLater afterSix
   have receivePending : delivered.tcp.pending = false := by
     change synced.tcp.pending = false
@@ -403,7 +411,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       ((handleRead a).trans lookupA) otherRead senderEmpty⟩
   have pollRun := bare_ip_loopback_first_poll s queued synced stamp now unchanged medium idle.generation
     generation sync
-  simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
+  simp only [maintenance, maintenance2, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
   refine ⟨fresh, s, ss, s₁, s₂, s₃, s₄, queued, synced, a, b, rowA, rowB, held, met', pay, read,
     makeIface, configure, addressing, mtu, source, limits, medium, start, pair, bindA, bindB, send,
     missingPoll, sync, syncedRows, source4, ?_, ?_, ?_, ?_, kept.trans entries,

@@ -66,6 +66,7 @@ structure LoopbackTcpServerCloseRelease (ss : AppVecSockets)
   room : released.tcp.room_given = false
   config : released.config_gen = ss.config_gen
   udp : released.udp = ss.udp
+  udpQuiet : released.udp_quiet = ss.udp_quiet
   stale : LoopbackStaleHandleRefusals released handle
 
 /-- Release the exact native accepted handle before the third public poll.
@@ -141,7 +142,15 @@ theorem loopback_native_server_close_release_after_second
     tcpSet, count, pending, input, touched, called, dueAt
     tcpNow := tcpNow.trans second.tcpNow
     room := room.trans second.room
-    config, udp, stale := loopbackStaleHandleRefusals_of_row_of_err stale }⟩
+    config, udp, udpQuiet := by
+      have hRel := release
+      unfold sockets.SocketSet.release_tcp at hRel
+      rw [closedLookup, Std.bind_ok] at hRel
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hRel
+      obtain ⟨ts, _, hRel⟩ := Library.bind_ok_inv hRel
+      cases (Prod.mk.inj (Library.ok_inj hRel)).2
+      rfl
+    stale := loopbackStaleHandleRefusals_of_row_of_err stale }⟩
   · change released.tcp.entries.slice[0#usize]? = _
     rw [write]
     exact slice_set_opt_some_getElem?_self closed.tcp.entries.slice 0#usize

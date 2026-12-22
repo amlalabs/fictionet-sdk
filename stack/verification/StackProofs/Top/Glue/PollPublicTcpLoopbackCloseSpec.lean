@@ -102,6 +102,7 @@ structure LoopbackTcpCloseWireSteps {serverPort clientPort : U16}
   host1Rows : host1After.rows = loopbackTcpRowsOf a.serverRow0 clientRowFinSent tail.extraRow
   host1Owed : host1After.owed_len = 0#usize
   host1Def : host1After.deferred_mask = 0#u8
+  host1Rep : host1After.reports_owed = false
   host1Mtu : host1After.device_mtu = 1500#u32
   poll1Quiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host1After 0#u64 =
     ok (none, host1After)

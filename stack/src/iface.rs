@@ -427,10 +427,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             }
             self.sync_sockets_slow(socket_set);
         }
+        let _ = self.pull_phase(socket_set);
         let received = self.receive_frames::<D, TM, UM, IS_IP, false>(eff_ts, device, socket_set);
-        // One pull, after the frames: what the poll's start and each
-        // arrival left owed up. Only socket calls enqueue UDP datagrams, so
-        // empty send queues stay empty through the rest of this poll.
+        // Pull again after frames for what any arrival left owed up. Only
+        // socket calls enqueue UDP datagrams, so empty send queues stay empty
+        // through the rest of this poll.
         let udp_tx_empty = self.pull_phase(socket_set);
         self.finish_frame_cycle::<D, TM, UM, IS_IP>(
             eff_ts,

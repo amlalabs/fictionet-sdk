@@ -133,7 +133,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     (first.readback.socketConfig.trans (t.config.trans first.readback.stackConfig.symm))
     (by rw [first.readback.udp]; exact t.udpError) (by rw [first.readback.udp]; exact t.udpCount)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans t.pending) first.readback.room
-    rfl first.hostOwed first.hostDeferred first.hostReports first.hostClock first.hostTurn first.hostMtu
+    rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock first.hostTurn first.hostMtu
     first.sentQuiet.1 first.sentQuiet.2 spareQuiet
   -- the client takes the ACK
   have nextEnd : next = first.endSeq := UScalar.eq_of_val_eq (advance.trans first.sentEnd.symm)
@@ -172,7 +172,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
       intro seg fromFrame
       rw [show seg = segmentOf second.frame from Slice.ext _ _ (fromFrame.trans (Slice.from_val _ _).symm)]
       exact took)
-    rfl second.owed second.deferred second.reports second.clock second.turn second.readback.hostPrepared
+    rfl second.owed second.deferred second.reports second.reports second.clock second.turn second.readback.hostPrepared
     (second.readback.now.trans (first.readback.now.trans t.ifaceNow))
     (second.readback.changed.trans (first.readback.changed.trans t.unchanged))
     (second.readback.socketConfig.trans (first.readback.socketConfig.trans

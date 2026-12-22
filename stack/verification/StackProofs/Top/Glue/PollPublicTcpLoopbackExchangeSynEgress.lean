@@ -503,6 +503,8 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     change udpSynced.count = 0#usize; rw [hSyncedUdpCnt, opened.udpEq]; exact f.udpCount
   have hPull := bare_ip_loopback_pull_phase_quiet f.iface1 ssSynced hQuiet0
     opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
+  have hPull2 := bare_ip_loopback_pull_phase_quiet f.iface1 { ssSynced with udp_quiet := true } hQuiet0
+    opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
   have hEgress := bare_ip_loopback_egress_one_tcp_frame f.iface1
     { ssSynced with udp_quiet := true } synTx.hostPrep synTx.hostAfter
     opened.listenRow synTx.rowAfter loopbackSynIpSend 32#usize 52#usize
@@ -529,12 +531,6 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
   have hPoll1 : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1) := by
-    unfold iface.InterfaceOf.poll
-    have hMed : Stack.is_ip_medium f.iface1.stack = ok true := by
-      unfold Stack.is_ip_medium; rw [hQuiet0.medium]
-    apply thenOk hMed
-    rw [ite_eq_left rfl]
-    unfold iface.InterfaceOf.poll_medium
     have hAdv : iface.InterfaceOf.advance_time f.iface1 loopbackZeroInstant =
         ok (loopbackZeroInstant, f.iface1) := by
       unfold iface.InterfaceOf.advance_time
@@ -542,32 +538,29 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
       apply thenOk (a := 0#i64) rfl
       apply thenOk (a := 0#i64) rfl
       rw [ite_eq_left rfl]
-    apply thenOk2 hAdv
-    rw [hChg0, ite_eq_right (by decide : ¬ false = true)]
-    apply thenOk (a := f.iface1) rfl
-    apply thenOk (a := f.iface1.stack.config_gen) rfl
+    rw [poll_dispatch, hQuiet0.medium]
+    dsimp only
+    rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      f.iface1 f.iface1 f.iface1 loopbackZeroInstant loopbackZeroInstant ⟨[], none⟩ opened.ssConnect
+      hAdv (by simp [hChg0])]
     rw [opened.configGenEq]
     have hBne : ((0#u64 : U64) != f.iface1.stack.config_gen) = true := by
       simp [bne_iff_ne, Ne.symm hGenNe0]
     rw [ite_eq_left hBne]
-    have hNoBoot : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory udpSockMem
-        opened.ssConnect = ok false := by
-      unfold sockets.upper.SocketSet.has_ipv4_bootstrap
-      rw [opened.configGenEq]
-      exact tcp_loopback_has_aux_flag_false_of_clear 0#u64 (by decide)
-    apply thenOk hNoBoot
+    apply thenOk (tcp_loopback_has_aux_flag_false_of_clear 0#u64 (by decide))
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk hSyncCall
+    apply thenOk3 hPull
     have hRecvEmpty : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
-        vecTcpSocketsMemory udpSockMem f.iface1 loopbackZeroInstant ⟨[], none⟩ ssSynced =
-        ok (false, f.iface1, ⟨[], none⟩, ssSynced) := by
+        vecTcpSocketsMemory udpSockMem f.iface1 loopbackZeroInstant ⟨[], none⟩ { ssSynced with udp_quiet := true } =
+        ok (false, f.iface1, ⟨[], none⟩, { ssSynced with udp_quiet := true }) := by
       unfold iface.ingress.InterfaceOf.receive_frames
       rw [iface.ingress.InterfaceOf.receive_frames_loop]
       apply thenOk2 (a := (none : Option (Slice U8)))
         (b := ({ queue := [], pending := none } : BareIpLoopbackState)) rfl
       rfl
     apply thenOk4 hRecvEmpty
-    apply thenOk3 hPull
+    apply thenOk3 hPull2
     exact hFin
   exact ⟨{
     synTx, iface1, synFrame, ss1, ipDatagram := d,

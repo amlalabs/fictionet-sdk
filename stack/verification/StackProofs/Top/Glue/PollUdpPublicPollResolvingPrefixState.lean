@@ -136,19 +136,24 @@ inductive ColdWildcardResolvingToEgress (driver : device.Device D) (tcp : socket
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (cfg : iface.InterfaceOf R MB) (eff : time.Instant) (dev : D) (history : ColdWildcardResolvingHistory)
     (synced : Socks) : Input → ColdWildcardResolvingHistory → List TransportReport → Prop
-  | regular {isIp received quiet : Bool} {rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D}
-      {rxSockets after : Socks} {tagged : List (Usize × Udp.Host.PendingSend)}
-      {events : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem} {final : ColdWildcardResolvingHistory}
-      {reports : List TransportReport}
-      (rx : iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp cfg eff dev synced =
+  | regular {isIp beforeRx received quiet : Bool} {beforeRxIface rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D}
+      {beforeRxSockets rxSockets after : Socks} {firstTagged tagged : List (Usize × Udp.Host.PendingSend)}
+      {events : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
+      {pulled final : ColdWildcardResolvingHistory}
+      {first last : List TransportReport}
+      (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg synced =
+        ok (beforeRx, beforeRxIface, beforeRxSockets))
+      (firstPhase : ColdWildcardResolvingPullPhase tcp udp c₀ facts₀ n cfg history firstTagged synced
+        beforeRx beforeRxIface pulled beforeRxSockets first)
+      (rx : iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp beforeRxIface eff dev beforeRxSockets =
         ok (received, rxIface, rxDev, rxSockets))
-      (arrived : ColdWildcardResolvingIngress udp c₀ facts₀ n history tagged synced rxSockets events pulls)
+      (arrived : ColdWildcardResolvingIngress udp c₀ facts₀ n pulled tagged beforeRxSockets rxSockets events pulls)
       (pull : iface.InterfaceOf.pull_phase tcp udp rxIface rxSockets = ok (quiet, finalIface, after))
       (phase : ColdWildcardResolvingPullPhase tcp udp c₀ facts₀ n rxIface
-        (history.next ⟨events, pulls, []⟩ history.base.tracked history.base.refusal history.lookups []) tagged
-        rxSockets quiet finalIface final after reports) :
+        (pulled.next ⟨events, pulls, []⟩ pulled.base.tracked pulled.base.refusal pulled.lookups []) tagged
+        rxSockets quiet finalIface final after last) :
       ColdWildcardResolvingToEgress driver tcp udp c₀ facts₀ n cfg eff dev history synced
-        ⟨⟨finalIface, rxDev, after⟩, eff, isIp, received, quiet⟩ final reports
+        ⟨⟨finalIface, rxDev, after⟩, eff, isIp, received, quiet⟩ final (first ++ last)
   | acquiring {firstActive beforeRx active received afterRx isIp : Bool}
       {firstSockets beforeRxSockets waiting rxSockets after : Socks}
       {beforeRxIface rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D} {acquiring cleared : Stack R MB}

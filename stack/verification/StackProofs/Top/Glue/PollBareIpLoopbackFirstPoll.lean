@@ -38,12 +38,10 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
     (sync : iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s queued = ok synced) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
       (do
-        let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s synced
+        let (_, mid, midSocks) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s synced
+        let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory mid midSocks
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets false udpQuiet) := by
-  have isIp : Stack.is_ip_medium s.stack = ok true := by
-    unfold Stack.is_ip_medium
-    rw [medium]
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, time.Instant.total_micros]
@@ -55,18 +53,16 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
     unfold sockets.upper.SocketSet.has_ipv4_bootstrap
     rw [unconfigured]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
-  unfold iface.InterfaceOf.poll
-  apply thenOk isIp
-  change iface.InterfaceOf.poll_medium true bareIpLoopbackDevice vecTcpSocketsMemory
-    udpMemory s stamp ⟨[], none⟩ queued = _
-  unfold iface.InterfaceOf.poll_medium
-  apply thenOk effective
-  simp only [Std.uncurry_apply_pair, unchanged, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-  apply thenOk (a := s.stack.config_gen) rfl
+  rw [poll_dispatch, medium]
+  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    s s s stamp stamp ⟨[], none⟩ queued effective (by simp [unchanged])]
   simp only [unequal, ↓reduceIte]
   apply thenOk notAcquiring
   simp only [Bool.false_eq_true, ↓reduceIte]
-  exact thenOk sync (thenOk (empty_loopback_receive_frames s synced stamp) rfl)
+  apply thenOk sync
+  congr 1
+  funext ⟨_, mid, midSocks⟩
+  exact thenOk (empty_loopback_receive_frames mid midSocks stamp) rfl
 
 #print axioms bare_ip_loopback_first_poll
 

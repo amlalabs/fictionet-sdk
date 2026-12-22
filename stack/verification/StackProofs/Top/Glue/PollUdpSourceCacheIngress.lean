@@ -348,17 +348,20 @@ theorem poll_before_egress_preserves_udp_cache
   have receivePull : ∀ {isIp : Bool} {ready : State} {time : time.Instant},
       cache ready.ifaceState.stack →
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp ready.ifaceState ready.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp ready.ifaceState time ready.dev ready.sockets
+          driver tcp udp state time ready.dev sockets
         let (empty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ time isIp received empty)) = ok input →
       cache input.state.ifaceState.stack := by
     intro isIp ready time atCache run
-    obtain ⟨⟨_, _, _, _⟩, receive, rest⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, pull0, rest⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _, _⟩, receive, rest⟩ := Library.bind_ok_inv rest
     obtain ⟨⟨_, _, _⟩, pull, rest⟩ := Library.bind_ok_inv rest
     cases Library.ok_inj rest
+    have pulled0 := pullValid atCache pull0
     obtain ⟨primary, addresses⟩ := receive_frames_keeps_udp_source_fields isIp false driver tcp udp receive
-    exact pullValid (keeps atCache primary addresses) pull
+    exact pullValid (keeps pulled0 primary addresses) pull
   unfold pollBeforeEgress at returned
   obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
   obtain ⟨⟨effective, timed⟩, advance, returned⟩ := Library.bind_ok_inv returned

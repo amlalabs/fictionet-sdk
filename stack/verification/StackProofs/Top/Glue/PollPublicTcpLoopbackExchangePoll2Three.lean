@@ -71,6 +71,7 @@ structure BareIpLoopbackThreePoll2Outcome
   ss2UdpCount : ss2.udp.count = 0#usize
   ss2UdpSendErr : ss2.udp.udp.send_error = none
   ss2UdpDeferredAt : ss2.udp.udp.deferred_at = core.num.U64.MAX
+  ss2UdpQuiet : ss2.udp_quiet = true
   ss2TcpSet : ss2.tcp.set = opened.ssConnect.tcp.set
   ss2TcpEntries : ss2.tcp.entries = opened.ssConnect.tcp.entries
   frameLen : synAckFrame.length = 52
@@ -132,6 +133,14 @@ theorem bare_ip_loopback_three_tcp_poll2
     change p1.ss1.tcp.host.reports_owed = false
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostReportsOwed
+  have hPrePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem p1.iface1 p1.ss1 =
+      ok (true, p1.iface1, p1.ss1) := by
+    have hEq : { p1.ss1 with udp_quiet := true } = p1.ss1 :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) p1.ss1 p1.ss1UdpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet p1.iface1 p1.ss1 p1.quiet1
+      hostReports p1.ss1UdpSendErr p1.ss1UdpCount
+    rwa [hEq] at h
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
     hostReports p1.ss1UdpSendErr p1.ss1UdpCount
   have spareQuiet : ∀ spare, some f.closedRow = some spare →
@@ -183,9 +192,9 @@ theorem bare_ip_loopback_three_tcp_poll2
     { p1.iface1 with stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
   have hPoll2 :=
     bare_ip_loopback_poll_synced p1.iface1 p1.iface1 p1.iface1 iface2
-      ⟨[p1.synFrame], none⟩ ⟨[], none⟩ ⟨[synAckFrame], none⟩ p1.ss1 ssRx ssEgress ss2
+      ⟨[p1.synFrame], none⟩ ⟨[], none⟩ ⟨[synAckFrame], none⟩ p1.ss1 p1.ss1 ssRx ssEgress ss2
       true true .SocketStateChanged p1.quiet1 p1.iface1Now p1.iface1Changed p1.ss1ConfigGen
-      hRecv hPull hFin
+      hPrePull hRecv hPull hFin
   exact ⟨{
     serverSynRcvd, serverReports := hReports.trans f.closed_reports, serverInputHot := hHot,
     serverColdTx := hReady.nativeColdTx, serverColdRx := hReady.nativeColdRx,
@@ -203,6 +212,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
     ss2TcpCount := p1.ss1TcpCount, ss2UdpCount := p1.ss1UdpCount,
     ss2UdpSendErr := p1.ss1UdpSendErr, ss2UdpDeferredAt := p1.ss1UdpDeferredAt,
+    ss2UdpQuiet := rfl,
     ss2TcpSet := p1.ss1TcpSet,
     ss2TcpEntries := p1.ss1TcpEntries,
     frameLen := hFLen, ipv4Encodes := hEnc2, ipIhl := hIhl2, ipTotalLen := hTot2,

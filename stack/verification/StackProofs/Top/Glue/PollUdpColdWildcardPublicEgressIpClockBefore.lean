@@ -57,18 +57,22 @@ theorem poll_before_egress_lastRoute6
   have receivePull : ∀ {isIp : Bool} {st0 : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {now0 : time.Instant},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp st0.ifaceState now0 st0.dev st0.sockets
+          driver tcp udp state now0 st0.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ now0 isIp received udpEmpty)) = ok input →
       Route6Kept st0.ifaceState.stack.ip.host input.state.ifaceState.stack.ip.host := by
     intro isIp st0 now0 run
+    obtain ⟨⟨_, s0, _⟩, pulled0, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, s1, _, _⟩, received, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, s2, _⟩, pulled, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact pull_phase_route6Kept tcp udp pulled
-      (receive_frames_route6Kept isIp false driver tcp udp received (.refl _))
+      (receive_frames_route6Kept isIp false driver tcp udp received
+        (pull_phase_route6Kept tcp udp pulled0 (.refl _)))
   unfold pollBeforeEgress at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, s1⟩, advance, run⟩ := Library.bind_ok_inv run

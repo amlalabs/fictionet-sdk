@@ -16,11 +16,13 @@ private abbrev udpMemory := vecUdpSocketsMemory .Off
 /-- Starting with one queued frame, the next public poll reads that exact frame,
 runs the native bare-IP delivery, releases it, and enters maintenance. -/
 theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : iface.InterfaceOf R MB)
-    (ss delivered : AppVecSockets) (after : Stack R MB) (stamp : time.Instant) (frame : Slice U8)
+    (ss preSocks delivered : AppVecSockets) (after : Stack R MB) (stamp : time.Instant) (frame : Slice U8)
+    (preQuiet : Bool)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (generation : ss.config_gen = s.stack.config_gen)
+    (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s ss = ok (preQuiet, s, preSocks))
     (arrival : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory)
-      s.stack ss frame = ok (after, delivered)) :
+      s.stack preSocks frame = ok (after, delivered)) :
     iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[frame], none⟩ ss =
       (do
         let (quiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory
@@ -29,17 +31,18 @@ theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : iface.InterfaceOf R
           next stamp ⟨[], none⟩ sockets true quiet) := by
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     simp [iface.InterfaceOf.advance_time, clock, time.Instant.total_micros]
-  have isIp : Stack.is_ip_medium s.stack = ok true := by rw [Stack.is_ip_medium, medium]
-  have readConfig : Stack.impl.config_gen s.stack = ok s.stack.config_gen := rfl
   have received :
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-        s stamp ⟨[frame], none⟩ ss = ok (true, { s with stack := after }, ⟨[], none⟩, delivered) := by
+        s stamp ⟨[frame], none⟩ preSocks = ok (true, { s with stack := after }, ⟨[], none⟩, delivered) := by
     unfold iface.ingress.InterfaceOf.receive_frames
     refine (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      stamp s ⟨[frame], none⟩ ss false _).mpr ?_
+      stamp s ⟨[frame], none⟩ preSocks false _).mpr ?_
     exact .step rfl arrival rfl (.stop rfl)
-  simp [iface.InterfaceOf.poll, isIp, iface.InterfaceOf.poll_medium, effective, unchanged,
-    readConfig, generation, received]
+  rw [poll_dispatch, medium]
+  rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    s s s stamp stamp ⟨[frame], none⟩ ss effective (by simp [unchanged])]
+  simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    prePull, received, Std.bind_ok, Std.uncurry_apply_pair]
 
 private theorem wire_ihl {b : Bytes} {packet : Ipv4Datagram}
     (meaning : ipv4Meaning b true = some packet) : packet.header.ihl.toNat = v4Ihl b := by

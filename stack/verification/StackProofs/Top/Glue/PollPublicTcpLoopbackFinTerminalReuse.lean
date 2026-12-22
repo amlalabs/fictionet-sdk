@@ -239,6 +239,8 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
     {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss received postPull : AppVecSockets}
     {packet : Slice U8} {old client : sockets.TcpHandle}
     {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
+    (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
+      ok (true, ifc, ss))
     (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
         ok (true, ifc, ⟨[], none⟩, received))
@@ -256,7 +258,7 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
   have finish := bare_ip_loopback_egress_quiet_multi ifc postPull reuse.swept _
     quiet due input prepare reuse.sweep
   exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
-    ss received postPull reuse.swept true true .SocketStateChanged quiet now changed config receive pull finish⟩⟩
+    ss ss received postPull reuse.swept true true .SocketStateChanged quiet now changed config prePull receive pull finish⟩⟩
 
 #print axioms bare_ip_loopback_tcp_fifth_close_poll_and_reuse
 

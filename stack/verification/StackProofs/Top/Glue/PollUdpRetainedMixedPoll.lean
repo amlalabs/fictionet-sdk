@@ -205,10 +205,14 @@ theorem mixed_poll_post_ingress_slow_sync_retained
     · exact sync_sockets_slow_pollFrame storage.rows entries ⟨n0, hCnt0⟩ hS1
   have hTable1 := PollFrameInvariant.of_tableInv udp hTable hFr1
   obtain ⟨n1, hCnt1, _⟩ := hTable1.count
+  have hTablePre := PollFrameInvariant.of_tableInv udp hTable1
+    (pull_phase_pollFrame storage.rows entries ⟨n1, hCnt1⟩ fac.prePulled)
+  obtain ⟨nPre, hCntPre, _⟩ := hTablePre.count
   have hMedSpec := is_ip_medium_spec fac.mediumEq
-  have hTableRx := PollFrameInvariant.of_tableInv udp hTable1
-    (receive_frames_pollFrame storage.rows entries ⟨n1, hCnt1⟩
-      (fun _ => ⟨fun ip => fac.cfgMedium.trans (hMedSpec.1 ip), fun eth => fac.cfgMedium.trans (hMedSpec.2 eth)⟩)
+  have hTableRx := PollFrameInvariant.of_tableInv udp hTablePre
+    (receive_frames_pollFrame storage.rows entries ⟨nPre, hCntPre⟩
+      (fun _ => ⟨fun ip => fac.prePullMedium.trans (fac.cfgMedium.trans (hMedSpec.1 ip)),
+                 fun eth => fac.prePullMedium.trans (fac.cfgMedium.trans (hMedSpec.2 eth))⟩)
       fac.received)
   obtain ⟨nRx, hCntRx, _⟩ := hTableRx.count
   have hTableMaint := PollFrameInvariant.of_tableInv udp hTableRx
@@ -287,7 +291,7 @@ theorem mixed_poll_no_slow_sync_retained_head
     obtain ⟨isIp, hM⟩ := hMed
     exact (hNe (hNoSync isIp now timed cfg hM hA hC).1.symm).elim
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
-  obtain ⟨hGenEq, hMaintNoSync⟩ := hNoSync input.isIp input.now fac.timed fac.cfg fac.mediumEq fac.advanced fac.routed
+  obtain ⟨hGenEq, _, hMaintNoSync⟩ := hNoSync input.isIp input.now fac.timed fac.cfg fac.mediumEq fac.advanced fac.routed
   have hPreEq : fac.preSynced = start.sockets := by
     rcases fac.location1 with ⟨_, hEq⟩ | ⟨hNe, _, _⟩
     · exact hEq
@@ -295,8 +299,9 @@ theorem mixed_poll_no_slow_sync_retained_head
   have hMaintEq : input.state.sockets = fac.maintSocks := by
     rcases fac.location2 with ⟨_, hEq⟩ | ⟨hChg, hNeeds, _⟩
     · exact hEq
-    · have hR := hMaintNoSync input.received fac.rxIface input.state.dev fac.rxSocks
-        fac.maintChanged fac.maintStack fac.maintSocks (hPreEq ▸ fac.received) fac.maintained
+    · have hR := hMaintNoSync fac.prePullEmpty fac.prePullIface fac.prePullSocks
+        input.received fac.rxIface input.state.dev fac.rxSocks
+        fac.maintChanged fac.maintStack fac.maintSocks (hPreEq ▸ fac.prePulled) fac.received fac.maintained
       rcases hR with hF | hNF
       · rw [hChg] at hF; cases hF
       · rw [hNeeds] at hNF; cases Library.ok_inj hNF

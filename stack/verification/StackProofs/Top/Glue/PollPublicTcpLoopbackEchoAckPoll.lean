@@ -128,7 +128,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (rows : hostRx.rows = loopbackEchoAckRows clientAck receiver peer extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
-    (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
+    (reports : hostRx.reports_owed = false) (reportsBefore : ss.tcp.host.reports_owed = false) (clock : hostRx.clock = 0#u64)
     (turn : hostRx.turn = loopbackEchoAckTurn clientAck extra) (mtu : hostRx.device_mtu = 1500#u32)
     (peerWake : 0#u64 < peer.incarnation.timers.wake) (peerOwes : peer.owes = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
@@ -208,11 +208,12 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have receive := bare_ip_loopback_receive_one_tcp_frame ifc ss pkt datagram (.Row slot) hostRx quiet tcpCount
+  have prePull := bare_ip_loopback_pull_phase_quiet ifc ss quiet reportsBefore udpErr udpCount
+  have receive := bare_ip_loopback_receive_one_tcp_frame ifc { ss with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
     (by rw [incoming.length]; decide) (by rw [incoming.length]; decide) incoming.encoding incoming.ihl
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
     incoming.source incoming.destination take
-  have pull := bare_ip_loopback_pull_phase_quiet ifc received quiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   obtain ⟨ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
@@ -222,7 +223,8 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    ss received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced receive pull egress
+    ss { ss with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true
+    .SocketStateChanged quiet now unchanged synced prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter
     socketsAfter := socketsAfter

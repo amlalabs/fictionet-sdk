@@ -171,7 +171,7 @@ private theorem set_acquiring4_keeps_medium {R MB : Usize}
     cases Library.ok_inj run
     exact hm
 
-private theorem pull_phase_keeps_medium {R MB : Usize}
+theorem pull_phase_keeps_medium {R MB : Usize}
     {TM UM TE UE B G C O U P Rows Addr : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {s s' : iface.InterfaceOf R MB}
@@ -276,19 +276,22 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
   obtain ⟨gen, _, run⟩ := Library.bind_ok_inv run
   have hRecvPull : ∀ {ss0},
       (do
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st2 ss0
         let (received, state, dev, sockets) ←
-          iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp st2 now start.dev ss0
+          iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp state now start.dev sockets
         let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input →
       input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧
       input.isIp = isIpMediumBool start.ifaceState.stack.link.medium := by
     intro ss0 hRP
+    obtain ⟨⟨_, st2p, _⟩, hPull0, hRP⟩ := Library.bind_ok_inv hRP
     obtain ⟨⟨_, st3, _, _⟩, hRx, hRP⟩ := Library.bind_ok_inv hRP
     obtain ⟨⟨_, st4, _⟩, hPull, hRP⟩ := Library.bind_ok_inv hRP
     cases Library.ok_inj hRP
-    have hMed3 : st3.stack.link.medium = st2.stack.link.medium :=
-      receive_frames_keeps_medium driver tcp udp hRx (fun _ => by rw [hMed2]; exact hIsIpEq)
-    exact ⟨(pull_phase_keeps_medium tcp udp hPull).trans (hMed3.trans hMed2), hIsIpEq⟩
+    have hMed2p : st2p.stack.link.medium = st2.stack.link.medium := pull_phase_keeps_medium tcp udp hPull0
+    have hMed3 : st3.stack.link.medium = st2p.stack.link.medium :=
+      receive_frames_keeps_medium driver tcp udp hRx (fun _ => by rw [hMed2p, hMed2]; exact hIsIpEq)
+    exact ⟨(pull_phase_keeps_medium tcp udp hPull).trans (hMed3.trans (hMed2p.trans hMed2)), hIsIpEq⟩
   have hCore : input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧
       input.isIp = isIpMediumBool start.ifaceState.stack.link.medium := by
     by_cases hGen : (start.sockets.config_gen != gen) = true

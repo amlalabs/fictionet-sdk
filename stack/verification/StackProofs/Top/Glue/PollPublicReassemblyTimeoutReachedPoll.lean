@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedEgressLoop
+import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedConfigure
 
 /-! # The polling calls
@@ -93,16 +94,20 @@ theorem finish_frame_cycle_timed {isIp udpEmpty received : Bool} {s s' : iface.I
 private theorem frames_then_finish {isIp : Bool} {s s' : iface.InterfaceOf R MB} {now : time.Instant}
     {dev dev' : D} {ss ss' : Socks} {answer : iface.PollResult}
     (ran : (do
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp s ss
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-        driver tcp udp s now dev ss
+        driver tcp udp state now dev sockets
       let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
       iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp state now dev sockets received udpEmpty) =
       ok (answer, s', dev', ss')) : StackTimed s.stack s'.stack := by
+  obtain ⟨⟨_, _, _⟩, pull0, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨⟨_, _, _, _⟩, receive, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨⟨_, _, _⟩, pull, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
-  exact ((receive_frames_timed isIp false driver tcp udp receive).1.trans
+  exact (((pull_phase_timed tcp udp pull0).1.trans
+    (receive_frames_timed isIp false driver tcp udp receive).1).trans
     (pull_phase_timed tcp udp pull).1).trans (finish_frame_cycle_timed ran)
 
 private theorem poll_medium_timed {isIp : Bool} {before after : iface.InterfaceOf R MB}
@@ -110,12 +115,11 @@ private theorem poll_medium_timed {isIp : Bool} {before after : iface.InterfaceO
     (start : StackClockOk before.stack)
     (ran : iface.InterfaceOf.poll_medium isIp driver tcp udp before timestamp dev ss =
       ok (answer, after, dev', ss')) : PublicTimed before.stack after.stack := by
-  unfold iface.InterfaceOf.poll_medium at ran
+  rw [poll_medium_eq] at ran
   obtain ⟨⟨_, _⟩, advance, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨s2, routes, ran⟩ := Library.bind_ok_inv ran
   refine public_prefix_timed start advance routes ?_
-  pop ran
   split at ran
   · obtain ⟨boot, -, ran⟩ := Library.bind_ok_inv ran
     cases boot with

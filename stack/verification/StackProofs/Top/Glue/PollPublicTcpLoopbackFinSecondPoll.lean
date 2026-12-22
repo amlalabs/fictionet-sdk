@@ -52,6 +52,7 @@ structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   changed : ifcAfter.changed = false
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
   seqWire : seq.wire receiver.incarnation.send.max = ok sequence
   ackWire : seq.wire receiver.incarnation.recv.next = ok acknowledgment
   packetLength : frame.length = 40
@@ -166,15 +167,23 @@ theorem bare_ip_loopback_tcp_second_close_poll
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl first.owed first.deferred quiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
+  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem first.ifcAfter first.socketsAfter =
+      ok (true, first.ifcAfter, first.socketsAfter) := by
+    have hEq : { first.socketsAfter with udp_quiet := true } = first.socketsAfter :=
+      (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
+        fun s h => by cases s; dsimp only at h; subst h; rfl) first.socketsAfter first.udpQuiet
+    have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter first.socketsAfter first.quiet
+      reportsBefore udpErr udpCount
+    rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced first.ifcAfter first.ifcAfter first.ifcAfter ifcAfter
-    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter received pulled socketsAfter
-    true true .SocketStateChanged first.quiet now unchanged synced receive pull egress
+    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter first.socketsAfter received pulled socketsAfter
+    true true .SocketStateChanged first.quiet now unchanged synced prePull receive pull egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, tcpSet := rfl, count := rfl
     clock, tcpNow := rfl, cookie := rfl, mtu := rfl
     owed := first.owed, deferred := first.deferred, prepared := rfl, reports
-    pending := first.pending, room := first.room, now, changed := unchanged, config := synced, udp := rfl
+    pending := first.pending, room := first.room, now, changed := unchanged, config := synced, udp := rfl, udpQuiet := rfl
     seqWire, ackWire
     packetLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩

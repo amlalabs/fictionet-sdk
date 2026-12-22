@@ -139,6 +139,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       quiet.noPathRetry, quiet.warm, quiet.reset, quiet.wake⟩
     serverAfter.wake serverAfter.owes spareQuiet second.quiet second.pending second.room second.now second.changed
     second.config (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)
+    second.reports second.udpQuiet
   refine ⟨second.ifcAfter, last.socketsAfter, ⟨{
     iface4 := first.ifcAfter
     iface5 := second.ifcAfter
