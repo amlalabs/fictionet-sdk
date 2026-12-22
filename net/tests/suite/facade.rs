@@ -13,7 +13,7 @@ use fictionet_net::iface::{Arena, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint};
 use fictionet_net::{
     Config, Error, Limits, Net, OwnedNet, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket, net_storage,
@@ -335,6 +335,60 @@ fn a_refused_open_frees_its_row() {
     for s in u {
         a.close(s).unwrap();
     }
+}
+
+/// An endpoint whose conversion panics.
+struct Panics;
+
+impl From<Panics> for IpEndpoint {
+    fn from(_: Panics) -> Self {
+        panic!("the caller's conversion")
+    }
+}
+
+impl From<Panics> for IpListenEndpoint {
+    fn from(_: Panics) -> Self {
+        panic!("the caller's conversion")
+    }
+}
+
+/// Each call that opens a socket reads the caller's endpoints before it
+/// takes a row, so one whose conversion panics leaves every row free.
+#[test]
+fn an_endpoint_whose_conversion_panics_takes_no_row() {
+    type Open = fn(&mut OwnedNet);
+    let opens: [(&str, Open); 8] = [
+        ("listen", |net| drop(net.listen(Panics))),
+        ("listen_with", |net| drop(net.listen_with(Panics, |_| {}))),
+        ("connect, remote", |net| drop(net.connect(Panics, 0))),
+        ("connect, local", |net| {
+            drop(net.connect(server_end(80), Panics));
+        }),
+        ("connect_with, remote", |net| {
+            drop(net.connect_with(Panics, 0, |_| {}));
+        }),
+        ("connect_with, local", |net| {
+            drop(net.connect_with(server_end(80), Panics, |_| {}));
+        }),
+        ("bind_udp", |net| drop(net.bind_udp(Panics))),
+        ("bind_udp_with", |net| {
+            drop(net.bind_udp_with(Panics, |_| {}));
+        }),
+    ];
+    let mut taken = Vec::new();
+    for (call, open) in opens {
+        let (mut net, ..) = world();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(&mut net)));
+        assert!(run.is_err(), "{call} never converted its endpoint");
+        let tcp = (0..4).take_while(|i| net.listen(1000 + i).is_ok()).count();
+        let udp = (0..4)
+            .take_while(|i| net.bind_udp(1000 + i).is_ok())
+            .count();
+        if (tcp, udp) != (3, 3) {
+            taken.push((call, tcp, udp));
+        }
+    }
+    assert!(taken.is_empty(), "rows still free of 3 and 3: {taken:?}");
 }
 
 #[test]

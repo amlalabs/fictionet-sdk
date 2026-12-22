@@ -684,6 +684,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut TcpOptions),
     ) -> Result<TcpStream, Error> {
+        let remote: Endpoint = remote.into().into();
+        let local: ListenEndpoint = local.into().into();
         let h = self.sockets.add_tcp()?;
         let opened = match self.sockets.tcp().options(h) {
             Ok(mut options) => {
@@ -691,12 +693,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
                 let tcp = self.sockets.tcp_mut();
                 match tcp.set_options(h, &options) {
                     Ok(()) => tcp
-                        .connect(
-                            h,
-                            self.iface.context(),
-                            remote.into().into(),
-                            local.into().into(),
-                        )
+                        .connect(h, self.iface.context(), remote, local)
                         .map_err(Error::from),
                     Err(e) => Err(e.into()),
                 }
@@ -740,6 +737,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut UdpOptions),
     ) -> Result<UdpSocket, Error> {
+        let local: ListenEndpoint = local.into().into();
         self.iface.core().sync_sockets(&mut self.sockets);
         let h = self.sockets.add_udp()?;
         let udp = self.sockets.udp_mut();
@@ -747,7 +745,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
             Ok(mut options) => {
                 change(&mut options);
                 match udp.set_options(h, &options) {
-                    Ok(()) => udp.bind(h, local.into().into()).map_err(Error::from),
+                    Ok(()) => udp.bind(h, local).map_err(Error::from),
                     Err(e) => Err(e.into()),
                 }
             }
