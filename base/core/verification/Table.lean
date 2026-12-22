@@ -156,24 +156,40 @@ theorem scan_spec (t : table.Table K V N) (test : Option (K × V) → Result Boo
         · subst hja; exact hh
         · exact hbefore j hj (by omega))
 
+/-- One step of `find`'s loop, for a test that computes `p`. -/
+theorem find_body_eq (inst : table.Matches M K) (t : table.Table K V N) (w : M)
+    (p : K → Bool) (hp : Pure inst w p) :
+    table.Table.find_loop.body inst t w = scanBody t (fun o => ok (hit p o)) := by
+  have test : (fun o : Option (K × V) => (match o with
+      | none => ok false
+      | some e => inst.matches w e.1 : Result Bool)) = fun o => ok (hit p o) := by
+    funext o; cases o with
+    | none => rfl
+    | some e => simp [hit, hp e.1]
+  rw [← test]; rfl
+
+/-- `find`'s loop ends when its step does. -/
+theorem find_loop_done {inst : table.Matches M K} {t : table.Table K V N} {w : M} {i : Usize}
+    {r : Option Usize} (step : table.Table.find_loop.body inst t w i = ok (.done r)) :
+    table.Table.find_loop inst t w i = ok r := by
+  simp only [table.Table.find_loop]
+  rw [loop]; simp [step]
+
+/-- It goes on from where its step leaves off. -/
+theorem find_loop_next {inst : table.Matches M K} {t : table.Table K V N} {w : M} {i j : Usize}
+    {r : Option Usize} (step : table.Table.find_loop.body inst t w i = ok (.cont j))
+    (rest : table.Table.find_loop inst t w j = ok r) :
+    table.Table.find_loop inst t w i = ok r := by
+  simp only [table.Table.find_loop] at rest ⊢
+  rw [loop]; simpa [step] using rest
+
 theorem find_spec (inst : table.Matches M K) (t : table.Table K V N) (w : M)
     (p : K → Bool) (hp : Pure inst w p) :
     ∃ r, table.Table.find inst t w = ok r ∧ r.map (·.val) = t.rows.val.findIdx? (hit p) := by
-  have hbody : table.Table.find_loop.body inst t w =
-      scanBody t (fun o => match o with
-        | none => ok false
-        | some e => inst.matches w e.1) := by
-    funext i; rfl
-  have hq : ∀ o, (match o with
-      | none => ok false
-      | some (e : K × V) => inst.matches w e.1) = ok (hit p o) := by
-    intro o; cases o with
-    | none => rfl
-    | some e => simp [hit, hp e.1]
-  obtain ⟨r, hr, hrv⟩ := scan_spec t _ (hit p) hq _ 0#usize rfl (by simp)
+  obtain ⟨r, hr, hrv⟩ := scan_spec t _ (hit p) (fun _ => rfl) _ 0#usize rfl (by simp)
     (fun _ _ h => by simp at h)
   refine ⟨r, ?_, hrv⟩
-  simp only [table.Table.find, table.Table.find_loop, hbody]
+  simp only [table.Table.find, table.Table.find_loop, find_body_eq inst t w p hp]
   exact hr
 
 /-- The translated step `f` computes the function `g` of the accumulator

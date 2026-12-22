@@ -1,8 +1,8 @@
 module
 public import LayerJoin.ChainIngress
+public import LayerJoin.Effect.LayerDefaults
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_resolving_v6
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_take_failed_v6
-import all FictionetCore.Groups.layer_Layer_failed_v6_default
 import all FictionetCore.Groups.layer_Layer_waiting_for_v6_default
 @[expose] public section
 
@@ -135,7 +135,7 @@ theorem chain_failed {s : layer.Chain L U Rq' Rq N}
     (chainT up lo tells learns).LayerInst.failed_v6 s now t = ok s ∧
       ChainInv lo up I₁ I₂ s (H ++ [Ev.failed t.val]) := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
-  refine ⟨by simp [layer.Layer.failed_v6.default], h₁, h₂, i₁, i₂, lk, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨failed_v6_default Rq' Rd N s now t, h₁, h₂, i₁, i₂, lk, ?_, ?_, ?_, ?_, ?_, ?_,
     ⟨?_, ?_, ?_, ?_⟩⟩
   all_goals simp [eb, ev, ed, eu, ea, eh, dk.lower, dk.upper, dk.resolving, dk.failed]
 

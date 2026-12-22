@@ -25,7 +25,6 @@ import all FictionetCore.Groups.endpoints_Endpoints_remove
 import all FictionetCore.Groups.endpoints_Exact_Insts_Fictionet_coreTableMatchesBinding_matches
 import all FictionetCore.Groups.endpoints_Overlapping
 import all FictionetCore.Groups.endpoints_Suitable
-import all FictionetCore.Groups.table_Table_find_loop_body
 import FictionetCore.Groups.endpoints_Endpoints_bind_result
 import all FictionetCore.Groups.endpoints_Endpoints_bind_result
 
@@ -507,10 +506,9 @@ theorem TableTrace.exec {K W T : Type} {inst : fictionet_core.table.Matches T K}
     {table : fictionet_core.table.Table K W N} {wanted i r n}
     (h : TableTrace inst table wanted i r n) :
     fictionet_core.table.Table.find_loop inst table wanted i = ok r := by
-  change loop _ i = ok r
   induction h with
-  | done call => rw [loop]; simp [call]
-  | next call _ ih => rw [loop]; simpa [call] using ih
+  | done call => exact TableProofs.find_loop_done call
+  | next call _ rest => exact TableProofs.find_loop_next call rest
 
 /-- Every pure matcher inspects at most the physical array size and one terminal test. -/
 theorem table_loop_work {K W T : Type} (inst : fictionet_core.table.Matches T K)
@@ -518,20 +516,7 @@ theorem table_loop_work {K W T : Type} (inst : fictionet_core.table.Matches T K)
     (test : K → Bool) (pure : TableProofs.Pure inst wanted test) :
     ∀ k (i : Usize), N.val - i.val = k → i.val ≤ N.val →
       ∃ r n, TableTrace inst table wanted i r n ∧ n ≤ k + 1 := by
-  have body : fictionet_core.table.Table.find_loop.body inst table wanted =
-      TableProofs.scanBody table (fun row => ok (TableProofs.hit test row)) := by
-    funext i
-    simp only [fictionet_core.table.Table.find_loop.body, TableProofs.scanBody]
-    split
-    · congr 1
-      funext row
-      cases row with
-      | none => rfl
-      | some e =>
-        cases e with
-        | mk key value =>
-          simp only [Aeneas.Std.uncurry, pure key, TableProofs.hit]
-    · rfl
+  have body := TableProofs.find_body_eq inst table wanted test pure
   intro k
   induction k with
   | zero =>

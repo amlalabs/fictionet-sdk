@@ -8,7 +8,6 @@ public import LayerJoin.Effect.PairLearned
 import all FictionetCore.Groups.layer_Chain
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLearns_learned
 import all FictionetCore.Groups.layer_Layer_failed_v6_default
-import all FictionetCore.Groups.layer_Layer_unblocked_default
 import all FictionetCore.Groups.layer_Pair
 import all FictionetCoreExamples.Groups.discard_Discard_new
 import all FictionetCoreExamples.Groups.discard_Rfc6335_Insts_Fictionet_core_examplesDiscardPorts_reserved
@@ -315,7 +314,7 @@ theorem middle_meets (back : layer.NoUnit → layer.NoUnit → Prop)
       simp [quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.pull])
     (fun s now => by
       simp [quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare])
-    (fun s => by simp [layer.Layer.unblocked.default])
+    (fun s => unblocked_default layer.NoUnit layer.NoUnit layer.NoUnit s)
     (fun s => by
       simp [quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake])
 
@@ -332,7 +331,7 @@ theorem top_meets (back : layer.NoUnit → quiet_stack.Packet → Prop)
       simp [quiet_stack.Top.Insts.Fictionet_coreLayerTakesAPacketNoUnitNoUnitNoUnitNoUnitNoUnitNoUnitTuple.pull])
     (fun s now => by
       simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare])
-    (fun s => by simp [layer.Layer.unblocked.default])
+    (fun s => unblocked_default layer.NoUnit layer.NoUnit layer.NoUnit s)
     (fun s => by
       simp [quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake])
 

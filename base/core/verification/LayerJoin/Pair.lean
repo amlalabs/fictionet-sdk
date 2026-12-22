@@ -1,10 +1,10 @@
 module
 public import LayerJoin.Pair.Merge
+public import LayerJoin.Effect.LayerDefaults
 public import LayerJoin.Effect.PairDeferred
 public import LayerJoin.Effect.PairPrepare
 public import LayerJoin.Effect.PairPull
 public import LayerJoin.Effect.PairWake
-import all FictionetCore.Groups.layer_Header
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_emit
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_failed_v6
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_header
@@ -308,7 +308,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       · obtain ⟨g, eg, kg⟩ := ku f false
         simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdA] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
+        refine ⟨f, ?_, fun now ht => ?_⟩
+        · cases selected <;> exact forward_refusal_default
+            (S := layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
+            (layer.Either Rq₁ Rq₂) Rd N { s with first := prepared } f
         refine ⟨_, h₂, kg now ht, i₂, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.first [.above (.request r), .down (.request hd.requested), .unsent f,
@@ -334,7 +337,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
       · obtain ⟨g, eg, kg⟩ := ku f false
         simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdB] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
+        refine ⟨f, ?_, fun now ht => ?_⟩
+        · cases selected <;> exact forward_refusal_default
+            (S := layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
+            (layer.Either Rq₁ Rq₂) Rd N { s with second := prepared } f
         refine ⟨h₁, _, i₁, kg now ht, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.second [.above (.request r), .down (.request hd.requested), .unsent f,
