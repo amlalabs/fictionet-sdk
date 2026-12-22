@@ -408,3 +408,127 @@ fn a_place_from_zero_is_given_up_when_the_permission_ends() {
     t.poll();
     assert!(t.received().is_empty());
 }
+
+#[test]
+fn send_to_on_a_bootstrap_socket_with_no_ipv4_address_is_refused_and_does_not_block_send_broadcast()
+{
+    let mut t = Bootstrapping::new();
+    let client = t.client.as_ref().unwrap();
+
+    assert_eq!(
+        t.client_net
+            .udp_mut(client)
+            .send_to(b"by send_to", endpoint(BROADCAST, 67)),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(t.client_net.udp(client).status().unwrap().send_queue, 0);
+    assert_eq!(
+        t.client_net
+            .udp_mut(client)
+            .send_to_with(4, endpoint(BROADCAST, 67), |_| Some(())),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(
+        t.client_net
+            .udp_mut(client)
+            .reserve(4, endpoint(BROADCAST, 67))
+            .err(),
+        Some(Error::Unaddressable)
+    );
+    assert_eq!(
+        t.client_net
+            .udp_mut(client)
+            .send_to(b"unicast", endpoint(SERVER_IP, 67)),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(t.client_net.udp(client).status().unwrap().send_queue, 0);
+
+    t.client_net
+        .send_broadcast(client, 67, b"by send_broadcast")
+        .unwrap();
+    t.poll();
+    assert_eq!(t.received(), vec![b"by send_broadcast".to_vec()]);
+    assert_eq!(
+        t.client_net
+            .udp_mut(t.client.as_ref().unwrap())
+            .take_error(),
+        Ok(None)
+    );
+
+    // Control: naming 0.0.0.0 explicitly still sends under the bootstrap permission.
+    t.client_net
+        .udp_mut(t.client.as_ref().unwrap())
+        .send_to(b"from zero", from_zero())
+        .unwrap();
+    t.poll();
+    assert_eq!(t.received(), vec![b"from zero".to_vec()]);
+
+    // Control: once an IPv4 address is configured, send_to leaves from it.
+    t.client_net
+        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
+        .unwrap();
+    t.client_net
+        .udp_mut(t.client.as_ref().unwrap())
+        .send_to(b"addressed", endpoint(BROADCAST, 67))
+        .unwrap();
+    t.poll();
+    let got = t
+        .server_net
+        .udp_mut(&t.server)
+        .recv_from_with(|data, from| (data.to_vec(), from.endpoint()))
+        .unwrap();
+    assert_eq!(got, (b"addressed".to_vec(), endpoint(CLIENT_IP, 68)));
+}
+
+#[test]
+fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it() {
+    let (mut client_device, mut server_device) = FixedPipe::pair();
+    let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
+    let mut server_net = network(&mut server_device, SERVER_MAC, 2, None);
+
+    let client_v6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let server_v6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2);
+    client_net
+        .set_ip_addrs(&[IpCidr::new(client_v6, 64).unwrap()])
+        .unwrap();
+    server_net
+        .set_ip_addrs(&[IpCidr::new(server_v6, 64).unwrap()])
+        .unwrap();
+
+    // Finish IPv6 duplicate address detection before sending.
+    let mut ms = 0i64;
+    while ms <= 3_000 {
+        let now = Instant::from_millis(ms);
+        client_net.poll(now, &mut client_device);
+        server_net.poll(now, &mut server_device);
+        ms += 100;
+    }
+
+    let client = client_net.bind_udp(68).unwrap();
+    let server = server_net.bind_udp(67).unwrap();
+
+    assert_eq!(
+        client_net
+            .udp_mut(&client)
+            .send_to(b"bcast", endpoint(BROADCAST, 67)),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(client_net.udp(&client).status().unwrap().send_queue, 0);
+
+    client_net
+        .udp_mut(&client)
+        .send_to(b"v6", IpEndpoint::new(server_v6, 67))
+        .unwrap();
+
+    for step in 1..=20 {
+        let now = Instant::from_millis(3_000 + step * 10);
+        client_net.poll(now, &mut client_device);
+        server_net.poll(now, &mut server_device);
+    }
+
+    let got = server_net
+        .udp_mut(&server)
+        .recv_from_with(|data, from| (data.to_vec(), from.endpoint()))
+        .unwrap();
+    assert_eq!(got, (b"v6".to_vec(), IpEndpoint::new(client_v6, 68)));
+}
