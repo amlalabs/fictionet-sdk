@@ -171,7 +171,7 @@ fn a_truncated_receive_keeps_the_datagram_and_metadata() {
             c(Code::Truncated)
         );
     }
-    assert_eq!(short, [0; 4]);
+    assert_eq!(short, [0xa5; 4]);
     assert_eq!(n, 23);
     assert_eq!(from, TO_B);
     assert!(waiting(&t.b, t.ub));
@@ -468,4 +468,39 @@ fn commit_checks_handle_when_idle() {
             "live socket with no room out"
         );
     }
+}
+
+/// Whatever a receive is refused for, the buffer, the length and the sender
+/// keep what they held.
+#[test]
+fn a_refused_receive_leaves_the_buffer() {
+    let mut t = two();
+    let (net, socket) = (t.b.net, t.ub);
+    let mut boot = BootstrapSocket::default();
+    let (mut buf, mut len, mut from) = ([0xa5_u8; 4], 23, TO_B);
+    let (to, count, sender) = (buf.as_mut_ptr(), &raw mut len, &raw mut from);
+    let mut room: *mut u8 = ptr::null_mut();
+    unsafe {
+        let r = fnet_udp_recv_from(net, socket, to, 4, count, sender);
+        assert_eq!(r, c(Code::WouldBlock), "no datagram waits");
+        let r = fnet_udp_recv_from(net, UdpSocket::default(), to, 4, count, sender);
+        assert_eq!(r, c(Code::InvalidHandle));
+        let r = fnet_udp_recv_from(net, socket, to, 4, ptr::null_mut(), sender);
+        assert_eq!(r, c(Code::Null));
+        assert_eq!(fnet_udp_reserve(net, socket, 1, &TO_B, &raw mut room), OK);
+        let r = fnet_udp_recv_from(net, socket, to, 4, count, sender);
+        assert_eq!(r, c(Code::Busy), "a room is out");
+        assert_eq!(fnet_cancel(net), OK);
+
+        // The same on a bootstrap socket, and a datagram too long for it.
+        assert_eq!(fnet_start_bootstrap(net, &raw mut t.ub, &raw mut boot), OK);
+        let r = fnet_bootstrap_recv_from(net, boot, to, 4, count, sender);
+        assert_eq!(r, c(Code::WouldBlock));
+        let r = fnet_udp_send_to(t.a.net, t.ua, b"0123456789".as_ptr(), 10, &TO_B);
+        assert_eq!(r, OK);
+    }
+    until(&mut t.a, &mut t.b, |_, b| unsafe {
+        fnet_bootstrap_recv_from(b.net, boot, to, 4, count, sender) == c(Code::Truncated)
+    });
+    assert_eq!((buf, len, from), ([0xa5; 4], 23, TO_B));
 }

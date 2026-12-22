@@ -84,6 +84,9 @@ impl World {
                 assert_eq!((r, &buf[..n]), (OK, part));
             }
         }
+        // A refused read leaves the buffer and the count as they were.
+        buf = [0xa5; 16];
+        n = 23;
         for _ in 0..3 {
             let mut run = ptr::null();
             unsafe {
@@ -94,6 +97,7 @@ impl World {
                 let r = fnet_tcp_fill_buf(net, stream, &raw mut run, &raw mut n);
                 assert_eq!(r, c(code));
             }
+            assert_eq!((buf, n), ([0xa5; 16], 23), "{code:?}");
         }
     }
 }
@@ -157,9 +161,12 @@ fn a_refused_connection_gives_refused() {
     // No socket of the peer listens on port 81.
     let to = endpoint(ipv4(10, 0, 0, 2), 81);
     assert_eq!(connect(&w.ours, to, &mut stream), OK);
-    let (mut buf, mut n) = ([0; 4], 0);
-    let r = unsafe { fnet_tcp_recv(w.ours.net, stream, buf.as_mut_ptr(), 4, &raw mut n) };
-    assert_eq!(r, c(Code::InvalidState), "before the handshake is done");
+    let (mut buf, mut n) = ([0xa5; 4], 23);
+    for read in [fnet_tcp_recv, fnet_tcp_peek] {
+        let r = unsafe { read(w.ours.net, stream, buf.as_mut_ptr(), 4, &raw mut n) };
+        assert_eq!(r, c(Code::InvalidState), "before the handshake is done");
+        assert_eq!((buf, n), ([0xa5; 4], 23));
+    }
     w.run(10);
     w.reads(stream, b"", Code::Refused);
     says(Code::Refused, c"the connection was refused");

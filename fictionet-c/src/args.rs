@@ -45,27 +45,44 @@ pub const unsafe fn slice<'a, T>(p: *const T, n: usize) -> Result<&'a [T], Code>
     Ok(unsafe { core::slice::from_raw_parts(p, n) })
 }
 
-/// The `len` octets at `p`, to write; null is the empty slice when `len`
-/// is zero.
-///
-/// # Safety
-///
-/// `p` is null or valid for writes of `len` octets, which nothing else
-/// reads or writes during the call.
-pub const unsafe fn bytes_mut<'a>(p: *mut u8, len: usize) -> Result<&'a mut [u8], Code> {
-    if p.is_null() {
-        return if len == 0 {
-            Ok(&mut [])
-        } else {
-            Err(Code::Null)
-        };
+/// The caller's buffer a read copies into: checked when the call starts,
+/// written once nothing can refuse the call.
+pub struct Buffer {
+    at: *mut u8,
+    len: usize,
+}
+
+impl Buffer {
+    /// The `len` octets at `p`; null is the empty buffer when `len` is zero.
+    ///
+    /// # Safety
+    ///
+    /// `p` is null or valid for writes of `len` octets, which nothing else
+    /// reads or writes until the call returns.
+    pub const unsafe fn new(p: *mut u8, len: usize) -> Result<Self, Code> {
+        if p.is_null() && len > 0 {
+            return Err(Code::Null);
+        }
+        Ok(Self { at: p, len })
     }
-    // SAFETY: not null, and by the contract valid for writes of `len`
-    // octets, exclusive for this call. Writing to them makes them
-    // initialized before any read.
-    unsafe {
-        p.write_bytes(0, len);
-        Ok(core::slice::from_raw_parts_mut(p, len))
+
+    /// How many octets it holds.
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The octets, to write. They become zero: C may not have written them.
+    pub const fn open<'a>(self) -> &'a mut [u8] {
+        if self.at.is_null() {
+            return &mut [];
+        }
+        // SAFETY: not null, and by `new`'s contract valid for writes of
+        // `len` octets, exclusive until the call returns. Writing to them
+        // makes them initialized before any read.
+        unsafe {
+            self.at.write_bytes(0, self.len);
+            core::slice::from_raw_parts_mut(self.at, self.len)
+        }
     }
 }
 

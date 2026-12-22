@@ -3,7 +3,7 @@
 
 use fictionet_net::wire::IpListenEndpoint;
 
-use crate::args::{Put, bytes_mut, optional, slice, value};
+use crate::args::{Buffer, Put, optional, slice, value};
 use crate::error::Code;
 use crate::state::{Net, Out, RustNet, State, TcpSlot, enter, run};
 use crate::types::{Endpoint, Handle, TcpListener, TcpOptions, TcpStatus, TcpStream};
@@ -255,14 +255,16 @@ pub unsafe extern "C" fn fnet_tcp_recv(
     received: *mut usize,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (buf, out) = unsafe { (bytes_mut(buf, cap), Put::new(received)) };
+    let (buf, out) = unsafe { (Buffer::new(buf, cap), Put::new(received)) };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp_mut(st).recv(buf)?);
+        // Refused as a look is, before the buffer is written.
+        net.tcp(st).peek(0)?;
+        out.put(net.tcp_mut(st).recv(buf.open())?);
         Ok(())
     })
 }
@@ -281,14 +283,16 @@ pub unsafe extern "C" fn fnet_tcp_peek(
     received: *mut usize,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (buf, out) = unsafe { (bytes_mut(buf, cap), Put::new(received)) };
+    let (buf, out) = unsafe { (Buffer::new(buf, cap), Put::new(received)) };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
         let (buf, out) = (buf?, out?);
         let (net, st) = s.stream(stream)?;
-        out.put(net.tcp(st).peek_slice(buf)?);
+        let tcp = net.tcp(st);
+        tcp.peek(0)?;
+        out.put(tcp.peek_slice(buf.open())?);
         Ok(())
     })
 }

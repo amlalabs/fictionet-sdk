@@ -4,7 +4,7 @@
 use fictionet_net::BoundUdp;
 use fictionet_net::wire::IpEndpoint;
 
-use crate::args::{Put, bytes_mut, put_optional, slice, value};
+use crate::args::{Buffer, Put, put_optional, slice, value};
 use crate::error::Code;
 use crate::state::{Net, Out, RustNet, State, UdpSlot, enter, run};
 use crate::types::{BootstrapSocket, Endpoint, Handle, UdpSocket, UdpStatus};
@@ -83,13 +83,16 @@ fn send_to(
 }
 
 /// Copies the oldest datagram into `buf` and takes it: its length and
-/// sender.
+/// sender. Refused, it leaves `buf` as it was.
 fn recv_from(
     net: &mut RustNet,
     socket: &impl BoundUdp,
-    buf: &mut [u8],
+    buf: Buffer,
 ) -> Result<(usize, IpEndpoint), Code> {
-    let (n, meta) = net.udp_mut(socket).recv_from(buf)?;
+    if net.udp(socket).peek()?.0.len() > buf.len() {
+        return Err(Code::Truncated);
+    }
+    let (n, meta) = net.udp_mut(socket).recv_from(buf.open())?;
     Ok((n, meta.endpoint()))
 }
 
@@ -126,8 +129,8 @@ pub unsafe extern "C" fn fnet_udp_send_to(
 ///
 /// Writes its length in `*len` and its sender in `*from` (when not null).
 /// `FNET_ERR_WOULD_BLOCK` when none waits; `FNET_ERR_TRUNCATED` when it is
-/// longer than `cap`: the datagram stays queued and the length and sender
-/// outputs are unchanged. The buffer is zero-initialized before reading.
+/// longer than `cap`: the datagram stays queued. On success the octets of
+/// the buffer past the datagram become zero.
 ///
 /// # Safety
 ///
@@ -143,7 +146,8 @@ pub unsafe extern "C" fn fnet_udp_recv_from(
     from: *mut Endpoint,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (buf, len_out, from) = unsafe { (bytes_mut(buf, cap), Put::new(len), Put::optional(from)) };
+    let (buf, len_out, from) =
+        unsafe { (Buffer::new(buf, cap), Put::new(len), Put::optional(from)) };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
@@ -500,7 +504,8 @@ pub unsafe extern "C" fn fnet_bootstrap_recv_from(
     from: *mut Endpoint,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (buf, len_out, from) = unsafe { (bytes_mut(buf, cap), Put::new(len), Put::optional(from)) };
+    let (buf, len_out, from) =
+        unsafe { (Buffer::new(buf, cap), Put::new(len), Put::optional(from)) };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {

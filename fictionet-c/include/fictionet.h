@@ -331,7 +331,7 @@ fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
                             const fnet_endpoint_t *to);
 /* udp_recv: copies and takes the oldest datagram; from may be NULL.
- * The buffer is zero-initialized. FNET_ERR_TRUNCATED: datagram kept, len and from unchanged. */
+ * FNET_ERR_TRUNCATED: longer than cap, and kept. Taken, buf past it becomes zero. */
 fnet_err_t fnet_udp_recv_from(fnet_net_t *net, fnet_udp_t socket, uint8_t *buf, size_t cap,
                               size_t *len, fnet_endpoint_t *from);
 fnet_err_t fnet_udp_status(fnet_net_t *net, fnet_udp_t socket, fnet_udp_status_t *status);
