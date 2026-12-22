@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
 
-/-! # The running network follows each layer's RFC form: the relation part
+/-! # Each run of the network meets the layer forms as they stand
 
 Over the join that runs (`Net::poll` and the other public calls of the stack), from
-`public_net_trace_correspondence`. Each layer's state is at a log its form allows, and what
-crossed between the layers is one run.
+`public_net_trace_correspondence`, with each layer's relation named. Each layer's state is at a
+log its form allows, and what crossed between the layers is one run. The name `net_runs_rfc` is
+kept for the theorem over layer forms that say what the RFCs say.
 
 NOT A PROOF THAT THE STACK FOLLOWS THE RFCS. What this theorem says is no more than what each
 layer's form says, and the forms leave this open today (22 December 2026):
@@ -32,22 +33,21 @@ layer's form says, and the forms leave this open today (22 December 2026):
 * Time: no layer is shown on time. Reads: a read call's answer is tied to no log. `poll_at`'s
   answer is tied to no log. The socket tables have no form.
 
-This file imports `StackProofs` modules that open the layers. -/
+-/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls
-open StackGlue.Poll
 
 set_option autoImplicit false
 
-namespace StackTop
+namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
 /-- Each layer of `state` at its log in `m`. Link reads no frame past the receive limit, so
 its relation is of the link without one. The stack moves Link's clock at Link's next call:
 between calls Link is at its log either as it stands or with its clock at the later time `t`. -/
-structure Meets (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
+structure LayersMeet (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
   link : ∃ link, (link = (unlimitedStack state.ifaceState.stack).link ∨
         ∃ t, link = m.base.linkClock.atTarget (unlimitedStack state.ifaceState.stack).link t ∧
           (unlimitedStack state.ifaceState.stack).link.now.val ≤ t.val) ∧
@@ -59,8 +59,8 @@ structure Meets (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop
   udp : PublicUdpReached p state.sockets m
   crossed : PublicCrossed p m
 
-theorem Meets.of_reached {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
-    Meets p state m := by
+theorem LayersMeet.of_reached {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
+    LayersMeet p state m := by
   refine ⟨?_, reached.lower.lower.kept.1, reached.lower.lower.ip, reached.tcp, reached.udp, reached.crossed⟩
   rcases reached.lower.lower with staged | aligned
   · exact ⟨_, .inr ⟨_, rfl, m.base.linkClock.clock_le staged.link⟩, m.base.linkClock.at_target staged.link⟩
@@ -69,11 +69,11 @@ theorem Meets.of_reached {state : p.State} {m : PublicModel p} (reached : Public
 /-- A network made by the constructors, after any sequence of public calls: the four layers
 are at logs their forms allow, before and after, the logs after are those before with what the
 calls showed, in order, and what crossed between the layers is one run. -/
-theorem net_runs_rfc (p : PublicProfile) {initial final : p.State} (start : PublicNetStart p initial)
+theorem public_net_meets_layer_forms (p : PublicProfile) {initial final : p.State} (start : PublicNetStart p initial)
     (calls : PublicTrace p initial final) :
-    ∃ first last seen, p.InitialModel start first ∧ Meets p initial first ∧
-      PublicReplay p calls first last seen ∧ first.Follows seen last ∧ Meets p final last := by
+    ∃ first last seen, p.InitialModel start first ∧ LayersMeet p initial first ∧
+      PublicReplay p calls first last seen ∧ first.Follows seen last ∧ LayersMeet p final last := by
   obtain ⟨first, last, seen, _, _, fresh, reached, replay, done, _⟩ := public_net_trace_correspondence p start calls
   exact ⟨first, last, seen, fresh, .of_reached reached, replay, replay.follows, .of_reached done⟩
 
-end StackTop
+end StackGlue.Poll
