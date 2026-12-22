@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # `send_slice` on a reached state
 
@@ -136,6 +137,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
       before (before.withUdp next)).Steps model := by
+  refine PublicCall.SocketSteps.steps ?_
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have table := udpSockets_send_slice_occupied storage p.storage.udpEntries reached.udp.carrier.table minted ran
@@ -159,7 +161,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     let s := publicUdpSendOf slot row entry to_ data loc sc
     refine .udpAccepted rfl reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => ?_
     have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
-    refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote pushed
+    refine st.pushed_copies_nothing (s := s) model.base.udpLayer.send_facts inside wrote pushed
       ⟨rfl, rfl, rfl, rfl, reads, by simp [s, publicUdpSendOf]⟩
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩ ?_
     rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | ⟨held, _⟩

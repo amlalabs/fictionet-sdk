@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFacade
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -38,14 +39,22 @@ theorem UdpCloseOutcome.rooms_made {UM UE U P Rows Addr : Type} {udp : sockets.U
     have apart : i ≠ slot := fun eq => same_ (by rw [eq])
     rw [closed.rows i, ite_eq_right apart]; exact at_
 
-/-- `closeUdp` moves a reached state to a reached state. -/
-theorem PublicCall.closeUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- The run of a close copies no configuration. -/
+theorem udpCloseRun_copies_nothing {U P : Type} (row : Option (fictionet_layer_udp.Socket U P)) :
+    UdpCopiesNothing (udpCloseRun row) := by
+  cases row with
+  | none => exact .nil
+  | some row => exact .pull _
+
+/-- `closeUdp` moves a reached state to a reached state. It shows no step of Link, none of IP, and
+of UDP none that copies the configuration. -/
+theorem PublicCall.closeUdp_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.InvalidHandle} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.closeUdp (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model := by
+    (before.withUdp next)).SocketSteps model := by
   have rows := p.storage.udpLayer.rows
   obtain ⟨table, outcome⟩ :=
     udpSockets_close_outcome rows p.storage.udpEntries reached.udp.carrier.table minted ran
@@ -55,9 +64,9 @@ theorem PublicCall.closeUdp_steps {p : PublicProfile} {before : p.State} {model 
     exact .quiet rfl reached
   | Ok _ =>
     obtain ⟨slot, _, _, row, closed⟩ := outcome
-    exact .udpRan (passes := udpCloseCalls_finish slot row) rfl reached (udpCloseCalls_host slot row) table (closed.rooms_made reached.udp.rooms)
+    exact .udpRan (passes := udpCloseCalls_finish slot row) (copies := udpCloseRun_copies_nothing row) rfl reached (udpCloseCalls_host slot row) table (closed.rooms_made reached.udp.rooms)
       (by rw [closed.fields]; exact ⟨rfl, rfl⟩) fun _ _ st => closed.source_state rows st
 
-#print axioms PublicCall.closeUdp_steps
+#print axioms PublicCall.closeUdp_socket_steps
 
 end StackGlue.Poll

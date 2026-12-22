@@ -18,4 +18,12 @@ def UdpCopiesNothing (run : List RetainedUdpEvent) : Prop :=
 
 theorem UdpCopiesNothing.nil : UdpCopiesNothing [] := fun _ here => nomatch here
 
+/-- One step of UDP's own form copies nothing. -/
+theorem UdpCopiesNothing.pull (event : UdpPullEvent) : UdpCopiesNothing [.configured (.pull event)] := by
+  intro copied here
+  obtain rfl := List.mem_singleton.mp here
+  exact ⟨fun _ no => (nomatch no), fun _ no => (nomatch no)⟩
+
+#print axioms UdpCopiesNothing.pull
+
 end StackGlue.Poll

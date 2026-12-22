@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # `send_written` on a reached state
 
@@ -94,14 +95,15 @@ theorem UdpRoomMade.shape {U P : Type} {row : Socket U P} {entry : sockets.UdpEn
     · exact family.elim
     · exact .inr ⟨_, rfl, _, rfl, remote⟩
 
-/-- `udpSendWritten` moves a reached state to a reached state, whatever it queues. -/
-theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `udpSendWritten` moves a reached state to a reached state, whatever it queues. It shows no step
+of Link, none of IP, and of UDP none that copies the configuration. -/
+theorem PublicCall.udpSendWritten_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.udp.UdpSendError} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model := by
+    (before.withUdp next)).SocketSteps model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran
@@ -133,7 +135,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
       ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩
     let s := udpWrittenSend slot row' entry (octetsOf pay.val (udpSplitMeta row' entry))
     refine .udpAccepted rfl reached table roomsNext slot_ s es.length fun q tagged st => ?_
-    refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote
+    refine st.pushed_copies_nothing (s := s) model.base.udpLayer.send_facts inside wrote
       ⟨queue.view, view, rfl, fun _ _ => rfl⟩
       ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
     · show entry.pending.len.val = (octetsOf pay.val (udpSplitMeta row' entry)).length
@@ -143,6 +145,6 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     · refine made.check.imp id (Or.imp id fun ⟨boot, zero⟩ => ⟨boot, zero, ?_⟩)
       exact Library.ok_inj (st.body.boot.mode.symm.trans (boots boot))
 
-#print axioms PublicCall.udpSendWritten_steps
+#print axioms PublicCall.udpSendWritten_socket_steps
 
 end StackGlue.Poll

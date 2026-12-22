@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressRead
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # The public receives on a reached state -/
 
@@ -60,18 +61,19 @@ private theorem received_host_items (slot : Usize) {row : Socket p.U p.P} {m : M
     · exact .inr ⟨_, rfl⟩
     · cases here
 
-/-- The first datagram of a row, taken. -/
-theorem PublicCall.Steps.udpTaken {handle : sockets.UdpHandle} {slot : Usize} {row : Socket p.U p.P}
+/-- The first datagram of a row, taken. It shows no step of Link, none of IP, and of UDP none that
+copies the configuration. -/
+theorem PublicCall.SocketSteps.udpTaken {handle : sockets.UdpHandle} {slot : Usize} {row : Socket p.U p.P}
     {back : Option (Socket p.U p.P) → p.Rows} {rx' : Queue p.U p.P} {m : Meta} {rest : List Meta} {met : Slice Meta}
     {pay : Slice U8}
     {call : PublicCall p before (before.withUdp (udpRowPut before.sockets.udp back { row with rx := rx' }))}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back m rest met pay)
     (popped : UdpHeadPopped p.udp row rx' rest met pay)
-    (ip : call.IpSteps [] := by exact rfl) : call.Steps model := by
+    (ip : call.IpSteps [] := by exact rfl) : call.SocketSteps model := by
   have received := reached.udp.carrier.rows.received p.storage.udpLayer head popped
   obtain ⟨run, run', copied, record, _⟩ := received.recorded
-  refine .udpRan (ip := ip) (passes := received_finish_nothing slot) device reached (run := (udpReceivedEvents slot row m pay run run' copied).ordinary)
+  refine .udpRan (ip := ip) (passes := received_finish_nothing slot) (copies := .pull _) device reached (run := (udpReceivedEvents slot row m pay run run' copied).ordinary)
     (received_host_items slot (row := row) (m := m) (pay := pay) (run := run) (run' := run') (copied := copied))
     (reached.udp.carrier.table.rowWritten rfl received.write rfl)
     (reached.udp.rooms.sameEntries rfl fun i old read => ?_) ⟨rfl, rfl⟩ fun q tagged st => ?_
@@ -91,13 +93,14 @@ theorem PublicCall.Steps.udpTaken {handle : sockets.UdpHandle} {slot : Usize} {r
     cases (view_det head.view rx.view).1
   exact st.datagram_taken rows received.write bound record
 
-/-- Rows that read as they did. -/
-theorem PublicCall.Steps.udpSameRows {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+/-- Rows that read as they did. It shows no step of Link, none of IP, and of UDP none that copies
+the configuration. -/
+theorem PublicCall.SocketSteps.udpSameRows {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (facade : next = { before.sockets.udp with udp := next.udp })
     (same_ : UdpRowsExtEq p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp next.udp)
     (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model := by
+    call.SocketSteps model := by
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   refine .udpRan (ip := ip) device reached (run := []) (items := []) (fun _ here => nomatch here)
     (reached.udp.carrier.table.framed rows facade (same_.sourceFrame _))
@@ -106,20 +109,21 @@ theorem PublicCall.Steps.udpSameRows {next : p.UdpTable} {call : PublicCall p be
   have framed := (st.framed rows (same_.sourceFrame _)).2 (by rw [same_.sameFields])
   simpa using framed
 
-/-- A receive that found nothing. -/
-theorem PublicCall.Steps.udpNothing {next : p.UdpTable} {handle : sockets.UdpHandle}
+/-- A receive that found nothing. It shows no step of Link, none of IP, and of UDP none that copies
+the configuration. -/
+theorem PublicCall.SocketSteps.udpNothing {next : p.UdpTable} {handle : sockets.UdpHandle}
     {why : sockets.udp.UdpRecvError} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (none_ : UdpNoHead p.udp before.sockets.udp handle why next)
-    (ip : call.IpSteps [] := by exact rfl) : call.Steps model := by
+    (ip : call.IpSteps [] := by exact rfl) : call.SocketSteps model := by
   cases none_ with
   | stale | missing => exact .quiet device reached ip
   | empty _ read access =>
     exact .udpSameRows (ip := ip) device reached rfl (.of_row_write_same p.storage.udpLayer.rows read access)
 
 #print axioms UdpSocketOccupiedTable.rowWritten
-#print axioms PublicCall.Steps.udpTaken
-#print axioms PublicCall.Steps.udpSameRows
-#print axioms PublicCall.Steps.udpNothing
+#print axioms PublicCall.SocketSteps.udpTaken
+#print axioms PublicCall.SocketSteps.udpSameRows
+#print axioms PublicCall.SocketSteps.udpNothing
 
 end StackGlue.Poll

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFill
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFillHistory
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # `udpSendRoom` keeps a reached state
 
@@ -31,8 +32,9 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
 
-/-- `udpSendRoom` moves a reached state to a reached state. -/
-theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `udpSendRoom` moves a reached state to a reached state. It shows no step of Link, none of IP,
+and of UDP none that copies the configuration. -/
+theorem PublicCall.udpSendRoom_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError} {back : core.result.Result
@@ -40,7 +42,7 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length :
-      PublicCall p before (before.withUdp (back (loanReturned answer written)))).Steps model := by
+      PublicCall p before (before.withUdp (back (loanReturned answer written)))).SocketSteps model := by
   have same_ : loanReturned answer written = udpRoomReturned answer written := by cases answer <;> rfl
   have call := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
   rw [← same_] at call
@@ -50,6 +52,6 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     (by rw [(call.filled length).fields]; exact ⟨rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using st.filled p.storage.udpLayer (call.filled length)⟩
 
-#print axioms PublicCall.udpSendRoom_steps
+#print axioms PublicCall.udpSendRoom_socket_steps
 
 end StackGlue.Poll

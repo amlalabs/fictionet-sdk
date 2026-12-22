@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpSendPush
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 /-! # A reached state after an accepted datagram
 
@@ -102,8 +103,10 @@ private theorem send_items_finish {items : List PublicUdpHistoryItem} {packet : 
     simp only [publicUdpReadySendItems, List.mem_cons, List.not_mem_nil, or_false] at here
     rcases here with rfl | rfl <;> rfl
 
-/-- A call on the UDP table that queued the datagram `s` last on its row, at `pos`. -/
-theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+/-- A call on the UDP table that queued the datagram `s` last on its row, at `pos`. The run copies
+no configuration, so the call shows no step of Link, none of IP, and of UDP none that copies the
+configuration. -/
+theorem PublicCall.SocketSteps.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
     (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
@@ -111,12 +114,12 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
     (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.lookups model.udp.refusal →
-      ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
+      ∃ run, UdpCopiesNothing run ∧ ∃ added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
     (ip : call.IpSteps [] := by exact rfl) :
-    call.Steps model := by
+    call.SocketSteps model := by
   obtain ⟨⟨⟨logged, _⟩, _, _, _⟩, ⟨q, tagged, st, ordinals⟩, ledger, _⟩ := reached.udp
-  obtain ⟨run, added, queue, events, _, _, holds, q', st'⟩ := accepted q tagged st
+  obtain ⟨run, copies, added, queue, events, _, _, holds, q', st'⟩ := accepted q tagged st
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ added
     entries := model.udp.entries ++ queue.sourceEntry.toList }
@@ -141,6 +144,7 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
   refine ⟨{ model with udp := history, accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] },
     udpSendSeen run added, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
+    linkSteps, ipSteps, (by rw [(seen_udp (p := p) run added).1]; exact copies),
     ⟨{ reached.lower with }, reached.tcp,
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩
@@ -175,6 +179,6 @@ theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model 
   · exact ⟨.inl checks.1, plain checks.2⟩
 
 #print axioms PublicReached.udpRowsPlain
-#print axioms PublicCall.Steps.udpAccepted
+#print axioms PublicCall.SocketSteps.udpAccepted
 
 end StackGlue.Poll

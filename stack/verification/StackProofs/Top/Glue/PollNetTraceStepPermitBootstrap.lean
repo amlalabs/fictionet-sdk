@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpPermission
+import StackProofs.Top.Glue.PollNetTraceSocketSteps
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -6,14 +7,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `permitBootstrap` moves a reached state to a reached state. -/
-theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `permitBootstrap` moves a reached state to a reached state. It shows no step of Link, none of
+IP, and of UDP none that copies the configuration. -/
+theorem PublicCall.permitBootstrap_socket_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.udp.BootstrapError} {next : p.Sockets}
       (ran : sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.permitBootstrap (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).SocketSteps model := by
   have storage := p.storage.udpLayer
   have call := socketSet_permit_ipv4_bootstrap_call storage.rows ran
   let out : Slice U8 := Array.to_slice (Array.repeat 0#usize 0#u8)
@@ -32,14 +34,14 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
   · -- Refused: the model's host answers so, and nothing is written.
     subst same_
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot out .Refused
-    obtain ⟨after, seen, valid, there⟩ := reached.udpRan (next := before.sockets.udp) host table rooms ⟨rfl, rfl⟩
+    obtain ⟨after, valid, there⟩ := reached.udpRanShown (next := before.sockets.udp) host table rooms ⟨rfl, rfl⟩
       (fun q tagged st => by
         rcases st.permit storage call out with ⟨no, _⟩ | ⟨slot', named', ⟨_, q', _, _, next⟩ | ⟨_, _, no, _⟩⟩
         · cases no
         · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
           exact ⟨q', next⟩
         · cases no) passes
-    exact ⟨after, seen, valid _ rfl rfl, there⟩
+    exact .ofUdpRan (valid _ rfl rfl) (.pull _) there
   · obtain ⟨gen, shape⟩ := call.generation
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot out .Permitted
     let g : PublicSourceEntry → PublicSourceEntry :=
@@ -50,7 +52,7 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
       cases flag : row.bootstrap <;> simp only [g, flag]
       · exact ⟨moved.occ e, moved.pos e⟩
       · exact ⟨rfl, rfl⟩
-    obtain ⟨after, seen, valid, there⟩ := reached.udpRewritten (next := next.udp) host g keeps table rooms slots
+    obtain ⟨after, valid, there⟩ := reached.udpRewrittenShown (next := next.udp) host g keeps table rooms slots
       (fun q tagged st => by
         rcases st.permit storage call out with ⟨no, _⟩ | ⟨slot', named', ⟨_, _, no, _⟩ | ⟨row', q', _, may', next⟩⟩
         · cases no
@@ -58,10 +60,10 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
         · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.symm.trans named'))
           obtain rfl := Option.some.inj (Library.ok_inj (may.read.symm.trans may'.read))
           exact ⟨q', next⟩) passes
-    refine ⟨after, seen, valid _ rfl rfl, ?_⟩
+    refine .ofUdpRan (valid _ rfl rfl) (.pull _) ?_
     rw [shape]
     exact there.withAuxGen gen
 
-#print axioms PublicCall.permitBootstrap_steps
+#print axioms PublicCall.permitBootstrap_socket_steps
 
 end StackGlue.Poll
