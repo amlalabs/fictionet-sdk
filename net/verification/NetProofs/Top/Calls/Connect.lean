@@ -1,0 +1,110 @@
+import NetProofs.Lemmas.Calls.Endpoints
+import NetProofs.Lemmas.Calls.NewTcp
+import StackProofs.Effect.InterfaceContext
+import StackProofs.Effect.SocketSetMut
+
+/-! # The stack calls of `net.connect(remote, local)` -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackEffect StackGlue.Poll
+
+set_option autoImplicit false
+
+namespace NetCalls
+
+/-- Net's error for a connect the stack refused. -/
+def connectError : sockets.tcp.ConnectError → fictionet_net.net.error.Error
+  | .InvalidHandle => .InvalidHandle
+  | .InvalidState => .InvalidState
+  | .Unaddressable => .Unaddressable
+
+private theorem connectError_eq (e : sockets.tcp.ConnectError) :
+    core.convert.IntoFrom.into fictionet_net.net.error.Error.Insts.CoreConvertFromConnectError e =
+      ok (connectError e) := by
+  cases e <;> rfl
+
+/-- The stack calls of `net.connect(remote, local)`, in order, and the user's answer: one case for
+each path the code takes. `to_` and `named` are the endpoints the user named. `h` is the row
+`addTcp` gave, and its tag is not 0 (`minted`). A refused row is given to `removeTcp`, whose answer
+(`removed`) the code does not read. -/
+inductive ConnectCalls {p : PublicProfile} (to_ : fictionet_net.wire.IpEndpoint)
+    (named : fictionet_net.wire.IpListenEndpoint) (before : p.State) : {after : p.State} → PublicTrace p before after →
+      core.result.Result fictionet_net.net.handles.TcpStream fictionet_net.net.error.Error → Prop
+  /-- No row is free. -/
+  | full (next : p.Sockets) (added) :
+      ConnectCalls to_ named before
+        (one (.addTcp (.Err ()) next added))
+        (.Err .Full)
+  /-- The connect is refused; `removeTcp` is called. -/
+  | refused (h : sockets.TcpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
+      (options : sockets.tcp.TcpOptions) (read)
+      (kept : p.TcpTable) (changed)
+      (e : sockets.tcp.ConnectError) (tried : p.TcpTable) (context : iface.context.Context) (asked)
+      (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
+      ConnectCalls to_ named before
+        (.cons (.addTcp (.Ok h) next added)
+          (.cons (.tcpOptions h minted (.Ok options) read)
+            (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
+              (.cons (.connect h minted (stackEndpoint to_) (stackListenEndpoint named) (.Err e) tried context asked)
+                (one (.removeTcp h minted removed last remove))))))
+        (.Err (connectError e))
+  /-- Taken: the user holds the added row, connecting. -/
+  | taken (h : sockets.TcpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
+      (options : sockets.tcp.TcpOptions) (read)
+      (kept : p.TcpTable) (changed) (last : p.TcpTable) (context : iface.context.Context) (asked) :
+      ConnectCalls to_ named before
+        (.cons (.addTcp (.Ok h) next added)
+          (.cons (.tcpOptions h minted (.Ok options) read)
+            (.cons (.setTcpOptions h minted options (.Ok ()) kept changed)
+              (one (.connect h minted (stackEndpoint to_) (stackListenEndpoint named) (.Ok ()) last context asked)))))
+        (.Ok { h })
+
+/-- The endpoints are read by `intoRemote` and `into` first. Then, whatever
+`net.connect(remote, local)` answered, it made the stack calls of one of the cases and
+nothing else, and they leave the network it left. -/
+theorem connect {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint}
+    {into : core.convert.Into S fictionet_net.wire.IpListenEndpoint} {remote : T} {«local» : S}
+    {n n' : NetOf p} {dev : p.D}
+    {answer : core.result.Result fictionet_net.net.handles.TcpStream fictionet_net.net.error.Error}
+    (ran : fictionet_net.net.Net.connect p.tcp p.udp intoRemote into n remote «local» = ok (answer, n')) :
+    ∃ to_ named, intoRemote.into remote = ok to_ ∧ into.into «local» = ok named ∧
+      ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev), ConnectCalls to_ named (stateOf n dev) calls answer := by
+  unfold fictionet_net.net.Net.connect at ran
+  obtain ⟨to_, convertedRemote, ran⟩ := Counted.bind_ok_inv ran
+  simp only [endpoint_into_eq, Std.bind_ok] at ran
+  obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
+  simp only [listen_endpoint_into_eq, Std.bind_ok] at ran
+  refine ⟨to_, named, convertedRemote, converted, ?_⟩
+  obtain ⟨⟨first, made⟩, new, ran⟩ := Counted.bind_ok_inv ran
+  cases new_tcp new with
+  | full next added =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at ran
+    obtain ⟨rfl, rfl⟩ := ran
+    exact ⟨_, .full next added⟩
+  | added h next options added read =>
+    obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries added
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry, Std.bind_ok] at ran
+    unfold fictionet_net.net.Net.connect_row at ran
+    simp only [socket_set_tcp_mut_eq, Std.uncurry, Std.bind_ok] at ran
+    obtain ⟨⟨r, kept⟩, changed, ran⟩ := Counted.bind_ok_inv ran
+    cases new_tcp_options_taken added read changed
+    simp only [fictionet_net.iface.InterfaceOf.context, interface_context_eq, Std.uncurry, Std.bind_ok] at ran
+    obtain ⟨⟨r, tried, context⟩, asked, ran⟩ := Counted.bind_ok_inv ran
+    cases r with
+    | Err e =>
+      simp only [connectError_eq, Std.bind_ok] at ran
+      obtain ⟨⟨removed, last⟩, remove, ran⟩ := Counted.bind_ok_inv ran
+      simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨rfl, rfl⟩ := ran
+      have done := ConnectCalls.refused (to_ := to_) (named := named) (before := stateOf n dev) h row.tag
+        next added options read kept changed e tried context asked removed last remove
+      exact ⟨_, done⟩
+    | Ok u =>
+      simp only [Std.uncurry, ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨rfl, rfl⟩ := ran
+      have done := ConnectCalls.taken (to_ := to_) (named := named) (before := stateOf n dev) h row.tag
+        next added options read kept changed tried context asked
+      exact ⟨_, done⟩
+
+end NetCalls

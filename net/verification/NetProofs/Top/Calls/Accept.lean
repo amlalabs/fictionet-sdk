@@ -1,6 +1,6 @@
 import NetProofs.Lemmas.Calls.Base
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
-import StackProofs.Top.Glue.PollPublicReachedSettingsHandles
+import StackProofs.Effect.AddTcp
 
 /-! # `Net::accept` is the stack's `accept` -/
 
@@ -76,7 +76,7 @@ private theorem fresh_tagged {p : PublicProfile} {before after : p.Sockets} {end
     (arm : ListenFreshRun p.tcp p.udp before endpoint options given after) {h : sockets.TcpHandle}
     (row : freshRow given = some h) : h.tag ≠ 0#u64 := by
   cases arm with
-  | listening add => cases row; exact add_tcp_handle_tagged add
+  | listening add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
   | full | listenRefused | optionsRefused => cases row
 
 /-- The listener `Net::accept` leaves keeps its endpoint and its options, and the

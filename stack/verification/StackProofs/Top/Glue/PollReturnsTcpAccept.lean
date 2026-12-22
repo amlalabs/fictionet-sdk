@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsTcpReads
 import StackProofs.Top.Glue.PollReturnsTcpSettings
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
-import StackProofs.Top.Glue.PollPublicReachedSettingsHandles
+import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
 import StackProofs.Top.Glue.PollNetTraceStepSetTcpOptions
 import StackProofs.Top.Glue.PollNetTraceStepListen
@@ -41,7 +41,7 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
   cases added with
   | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full add).run⟩
   | Ok h =>
-    have minted := add_tcp_handle_tagged add
+    have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
     obtain ⟨m1, _, _, reached1⟩ := PublicCall.addTcp_steps reached add
     obtain ⟨set, ts, setRun⟩ := reached1.setTcpOptions_returns h minted options
     cases set with

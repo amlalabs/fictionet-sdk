@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
-import StackProofs.Top.Glue.PollPublicReachedSettingsHandles
+import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 
 /-! # `accept` keeps the TCP table ready
@@ -31,16 +31,16 @@ theorem TcpTableReady.listen_fresh {ss after : Socks} {endpoint options result}
   cases arm with
   | full add => exact ready.add_tcp tcpEntries add
   | listening add set listen =>
-    have tag := add_tcp_handle_tagged add
+    have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
       (tcp_listen_kept tcpEntries listen)
   | listenRefused add set listen _ remove =>
-    have tag := add_tcp_handle_tagged add
+    have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact TcpTableReady.remove_tcp tcpEntries tcpRows
       (((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)).call tag
         (tcp_listen_kept tcpEntries listen)) tag remove
   | optionsRefused add set _ remove =>
-    have tag := add_tcp_handle_tagged add
+    have tag := StackEffect.add_tcp_tagged tcpEntries add
     exact TcpTableReady.remove_tcp tcpEntries tcpRows
       ((ready.add_tcp tcpEntries add).call tag (tcp_set_options_kept tcpEntries set)) tag remove
 
