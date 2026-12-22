@@ -463,20 +463,14 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       simp [eAPend, eA, sockets.UdpEntry.EMPTY]
     have hEq2 : { sockA0 with port := 5000#u16, tx := qSent } = { sockA0 with tx := qSent } := rfl
     rw [hEq1, hEq2, hEntSet0, hRowSet0]
-  have hStackUnspec : sockets.udp_calls.unspecified concreteAddrV4 = ok false := by
-    rw [unspecified_eq]
-    unfold concreteAddrV4
-    rfl
   have hRefuse : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
       Stack.holds_source st concreteAddrV4 = ok false →
       ∃ us', sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) us0 st hA payload
         { remote := { address := concreteAddrV4, port := 5001#u16 }, «local» := some concreteAddrV4 } =
         ok (.Err .Unaddressable, us') := by
     intro RS MS st hNot
-    have hUnheld : sockets.udp_calls.unheld st concreteAddrV4 = ok true := by
-      unfold sockets.udp_calls.unheld
-      rw [hStackUnspec, Std.bind_ok]
-      simp [hNot]
+    have hUnheld : sockets.udp_calls.unheld st concreteAddrV4 = ok true :=
+      unheld_of_holds_source_false (by unfold concreteAddrV4; rfl) hNot
     unfold sockets.udp_calls.UdpSockets.send_slice sockets.udp.UdpSockets.row_of
     have hE1Tag : eA.tag = t1 := rfl
     have hE1Df : eA.df_mode = .Want := by simp [eA, sockets.UdpEntry.EMPTY]

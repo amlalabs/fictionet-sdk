@@ -160,7 +160,7 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
     (plain : UdpRowsPlain udp before) (rooms : UdpRoomsMade udp before) : UdpRoomsMade udp after := by
   cases call with
   | invalidHandle | noRow => exact rooms
-  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
     exact rooms.steady entriesLaw
       (.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
         ⟨kept.rows.count, fun i row h => ⟨row, (kept.rows.rows i).trans h, .refl _⟩,

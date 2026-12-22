@@ -40,9 +40,7 @@ theorem holds_source_returns {st : Stack R MB} (reads : IpTablesRead st.ip) (loc
 /-- The native `unheld` is the negation of `udpStackHolds` on every state whose IP reads. -/
 theorem unheld_eq {st : Stack R MB} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
     sockets.udp_calls.unheld st loc = ok (!udpStackHolds st loc) := by
-  obtain ⟨b, hb⟩ := holds_source_returns reads loc
-  unfold sockets.udp_calls.unheld udpStackHolds
-  rw [unspecified_eq, Std.bind_ok, hb, Result.match.ok]
-  cases (toAddress loc).zero <;> simp
+  obtain ⟨_, hb⟩ := holds_source_returns reads loc
+  exact unheld_eq_of_holds_source hb
 
 end StackGlue.Poll

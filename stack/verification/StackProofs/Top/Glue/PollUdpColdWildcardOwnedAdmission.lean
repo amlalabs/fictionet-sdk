@@ -57,7 +57,7 @@ theorem owned_cold_wildcard_admission
       (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem) (occ : ColdWildcardOccurrence),
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
         ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       LayerFactsOf c₀ facts₀ ∧
@@ -105,11 +105,11 @@ theorem owned_cold_wildcard_admission
     obtain ⟨hOk, hS4⟩ := Prod.mk.inj (Library.ok_inj hRet)
     have hU : s₄.udp = uOut := by rw [← hS4]
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
-  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
       sockets.udp_calls.UdpSockets.send_slice ownedUdpSockMem s₄.udp st a data
         ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued.udp) := by
-    intro RS MS st
-    have hSend := hSend RS MS st
+    intro RS MS st hSrc
+    have hSend := hSend RS MS st hSrc
     unfold ownedUdpSend at hSend
     obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv hSend
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h1)
@@ -183,7 +183,7 @@ theorem owned_cold_wildcard_admission
   obtain ⟨occ, pos, hSlot, hSrc, hDst, hRem, hPay, hRel, _⟩ :=
     coldWildcardAdmission_of_send_slice storage (vecUdpEntriesLawful .Off) hRet4 hLookupA4
       (by decide) hRow40 hAddrA rfl ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩
-      (hSendSock _ _ anyIface.stack)
+      (hSendSock _ _ { anyIface.stack with sources := (1#u32, 0#u128) } (show (1#u32 : U32) ≠ 0#u32 by decide))
   have hFamily : occ.family = .v4 := by
     cases hF : occ.family with
     | v4 => rfl

@@ -130,7 +130,7 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
     (mode : entry.df_mode ≠ .Do) (limit : s.payload4_max = 1472#usize) (fits : data.length ≤ 1472)
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx wildcardAddress
       (.V4 ip) toPort (.Outbound row.port .Held 0#u8 entry.hop_limit entry.df_mode) data =
-      ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) :
+      ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) :
     sockets.udp_calls.UdpSockets.send_slice udpMemory s st h data ⟨⟨.V4 ip, toPort⟩, none⟩ =
       ok (.Ok (), { s with
         udp := { s.udp with rows := alloc.vec.Vec.mk (s.udp.rows.slice.set_opt 0#usize (some { row with tx := q' })) }
@@ -166,7 +166,7 @@ private theorem send_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : RoutedU
   apply thenOk branch
   apply thenOk (a := false) rfl
   have kept : sockets.udp_calls.unheld st wildcardAddress = ok false :=
-    unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+    unheld_of_udpStackHolds (udpStackHolds_v4_zero hSrc)
   simp only [Bool.false_eq_true, ↓reduceIte]
   apply thenOk kept
   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -196,7 +196,7 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
       sockets.SocketSet.add_udp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s₁ = ok (.Ok b, s₂) ∧
       a ≠ b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
         ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       queued.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.port = portA ∧ rowB.port = portB ∧
       UdpQueue.View metaRead payloadRead rowA.tx [m] met pay ∧
@@ -261,11 +261,11 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
     change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
     unfold sockets.UdpEntry.EMPTY
     nofun
-  have send := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) =>
+  have send := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) =>
     send_owned s₄ a data _ _ (send_first s₄.udp a (openRow x portA) e data ip portB q'
       ((lookup_frame _ _ a rfl).trans lookupA) firstEntry
       (by change second.udp.rows.slice.val[0]? = _; rw [secondValues]; rfl)
-      nonzeroA nonzeroB rfl rfl remoteValid notDo synced.payload4 (by omega) push st)
+      nonzeroA nonzeroB rfl rfl remoteValid notDo synced.payload4 (by omega) push st hSrc)
   have keptEntries : alloc.vec.Vec.mk (s₄.udp.entries.slice.set_opt 0#usize
       (some { e with pending := { e.pending with len := core.num.Usize.MAX } })) = entries₂ := by
     apply vec_ext

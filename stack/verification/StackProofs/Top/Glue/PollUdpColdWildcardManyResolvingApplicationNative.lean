@@ -52,14 +52,14 @@ inductive UdpSendRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' :
       (refused : udpSendEnds udp us st entry.df_mode row to_ (Slice.len data) = ok (.Err why))
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
       UdpSendRefused udp us us' st handle data to_ why
-  /-- The source is named and the stack does not hold it now. Only the entry is written. -/
+  /-- The source is named and not held by the stack, or wildcard IPv4 with no IPv4 source. Only the entry is written. -/
   | unheld (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (loc rem : addresses.Address)
       (check : SourceCheck)
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (rowAt : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
       (found : udpSendEnds udp us st entry.df_mode row to_ (Slice.len data) = ok (.Ok (loc, rem, check)))
-      (named : check ≠ .Unspecified) (nonzero : (toAddress loc).zero = false)
-      (notHeld : Stack.holds_source st loc = ok false)
+      (named : check ≠ .Unspecified)
+      (unheld : UdpSourceUnheld st loc)
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry (udpRoomGivenUp entry)) :
       UdpSendRefused udp us us' st handle data to_ .Unaddressable
   /-- The row's queue had no room. Only the entry is written. -/
@@ -200,13 +200,13 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
         split at ran
         · rename_i refused
           subst refused
-          obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld unheldRun
+          have unheld := source_unheld_of_unheld unheldRun
           have named : check ≠ .Unspecified := by
             rintro rfl
             exact notPass (Library.ok_inj sourceTest).symm
           obtain ⟨answer, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           obtain rfl := core.result.Result.Err.inj answer
-          exact ⟨.unheld slot entry row loc rem check rowOf read taken named nonzero notHeld wrote, same_, rfl⟩
+          exact ⟨.unheld slot entry row loc rem check rowOf read taken named unheld wrote, same_, rfl⟩
         all_goals
           obtain ⟨⟨taken, tx'⟩, push, ran⟩ := Library.bind_ok_inv ran
           simp only [uncurry_apply_pair] at ran

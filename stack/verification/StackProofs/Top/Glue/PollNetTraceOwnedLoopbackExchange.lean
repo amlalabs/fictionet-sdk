@@ -238,7 +238,8 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       data nonempty fits
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindA.symm.trans bindA'))).2
   obtain rfl := (Prod.mk.inj (Library.ok_inj (bindB.symm.trans bindB'))).2
-  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack).symm.trans (send' _ _ s.stack)))).2
+  have hSrc : s.stack.sources.1 ≠ 0#u32 := by rw [source]; decide
+  obtain rfl := (Prod.mk.inj (Library.ok_inj ((send _ _ s.stack hSrc).symm.trans (send' _ _ s.stack hSrc)))).2
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
     rw [idle.generation]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
@@ -342,7 +343,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   have clock₂ : next.now = stamp := by rw [nextFrame]; exact now
   obtain ⟨u₃, ranA, rfl⟩ := bind_run bindA
   obtain ⟨u₄, ranB, rfl⟩ := bind_run bindB
-  obtain ⟨u₅, ranSend, rfl⟩ := send_run (send _ _ s.stack)
+  obtain ⟨u₅, ranSend, rfl⟩ := send_run (send _ _ s.stack hSrc)
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, device := ⟨[], none⟩, now := stamp, fresh

@@ -8,6 +8,7 @@ public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.Stack_impl_sources
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
@@ -42,7 +43,15 @@ def sockets.udp_calls.unheld
   := do
   let b ← sockets.udp_calls.unspecified «local»
   if b
-  then ok false
+  then
+    let b1 ←
+      match «local» with
+      | fictionet_core.addresses.Address.V4 _ => ok true
+      | fictionet_core.addresses.Address.V6 _ => ok false
+    if b1
+    then let (i, _) ← Stack.impl.sources stack
+         ok (i = 0#u32)
+    else ok false
   else let b1 ← Stack.holds_source stack «local»
        ok (¬ b1)
 

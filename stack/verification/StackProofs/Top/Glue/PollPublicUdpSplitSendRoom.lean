@@ -74,10 +74,10 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
         rotate_left
         · simp only [↓reduceIte] at ran
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld isB1
+          have unheld := source_unheld_of_unheld isB1
           have named : check ≠ .Unspecified := by rintro rfl; simp at isB
           exact .unheld (ends := (loc, rem, check)) selected readRow
-            (udpSendEnds_of (entries := before.entries) limitsAt ends) named nonzero notHeld kept
+            (udpSendEnds_of (entries := before.entries) limitsAt ends) named unheld kept
         all_goals simp only [Bool.false_eq_true, ↓reduceIte] at ran
         all_goals
           obtain ⟨placed, place_, ran⟩ := Library.bind_ok_inv ran
@@ -132,6 +132,6 @@ theorem UdpSendRoomCall.refused {udp : sockets.UdpMemory UM UE U P Rows Addr} {b
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written (.Err why) after) : UdpRoomRefused udp before after := by
   cases call with
   | invalidHandle | noRow => exact ⟨rfl, rfl, fun _ => rfl⟩
-  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept => exact kept
+  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact kept
 
 end StackGlue.Poll

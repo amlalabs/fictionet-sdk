@@ -109,14 +109,14 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Err why)) (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err why) after
-  /-- The source is named and the stack does not hold it now. -/
+  /-- The source is named and not held by the stack, or wildcard IPv4 with no IPv4 source. -/
   | unheld {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × addresses.Address × SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
-      (named : ends.2.2 ≠ .Unspecified) (nonzero : (toAddress ends.1).zero = false)
-      (notHeld : Stack.holds_source st ends.1 = ok false)
+      (named : ends.2.2 ≠ .Unspecified)
+      (unheld : UdpSourceUnheld st ends.1)
       (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err .Unaddressable) after
   /-- The send queue has no run of `len` octets, or no entry, free. -/

@@ -35,7 +35,7 @@ theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
   cases call with
   | invalidHandle | noRow =>
     exact ⟨rfl, rfl, fun _ h => h, fun _ row read => ⟨row.tx, read, same_ _⟩⟩
-  | ends _ _ _ h | unheld _ _ _ _ _ _ h | full _ _ _ _ h => exact kept h
+  | ends _ _ _ h | unheld _ _ _ _ _ h | full _ _ _ _ h => exact kept h
   | @room after slot entry row tx loc check place first old selected found placed read shown filled rows entries frame =>
     refine ⟨by rw [frame], rows.count, fun i none_ => ?_, fun i other at_ => ?_⟩
     · have elsewhere : i ≠ slot := by rintro rfl; cases Library.ok_inj (none_.symm.trans rows.read)

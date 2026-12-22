@@ -113,7 +113,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call borrowUdpMemEx s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
         borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       occ.slot = 0#usize ∧ occ.family = .v4 ∧ occ.srcPort = portA ∧ occ.dstPort = portB ∧
       occ.remote = .V4 borrowedBareIpLoopbackOctets ∧ occ.payload = data.val ∧
@@ -208,11 +208,11 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     obtain ⟨hOk, hS4⟩ := Prod.mk.inj (Library.ok_inj hRet)
     have hU : s₄.udp = uOut := by rw [← hS4]
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
-  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS),
+  have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
       sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMemEx s₄.udp st hA data
         ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
-    intro RS MS st
-    have hSend := hSend RS MS st
+    intro RS MS st hSrc
+    have hSend := hSend RS MS st hSrc
     unfold borrowedUdpSend at hSend
     obtain ⟨⟨_, _⟩, h1, h2⟩ := Library.bind_ok_inv hSend
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h1)
@@ -318,7 +318,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     rfl
   obtain ⟨occ, pos, hOccSlot, hOccSrc, hOccDst, hOccRem, hOccPay, hWc5Raw, _⟩ :=
     coldWildcardAdmission_of_send_slice storage hEntriesLaw hRet4 hRowOfA4 (by decide) hRow40 rfl rfl
-      ⟨fun _ _ => rfl, fun _ _ => rfl⟩ (hSendSock _ _ iface1.stack)
+      ⟨fun _ _ => rfl, fun _ _ => rfl⟩ (hSendSock _ _ iface1.stack (by rw [cfg.sourcesEq]; decide))
   have hOccFam : occ.family = .v4 := by
     cases hF : occ.family with
     | v4 => rfl

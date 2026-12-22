@@ -72,8 +72,8 @@ inductive PublicSendSliceRefusalStage (udp : sockets.UdpMemory UM UE U P Rows Ad
       (hEntry : ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
         es.val[slot.val]? = some entry)
       (hEndsOk : udpSendEnds udp us st entry.df_mode row to_ data.len = ok (.Ok (loc, rem, sc)))
-      (hNamed : sc ≠ .Unspecified) (hNonzero : (toAddress loc).zero = false)
-      (hNotHeld : Stack.holds_source st loc = ok false)
+      (hNamed : sc ≠ .Unspecified)
+      (hUnheld : UdpSourceUnheld st loc)
       (hPendingCleared : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us'.entries = ok es' →
         ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX) :
       PublicSendSliceRefusalStage udp us us' st h data to_ .Unaddressable
@@ -220,7 +220,7 @@ theorem coldWildcardAdmission_send_slice_refused
           split at hSend
           · rename_i refused
             subst refused
-            obtain ⟨nonzero, notHeld⟩ := holds_source_of_unheld unheldRun
+            have hUnheld := source_unheld_of_unheld unheldRun
             have named : sc ≠ .Unspecified := by
               rintro rfl
               exact notPass (Library.ok_inj sourceTest).symm
@@ -234,7 +234,7 @@ theorem coldWildcardAdmission_send_slice_refused
               · subst heq; exact hj.trans hReadR.symm
               · exact hj
             exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              .unheld hRowOf hReadR hEntryAt hEnds named nonzero notHeld hPendClr⟩
+              .unheld hRowOf hReadR hEntryAt hEnds named hUnheld hPendClr⟩
           all_goals
             obtain ⟨⟨bPush, qTx'⟩, hPushCall, hSend⟩ := Library.bind_ok_inv hSend
             simp only [uncurry_apply_pair] at hSend

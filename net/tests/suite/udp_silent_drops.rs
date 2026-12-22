@@ -405,3 +405,126 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
         assert_eq!(tx.borrow().len(), 1, "control: the peer can be reached");
     }
 }
+
+/// The UDP datagrams among the Ethernet IPv4 frames that left: (source, data).
+fn udp_sent_on(medium: Medium, tx: &Shared) -> Vec<([u8; 4], Vec<u8>)> {
+    if matches!(medium, Medium::Ip) {
+        return udp_sent(tx);
+    }
+    tx.borrow_mut()
+        .drain(..)
+        .filter(|f| {
+            f.len() >= 14 + 28
+                && f[12] == 0x08
+                && f[13] == 0x00
+                && f[14] >> 4 == 4
+                && f[14 + 9] == 17
+        })
+        .map(|f| {
+            let p = &f[14..];
+            let ihl = usize::from(p[0] & 0xf) * 4;
+            let udp_len = usize::from(u16::from_be_bytes([p[ihl + 4], p[ihl + 5]]));
+            let source = [p[12], p[13], p[14], p[15]];
+            (source, p[ihl + 8..ihl + udp_len].to_vec())
+        })
+        .collect()
+}
+
+/// With no IPv4 address on the interface, a plain UDP socket's send to the
+/// limited broadcast address or to a unicast IPv4 destination is refused at
+/// the call (as Linux refuses it with ENETUNREACH), queues nothing, leaves
+/// no deferred poll delay, and emits nothing when an IPv4 address is later
+/// set. Once an IPv4 address is set, the broadcast leaves from it.
+#[test]
+fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
+    let broadcast = IpEndpoint::new(IpAddress::v4(255, 255, 255, 255), 67);
+    let unicast = IpEndpoint::new(REMOTE.into(), 67);
+    let own = Ipv4Address::new(10, 0, 0, 1);
+    for (medium, hw) in [
+        (Medium::Ip, HardwareAddress::Ip),
+        (
+            Medium::Ethernet,
+            HardwareAddress::Ethernet(fictionet_net::wire::EthernetAddress([2, 0, 0, 0, 0, 1])),
+        ),
+    ] {
+        let (mut wire, _rx, tx) = Wire::new();
+        wire.medium = medium;
+        let mut net = Net::builder(super::net_config_of(hw, 1, 1))
+            .limits(LIMITS)
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
+        let s = net.bind_udp(68).unwrap();
+
+        assert_eq!(
+            net.udp_mut(&s).send_to(b"DISCOVER", broadcast),
+            Err(Error::Unaddressable),
+            "{medium:?}: broadcast without IPv4 address"
+        );
+        assert_eq!(
+            net.udp_mut(&s).send_to_with(8, broadcast, |room| {
+                room.copy_from_slice(b"DISCOVER");
+                Some(())
+            }),
+            Err(Error::Unaddressable),
+            "{medium:?}: send_to_with broadcast without IPv4 address"
+        );
+        assert_eq!(
+            net.udp_mut(&s).reserve(8, broadcast).map(|_| ()),
+            Err(Error::Unaddressable),
+            "{medium:?}: reserve broadcast without IPv4 address"
+        );
+        assert_eq!(
+            net.udp_mut(&s).send_to(b"UNICAST", unicast),
+            Err(Error::Unaddressable),
+            "{medium:?}: unicast without IPv4 address"
+        );
+        assert_eq!(
+            net.udp(&s).status().unwrap().send_queue,
+            0,
+            "{medium:?}: nothing queued"
+        );
+        assert_eq!(
+            net.udp_mut(&s).take_error().unwrap(),
+            None,
+            "{medium:?}: no async error"
+        );
+
+        net.poll(Instant::ZERO, &mut wire);
+        assert_eq!(
+            net.poll_delay(Instant::ZERO),
+            None,
+            "{medium:?}: no deferred wake"
+        );
+        net.poll(Instant::from_millis(300_000), &mut wire);
+        assert_eq!(
+            net.poll_delay(Instant::from_millis(300_000)),
+            None,
+            "{medium:?}: still no deferred wake after 5 minutes"
+        );
+        assert_eq!(
+            udp_sent_on(medium, &tx),
+            vec![],
+            "{medium:?}: nothing went during 5 minutes"
+        );
+
+        net.set_ip_addrs(&[cidr(own)]).unwrap();
+        net.poll(Instant::from_millis(300_001), &mut wire);
+        assert_eq!(
+            udp_sent_on(medium, &tx),
+            vec![],
+            "{medium:?}: no stale datagram leaves after setting an IPv4 address"
+        );
+
+        assert_eq!(
+            net.udp_mut(&s).send_to(b"DISCOVER", broadcast),
+            Ok(()),
+            "{medium:?}: control: broadcast succeeds once IPv4 address is set"
+        );
+        net.poll(Instant::from_millis(300_002), &mut wire);
+        assert_eq!(
+            udp_sent_on(medium, &tx),
+            vec![(own.octets(), b"DISCOVER".to_vec())],
+            "{medium:?}: control: broadcast leaves from the configured IPv4 address"
+        );
+    }
+}

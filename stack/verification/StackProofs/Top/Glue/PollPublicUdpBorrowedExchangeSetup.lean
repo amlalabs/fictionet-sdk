@@ -497,7 +497,7 @@ theorem standard_borrowed_udp_pair_send_without_poll
       sockets.SocketSet.add_udp borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) s₁ = ok (.Ok hB, s₂) ∧
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
-      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+      (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
         borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
       hA.row = 0#u32 ∧ hB.row = 1#u32 ∧ hA.tag ≠ 0#u64 ∧ hB.tag ≠ 0#u64 ∧ hA ≠ hB ∧
       s₅.tcp = ss.tcp ∧ s₅.config_gen = 0#u64 ∧ s₅.arrived_changed = false ∧ s₅.udp_quiet = false ∧
@@ -679,9 +679,9 @@ theorem standard_borrowed_udp_pair_send_without_poll
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
-  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), 
+  have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
       borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅) := by
-    intro RS MS st
+    intro RS MS st hSrc
     have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
         ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
       unfold sockets.udp_calls.UdpSockets.send_slice
@@ -725,7 +725,7 @@ theorem standard_borrowed_udp_pair_send_without_poll
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
       apply thenOk (a := false) rfl
       have hKept : sockets.udp_calls.unheld st borrowWildcard = ok false :=
-        unheld_of_udpStackHolds (by unfold udpStackHolds; rfl)
+        unheld_of_udpStackHolds (udpStackHolds_v4_zero hSrc)
       simp only [Bool.false_eq_true, ↓reduceIte]
       apply thenOk hKept
       simp only [Bool.false_eq_true, ↓reduceIte]

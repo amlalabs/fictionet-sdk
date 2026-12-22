@@ -148,7 +148,7 @@ theorem UdpSendRoomCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (ent
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpSplitTableKept udp before after := by
   cases call with
   | invalidHandle | noRow => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
-  | ends _ _ _ kept | unheld _ _ _ _ _ _ kept | full _ _ _ _ kept =>
+  | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
     have same_ : after.entries = before.entries := by rw [kept.frame]
     exact .of_same_rows (by rw [same_]; exact kept.frame) kept.rows
       (by rw [same_]; exact udpEntries_same entriesLaw _)

@@ -91,13 +91,8 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 private theorem unheld_returns {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (source : ∀ loc, ∃ held, Stack.holds_source st loc = ok held) (loc : addresses.Address) :
     ∃ u, sockets.udp_calls.unheld st loc = ok u := by
-  obtain ⟨held, run⟩ := source loc
-  unfold sockets.udp_calls.unheld
-  rw [unspecified_eq, Std.bind_ok]
-  split
-  · exact ⟨_, rfl⟩
-  · rw [run, Std.bind_ok]
-    exact ⟨_, rfl⟩
+  obtain ⟨_, run⟩ := source loc
+  exact ⟨_, unheld_eq_of_holds_source run⟩
 
 theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
