@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 
 /-! # A poll step in which one transport talks to its sockets alone
 
@@ -65,13 +66,13 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items)) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last items []) := by
   have same : tcpAtMtu next.host model.base.mtu = next.host := by
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl, ⟨{ at_.lower with }, ?_, ?_, ?_,
-      .inl synced⟩, synced, rfl, rfl⟩
+      .inl synced⟩, synced, ⟨rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

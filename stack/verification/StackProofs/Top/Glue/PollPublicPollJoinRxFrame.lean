@@ -82,7 +82,7 @@ private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (a
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
       (PublicUdpOn m) (publicView state control).upper [] := by
-  refine ⟨[], [], ⟨[], ?_⟩, at_.udpSince, .nil⟩
+  refine ⟨[], [], ⟨[], ?_⟩, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by

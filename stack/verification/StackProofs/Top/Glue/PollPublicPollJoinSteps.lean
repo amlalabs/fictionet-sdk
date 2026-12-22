@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
 import StackProofs.Top.Glue.PollPublicPollJoinTurnUnit
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 
 /-! # The laws of the native calls inside a poll
 
@@ -44,7 +45,7 @@ def PublicSlowSyncLaw : Prop := ∀ {before : p.State} {next : p.Sockets},
   iface.InterfaceOf.sync_sockets_slow p.tcp p.udp before.ifaceState before.sockets = ok next →
     ∀ m, PublicPollAt p before m → PublicPollRan p before (before.withSockets next) m
       (PublicNoDevice before (before.withSockets next))
-      (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last)
+      (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last ∧ PublicSlowSyncLogged before m last)
 
 def PublicBootstrapReadLaw : Prop := ∀ {before : p.State} {active : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp before.sockets = ok (active, next) →

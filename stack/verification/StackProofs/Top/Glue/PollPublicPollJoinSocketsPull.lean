@@ -42,11 +42,17 @@ theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   have table : UdpSocketOccupiedTable p.udp next m.base.udpRows :=
     (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
   have rooms := (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at_.udp.rooms
-  have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨at_.udpSince, fun _ here => nomatch here⟩
+  have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨⟨_, _, _, _, at_.udpSince⟩, fun _ here => nomatch here⟩
+  have step {h} (since : PublicUdpAboveSince m h next.udp) : PublicPollRan p before (before.withUdp next) m
+      (PublicNoDevice before (before.withUdp next))
+      fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill m last := by
+    obtain ⟨⟨_, _, _, _, _, _, _, on⟩, above⟩ := since
+    obtain ⟨_, ran⟩ := on.run
+    exact (at_.udpStep synced above on ran table rooms).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
   rcases udp_pull_all_drain (L := Unit) (At := fun h u => PublicUdpAboveSince m h u) (Did := fun _ _ _ _ _ _ => True)
       (fun since read => ⟨[], _, trivial, since.pull read⟩) start run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, done⟩
-  · exact at_.udpStep synced start.2 start.1 table rooms
-  · exact at_.udpStep synced done.2 done.1 table rooms
+  · exact step start
+  · exact step done
 
 #print axioms public_udp_pull_law
 

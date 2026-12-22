@@ -29,7 +29,8 @@ theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : Publ
   | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl, rfl⟩
   | synced _ sync =>
     exact (show PublicSyncedStep p PublicBookStill _ _ from fun m at_ _ =>
-      public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_).sent
+      public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_ |>.weaken (fun _ h => h)
+        fun _ _ _ h => ⟨h.1, h.2.1⟩).sent
 
 #print axioms public_pull_phase_law
 

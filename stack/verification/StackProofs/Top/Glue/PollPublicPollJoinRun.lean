@@ -31,12 +31,12 @@ def PublicLinkFrom (m : PublicModel p) (state : p.State) (link : StackDriven.Lin
       target.val ≤ (Machines.callNow state.ifaceState.stack.last_now).val ∧
       link = m.base.linkClock.atTarget (unlimitedStack state.ifaceState.stack).link target
 
-/-- UDP where a step starts: nothing has passed yet. -/
+/-- UDP where a step starts: nothing has passed yet, and its history is the model's. -/
 theorem PublicPollAt.udpSince {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) :
-    PublicUdpOn m state.sockets.udp.udp [] := by
+    ∃ owing q tagged, PublicUdpAt m state.sockets.udp.udp [] m.udp [] m.accepted [] owing q tagged := by
   obtain ⟨q, tagged, st, aligned⟩ := at_.udp.aligned
   obtain ⟨owing, ledger, owes⟩ := at_.udp.ledger
-  exact ⟨m.udp, [], m.accepted, [], owing, q, tagged, ⟨[], by simp⟩, by simp, .nil, by simpa using ledger, owes, .nil,
+  exact ⟨owing, q, tagged, ⟨[], by simp⟩, by simp, .nil, by simpa using ledger, owes, .nil,
     at_.udp.carrier.rows.1, st, aligned⟩
 
 /-- The ends of the step come after those of the model, each with the item UDP passed for it. -/
@@ -82,7 +82,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
     rw [equal] at live
     rw [List.append_nil, List.append_nil]
     exact live
-  · exact at_.udpSince
+  · exact ⟨_, _, _, _, at_.udpSince⟩
 
 /-- What a step leaves that the four layers do not say: the facts of the interface and
 the socket tables. Each is read off the native call. -/

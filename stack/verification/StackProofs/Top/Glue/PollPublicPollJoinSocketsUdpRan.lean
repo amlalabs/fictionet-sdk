@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinRun
 /-! # A poll step in which UDP talks to its sockets alone -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines Machines.Calls
+open UdpLayerTop Machines Machines.Calls
 
 set_option autoImplicit false
 
@@ -15,15 +15,18 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 /-- The step of the model when UDP went on by items that stay above it. IP is not called. -/
 theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
-    (since : PublicUdpOn model next.udp items) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
+    {history : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
+    {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (since : PublicUdpAt model next.udp items history log accepted ends owing q tagged) {ordinary : List RetainedUdpEvent}
+    (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next) :
     PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last) := by
-  obtain ⟨history, log, accepted, ends, owing, q, tagged, ⟨ordinary, ran⟩, logged, crossing, ledger, owes, written,
-    lookups, st, ordinals⟩ := since
+      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last [] ordinary) := by
+  obtain ⟨_, logged, crossing, ledger, owes, written, lookups, st, ordinals⟩ := since
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
-    ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, rfl, rfl⟩
+    ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl⟩, rfl, rfl, (List.append_nil _).symm, ran⟩
   · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

@@ -311,7 +311,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
     PublicTcpSince m state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
   refine ⟨⟨[], ⟨[], [], ⟨[], by rw [List.append_nil, List.append_nil]; exact ready.2.link⟩,
     ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using ⟨ready.2.ip, m.owed, .refl _, at_.lower.owed⟩⟩, clock⟩, Linked.nil, rfl,
-    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], ?_⟩, at_.udpSince⟩
+    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], ?_⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by

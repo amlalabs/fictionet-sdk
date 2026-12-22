@@ -2,10 +2,9 @@ import StackProofs.Top.Glue.PollNetTraceIpPollsRan
 import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinEgress
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
-import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 
-/-! # The five calls that poll, from the laws of their native steps -/
+/-! # The calls that poll, from the laws of their native steps -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
@@ -18,12 +17,19 @@ variable {p : PublicProfile}
 
 /-- A run that made the device calls of the public call and its list of the steps of IP is its
 law: the book went on by the calls of that very list. -/
+theorem PublicPollMade.shows {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
+    {extra : PublicModel p → Prop} (reached : PublicReached p before m)
+    (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) :
+    ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧ extra next := by
+  obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
+  exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
+    fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩, saw.there, here⟩
+
 theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
-    (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) : call.Steps m := by
-  obtain ⟨rows, next, seen, made, saw, _, steps⟩ := ran
-  exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
-    fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩, saw.there⟩
+    (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) : call.Steps m :=
+  let ⟨next, seen, valid, there, _⟩ := ran.shows reached
+  ⟨next, seen, valid, there⟩
 
 theorem public_is_ip_medium {state : p.State} {isIp : Bool}
     (run : Stack.is_ip_medium state.ifaceState.stack = ok isIp) :
@@ -128,18 +134,8 @@ theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel
   · exact configured.idle call here
   · exact pulled.still call here
 
-theorem PublicCall.syncSockets_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {next : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-    (PublicCall.syncSockets (p := p) (before := before) next ran :
-      PublicCall p before (before.withSockets next)).Steps model := by
-  obtain ⟨_, test, sync⟩ := public_sync_sockets_of_run ran
-  exact PublicPollMade.steps reached (((public_sync_ran laws test sync reached).weaken (fun _ h => h.1)
-    fun _ _ _ h => h).map fun _ h => h)
-
 #print axioms PublicCall.poll_joins
 #print axioms PublicCall.pollEgress_joins
 #print axioms PublicCall.pollMaintenance_joins
-#print axioms PublicCall.syncSockets_joins
 
 end StackGlue.Poll

@@ -28,7 +28,7 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
     (frame : u' = { u with rows := u'.rows, send_error := err, send_error_at := at_ }) :
     ∃ es q' tagged', PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u' (l ++ es) (h ++ d.log.model) q' tagged'
         (publicSourceLeft entries d.slot) (lookups.set d.slot .none) ∧
-      q'.live = q.live ∧ PublicSourceFrontLeft entries tagged d.slot tagged' := by
+      q'.live = q.live ∧ PublicSourceFrontLeft entries tagged d.slot tagged' ∧ ∀ e ∈ es, UdpReportEvent e := by
   obtain ⟨sock, tx', es, met, pay, read, after, view, view', cause, _⟩ := drop.head
   let s : UdpState := { u with source4 := s4, source6 := s6, addresses := ad, send_error := none }
   have b : PublicSourceBody mem c s q.res (publicUdpPortHistory h) n tagged entries lookups
@@ -50,7 +50,7 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
     have some_ : (publicSourceOccAt entries d.slot 0).isSome := (publicSourceOccAt_isSome ..).trans front
     refine ⟨[], q, tagged, ⟨?_, st.near, ?_, checks⟩, rfl, .inl (by
       obtain ⟨e, here, row, first⟩ := publicSourceAt_iff.mp front
-      exact ⟨e, here, row, first, rfl⟩)⟩ <;>
+      exact ⟨e, here, row, first, rfl⟩), (fun _ no => nomatch no)⟩ <;>
       rw [show (publicSourceOccAt entries d.slot 0).isNone = false by
         cases eq : publicSourceOccAt entries d.slot 0 with
         | none => rw [eq] at some_; cases some_
@@ -73,9 +73,9 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
       rw [← b.queueMap, split]
     rw [none_, idle]
     -- The run after the packet left and its report was handed up.
-    obtain ⟨events, ran⟩ : ∃ events, PublicSourceRunKept c₀ facts₀ (l ++ events)
+    obtain ⟨events, ran, reports⟩ : ∃ events, PublicSourceRunKept c₀ facts₀ (l ++ events)
         (h ++ (pullHistoryOfReports [d.report]).map PublicUdpHistoryItem.layerEvent)
-        (publicSourceRunLeft q (earlier ++ later)) := by
+        (publicSourceRunLeft q (earlier ++ later)) ∧ ∀ e ∈ events, UdpReportEvent e := by
       unfold PublicSourceDrop.report
       cases eq : d.cause with
       | lookup token =>
@@ -85,11 +85,11 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
         have out := (st.base.refill b.agrees pending debt noErrors).deliver rfl
           (why := .AddressUnreachable6) rfl (Nat.succ_pos _) d.slot
         rw [publicSourceRunLeft_of_lookup noErrors, List.append_assoc] at out
-        exact ⟨_, out⟩
+        exact ⟨_, out, List.forall_mem_cons.mpr ⟨.refill, List.forall_mem_cons.mpr ⟨.pull, List.forall_mem_singleton.mpr (.handUp _)⟩⟩⟩
       | size live limit =>
         rw [eq] at cause
         obtain ⟨notFailed, _, unfit, _⟩ := cause
-        refine ⟨_, st.base.unfit b.agrees sendFacts pending ?_ fun fits => ?_⟩
+        refine ⟨_, st.base.unfit b.agrees sendFacts pending ?_ fun fits => ?_, List.forall_mem_cons.mpr ⟨.pull, List.forall_mem_singleton.mpr (.unfit ..)⟩⟩
         · generalize sock.wait_v6 = wait at status notFailed
           generalize packet.resolution = r at status
           cases status with
@@ -101,7 +101,7 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
             unfit] at yes
           cases Library.ok_inj yes
     refine ⟨events, publicSourceRunLeft q (earlier ++ later), earlier ++ later, ⟨ran, st.near, ?_, checks⟩, rfl,
-      .inr ⟨front, earlier, packet, later, split, rfl⟩⟩
+      .inr ⟨front, earlier, packet, later, split, rfl⟩, reports⟩
     exact left.with_ups (handlePort_report h d.report)
 
 /-- What its pull's report says of it. -/

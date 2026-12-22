@@ -75,13 +75,13 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
         u.source6 u.addresses (accepted.map (·.accepted)) { u with source4 := s4, source6 := s6, addresses := ad }
         (next.ordinary ++ [.refresh told] ++ es) (next.log.model ++ (publicSourceOwedLog u next.refusal).model) q₀ tagged next.entries
         next.lookups accepted₀ (m.ended ++ ends ++ ends₀) ∧ q₀.live = some told ∧
-      UdpSyncShown (accepted.map (·.accepted)) (publicSourceOwedLog u next.refusal) ends₀ items := by
+      UdpSyncShown (accepted.map (·.accepted)) (publicSourceOwedLog u next.refusal) ends₀ items ∧ ∀ e ∈ es, UdpReportEvent e := by
   cases slot : u.send_error with
   | none =>
     obtain ⟨clear, out⟩ := (at_.state.draining_told told z4 z6).1 slot
     have none_ : owing = none := by
       have := at_.owing.slot; rw [slot] at this; simpa using this
-    refine ⟨[], { q with live := some told }, accepted, [], [], ?_, rfl, ?_⟩
+    refine ⟨[], { q with live := some told }, accepted, [], [], ?_, rfl, ?_, fun _ no => nomatch no⟩
     · rw [show publicSourceOwedLog u next.refusal = [] by unfold publicSourceOwedLog; rw [slot],
         show PublicUdpLog.model [] = [] from rfl, List.append_nil, List.append_nil, List.append_nil]
       refine ⟨⟨out.base, out.near, out.body, out.checks⟩, at_.aligned.sources, at_.aligned.ordinary, ?_, rfl, none_ ▸ at_.ledger⟩
@@ -106,7 +106,8 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
       refine ⟨_, q₀, _, [(id, .reported why)], _, ⟨⟨out.base, out.near, out.body, out.checks⟩, sources.trans at_.aligned.sources,
         ordinary.trans at_.aligned.ordinary, owed, sent, ledger⟩, live,
         ⟨.layer .nil (pullHistoryOfReports [.IpResult (some u.send_error_at) (.Refused why)]), fun e here => ?_,
-          publicLayerLog_sends _, UdpSyncShown.one read (finish := .result u.send_error_at why) ?_ rfl⟩⟩
+          publicLayerLog_sends _, UdpSyncShown.one read (finish := .result u.send_error_at why) ?_ rfl⟩,
+        List.forall_mem_cons.mpr ⟨.pull, List.forall_mem_singleton.mpr (.handUp _)⟩⟩
       · rcases List.mem_cons.mp here with rfl | here
         · trivial
         · rcases List.mem_singleton.mp here with rfl; trivial
@@ -142,7 +143,7 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
       refine ⟨_, q₀, _, [(first.length, .reported reason)], [.up (.record (.IpResult (some u.send_error_at) (.Refused reason)))],
         ⟨⟨out.base, out.near, out.body, out.checks⟩, sources.trans at_.aligned.sources, ordinary.trans at_.aligned.ordinary, owedNone,
           sent, ledger⟩, live, ⟨?_, fun e here => ?_, by cases occ <;> rfl,
-          UdpSyncShown.one read (finish := .result u.send_error_at reason) ?_ rfl⟩⟩
+          UdpSyncShown.one read (finish := .result u.send_error_at reason) ?_ rfl⟩, fun _ no => nomatch no⟩
       · cases occ with
         | wildcard occ =>
           exact .passedUp (log := []) (event := .wildcard (.drainUnsentRefusal occ reason _)) rfl .nil

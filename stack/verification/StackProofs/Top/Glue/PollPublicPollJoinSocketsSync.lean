@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSyncStart
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookup
+import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 
 /-! # The slow sync, with the number of each accepted datagram
 
@@ -85,13 +86,17 @@ private theorem rechecks_shown {sends : List PublicUdpSend} (live : UdpLiveCfg) 
 
 variable {p : PublicProfile} {m : PublicModel p}
 
+/-- UDP after the slow sync, and what it logged. -/
 theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged) (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok ss') :
-    ∃ items, (∀ e ∈ items, EvAboveOnly e) ∧ PublicUdpOn m ss'.udp.udp (h ++ items) := by
+    ∃ items run last log' accepted' ends' owing' q' tagged', (∀ e ∈ items, EvAboveOnly e) ∧
+      PublicUdpAt m ss'.udp.udp (h ++ items) last log' accepted' ends' owing' q' tagged' ∧
+      last.ordinary = next.ordinary ++ run ∧
+      SlowSyncRun s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max run := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have sendFacts : m.base.udpFacts.sendFacts = sendFactsOf m.base.udpCfg := m.base.udpLayer.send_facts
@@ -104,16 +109,16 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
   let live := udpSyncLive s.stack
   let told := udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max
   -- The four stages, with the numbers.
-  obtain ⟨es₀, q₀, accepted₀, ends₀, items₀, point₀, live₀, shown₀⟩ :=
+  obtain ⟨es₀, q₀, accepted₀, ends₀, items₀, point₀, live₀, shown₀, reports₀⟩ :=
     at_.sync_start s.stack.sources.1 s.stack.sources.2 addrs' told rfl rfl
-  obtain ⟨es₁, q₁, tagged₁, accepted₁, ends₁, items₁, point₁, live₁, shown₁⟩ := point₀.drained sendFacts drain₁
+  obtain ⟨es₁, q₁, tagged₁, accepted₁, ends₁, items₁, point₁, live₁, shown₁, reports₁⟩ := point₀.drained sendFacts drain₁
   have sized : UdpSyncPoint p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg
       { cfgWithLive m.base.udpCfg q.live with z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } m.base.udpFacts m.base.udpRows
       ss.udp.udp.source4 ss.udp.udp.source6 ss.udp.udp.addresses (accepted.map (·.accepted))
       { uPre with size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 } _ _ _ tagged₁ entries₁ _ accepted₁ _ :=
     { point₁ with state := point₁.state.with_sizes s.stack.sizes.1 s.stack.sizes.2 }
-  obtain ⟨es₂, q₂, tagged₂, accepted₂, ends₂, items₂, point₂, live₂, shown₂⟩ := sized.scanned sendFacts scan
-  obtain ⟨es₃, q₃, tagged₃, accepted₃, ends₃, items₃, point₃, live₃, shown₃⟩ := point₂.drained sendFacts drain₃
+  obtain ⟨es₂, q₂, tagged₂, accepted₂, ends₂, items₂, point₂, live₂, shown₂, reports₂⟩ := sized.scanned sendFacts scan
+  obtain ⟨es₃, q₃, tagged₃, accepted₃, ends₃, items₃, point₃, live₃, shown₃, reports₃⟩ := point₂.drained sendFacts drain₃
   have clean₃ := drain₃.noneFailed fun _ => scan.noneFailed (k := m.base.udpRows.val) clean₁
   -- What the drains left, and the configuration the check installs.
   have frame₁ := drain₁.frame
@@ -160,13 +165,17 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     rw [addedEq]
     simp only [PublicUdpLog.model_append, publicSourceSyncRechecks_model, List.append_nil]
   obtain ⟨named, plain⟩ := checked_reads live.s4 live.s6 live.addrs accepted₃
-  refine ⟨_, shown.above, next.next (.refresh told :: es₀ ++ es₁ ++
+  refine ⟨_, _, next.next (.refresh told :: es₀ ++ es₁ ++
         [.configured (.configure (publicSourceSized (cfgWithLive m.base.udpCfg q₁.live) s.stack.sizes.1 s.stack.sizes.2))] ++
           es₂ ++ es₃ ++ [.refresh live]) added
       (entries₃.map (·.rechecked live.s4 live.s6 live.addrs)) none
       (next.lookups.left (publicSourceGone (pre ++ (first ++ later)))), log ++ added,
     accepted₃.map (·.checked live.s4 live.s6 live.addrs), ends ++ (ends₀ ++ ends₁ ++ ends₂ ++ ends₃ ++ []), none,
-    { q₃ with live := some live }, tagged₃, ?_⟩
+    { q₃ with live := some live }, tagged₃, shown.above, ?_, rfl,
+    es₀ ++ es₁, es₂ ++ es₃, List.forall_mem_append.mpr ⟨reports₀, reports₁⟩,
+    List.forall_mem_append.mpr ⟨reports₂, reports₃⟩, ?_⟩
+  rotate_left
+  · rw [live₁, live₀]; simp only [List.append_assoc, List.cons_append]; rfl
   constructor
   · obtain ⟨ordinary, ran⟩ := at_.run
     exact ⟨ordinary ++ _, by change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩

@@ -27,7 +27,8 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
   rw [same] at live
   obtain ⟨steps, after⟩ := ran.related live
   obtain ⟨_, _, top, _⟩ := id after
-  refine at_.tcpStep top.clock_inv.device_mtu_eq (fun e here => ?_) after
+  refine (at_.tcpStep top.clock_inv.device_mtu_eq (fun e here => ?_) after).weaken (fun _ h => h)
+    fun _ _ _ h => ⟨h.1, h.2.1⟩
   obtain ⟨⟨_, _⟩, _, here⟩ := List.mem_flatMap.mp here
   rcases List.mem_cons.mp here with rfl | here
   · trivial

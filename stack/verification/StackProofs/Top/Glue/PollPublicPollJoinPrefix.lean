@@ -59,7 +59,7 @@ theorem public_slow_sync_ran {state : p.State} {next : p.Sockets}
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp state.ifaceState state.sockets = ok next) {m : PublicModel p}
     (at_ : PublicPollAt p state m) :
     PublicQuiet p state (state.withSockets next) m (PublicNoSteps p) (PublicSynced p (state.withSockets next)) :=
-  PublicPollRan.madeNone at_ (laws.slowSync run m at_)
+  PublicPollRan.madeNone at_ ((laws.slowSync run m at_).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩)
 
 theorem public_sync_ran {state : p.State} {needs : Bool} {next : p.Sockets}
     (test : facade.needs_config_sync state.sockets.config_gen state.ifaceState.stack.config_gen = ok needs)

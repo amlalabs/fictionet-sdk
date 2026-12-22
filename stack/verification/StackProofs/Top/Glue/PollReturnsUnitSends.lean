@@ -35,7 +35,7 @@ theorem PublicReached.udp_prepares (reached : PublicReached p before m) (now : U
       ∀ some_, unit = some some_ →
         UnitSends (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst next now some_ := by
   have laws := public_udp_lawful_since p m
-  have live := PublicPollAt.udpSince reached
+  have live : PublicUdpOn m before.sockets.udp.udp [] := ⟨_, _, _, _, PublicPollAt.udpSince reached⟩
   obtain ⟨unit, next, _, run, _, after, outputs⟩ := laws.1.prepare now trivial live
   refine ⟨unit, next, run, fun some_ is => ?_⟩
   obtain ⟨_, size, emits, refuses, defers⟩ := outputs some_ is

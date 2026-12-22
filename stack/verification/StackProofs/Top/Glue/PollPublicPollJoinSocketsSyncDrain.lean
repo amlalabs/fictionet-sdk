@@ -102,13 +102,13 @@ theorem UdpSyncPoint.scanned (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     ∃ es q' tagged' accepted' ends items,
       UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends u' (l ++ es) (h ++ (PublicUdpLog.model (first.flatMap (·.log)))) q'
         tagged' entries' lookups' accepted' (ended ++ ends) ∧ q'.live = q.live ∧
-      UdpSyncShown sends (first.flatMap (·.log)) ends items := by
+      UdpSyncShown sends (first.flatMap (·.log)) ends items ∧ ∀ e ∈ es, UdpReportEvent e := by
   cases scan with
   | occupied _ same_ | nothing _ _ _ same_ =>
     subst same_
-    exact ⟨[], q, tagged, accepted, [], [], by simpa [PublicUdpLog.model] using at_, rfl, .nil⟩
+    exact ⟨[], q, tagged, accepted, [], [], by simpa [PublicUdpLog.model] using at_, rfl, .nil, fun _ no => nomatch no⟩
   | took d _ drop limits frame =>
-    obtain ⟨es, q', tagged', next, live, front⟩ :=
+    obtain ⟨es, q', tagged', next, live, front, reports⟩ :=
       at_.state.drop_tags sendFacts drop (fun a b eq => (limits a b eq).2) frame
     obtain ⟨items, crossing, above, quiet, finish⟩ := drop.crossing
     obtain ⟨id, entry, place, read, queued, row, left⟩ :=
@@ -122,7 +122,7 @@ theorem UdpSyncPoint.scanned (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
       ⟨by simpa using next, named, plain, publicUdpNumbersLeft_owed d.slot at_.owed rfl,
         (publicUdpNumbersLeft_sends (gone := gone) d.slot read rfl).trans at_.sent, moved.map _ (·.up_stays d.slot)⟩, live,
       ⟨by simpa using crossing, above, by simpa using quiet,
-        fun next same_ => UdpSyncShown.one read (PublicSourceDrop.shown (row.symm.trans holds.slot)) finish next (same_.trans at_.sent.symm)⟩⟩
+        fun next same_ => UdpSyncShown.one read (PublicSourceDrop.shown (row.symm.trans holds.slot)) finish next (same_.trans at_.sent.symm)⟩, reports⟩
 
 /-- Pulls until the slot is empty. -/
 theorem UdpSyncPoint.drained (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {now : U64} {gone : Usize → Nat}
@@ -132,13 +132,13 @@ theorem UdpSyncPoint.drained (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     ∃ es q' tagged' accepted' ends items,
       UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends last (l ++ es) (h ++ (PublicUdpLog.model (drops.flatMap (·.log)))) q'
         tagged' entries' lookups' accepted' (ended ++ ends) ∧ q'.live = q.live ∧
-      UdpSyncShown sends (drops.flatMap (·.log)) ends items := by
+      UdpSyncShown sends (drops.flatMap (·.log)) ends items ∧ ∀ e ∈ es, UdpReportEvent e := by
   induction drain generalizing l h q tagged accepted ended with
-  | done => exact ⟨[], q, tagged, accepted, [], [], by simpa [PublicUdpLog.model] using at_, rfl, .nil⟩
+  | done => exact ⟨[], q, tagged, accepted, [], [], by simpa [PublicUdpLog.model] using at_, rfl, .nil, fun _ no => nomatch no⟩
   | pull _ _ scan _ ih =>
-    obtain ⟨es₁, q₁, _, _, ends₁, items₁, mid, live₁, shown₁⟩ := (at_.slot none).scanned sendFacts scan
-    obtain ⟨es₂, q₂, tagged₂, accepted₂, ends₂, items₂, done, live₂, shown₂⟩ := ih mid
-    refine ⟨es₁ ++ es₂, q₂, tagged₂, accepted₂, ends₁ ++ ends₂, items₁ ++ items₂, ?_, live₂.trans live₁, ?_⟩
+    obtain ⟨es₁, q₁, _, _, ends₁, items₁, mid, live₁, shown₁, reports₁⟩ := (at_.slot none).scanned sendFacts scan
+    obtain ⟨es₂, q₂, tagged₂, accepted₂, ends₂, items₂, done, live₂, shown₂, reports₂⟩ := ih mid
+    refine ⟨es₁ ++ es₂, q₂, tagged₂, accepted₂, ends₁ ++ ends₂, items₁ ++ items₂, ?_, live₂.trans live₁, ?_, List.forall_mem_append.mpr ⟨reports₁, reports₂⟩⟩
     · rw [List.flatMap_append, PublicUdpLog.model_append]
       simpa only [List.append_assoc] using done
     · rw [List.flatMap_append]; exact shown₁.append shown₂

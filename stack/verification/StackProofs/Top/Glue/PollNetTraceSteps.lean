@@ -88,7 +88,10 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
   | pollMaintenance _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
-  | syncSockets _ ran => exact PublicCall.syncSockets_steps reached ran
+  | syncSockets _ ran =>
+    rcases PublicCall.syncSockets_shows reached ran with ⟨_, _, shown⟩ | ⟨_, _, _, valid, _, _, _, _, there⟩
+    · exact ⟨_, _, shown⟩
+    · exact ⟨_, _, valid, there⟩
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
   | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
