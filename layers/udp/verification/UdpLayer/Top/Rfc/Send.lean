@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SendOf
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Effect.MetaOptions
@@ -265,8 +266,7 @@ theorem send_rfc_core
     have hg4 := hsa.v4
     have hg6 := hsa.v6
     have hsrcs := hsa.sources
-    obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
-      (DatagramsEffect.length_val i).imp fun _ h => h.1
+    obtain ⟨l, -, sends⟩ := UdpEffect.send_of_outbound i
     have hfam : fits_family m.remote m.len self1.size4_max self1.size6_max = ok true := by
       rcases hcase with ⟨-, hsend, -⟩ | ⟨-, -, hf, -⟩
       · exact ((sendable_iff ({ mem with BOOTSTRAP := ok b }) self1 m true hsend).1 rfl).2
@@ -316,7 +316,7 @@ theorem send_rfc_core
                 Udp.Host.SourceOk f (hostAddr src) (hostAddr m.remote)))) := by
       rcases hcase with ⟨hu, hsend, addrR, haddrR, hrq⟩ | ⟨hu, hbs, -, hrq⟩
       · rw [hent] at hrq
-        simp [send_of, hl'] at hrq
+        rw [sends, Result.ok.injEq] at hrq
         have hus : unspecified_source ({ mem with BOOTSTRAP := ok b } :
             memory.Memory X M P R AD) m self1.bootstrap = ok false := by
           rw [unspecified_source_spec mem b m _ (hboot1 ▸ hmode), hu]
@@ -354,7 +354,7 @@ theorem send_rfc_core
             · rw [hostAddr_eq] at hmem' ⊢
               exact Or.inl ⟨hmem', hgrp, hzero⟩
       · rw [hent] at hrq
-        simp [send_of, hl'] at hrq
+        rw [sends, Result.ok.injEq] at hrq
         have hus : unspecified_source ({ mem with BOOTSTRAP := ok b } :
             memory.Memory X M P R AD) m self1.bootstrap = ok true := by
           rw [unspecified_source_spec mem b m _ (hboot1 ▸ hmode), unspecOf_of_bootOf hu]

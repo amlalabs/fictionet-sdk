@@ -699,7 +699,7 @@ theorem bind_sim_from_rows
                       answer := rfl,
                       sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
         · have haloc : toAddress a ∈ hostAddressesOf c := hownv.1 rfl
-          have hsf := same_family_spec a ra
+          have hsf := UdpEffect.same_family_spec a ra
           cases hsfv : (toAddress a).sameFamily (toAddress ra)
           · rw [hsfv] at hsf
             refine ⟨some (.Bound (.Refused .FamilyMismatch) none), s,

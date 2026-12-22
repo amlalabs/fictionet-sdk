@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.BindRequest
@@ -67,10 +68,6 @@ theorem to_from_u128 (a : Std.Array U8 16#usize) :
   have h := Wire.beBytes_beNat a.val
   rw [a.property] at h
   exact h
-
-theorem same_family_spec (a b : fictionet_core.addresses.Address) :
-    same_family a b = ok ((toAddress a).sameFamily (toAddress b)) := by
-  cases a <;> cases b <;> rfl
 
 theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U16))
     (dst : fictionet_core.addresses.Address) (dp : U16) :

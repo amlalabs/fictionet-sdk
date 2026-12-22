@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SendOf
 import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
@@ -143,10 +144,10 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
       simp only [Udp.maxLength] at hsmall; rw [UdpLayerSend.header_val]; scalar_tac))
     rw [hadd, Result.ok.injEq] at hi'; subst hi'; rw [hiv', hHv]
   have hdLe : hdLen.val ≤ 65535 := by simp only [Udp.maxLength] at hsmall; omega
-  obtain ⟨l, hl_ok⟩ : ∃ l, fictionet_interface_datagrams.length hdLen = ok l := 
-    (DatagramsEffect.length_val hdLen).imp fun _ h => h.1
-  have hl_val : l.val = hdLen.val := datagrams_length_val hdLe hl_ok
-  rw [hent] at hrq; simp [send_of, hl_ok] at hrq; subst hrq
+  obtain ⟨l, hl_min, sends⟩ := UdpEffect.send_of_outbound hdLen
+  have hl_val : l.val = hdLen.val := by omega
+  rw [hent, sends, Result.ok.injEq] at hrq; subst hrq
+  clear sends hl_min
   have hfam_dst : req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
     rw [← hdest]; cases m.remote <;> rfl
   have hsfits : Udp.Host.SendFits effF req := by

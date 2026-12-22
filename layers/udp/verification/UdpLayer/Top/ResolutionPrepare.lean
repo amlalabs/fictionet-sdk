@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SendOf
 import UdpLayer.Top.ResolutionClose
 import UdpLayer.Top.ResolutionDeferral
 import UdpLayer.Top.ResolutionWaiting
@@ -69,11 +70,7 @@ theorem ResolutionCallRel.prepared_ipv6_head {c : Cfg} {facts : Facts} {n : Usiz
   obtain ⟨packet, head, _⟩ := related.heads i sock inside read nonempty
   change (pendingAtRow i tagged).head? = some packet at head
   have destination : entry.remote = header.requested.destination := by
-    unfold send_of at sending
-    split at sending <;>
-      obtain ⟨_, _, made⟩ := Library.bind_ok_inv sending <;>
-      exact congrArg (fun req : fictionet_interface_datagrams.IpSend U32 Unit => req.destination)
-        (Library.ok_inj made)
+    exact (UdpEffect.send_of_addresses sending).2.symm
   have family : packet.request.destination.isV4 = false := by
     have queued := fifo.sends
     cases sameQueue : pendingAtRow i tagged with

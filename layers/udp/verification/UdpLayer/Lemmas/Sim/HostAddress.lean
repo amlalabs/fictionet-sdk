@@ -1,3 +1,6 @@
+import UdpLayer.Effect.Resolved
+import UdpLayer.Effect.SourceOk
+import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Sim.Small
 
@@ -74,30 +77,32 @@ theorem hostAddress_source {c : Cfg} (ok_ : CfgOk c) {l r : fictionet_core.addre
   cases l with
   | V4 u =>
     cases r with
-    | V6 _ => simp [same_family] at family
+    | V6 _ => simp [UdpEffect.same_family_spec, toAddress, Udp.Host.Address.sameFamily,
+        Udp.Host.Address.isV4] at family
     | V4 v =>
       have nonzero : core.num.U32.from_be_bytes u ≠ 0#u32 := by
         rcases (mem_hostAddressesOf_v4 c u).mp held with ⟨h, e⟩ | ⟨h, -⟩
         · rw [e]; exact h
         · exact h
-      refine ⟨by unfold resolved; simp [lift, nonzero],
+      refine ⟨UdpEffect.resolved_specified4 _ _ nonzero,
         by simp only [UdpEffect.checkOf, UdpEffect.checkHeld, nonzero, ↓reduceIte, holds],
         (mem_hostAddressesOf_v4 c u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
-      have unicast := ok_.s4_not_group h
-      unfold source_ok; simp [lift, h, e, unicast]
+      obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 u v c.s4 c.s6
+      rw [run, passes.2 ⟨h, ok_.s4_not_group h, Or.inr e⟩]
   | V6 u =>
     cases r with
-    | V4 _ => simp [same_family] at family
+    | V4 _ => simp [UdpEffect.same_family_spec, toAddress, Udp.Host.Address.sameFamily,
+        Udp.Host.Address.isV4] at family
     | V6 v =>
       have nonzero : core.num.U128.from_be_bytes u ≠ 0#u128 := by
         rcases (mem_hostAddressesOf_v6 c u).mp held with ⟨h, e⟩ | ⟨h, -⟩
         · rw [e]; exact h
         · exact h
-      refine ⟨by unfold resolved; simp [lift, nonzero],
+      refine ⟨UdpEffect.resolved_specified6 _ _ nonzero,
         by simp only [UdpEffect.checkOf, UdpEffect.checkHeld, nonzero, ↓reduceIte, holds],
         (mem_hostAddressesOf_v6 c u).mp held |>.imp_left fun ⟨h, e⟩ => ?_⟩
-      have unicast := ok_.s6_not_group h
-      unfold source_ok; simp [lift, h, e, unicast]
+      obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 u v c.s4 c.s6
+      rw [run, passes.2 ⟨h, ok_.s6_not_group h, Or.inr e⟩]
 
 #print axioms hostAddress_source
 

@@ -1,3 +1,6 @@
+import UdpLayer.Effect.SourceOk
+import UdpLayer.Effect.Resolved
+import UdpLayer.Effect.SendOf
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.Header
 import UdpLayer.Effect.First
@@ -213,10 +216,7 @@ theorem prepare_spec
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
           simp only [Udp.maxLength] at hsm; rw [UdpLayerSend.header_val]; scalar_tac))
         obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
-        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
-          (DatagramsEffect.length_val i).imp fun _ h => h.1
-        obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i false = ok rq := by
-          unfold send_of; split <;> simp [hl]
+        obtain ⟨rq, hrq⟩ := UdpEffect.send_of_returns addrR m.remote m.entry i false
         have hsend : Udp.sendable { mem with BOOTSTRAP := ok b } { self with chosen := at' } m =
             ok true := by
           obtain ⟨c', hc', hcv'⟩ := sendable_spec ({ mem with BOOTSTRAP := ok b }) { self with chosen := at' } m
@@ -264,10 +264,7 @@ theorem prepare_spec
         have hsm := hsmall (by rw [hf, Result.ok.injEq] at hfit; exact hfit)
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
           simp only [Udp.maxLength] at hsm; rw [UdpLayerSend.header_val]; scalar_tac))
-        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
-          (DatagramsEffect.length_val i).imp fun _ h => h.1
-        obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
-          unfold send_of; split <;> simp [hl]
+        obtain ⟨rq, hrq⟩ := UdpEffect.send_of_returns m.local m.remote m.entry i true
         refine ⟨some (UdpBuild.header i rq), { self with chosen := at' }, {
           call := ?_, rows := rfl,
           turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
@@ -290,18 +287,15 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
           | .V4 u => core.num.U32.from_be_bytes u = s4 ∧ s4 ≠ 0#u32
           | .V6 u => core.num.U128.from_be_bytes u = s6 ∧ s6 ≠ 0#u128) ∧
         (toAddress x).groupAddress = false ∧ (toAddress x).zero = false := by
-  unfold source_ok at hok
   rcases l with a | a <;> rcases r with y | y
-  · obtain ⟨g, hg, -⟩ := group4_spec s4
-    simp only [lift, bind_ok, hg, Result.ok.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
-      decide_eq_true_eq, Bool.or_eq_true] at hok
-    obtain ⟨⟨hs40, hgf⟩, hn⟩ := hok
+  · obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 a y s4 s6
+    rw [run, Result.ok.injEq] at hok
+    obtain ⟨hs40, hg, hn⟩ := passes.1 hok
     have hxv : x = .V4 (core.num.U32.to_be_bytes s4) ∨ (x = .V4 a ∧ core.num.U32.from_be_bytes a = s4) := by
-      unfold resolved at hx
       by_cases h0 : core.num.U32.from_be_bytes a = 0#u32
-      · simp only [lift, bind_ok, h0, ↓reduceIte, CoreEffect.Addresses.v4_eq, Result.ok.injEq] at hx
+      · rw [UdpEffect.resolved_unspecified4 s4 s6 h0, Result.ok.injEq] at hx
         exact Or.inl hx.symm
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+      · rw [UdpEffect.resolved_specified4 s4 s6 h0, Result.ok.injEq] at hx
         rcases hn with hn | hn
         · exact absurd hn h0
         · exact Or.inr ⟨hx.symm, hn⟩
@@ -314,7 +308,6 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
     · obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V4 u)
       simp only [lift, bind_ok, hu, hg, Result.ok.injEq] at hg2
       rw [← hg2v, ← hg2]
-      simpa using hgf
     · cases hz : (toAddress (.V4 u)).zero
       · rfl
       · exfalso
@@ -331,19 +324,17 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
           simpa [UInt8.toNat] using h0
         have hlist : u.val = List.replicate 4 0#u8 := List.eq_replicate_iff.2 ⟨u.property, hall⟩
         rw [hlist]; decide
-  · simp at hok
-  · simp at hok
-  · obtain ⟨g, hg, -⟩ := group6_spec s6
-    simp only [lift, bind_ok, hg, Result.ok.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
-      decide_eq_true_eq, Bool.or_eq_true] at hok
-    obtain ⟨⟨hs0, hgf⟩, hn⟩ := hok
+  · simp [UdpEffect.source_ok_mixed46] at hok
+  · simp [UdpEffect.source_ok_mixed64] at hok
+  · obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 a y s4 s6
+    rw [run, Result.ok.injEq] at hok
+    obtain ⟨hs0, hg, hn⟩ := passes.1 hok
     have hxv : x = .V6 (core.num.U128.to_be_bytes s6) ∨
         (x = .V6 a ∧ core.num.U128.from_be_bytes a = s6) := by
-      unfold resolved at hx
       by_cases h0 : core.num.U128.from_be_bytes a = 0#u128
-      · simp only [lift, bind_ok, h0, ↓reduceIte, CoreEffect.Addresses.v6_eq, Result.ok.injEq] at hx
+      · rw [UdpEffect.resolved_unspecified6 s4 s6 h0, Result.ok.injEq] at hx
         exact Or.inl hx.symm
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+      · rw [UdpEffect.resolved_specified6 s4 s6 h0, Result.ok.injEq] at hx
         rcases hn with hn | hn
         · exact absurd hn h0
         · exact Or.inr ⟨hx.symm, hn⟩
@@ -356,7 +347,6 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
     · obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V6 u)
       simp only [lift, bind_ok, hu, hg, Result.ok.injEq] at hg2
       rw [← hg2v, ← hg2]
-      simpa using hgf
     · cases hz : (toAddress (.V6 u)).zero
       · rfl
       · exfalso

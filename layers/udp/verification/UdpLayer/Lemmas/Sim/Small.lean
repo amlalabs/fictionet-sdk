@@ -1,3 +1,5 @@
+import UdpLayer.Effect.SourceOk
+import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
@@ -73,13 +75,13 @@ theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
     UdpEffect.checkOf s4 s6 a l = SourceCheck.Held ∧ same_family l r = ok true := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
   · obtain ⟨h0, hm⟩ := h
-    refine ⟨?_, rfl⟩
+    refine ⟨?_, UdpEffect.same_family_spec _ _⟩
     rcases hm with hm | ⟨hon, hng⟩
     · have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
       simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
     · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
   · obtain ⟨h0, hm⟩ := h
-    refine ⟨?_, rfl⟩
+    refine ⟨?_, UdpEffect.same_family_spec _ _⟩
     rcases hm with hm | ⟨hon, hng⟩
     · have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
       simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
@@ -124,8 +126,11 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
     · have hres := hcs.resolved
       have hsf : same_family m.local m.remote = ok true := by
         rcases hcs.held with h5 | ⟨hoth, -⟩
-        · revert h5; unfold source_ok
-          rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
+        · revert h5
+          rcases m.local with x | x <;> rcases m.remote with y | y <;>
+            simp [UdpEffect.same_family_spec, UdpEffect.source_ok_mixed46,
+              UdpEffect.source_ok_mixed64, toAddress, Udp.Host.Address.sameFamily,
+              Udp.Host.Address.isV4]
         · exact (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).2
       have hck := hchk hsf
       have hnr'' : sc'' ≠ SourceCheck.Revoked := by

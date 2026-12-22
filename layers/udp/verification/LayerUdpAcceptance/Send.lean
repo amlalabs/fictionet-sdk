@@ -1,5 +1,6 @@
 import LayerUdpAcceptance.Base
 import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Effect.SourceOk
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Meta
 import UdpLayer.Record.Build.Socket
@@ -59,11 +60,10 @@ theorem ex_source_ok :
     apply UScalar.eq_of_val_eq
     rw [CodecMeaning.u32_from_be_bytes]
     decide
-  unfold source_ok
-  simp only [exMeta, src4, dst4, sendLayer, lift, bind_ok, hg, hg', hn]
-  have hne0 : (3221225985#u32 : U32) ≠ 0#u32 := by decide
-  simp only [hne0, Result.ok.injEq]
-  decide
+  obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4
+    (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8])
+    (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8]) 3221225985#u32 sendLayer.source6
+  exact run.trans (congrArg ok (passes.2 ⟨by decide, by rw [hg, hg'], Or.inr hn⟩))
 
 /-- A datagram from port 1234 starts with octet 4. -/
 theorem layout_head (d : Udp.Datagram) (x : Nat) (h : d.srcPort = 1234) :

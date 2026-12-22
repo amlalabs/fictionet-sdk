@@ -92,7 +92,7 @@ theorem bind_invalid_spec {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
       cases b
       · exact ⟨some .NotLocal, by simp [own],
           .notLocal (a := toAddress a) (by simp [bindOf]) (fun h => by cases ownIff.2 h)⟩
-      · have family := same_family_spec a ra
+      · have family := UdpEffect.same_family_spec a ra
         cases alike : (toAddress a).sameFamily (toAddress ra) <;> rw [alike] at family
         · exact ⟨some .FamilyMismatch, by simp [own, family],
             .familyMismatch (a := toAddress a) (ra := toAddress ra) (rp := rp.val)

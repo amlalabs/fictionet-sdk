@@ -1,3 +1,5 @@
+import UdpLayer.Effect.SourceOk
+import UdpLayer.Effect.Resolved
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Effect.BootstrapModeAcquiring
 import CoreProofs.Effect.Addresses.V4
@@ -19,21 +21,21 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ x, resolved a s4 s6 = ok x := by
-  unfold resolved
   rcases a with ⟨x⟩ | ⟨x⟩
-  · by_cases h : core.num.U32.from_be_bytes x = 0#u32 <;> simp [h, lift, CoreEffect.Addresses.v4_eq]
-  · by_cases h : core.num.U128.from_be_bytes x = 0#u128 <;> simp [h, lift, CoreEffect.Addresses.v6_eq]
+  · by_cases h : core.num.U32.from_be_bytes x = 0#u32
+    · exact ⟨_, UdpEffect.resolved_unspecified4 s4 s6 h⟩
+    · exact ⟨_, UdpEffect.resolved_specified4 s4 s6 h⟩
+  · by_cases h : core.num.U128.from_be_bytes x = 0#u128
+    · exact ⟨_, UdpEffect.resolved_unspecified6 s4 s6 h⟩
+    · exact ⟨_, UdpEffect.resolved_specified6 s4 s6 h⟩
 
 theorem source_ok_ok (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ b, source_ok l r s4 s6 = ok b := by
-  unfold source_ok
   rcases l with x | x <;> rcases r with y | y
-  · obtain ⟨g, hg, -⟩ := group4_spec s4
-    exact ⟨_, by simp only [lift, bind_ok, hg]; rfl⟩
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-  · obtain ⟨g, hg, -⟩ := group6_spec s6
-    exact ⟨_, by simp only [lift, bind_ok, hg]; rfl⟩
+  · exact (UdpEffect.source_ok_v4 x y s4 s6).imp fun _ h => h.1
+  · exact ⟨_, UdpEffect.source_ok_mixed46 x y s4 s6⟩
+  · exact ⟨_, UdpEffect.source_ok_mixed64 x y s4 s6⟩
+  · exact (UdpEffect.source_ok_v6 x y s4 s6).imp fun _ h => h.1
 
 /-- Whether a queued entry names the unspecified address under its socket's
 bootstrap permission, or under one that has since ended (`Entry::Outbound`'s

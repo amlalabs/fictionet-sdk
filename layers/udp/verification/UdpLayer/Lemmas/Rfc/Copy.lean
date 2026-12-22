@@ -253,8 +253,7 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     OtherFacts l r ad x := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at hoth
   · obtain ⟨hne, hmem⟩ := hoth
-    unfold resolved at hx
-    simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
+    rw [UdpEffect.resolved_specified4 s4 s6 hne, Result.ok.injEq] at hx
     subst hx
     have hg : group4 (core.num.U32.from_be_bytes u) = ok false := by
       rcases hmem with hmem | ⟨-, hng⟩
@@ -267,8 +266,7 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     simp only [lift, bind_ok, hg, Result.ok.injEq] at hg2
     rw [← hg2v, ← hg2]
   · obtain ⟨hne, hmem⟩ := hoth
-    unfold resolved at hx
-    simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
+    rw [UdpEffect.resolved_specified6 s4 s6 hne, Result.ok.injEq] at hx
     subst hx
     have hg : group6 (core.num.U128.from_be_bytes u) = ok false := by
       rcases hmem with hmem | ⟨-, hng⟩

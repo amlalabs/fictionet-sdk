@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SendOf
 import UdpLayer.Step.Prepare
 import UdpLayer.Step.Emit
 import UdpLayer.Lemmas.Sim.Bind
@@ -95,8 +96,8 @@ theorem send_from_own_copy
       hd.requested.initializing = initializing := by
     have call := request
     rw [outbound.entry] at call
-    unfold send_of at call
-    obtain ⟨len, -, call⟩ := Library.bind_ok_inv call
+    obtain ⟨len, -, sends⟩ := UdpEffect.send_of_outbound hd.len
+    rw [sends] at call
     rw [← Library.ok_inj call]
     exact ⟨rfl, rfl, rfl⟩
   have from_ : SentFrom mem c s1 hd m := by

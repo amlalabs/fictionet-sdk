@@ -1,3 +1,5 @@
+import UdpLayer.Effect.Resolved
+import UdpLayer.Effect.SourceOk
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
@@ -242,8 +244,9 @@ theorem choose_source_spec
         refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,
             Udp.Host.Address.isV4, hc4]
-        · unfold source_ok; simp [hg0, hc4, lift, from_to_u32]
-        · unfold resolved; simp [hc4, lift, from_to_u32]
+        · obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 _ d c.s4 c.s6
+          exact Or.inl (run.trans (congrArg ok (passes.2 ⟨hc4, hg0, Or.inr (from_to_u32 _)⟩)))
+        · exact UdpEffect.resolved_specified4 _ _ (by rw [from_to_u32]; exact hc4)
     | V6 d =>
       obtain ⟨g, hg, -⟩ := group6_spec c.s6
       by_cases hc6 : c.s6 = 0#u128
@@ -258,8 +261,9 @@ theorem choose_source_spec
         refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,
             Udp.Host.Address.isV4, hc6]
-        · unfold source_ok; simp [hg0, hc6, lift, from_to_u128]
-        · unfold resolved; simp [hc6, lift, from_to_u128]
+        · obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 _ d c.s4 c.s6
+          exact Or.inl (run.trans (congrArg ok (passes.2 ⟨hc6, hg0, Or.inr (from_to_u128 _)⟩)))
+        · exact UdpEffect.resolved_specified6 _ _ (by rw [from_to_u128]; exact hc6)
   | some a =>
     obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg hs4 hs6 hA a
     cases bown
@@ -272,7 +276,7 @@ theorem choose_source_spec
             (toAddress a) (sendOf req).destination = false := hnb a hsrc
         rw [h2] at hinit; cases hinit
     · have hmem : toAddress a ∈ hostAddressesOf c := hownv.1 rfl
-      have hsf := same_family_spec a req.destination
+      have hsf := UdpEffect.same_family_spec a req.destination
       cases hsfv : (toAddress a).sameFamily (toAddress req.destination)
       · rw [hsfv] at hsf
         refine ⟨.Err .FamilyMismatch, by unfold Udp.choose_source; simp [hown, hsf], ?_⟩
@@ -288,7 +292,8 @@ theorem choose_source_spec
               rcases (mem_hostAddressesOf_v4 c o).1 hmem with ⟨hc4, hu⟩ | hoth
               · left
                 have hg0 := hcfg.s4_not_group hc4
-                unfold source_ok; simp [hg0, hc4, lift, hu]
+                obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v4 o _ c.s4 c.s6
+                rw [run, passes.2 ⟨hc4, hg0, Or.inr hu⟩]
               · right; exact hoth
           | V6 o =>
             cases hdst : req.destination with
@@ -297,7 +302,8 @@ theorem choose_source_spec
               rcases (mem_hostAddressesOf_v6 c o).1 hmem with ⟨hc6, hu⟩ | hoth
               · left
                 have hg0 := hcfg.s6_not_group hc6
-                unfold source_ok; simp [hg0, hc6, lift, hu]
+                obtain ⟨b, run, passes⟩ := UdpEffect.source_ok_v6 o _ c.s4 c.s6
+                rw [run, passes.2 ⟨hc6, hg0, Or.inr hu⟩]
               · right; exact hoth
         · cases a with
           | V4 o =>
@@ -305,13 +311,13 @@ theorem choose_source_spec
               rcases (mem_hostAddressesOf_v4 c o).1 hmem with ⟨hc4, hu⟩ | ⟨h0, -⟩
               · rw [hu]; exact hc4
               · exact h0
-            unfold resolved; simp [h0, lift]
+            exact UdpEffect.resolved_specified4 _ _ h0
           | V6 o =>
             have h0 : core.num.U128.from_be_bytes o ≠ 0#u128 := by
               rcases (mem_hostAddressesOf_v6 c o).1 hmem with ⟨hc6, hu⟩ | ⟨h0, -⟩
               · rw [hu]; exact hc6
               · exact h0
-            unfold resolved; simp [h0, lift]
+            exact UdpEffect.resolved_specified6 _ _ h0
 
 /-- A checked source `loc` of a send to `dst`: the pseudo-header addresses `A`,
 one of the host's addresses, not a group address and not zero. -/

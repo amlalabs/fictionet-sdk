@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.QueueEntries
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
@@ -220,9 +221,8 @@ theorem QueueRechecked.keeps_named {s4 : U32} {s6 : U128} {a : UdpEffect.Address
 
 variable {AD : Type} (inst : memory.AddressList AD)
 
-theorem same_family_total (a b : fictionet_core.addresses.Address) : ∃ r, same_family a b = ok r := by
-  unfold same_family
-  rcases a with _ | _ <;> rcases b with _ | _ <;> exact ⟨_, rfl⟩
+theorem same_family_total (a b : fictionet_core.addresses.Address) : ∃ r, same_family a b = ok r :=
+  ⟨_, UdpEffect.same_family_spec a b⟩
 
 /-- What the loop of `check_sources` leaves from entry `seen` on: entries
 `met'` as many as `met`, the slots before `seen` as they were, and each
