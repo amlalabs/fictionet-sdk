@@ -151,7 +151,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.ListenOpens 12169723372954081333
 spec TcpProtoSpec.Core.Log TcpProtoSpec.ListenOutcome 9296346256301083207
 spec TcpProtoSpec.Endpoint.IpInterface TcpProtoSpec.LocalAddressOk 9504799469350254390
 spec TcpProtoSpec.Core.Config TcpProtoSpec.LocalConfig 2294950911716222665
-spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.LossDetectedOk 7837284850923262544
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.LossDetectedOk 183121274026432266
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.LossEpisode 15890011453260547499
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.LossRecoveryOk 916042629496187777
 spec TcpWireSpec TcpProtoSpec.Network 652923842222667294
@@ -195,7 +195,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.Reply 13973674105594743532
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.ReplyOk 17728933749665819911
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Endpoint.Mandatory TcpProtoSpec.ReportSoundOk 6852179892052293075
-spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingAtSend 9210918998986489135
+spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingAtSend 13291906785742918868
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.RetransmitTimingOkFor 15140086358765473558
 spec TcpProtoSpec.Endpoint.Finished TcpProtoSpec.RetransmittedOnExpiry 12713933035486865525
 spec TcpProtoSpec.Endpoint.RetryThresholds TcpProtoSpec.RetryAckThresholdOk 3591758742342620165
@@ -347,6 +347,7 @@ spec TcpProtoSpec.Core.Segment TcpProtoSpec.flooredLimit 7226381355271899702
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.flooredMss 16038790101615266670
 spec TcpProtoSpec.Core.Log TcpProtoSpec.handshakeSeen 17804080989117055020
 spec TcpProtoSpec.Core.Log TcpProtoSpec.handshakeSynAckTest 4187366986177269208
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.hasUnsackedOctet 5027192876095039512
 spec TcpWireSpec TcpProtoSpec.headerLen 17526120648742713125
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.heldAfterEnd 553925756957144899
 spec TcpWireSpec TcpProtoSpec.inRange32 2787420924815562637
@@ -381,6 +382,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.isHandshakeSyn 4110666102355988034
 framework RfcFormTcp TcpProtoSpec.isListenerSetting 2077370798328097896
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.isProbe 11717884514997259752
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.isRecoveryDeflation 17200582570910854646
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.isSackDupAck 15796750722918227068
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.isTwSynDrop 14081220623024702490
 spec TcpProtoSpec.Core.Config TcpProtoSpec.isnCountsPerMs 69349287075693338
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530
@@ -546,6 +548,7 @@ spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.rxUrgentOffset 131447
 spec TcpProtoSpec.Core.Log TcpProtoSpec.rxs 9744730773816399536
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackAgreed 10030870772544121452
 spec TcpWireSpec TcpProtoSpec.sackBlocks 14280531175023378309
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackDupAcks 1473915519556003853
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackHistStep 4906758740805619782
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackIsLost 14970683666602519955
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.sackPriorQueued 12801786402795540028
