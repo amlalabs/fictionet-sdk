@@ -1,4 +1,5 @@
 import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! # The source endpoint of the quoted datagram
 
@@ -27,9 +28,7 @@ abbrev quotedSourceCall (endpoints : DatagramEndpoints) :
 theorem quoted_source_eq (endpoints : DatagramEndpoints) :
     quotedSourceCall endpoints = ok (quotedSource endpoints) := by
   cases endpoints <;>
-    simp only [quotedSourceCall, quotedSource, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6,
-      lift, bind_ok, uncurry_apply_pair]
+    simp only [quotedSourceCall, quotedSource, DatagramsEffect.endpoints_addresses_eq, bind_ok, uncurry_apply_pair]
 
 /-- The source returned by the carrier call agrees with its metadata. -/
 theorem quoted_source_to_run {endpoints : DatagramEndpoints}

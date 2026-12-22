@@ -2,6 +2,8 @@ import UdpLayer.Effect.Take
 import UdpLayer.Lemmas.Sim.TakeAcquiring
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Effect.Header
+import PzProofs
 
 /-! A transport record has a native UDP answer using the storage invariant. -/
 
@@ -88,8 +90,8 @@ theorem take_returns
         let srcPort := core.num.U16.from_be_bytes decoded.header.source
         let dstPort := core.num.U16.from_be_bytes decoded.header.destination
         have ports : UdpEffect.TakePorts decoded srcPort dstPort :=
-          ⟨by simp [srcPort, fictionet_pz.byteorder.U16.get],
-            by simp [dstPort, fictionet_pz.byteorder.U16.get]⟩
+          ⟨by simp [srcPort, Pz.u16_get],
+            by simp [dstPort, Pz.u16_get]⟩
         have specificRead : ∃ sp, specific dst dg = ok sp := by
           cases dst with
           | V4 dst =>
@@ -118,7 +120,7 @@ theorem take_returns
           obtain ⟨_, _, _, rx⟩ := (rowAt index socket matchRow.below readSocket).rx
           have enough : HEADER.val ≤ packet.length := by
             rw [packetLen, headerLen, decodedLength]
-            simp only [HEADER]
+            rw [UdpLayerSend.header_val]
             exact facts.length_ok.1
           obtain ⟨payload, slice, _, _⟩ := ok_of_spec
             (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec

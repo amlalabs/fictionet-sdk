@@ -38,23 +38,39 @@ theorem arr_index {α : Type} [Inhabited α] {n : Usize} (a : Std.Array α n) (i
 /-! ## The integers -/
 
 @[pz_wire] theorem u32_from_wire (b : Std.Array U8 4#usize) :
-    fictionet_pz.byteorder.U32.Insts.Fictionet_pzFromWire4.from_wire b = ok b := rfl
+    fictionet_pz.byteorder.U32.Insts.Fictionet_pzFromWire4.from_wire b = ok b := by
+  unfold fictionet_pz.byteorder.U32.Insts.Fictionet_pzFromWire4.from_wire
+  rfl
 @[pz_wire] theorem u64_from_wire (b : Std.Array U8 8#usize) :
-    fictionet_pz.byteorder.U64.Insts.Fictionet_pzFromWire8.from_wire b = ok b := rfl
+    fictionet_pz.byteorder.U64.Insts.Fictionet_pzFromWire8.from_wire b = ok b := by
+  unfold fictionet_pz.byteorder.U64.Insts.Fictionet_pzFromWire8.from_wire
+  rfl
 @[pz_wire] theorem u16_to_wire (b : fictionet_pz.byteorder.U16) :
-    fictionet_pz.byteorder.U16.Insts.Fictionet_pzIntoWire2.to_wire b = ok b := rfl
+    fictionet_pz.byteorder.U16.Insts.Fictionet_pzIntoWire2.to_wire b = ok b := by
+  unfold fictionet_pz.byteorder.U16.Insts.Fictionet_pzIntoWire2.to_wire
+  rfl
 @[pz_wire] theorem u32_to_wire (b : fictionet_pz.byteorder.U32) :
-    fictionet_pz.byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire b = ok b := rfl
+    fictionet_pz.byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire b = ok b := by
+  unfold fictionet_pz.byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire
+  rfl
 @[pz_wire] theorem u64_to_wire (b : fictionet_pz.byteorder.U64) :
-    fictionet_pz.byteorder.U64.Insts.Fictionet_pzIntoWire8.to_wire b = ok b := rfl
+    fictionet_pz.byteorder.U64.Insts.Fictionet_pzIntoWire8.to_wire b = ok b := by
+  unfold fictionet_pz.byteorder.U64.Insts.Fictionet_pzIntoWire8.to_wire
+  rfl
 
 /-- What `U16::get` reads: the two octets, most significant first. -/
 theorem u16_get (b : fictionet_pz.byteorder.U16) :
-    fictionet_pz.byteorder.U16.get b = ok (core.num.U16.from_be_bytes b) := rfl
+    fictionet_pz.byteorder.U16.get b = ok (core.num.U16.from_be_bytes b) := by
+  unfold fictionet_pz.byteorder.U16.get
+  rfl
 theorem u32_get (b : fictionet_pz.byteorder.U32) :
-    fictionet_pz.byteorder.U32.get b = ok (core.num.U32.from_be_bytes b) := rfl
+    fictionet_pz.byteorder.U32.get b = ok (core.num.U32.from_be_bytes b) := by
+  unfold fictionet_pz.byteorder.U32.get
+  rfl
 theorem u64_get (b : fictionet_pz.byteorder.U64) :
-    fictionet_pz.byteorder.U64.get b = ok (core.num.U64.from_be_bytes b) := rfl
+    fictionet_pz.byteorder.U64.get b = ok (core.num.U64.from_be_bytes b) := by
+  unfold fictionet_pz.byteorder.U64.get
+  rfl
 theorem u16_new (n : Std.U16) :
     fictionet_pz.byteorder.U16.new n = ok (core.num.U16.to_be_bytes n) := by
   simp [fictionet_pz.byteorder.U16.new, lift]

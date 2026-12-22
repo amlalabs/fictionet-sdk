@@ -1,6 +1,7 @@
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Effect.Header
 
 /-! # What the UDP layer may send, against `rfc/udp`
 
@@ -20,7 +21,6 @@ theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P �
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-theorem header_val : HEADER.val = 8 := by unfold HEADER; rfl
 theorem length4_val : LENGTH4_MAX.val = 65515 := by unfold LENGTH4_MAX; rfl
 theorem length6_val : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
 

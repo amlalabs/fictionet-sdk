@@ -1,6 +1,8 @@
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Memory
+import CoreProofs.Effect.Addresses.V4
+import CoreProofs.Effect.Addresses.V6
 
 /-! # Send: the source and the queue
 
@@ -235,7 +237,7 @@ theorem choose_source_spec
           Udp.Host.Address.isV4, hc4]⟩
       · have hg0 := hcfg.s4_not_group hc4
         refine ⟨.Ok (.V4 (core.num.U32.to_be_bytes c.s4)),
-          by unfold Udp.choose_source fictionet_core.addresses.Address.v4; simp [hs4, hg0, hc4, lift],
+          by unfold Udp.choose_source; simp [CoreEffect.Addresses.v4_eq, hs4, hg0, hc4],
           ?_⟩
         refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,
@@ -251,7 +253,7 @@ theorem choose_source_spec
           Udp.Host.Address.isV4, hc6]⟩
       · have hg0 := hcfg.s6_not_group hc6
         refine ⟨.Ok (.V6 (core.num.U128.to_be_bytes c.s6)),
-          by unfold Udp.choose_source fictionet_core.addresses.Address.v6; simp [hs6, hg0, hc6, lift],
+          by unfold Udp.choose_source; simp [CoreEffect.Addresses.v6_eq, hs6, hg0, hc6],
           ?_⟩
         refine ⟨?_, ?_, ?_⟩
         · simp [Udp.Host.sendSource, sendFactsOf, sendOf, hsrc, hdst, toAddress,

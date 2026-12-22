@@ -7,24 +7,14 @@ public import WireProofs.Lemmas.Header
 
 /-! # Effect lemmas for `fictionet_core.addresses`
 
-The only module in `wire` that unfolds `Address.v4`, `Address.v6`, `width`,
-`Prefix.impl.address`, `Prefix.impl.length`, and `Prefix.new`.
+The only module in `wire` that unfolds `width`, `Prefix.impl.address`,
+`Prefix.impl.length`, and `Prefix.new`.
 -/
 
 open Aeneas Aeneas.Std Result WP
 open fictionet_core
 
 namespace WireEffectCore
-
-theorem address_v4_eq (v : U32) :
-    fictionet_core.addresses.Address.v4 v = ok (.V4 (core.num.U32.to_be_bytes v)) := by
-  unfold fictionet_core.addresses.Address.v4
-  simp [lift]
-
-theorem address_v6_eq (v : U128) :
-    fictionet_core.addresses.Address.v6 v = ok (.V6 (core.num.U128.to_be_bytes v)) := by
-  unfold fictionet_core.addresses.Address.v6
-  simp [lift]
 
 theorem prefix_address_eq (p : fictionet_core.addresses.Prefix) :
     fictionet_core.addresses.Prefix.impl.address p = ok p.address := by

@@ -3,6 +3,7 @@ import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Sim.Quoted
 import WireProofs.Effect.Core.Address
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! The native report returns, including when it discards an incoherent quote. -/
 
@@ -34,16 +35,8 @@ theorem report_returns
   all_goals
     rw [← control, ← endpoints]
     obtain ⟨⟨src, dst⟩, readAddresses⟩ :
-        ∃ pair, fictionet_interface_datagrams.DatagramEndpoints.addresses e.quoted_endpoints = ok pair := by
-      cases e.quoted_endpoints with
-      | V4 source destination =>
-        exact ⟨(.V4 (core.num.U32.to_be_bytes source), .V4 (core.num.U32.to_be_bytes destination)), by
-          simp only [fictionet_interface_datagrams.DatagramEndpoints.addresses,
-            WireEffectCore.address_v4_eq, bind_ok]⟩
-      | V6 source destination =>
-        exact ⟨(.V6 (core.num.U128.to_be_bytes source), .V6 (core.num.U128.to_be_bytes destination)), by
-          simp only [fictionet_interface_datagrams.DatagramEndpoints.addresses,
-            WireEffectCore.address_v6_eq, bind_ok]⟩
+        ∃ pair, fictionet_interface_datagrams.DatagramEndpoints.addresses e.quoted_endpoints = ok pair :=
+      ⟨_, DatagramsEffect.endpoints_addresses_eq _⟩
     have own := UdpEffect.own_eq mem s hs.config.addresses src
     by_cases localSource : UdpEffect.holdsOf s.source4 s.source6 c.addrs src = true
     swap

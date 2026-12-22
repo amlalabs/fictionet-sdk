@@ -94,7 +94,7 @@ private theorem max_sizes_returns {R MB : Usize} {s : Stack R MB} (reads : IpTab
     obtain ⟨entries, view⟩ := reads.paths6
     obtain ⟨send, sends, _⟩ := IpLayerPmtu.payload_max6_native (StackEffect.Tx.ipMem R MB) s.ip.host entries view
       (core.num.U128.from_be_bytes octets)
-    obtain ⟨whole, lengths, _⟩ := IpLayerDatagramLength.length_val s.ip.reasm.data_max
+    obtain ⟨whole, lengths, _⟩ := DatagramsEffect.length_val s.ip.reasm.data_max
     unfold fictionet_layer_ip.Ip.max_sizes6
     simp only [lift, Std.bind_ok]
     rw [show s.ip.host.payload_max = (s.ip.host.payload_max.1, s.ip.host.payload_max.2) from rfl]

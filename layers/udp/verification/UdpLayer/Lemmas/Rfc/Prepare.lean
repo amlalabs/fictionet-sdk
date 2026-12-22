@@ -2,6 +2,10 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.Header
 import UdpLayer.Effect.First
 import UdpLayer.Record.Build.IpSend
+import CoreProofs.Effect.Addresses.V4
+import CoreProofs.Effect.Addresses.V6
+import UdpLayer.Effect.Header
+import DatagramsInterface.Effect.Length
 
 /-! # `prepare`
 
@@ -207,10 +211,10 @@ theorem prepare_spec
           have := (hcv.1 rfl).2; rw [hf, Result.ok.injEq] at this; exact this
         have hsm := hsmall hfit
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-          simp only [Udp.maxLength] at hsm; simp only [HEADER]; scalar_tac))
+          simp only [Udp.maxLength] at hsm; rw [UdpLayerSend.header_val]; scalar_tac))
         obtain ⟨addrR, haddrR⟩ := resolved_spec m.local self.source4 self.source6
-        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
-          unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
+          (DatagramsEffect.length_val i).imp fun _ h => h.1
         obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i false = ok rq := by
           unfold send_of; split <;> simp [hl]
         have hsend : Udp.sendable { mem with BOOTSTRAP := ok b } { self with chosen := at' } m =
@@ -259,9 +263,9 @@ theorem prepare_spec
       · obtain ⟨hbu, hB, hfit⟩ := hcv.1 rfl
         have hsm := hsmall (by rw [hf, Result.ok.injEq] at hfit; exact hfit)
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-          simp only [Udp.maxLength] at hsm; simp only [HEADER]; scalar_tac))
-        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
-          unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+          simp only [Udp.maxLength] at hsm; rw [UdpLayerSend.header_val]; scalar_tac))
+        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
+          (DatagramsEffect.length_val i).imp fun _ h => h.1
         obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
           unfold send_of; split <;> simp [hl]
         refine ⟨some (UdpBuild.header i rq), { self with chosen := at' }, {
@@ -293,9 +297,9 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
       decide_eq_true_eq, Bool.or_eq_true] at hok
     obtain ⟨⟨hs40, hgf⟩, hn⟩ := hok
     have hxv : x = .V4 (core.num.U32.to_be_bytes s4) ∨ (x = .V4 a ∧ core.num.U32.from_be_bytes a = s4) := by
-      unfold resolved fictionet_core.addresses.Address.v4 at hx
+      unfold resolved at hx
       by_cases h0 : core.num.U32.from_be_bytes a = 0#u32
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+      · simp only [lift, bind_ok, h0, ↓reduceIte, CoreEffect.Addresses.v4_eq, Result.ok.injEq] at hx
         exact Or.inl hx.symm
       · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
         rcases hn with hn | hn
@@ -335,9 +339,9 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
     obtain ⟨⟨hs0, hgf⟩, hn⟩ := hok
     have hxv : x = .V6 (core.num.U128.to_be_bytes s6) ∨
         (x = .V6 a ∧ core.num.U128.from_be_bytes a = s6) := by
-      unfold resolved fictionet_core.addresses.Address.v6 at hx
+      unfold resolved at hx
       by_cases h0 : core.num.U128.from_be_bytes a = 0#u128
-      · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
+      · simp only [lift, bind_ok, h0, ↓reduceIte, CoreEffect.Addresses.v6_eq, Result.ok.injEq] at hx
         exact Or.inl hx.symm
       · simp only [lift, bind_ok, h0, ↓reduceIte, Result.ok.injEq] at hx
         rcases hn with hn | hn

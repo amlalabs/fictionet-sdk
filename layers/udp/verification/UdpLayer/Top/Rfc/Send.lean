@@ -3,6 +3,9 @@ import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
 import UdpLayer.Record.Build.IpSend
+import UdpLayer.Effect.Header
+import UdpLayer.Effect.Protocol
+import DatagramsInterface.Effect.Length
 
 /-! # The UDP layer's send against `rfc/udp`
 
@@ -262,8 +265,8 @@ theorem send_rfc_core
     have hg4 := hsa.v4
     have hg6 := hsa.v6
     have hsrcs := hsa.sources
-    obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
-      unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+    obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := 
+      (DatagramsEffect.length_val i).imp fun _ h => h.1
     have hfam : fits_family m.remote m.len self1.size4_max self1.size6_max = ok true := by
       rcases hcase with ⟨-, hsend, -⟩ | ⟨-, -, hf, -⟩
       · exact ((sendable_iff ({ mem with BOOTSTRAP := ok b }) self1 m true hsend).1 rfl).2
@@ -272,10 +275,10 @@ theorem send_rfc_core
       obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len self1.size4_max self1.size6_max
       rw [hfam, Result.ok.injEq] at hb2
       exact hb2v hb2.symm
-    have hHv : HEADER.val = 8 := by simp only [HEADER]; rfl
+    have hHv : HEADER.val = 8 := UdpLayerSend.header_val
     have ihv : i.val = 8 + m.len.val := by
       obtain ⟨i', hi', hiv'⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-        simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
+        simp only [Udp.maxLength] at hsmall; rw [UdpLayerSend.header_val]; scalar_tac))
       rw [hi, Result.ok.injEq] at hi'
       subst hi'
       rw [hiv', hHv]
@@ -385,7 +388,7 @@ theorem send_rfc_core
         · rw [hostAddr_eq, hostAddr_eq]
           simp [Udp.Host.InitializationSend, hf, hv4, hz, hbc]
     subst hrq
-    refine ⟨by show PROTOCOL.val = 17; simp only [PROTOCOL]; rfl,
+    refine ⟨UdpLayerSend.protocol_val,
       at', s, met, pay, m, sp, sc, tos, hl, df,
       { below := hatn, row := hs, nonempty := hne, metas := hmet,
         payload := hpay, front := hmm, entry := hent, tos := rfl, hop_limit := rfl, df_mode := rfl,

@@ -1,5 +1,6 @@
 import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 import Library
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! # The logical source and destination of a datagram
 
@@ -31,13 +32,11 @@ theorem datagram_addresses_to_run {self : Datagram (Slice U8)}
     DatagramAddressesRun self out := by
   cases hends : self.endpoints with
   | V4 src dst =>
-    simp only [DatagramSharedASliceU8.addresses, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, lift, bind_ok] at h
+    simp only [DatagramSharedASliceU8.addresses, hends, endpoints_addresses_eq] at h
     cases Library.ok_inj h
     exact .v4 hends
   | V6 src dst =>
-    simp only [DatagramSharedASliceU8.addresses, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v6, lift, bind_ok] at h
+    simp only [DatagramSharedASliceU8.addresses, hends, endpoints_addresses_eq] at h
     cases Library.ok_inj h
     exact .v6 hends
 
@@ -47,11 +46,9 @@ theorem datagram_addresses_of_run {self : Datagram (Slice U8)}
     DatagramSharedASliceU8.addresses self = ok out := by
   cases run with
   | v4 hends =>
-    simp only [DatagramSharedASliceU8.addresses, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, lift, bind_ok]
+    simp only [DatagramSharedASliceU8.addresses, hends, endpoints_addresses_eq]
   | v6 hends =>
-    simp only [DatagramSharedASliceU8.addresses, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v6, lift, bind_ok]
+    simp only [DatagramSharedASliceU8.addresses, hends, endpoints_addresses_eq]
 
 /-- `Datagram.addresses` returns `out` if and only if a `DatagramAddressesRun` yields `out`. -/
 theorem datagram_addresses_effect (self : Datagram (Slice U8))

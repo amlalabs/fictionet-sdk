@@ -1,6 +1,8 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.Sources
+import CoreProofs.Effect.Addresses.V4
+import CoreProofs.Effect.Addresses.V6
 
 /-! # Query keeps `Sim`
 
@@ -53,7 +55,7 @@ theorem query_sim
                     sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
       · have hg0 := hcfg.s4_not_group h0
         refine ⟨some (.Reply (.SrcAddr (some (.V4 (core.num.U32.to_be_bytes c.s4))))), s,
-            { returns := by simp [Udp.call, Udp.query, fictionet_core.addresses.Address.v4, lift, hs4, h0, hg0],
+            { returns := by simp [Udp.call, Udp.query, CoreEffect.Addresses.v4_eq, hs4, h0, hg0],
               after := ⟨.srcAddr (some (toAddress (.V4 (core.num.U32.to_be_bytes c.s4)))),
                       { step := ⟨by simp [Udp.Host.QueryAllowed, hostViewOf, queryOf, toAddress,
                           Udp.Host.Address.isV4, h0], rfl⟩,
@@ -71,7 +73,7 @@ theorem query_sim
                     sim := sim_ups hs (fun j => by rw [handlePort_append]) }⟩ }⟩
       · have hg0 := hcfg.s6_not_group h0
         refine ⟨some (.Reply (.SrcAddr (some (.V6 (core.num.U128.to_be_bytes c.s6))))), s,
-            { returns := by simp [Udp.call, Udp.query, fictionet_core.addresses.Address.v6, lift, hs6, h0, hg0],
+            { returns := by simp [Udp.call, Udp.query, CoreEffect.Addresses.v6_eq, hs6, h0, hg0],
               after := ⟨.srcAddr (some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))),
                       { step := ⟨by simp [Udp.Host.QueryAllowed, hostViewOf, queryOf, toAddress,
                           Udp.Host.Address.isV4, h0], rfl⟩,

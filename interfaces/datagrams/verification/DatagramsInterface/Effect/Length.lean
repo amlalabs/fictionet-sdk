@@ -1,14 +1,16 @@
 import FictionetInterfaceDatagrams.Groups.length
 
-/-! # `fictionet_interface_datagrams::length`
+/-! # `length`, the one place proofs read it
 
-A `usize` length as a `u32`, saturating at `u32::MAX`. -/
+`length_val` states its answer: a `usize` length as a `u32`, `u32::MAX` when
+it is larger. It is the only proof that unfolds
+`fictionet_interface_datagrams.length`. -/
 
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
 
-namespace IpLayerDatagramLength
+namespace DatagramsEffect
 
 /-- `length n` answers `n`, or `u32::MAX` when `n` is larger. -/
 theorem length_val (n : Usize) :
@@ -33,4 +35,4 @@ theorem length_val (n : Usize) :
     rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt hlt]
     omega
 
-end IpLayerDatagramLength
+end DatagramsEffect

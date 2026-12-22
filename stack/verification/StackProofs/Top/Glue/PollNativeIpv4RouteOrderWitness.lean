@@ -586,7 +586,7 @@ theorem orderWitness_unicast_first_native_effects
         omega
       obtain ⟨bytesU, hbytes_op, _⟩ := ok_of_spec (U32.add_spec (x := 20#u32) (y := rq.payload) hadd_ok)
       have hlen20 : fictionet_interface_datagrams.length 20#usize = ok 20#u32 := by
-        obtain ⟨l20, hl20, hl20v⟩ := IpLayerDatagramLength.length_val 20#usize
+        obtain ⟨l20, hl20, hl20v⟩ := DatagramsEffect.length_val 20#usize
         have : l20 = 20#u32 := UScalar.eq_of_val_eq (by simpa using hl20v)
         rw [hl20, this]
       have hhdr_to : header_to rq v4.HEADER most (some (.V4 (core.num.U32.to_be_bytes orderWitnessUnicastRouter))) =

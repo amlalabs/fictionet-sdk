@@ -8,6 +8,7 @@ import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
 import UdpLayer.Record.Build.IpSend
 import UdpLayer.Record.Build.Meta
+import CoreProofs.Effect.Addresses.V4
 
 /-! # A send under the bootstrap permission
 
@@ -98,8 +99,8 @@ theorem send_boot_sim
     show stepF = { facts.sendFacts q.host.ports q.host.bootstrap (sendOf req) with sendQueueBusy := busy }
     rw [hstepFdef, heffF, hsendFacts]
   set loc : fictionet_core.addresses.Address := .V4 (core.num.U32.to_be_bytes 0#u32) with hlocdef
-  have hlocv : fictionet_core.addresses.Address.v4 0#u32 = ok loc := by
-    unfold fictionet_core.addresses.Address.v4; simp [lift, hlocdef]
+  have hlocv : fictionet_core.addresses.Address.v4 0#u32 = ok loc :=
+    CoreEffect.Addresses.v4_eq _
   have hlocA : toAddress loc = .v4 [0, 0, 0, 0] rfl := by
     simp only [hlocdef, toAddress, Udp.Host.Address.v4.injEq]; exact u32_zero_to_be_bytes
   have haA : toAddress a = .v4 [0, 0, 0, 0] rfl := by

@@ -5,6 +5,7 @@ import DatagramsInterface.Effect.ErroredOriginalHeader
 import DatagramsInterface.Effect.Octet
 import DatagramsInterface.Lemmas.Read
 import Library
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! # `IcmpMessage::too_big`, `too_big_of`, and `Errored::too_big`
 
@@ -313,8 +314,7 @@ theorem errored_too_big_eq (self : Errored (Slice U8)) :
     cases fam : erroredIsIpv6 self with
     | true =>
       cases self.quoted_endpoints <;>
-        simp [DatagramEndpoints.addresses, fictionet_core.addresses.Address.v4,
-          fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair]
+        simp [endpoints_addresses_eq, lift, bind_ok, uncurry_apply_pair]
     | false =>
       have hlen : self.icmp.rest.val.length = 4 := self.icmp.rest.property
       obtain ⟨b2, hb2, hb2v⟩ := Library.ok_of_spec
@@ -329,8 +329,7 @@ theorem errored_too_big_eq (self : Errored (Slice U8)) :
         simpa using hb3v
       rw [hb2, bind_ok, hb3, bind_ok, v2, v3]
       cases self.quoted_endpoints <;>
-        simp [DatagramEndpoints.addresses, fictionet_core.addresses.Address.v4,
-          fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair]
+        simp [endpoints_addresses_eq, lift, bind_ok, uncurry_apply_pair]
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 /-- `Errored::too_big` always succeeds. -/

@@ -2,6 +2,8 @@ module
 
 public import WireProofs.Lemmas.Header
 public import WireProofs.Effect.Core.Address
+public import CoreProofs.Effect.Addresses.V4
+public import CoreProofs.Effect.Addresses.V6
 
 @[expose] public section
 
@@ -162,7 +164,7 @@ theorem ipv4_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
           · scalar_tac
           step with (ipv4_loop_spec bytes (by omega) 4 0#u32 16#usize rfl
             (by simp) (by simp) (by simp)) as ⟨v, hv⟩
-          rw [WireEffectCore.address_v4_eq, bind_ok]
+          rw [CoreEffect.Addresses.v4_eq, bind_ok]
           simp [specAddress, AddressOctets.u32_from_to, hv]
         · have he : (total != Slice.len bytes) = true := by
             simp only [bne_iff_ne, ne_eq]
@@ -212,7 +214,7 @@ theorem ipv6_spec (bytes : Slice U8) (hv : NetworkSpec.byte (specBytes bytes.val
       · scalar_tac
       step with (ipv6_loop_spec bytes (by omega) 16 0#u128 24#usize rfl
         (by simp) (by simp) (by simp)) as ⟨v, hv⟩
-      rw [WireEffectCore.address_v6_eq, bind_ok]
+      rw [CoreEffect.Addresses.v6_eq, bind_ok]
       simp [specAddress, AddressOctets.u128_from_to, hv]
     · have he : (i5 != payload) = true := by
         simp only [bne_iff_ne, ne_eq]

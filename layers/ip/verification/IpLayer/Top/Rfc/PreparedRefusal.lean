@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.DatagramLength
+import DatagramsInterface.Effect.Length
 import IpLayer.Lemmas.Wire
 import Ip.Spec.HostPaths
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_forward_prepared_refusal
@@ -22,7 +22,7 @@ theorem prepared_size_refusal_rfc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
         mem s (.TooLarge limit) headerLen = ok (.TooLarge payloadLimit) ∧
       FictionetSpec.Ip.Host.RefusedPayloadLimit limit.val headerLen.val payloadLimit.val := by
-  obtain ⟨len32, converted, lenValue⟩ := IpLayerDatagramLength.length_val headerLen
+  obtain ⟨len32, converted, lenValue⟩ := DatagramsEffect.length_val headerLen
   let payloadLimit := core.num.U32.saturating_sub limit len32
   refine ⟨payloadLimit, ?_, ?_⟩
   · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal

@@ -8,6 +8,8 @@ import UdpLayer.Effect.Take
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Build.Meta
+import UdpLayer.Effect.Header
+import PzProofs
 
 /-! # `take` while acquiring an address keeps `Sim`
 
@@ -132,8 +134,8 @@ theorem take_acquiring_sim
       set port := core.num.U16.from_be_bytes dd.header.destination with hportdef
       set sport := core.num.U16.from_be_bytes dd.header.source with hsportdef
       have hpts : UdpEffect.TakePorts dd sport port :=
-        { src := by simp [fictionet_pz.byteorder.U16.get, hsportdef],
-          dst := by simp [fictionet_pz.byteorder.U16.get, hportdef] }
+        { src := by simp [Pz.u16_get, hsportdef],
+          dst := by simp [Pz.u16_get, hportdef] }
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
@@ -296,7 +298,7 @@ theorem take_acquiring_sim
           (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
             ({ start := HEADER } : core.ops.range.RangeFrom Usize) s0
             (by show HEADER.val ≤ s0.length
-                rw [hs0len, hdl, hHlen]; simp only [HEADER]; exact h8))
+                rw [hs0len, hdl, hHlen]; rw [UdpLayerSend.header_val]; exact h8))
         have hs2v : s2.val = octets.val.slice HEADER.val (Slice.len dd.octets).val := by
           rw [hs2v', hs0v]
           simp only [List.slice, Nat.sub_zero, List.drop_zero]
@@ -304,14 +306,14 @@ theorem take_acquiring_sim
         have hs2l : s2.length = (Slice.len dd.octets).val - HEADER.val := by
           rw [hs2l', hs0len]
         have hs2len : s2.length = (spec dd.header).length - 8 := by
-          rw [hs2l]; show (Slice.len dd.octets).val - HEADER.val = _; rw [hdl, hHlen]; simp only [HEADER]; rfl
+          rw [hs2l]; show (Slice.len dd.octets).val - HEADER.val = _; rw [hdl, hHlen]; rw [UdpLayerSend.header_val]
         have hs2data : octs s2.val = D.data := by
           show _ = Udp.datagramData a.bytes H
           rw [hs2v, hbytes, Udp.datagramData, Udp.datagramBytes]
           simp only [List.slice, ← List.map_take, ← List.map_drop]
           show _ = List.map _ (List.drop 8 (List.take (core.num.U16.from_be_bytes dd.header.length).val
             octets.val))
-          congr 1; rw [List.drop_take, hdl, hHlen]; simp only [HEADER]; rfl
+          congr 1; rw [List.drop_take, hdl, hHlen]; rw [UdpLayerSend.header_val]
         obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
         have hoptl : opts.length = (optionsOf dg).length := by rw [← hoptsv, octs_length]
         have hpS0 : Udp.parseHeader (octs s0.val) = some H := by

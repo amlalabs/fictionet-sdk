@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.LowerPmtu4
 import IpLayer.Lemmas.Pmtu6Records
-import IpLayer.Lemmas.DatagramLength
+import DatagramsInterface.Effect.Length
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -117,7 +117,7 @@ theorem max_sizes4_native
   have hlenMax : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   obtain ⟨r, hr, hrv⟩ := payload_max4_native mem s.host entries view query.2.1
-  obtain ⟨reassembly, hlen, hlenv⟩ := IpLayerDatagramLength.length_val s.reasm.data_max
+  obtain ⟨reassembly, hlen, hlenv⟩ := DatagramsEffect.length_val s.reasm.data_max
   obtain ⟨d, hd, hdv, -⟩ :=
     ok_of_spec (UScalar.sub_spec (x := (65535#usize : Usize)) (y := 20#usize) (by scalar_tac))
   have h20 : (20#usize : Usize).val = 20 := rfl

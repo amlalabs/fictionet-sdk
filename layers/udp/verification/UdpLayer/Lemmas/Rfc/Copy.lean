@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Rfc.Prepare
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Effect.Header
 
 /-! # `emit`: the datagram written
 
@@ -88,7 +89,7 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     (hlen : length.val = 8 + d.length) (hout : out.length = length.val) (hmax : length.val ≤ 65535) :
     ∃ o : BeginCopySealData,
       BeginCopySeal net A src dst length d out o.sum0 o.sum1 o.s2 o.s3 o.out2 o.imb o.cnt := by
-  have hHv : HEADER.val = 8 := by simp only [HEADER]; rfl
+  have hHv : HEADER.val = 8 := UdpLayerSend.header_val
   have hmod : length.val % 65536 = length.val := Nat.mod_eq_of_lt (by omega)
   have hcast : (UScalar.cast UScalarTy.U16 length).val = length.val := by
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]; omega

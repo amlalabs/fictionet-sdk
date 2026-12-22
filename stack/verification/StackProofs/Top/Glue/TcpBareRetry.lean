@@ -61,7 +61,7 @@ private theorem header_to_bytes_le {send : IpSend U32 Unit} {len : Usize}
     header.requested.bytes.val ≤ len.val + most.val := by
   cases IpEffect.header_to_to_run ready with
   | @now _ headerBytes bytes within length sum =>
-    obtain ⟨len32, length', value⟩ := IpLayerDatagramLength.length_val len
+    obtain ⟨len32, length', value⟩ := DatagramsEffect.length_val len
     have same := Library.ok_inj (length.symm.trans length')
     have added := UScalar.add_equiv headerBytes send.payload
     rw [sum] at added

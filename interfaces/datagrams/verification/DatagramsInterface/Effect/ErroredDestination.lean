@@ -1,5 +1,6 @@
 import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_destination
 import Library
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! # The control destination address of a carrier error -/
 
@@ -24,13 +25,11 @@ theorem errored_destination_to_run {self : Errored (Slice U8)}
     ErroredDestinationRun self out := by
   cases hends : self.control_endpoints with
   | V4 src dst =>
-    simp only [ErroredSharedASliceU8.destination, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, lift, bind_ok, uncurry_apply_pair] at h
+    simp only [ErroredSharedASliceU8.destination, hends, endpoints_addresses_eq, bind_ok, uncurry_apply_pair] at h
     cases Library.ok_inj h
     exact .v4 hends
   | V6 src dst =>
-    simp only [ErroredSharedASliceU8.destination, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair] at h
+    simp only [ErroredSharedASliceU8.destination, hends, endpoints_addresses_eq, bind_ok, uncurry_apply_pair] at h
     cases Library.ok_inj h
     exact .v6 hends
 
@@ -40,11 +39,9 @@ theorem errored_destination_of_run {self : Errored (Slice U8)}
     ErroredSharedASliceU8.destination self = ok out := by
   cases run with
   | v4 hends =>
-    simp only [ErroredSharedASliceU8.destination, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, lift, bind_ok, uncurry_apply_pair]
+    simp only [ErroredSharedASliceU8.destination, hends, endpoints_addresses_eq, bind_ok, uncurry_apply_pair]
   | v6 hends =>
-    simp only [ErroredSharedASliceU8.destination, hends, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v6, lift, bind_ok, uncurry_apply_pair]
+    simp only [ErroredSharedASliceU8.destination, hends, endpoints_addresses_eq, bind_ok, uncurry_apply_pair]
 
 /-- `Errored.destination` returns `out` if and only if an `ErroredDestinationRun` yields `out`. -/
 theorem errored_destination_effect (self : Errored (Slice U8))

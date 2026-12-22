@@ -2,6 +2,9 @@ import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.IpSend
+import UdpLayer.Effect.Header
+import DatagramsInterface.Effect.Length
+import UdpLayer.Effect.Protocol
 
 /-! # Emit and unsent: the send handed to IP
 
@@ -22,16 +25,10 @@ namespace UdpLayerSim
 /-- `fictionet_interface_datagrams.length` preserves any length up to 65535. -/
 theorem datagrams_length_val {len : Usize} {l : U32} (h : len.val ≤ 65535)
     (hl : fictionet_interface_datagrams.length len = ok l) : l.val = len.val := by
-  unfold fictionet_interface_datagrams.length at hl
-  simp only [lift, bind_ok] at hl
-  have hmax : (UScalar.cast .Usize core.num.U32.MAX).val = 4294967295 := by
-    rw [U32.cast_Usize_val_eq]; rfl
-  have hng : ¬ (len > UScalar.cast .Usize core.num.U32.MAX) := by
-    show ¬ (UScalar.cast .Usize core.num.U32.MAX).val < len.val; omega
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hng), Result.ok.injEq] at hl
-  rw [← hl]
-  simp only [UScalar.cast, UScalar.val, UScalarTy.numBits, BitVec.zeroExtend, BitVec.toNat_setWidth]
-  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt h (by decide))
+  obtain ⟨l', hl', hv⟩ := DatagramsEffect.length_val len
+  rw [hl, Result.ok.injEq] at hl'
+  subst hl'
+  omega
 
 /-- What a queued send that fits gives IP: the pseudo-header addresses `A` of
 `addrR` and the destination, its Source Port `sp`, its length, `rfc/udp`'s
@@ -143,11 +140,11 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
   have hHv : HEADER.val = 8 := UdpLayerSend.header_val
   have hdLen_val : hdLen.val = 8 + m.len.val := by
     obtain ⟨i', hi', hiv'⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-      simp only [Udp.maxLength] at hsmall; simp only [HEADER]; scalar_tac))
+      simp only [Udp.maxLength] at hsmall; rw [UdpLayerSend.header_val]; scalar_tac))
     rw [hadd, Result.ok.injEq] at hi'; subst hi'; rw [hiv', hHv]
   have hdLe : hdLen.val ≤ 65535 := by simp only [Udp.maxLength] at hsmall; omega
-  obtain ⟨l, hl_ok⟩ : ∃ l, fictionet_interface_datagrams.length hdLen = ok l := by
-    unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+  obtain ⟨l, hl_ok⟩ : ∃ l, fictionet_interface_datagrams.length hdLen = ok l := 
+    (DatagramsEffect.length_val hdLen).imp fun _ h => h.1
   have hl_val : l.val = hdLen.val := datagrams_length_val hdLe hl_ok
   rw [hent] at hrq; simp [send_of, hl_ok] at hrq; subst hrq
   have hfam_dst : req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
@@ -203,7 +200,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
   have hchkAddrs : (Udp.Host.sendCtx effF req A).checksumAddrs = A := by
     rw [heffF]
     cases A <;> rfl
-  have hproto : Udp.protocolNumber.toNat = PROTOCOL.val := by simp only [PROTOCOL]; rfl
+  have hproto : Udp.protocolNumber.toNat = PROTOCOL.val := UdpLayerSend.protocol_val.symm
   have hipv6 : (!req.destination.isV4) = (match m.remote with | .V4 _ => false | .V6 _ => true) := by
     rw [hfam_dst]; cases m.remote <;> rfl
   have hssrc' : Udp.Host.sendSource effF req = some (toAddress m.local) := by

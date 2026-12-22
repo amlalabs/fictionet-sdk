@@ -1,4 +1,5 @@
 import UdpLayer.Effect.QuotedSource
+import DatagramsInterface.Effect.EndpointsAddresses
 
 /-! # The destination endpoint of the quoted datagram
 
@@ -27,8 +28,7 @@ abbrev quotedDestinationCall (endpoints : DatagramEndpoints) :
 theorem quoted_addresses_eq (endpoints : DatagramEndpoints) :
     DatagramEndpoints.addresses endpoints = ok (quotedSource endpoints, quotedDestination endpoints) := by
   cases endpoints <;>
-    simp only [quotedSource, quotedDestination, DatagramEndpoints.addresses,
-      fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift, bind_ok]
+    simp only [quotedSource, quotedDestination, DatagramsEffect.endpoints_addresses_eq]
 
 /-- The destination projection always returns the recorded address. -/
 theorem quoted_destination_eq (endpoints : DatagramEndpoints) :

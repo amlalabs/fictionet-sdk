@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Effect.BootstrapModeAcquiring
+import CoreProofs.Effect.Addresses.V4
+import CoreProofs.Effect.Addresses.V6
 
 /-! # Send: the source of a queued datagram
 
@@ -17,10 +19,10 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ x, resolved a s4 s6 = ok x := by
-  unfold resolved fictionet_core.addresses.Address.v4 fictionet_core.addresses.Address.v6
+  unfold resolved
   rcases a with ⟨x⟩ | ⟨x⟩
-  · by_cases h : core.num.U32.from_be_bytes x = 0#u32 <;> simp [h, lift]
-  · by_cases h : core.num.U128.from_be_bytes x = 0#u128 <;> simp [h, lift]
+  · by_cases h : core.num.U32.from_be_bytes x = 0#u32 <;> simp [h, lift, CoreEffect.Addresses.v4_eq]
+  · by_cases h : core.num.U128.from_be_bytes x = 0#u128 <;> simp [h, lift, CoreEffect.Addresses.v6_eq]
 
 theorem source_ok_ok (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ b, source_ok l r s4 s6 = ok b := by

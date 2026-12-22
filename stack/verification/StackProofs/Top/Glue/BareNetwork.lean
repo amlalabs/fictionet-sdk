@@ -89,7 +89,7 @@ theorem ip_prepared_refusal_eq (ip : _)
   cases why with
   | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => rfl
   | TooLarge _ =>
-    obtain ⟨len32, lenCall, lenValue⟩ := IpLayerDatagramLength.length_val len
+    obtain ⟨len32, lenCall, lenValue⟩ := DatagramsEffect.length_val len
     have lenCast : len32 = UScalar.cast .U32 len := by
       apply UScalar.eq_of_val_eq
       have maxValue : U32.max = 4294967295 := U32.max_eq

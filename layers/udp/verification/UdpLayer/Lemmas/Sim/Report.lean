@@ -8,6 +8,7 @@ import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Build.Control
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Record.Build.TransportError
+import UdpLayer.Effect.Protocol
 
 /-! # An ICMP error report keeps `Sim`
 
@@ -62,10 +63,10 @@ theorem report_sim
         { report := (by unfold Udp.report; simp [hproto]), run := ⟨.discarded false, { step := ⟨Or.inr (Or.inl ?_), rfl⟩, answer := rfl }⟩ }⟩
     rintro p _ ⟨hp, -⟩
     have hpv : e.protocol.val = PROTOCOL.val := by
-      simpa [erroredOf, Udp.Host.udpErroredOf, Udp.protocolNumber, PROTOCOL] using hp
+      simpa [erroredOf, Udp.Host.udpErroredOf, Udp.protocolNumber, UdpLayerSend.protocol_val] using hp
     exact hproto (UScalar.eq_of_val_eq hpv)
   have hprot17 : (erroredOf e).protocol = Udp.protocolNumber.toNat := by
-    simp [erroredOf, Udp.Host.udpErroredOf, hproto, PROTOCOL, Udp.protocolNumber]
+    simp [erroredOf, Udp.Host.udpErroredOf, hproto, UdpLayerSend.protocol_val, Udp.protocolNumber]
   obtain ⟨header, hhdr, hhdrv⟩ := errored_header_total e
   obtain ⟨bytes, hbytes, hbytesv⟩ := errored_bytes_total e
   obtain ⟨original, horig_s, horig_sv⟩ := errored_original_header_total e
@@ -212,11 +213,7 @@ theorem report_sim
     hs.config.source4 hs.config.source6 hs.config.addresses source
   have hendpoints : fictionet_interface_datagrams.DatagramEndpoints.addresses e.quoted_endpoints =
       ok (source, destination) := by
-    rw [quoted_source_to_run hqsrc, quoted_destination_to_run hqdst]
-    cases endpoints : e.quoted_endpoints <;>
-      simp only [fictionet_interface_datagrams.DatagramEndpoints.addresses, quotedSource,
-        quotedDestination, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6,
-        lift, bind_ok, uncurry_apply_pair]
+    rw [quoted_source_to_run hqsrc, quoted_destination_to_run hqdst, quoted_addresses_eq]
   have hown_oct : bown = true ↔ orig.src ∈ (hostAddressesOf c).map Udp.Host.Address.octets := by
     rw [hownv, hsrcOct, ← toAddress_octets' source]
     constructor
