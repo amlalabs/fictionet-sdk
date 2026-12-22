@@ -80,10 +80,10 @@
 //!
 //! # Questions every port asks
 //!
-//! - **An empty receive.** On an open connection with nothing ready, TCP
-//!   `recv` and `peek_slice` give `Ok(0)` and `peek` an empty slice; the
-//!   in-place `recv_with` and `fill_buf` give `Err(WouldBlock)`. Before the
-//!   handshake is done (SYN-SENT) they give `Err(InvalidState)`. UDP
+//! - **An empty receive.** On a connection with nothing ready, also before
+//!   its handshake is done (RFC 9293 section 3.10.3), TCP `recv` and
+//!   `peek_slice` give `Ok(0)` and `peek` an empty slice; the in-place
+//!   `recv_with` and `fill_buf` give `Err(WouldBlock)`. UDP
 //!   `recv_from`, `recv_from_with` and `peek` give `Err(WouldBlock)` when no
 //!   datagram waits.
 //! - **The end of a connection.** What was received in order stays readable

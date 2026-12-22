@@ -212,14 +212,15 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
         self.table.send_slice(self.h, data).map_err(Error::from)
     }
 
-    /// Copies ready octets into `out` and takes them: how many, `Ok(0)` on
-    /// an open connection with none ready.
+    /// Copies ready octets into `out` and takes them: how many, `Ok(0)`
+    /// with none ready, also before the handshake is done.
     ///
     /// # Errors
     ///
     /// Once every octet was read, the end, each time: `Finished` when the
     /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
-    /// connection ended. `InvalidState` before the handshake is done.
+    /// connection ended. `InvalidState` when this end closed it before the
+    /// handshake was done.
     #[inline]
     pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, Error> {
         self.table.recv_slice(self.h, out).map_err(Error::from)

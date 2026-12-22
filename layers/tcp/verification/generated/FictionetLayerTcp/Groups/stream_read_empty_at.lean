@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.tcp_error_of
@@ -39,24 +38,7 @@ def stream.read_empty_at
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row
   match o with
-  | none =>
-    let b ←
-      match row.incarnation.state with
-      | conn.State.Closed => ok false
-      | conn.State.Listen => ok true
-      | conn.State.SynSent => ok true
-      | conn.State.SynReceived => ok true
-      | conn.State.Established => ok false
-      | conn.State.FinWait1 => ok false
-      | conn.State.FinWait2 => ok false
-      | conn.State.CloseWait => ok false
-      | conn.State.Closing => ok false
-      | conn.State.LastAck => ok false
-      | conn.State.TimeWait => ok false
-    if b
-    then
-      ok (some fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
-    else ok none
+  | none => ok none
   | some e => let te ← tcp_error_of e
               ok (some te)
 

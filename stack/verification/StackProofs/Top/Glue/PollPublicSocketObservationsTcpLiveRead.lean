@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import StackProofs.Top.Glue.PollCopyRuns
-import FictionetStack.Groups.sockets_tcp_RecvError
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek

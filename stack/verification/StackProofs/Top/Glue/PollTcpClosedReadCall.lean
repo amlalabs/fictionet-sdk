@@ -40,7 +40,7 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
       buffer.len.val = row.recv_buffer.len.val - count.val ∧
       written.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val ++ out.val.drop count.val := by
   obtain ⟨count, buffer, cold, mask, written, run, rest⟩ :=
-    tcp_read_recv_at_closed laws.rows (bufLaw laws) place at_.owned closed wf unread room
+    tcp_read_recv_at_closed (bufLaw laws) place at_.owned closed wf unread room
   have ready : stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok true := by
     rw [tcp_row_ready_eq at_.rowAt]
     exact congrArg ok (decide_eq_true unread)
@@ -69,24 +69,21 @@ theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpH
     sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Err .Finished, table, out) := by
   have native : stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot out =
       ok (.Err .ConnectionClosing, table.host, out) := by
-    have empty : core.slice.Slice.is_empty out = ok (decide (out.length = 0)) := rfl
-    unfold stream.Tcp.read_recv_at
-    rw [place, Std.bind_ok, Std.uncurry_apply_pair]
-    dsimp only
-    rw [at_.owned, empty, Std.bind_ok]
-    unfold stream.read_empty_at
-    simp [zero, TcpEffect.receive_end_eq, TcpEffect.receiveEnd, finished, same, tcp_error_of]
+    rw [TcpTop.read_recv_at_nothing place at_.owned zero]
+    simp [TcpTop.readEnd, TcpEffect.receiveEnd, TcpTop.toldAs, finished, same]
   have ready : stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
     rw [tcp_row_ready_eq at_.rowAt, zero]; rfl
   have may : stream.Tcp.row_may_recv tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
     unfold stream.Tcp.row_may_recv
     rw [at_.rowAt, Std.bind_ok]
     simp [closed, zero]
-  unfold sockets.tcp_data.TcpSockets.recv_slice sockets.tcp_data.TcpSockets.recv_none
-    sockets.tcp_data.TcpSockets.read_into
+  unfold sockets.tcp_data.TcpSockets.recv_slice
   rw [at_.selected, Std.bind_ok]
   dsimp only
   rw [ready, Std.bind_ok, may, Std.bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [tcp_recv_none_eq out (tcp_listens_false at_.rowAt (by rw [closed]; nofun))]
+  unfold sockets.tcp_data.TcpSockets.read_into
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [native, Std.bind_ok]
   simp only [Std.uncurry_apply_pair, sockets.tcp_data.recv_error, Std.bind_ok]

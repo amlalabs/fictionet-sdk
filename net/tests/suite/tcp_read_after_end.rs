@@ -372,10 +372,9 @@ mod rules {
     pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
         let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
         let ours = w.net.connect(to, 0).unwrap();
-        assert_eq!(
-            w.net.tcp_mut(&ours).recv(&mut [0; 4]),
-            Err(Error::InvalidState)
-        );
+        // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
+        // entering ESTABLISHED state."
+        assert_eq!(w.net.tcp_mut(&ours).recv(&mut [0; 4]), Ok(0));
         w.settle();
         w.ended(&ours, Error::Refused);
     }

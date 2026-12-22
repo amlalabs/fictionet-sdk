@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveState
+import StackProofs.Top.Glue.PollTcpRecvNone
 import TcpLayer.Effect.Tcp.TcpStatusOf
 import TcpLayer.Effect.Tcp.TcpStateOf
-import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Ring.Room
-import TcpLayer.Effect.User.Receive
+import TcpLayer.Top.Calls.Reads
 import FictionetStack.Groups.sockets_tcp_RecvError
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
@@ -174,24 +174,26 @@ theorem TcpLiveAt.recv_empty {table : TcpSocks} {handle : sockets.TcpHandle} {sl
     (none_ : row.recv_buffer.len = 0#usize) :
     ∃ answer, sockets.tcp_data.TcpSockets.recv_empty tcp table ⟨slot, row.generation⟩ = ok answer ∧
       TcpNothingUnread row answer := by
-  have zero : ¬ row.recv_buffer.len > 0#usize := by rw [none_]; exact lt_irrefl _
-  unfold sockets.tcp_data.TcpSockets.recv_empty stream.Tcp.read_refusal stream.read_empty_at
-  simp only [at_.named, Std.bind_ok, zero, ↓reduceIte, TcpEffect.receive_end_eq]
-  unfold TcpEffect.receiveEnd sockets.tcp_data.recv_error
+  have read := TcpTop.read_refusal_nothing (who := ⟨slot, row.generation⟩) at_.rowAt rfl at_.owned none_
+  by_cases heard : row.incarnation.state = .Listen
+  · exact ⟨_, by rw [tcp_recv_empty_eq (tcp_listens_true at_.rowAt heard) read, ite_eq_left rfl], .listening heard⟩
+  rw [tcp_recv_empty_eq (tcp_listens_false at_.rowAt heard) read, ite_eq_right (by decide)]
+  unfold TcpTop.readEnd TcpEffect.receiveEnd sockets.tcp_data.recv_error
   cases fin : row.incarnation.recv.fin with
-  | true => exact ⟨_, by simp [TcpEffect.tcp_error_of_eq], .finished (.inl fin)⟩
+  | true => exact ⟨_, by simp [TcpTop.toldAs], .finished (.inl fin) heard⟩
   | false =>
     cases at' : row.incarnation.state
     case Closed =>
       refine ⟨_, ?_, .closed (by simp [TcpReceiveEnded, fin, at']) at'⟩
       rcases row.incarnation.ended with _ | why
-      · simp [TcpEffect.tcp_error_of_eq, tcpEndError]
-      · cases why <;> simp [TcpEffect.tcp_error_of_eq, tcpEndError]
+      · simp [TcpTop.toldAs, tcpEndError]
+      · cases why <;> simp [TcpTop.toldAs, tcpEndError]
     case Established | FinWait1 | FinWait2 =>
       exact ⟨_, by simp, .more (by simp [TcpReceiveEnded, fin, at']) (.inl (by simp [TcpReceiveOpen, at']))⟩
     case CloseWait => exact ⟨_, by simp, .more (by simp [TcpReceiveEnded, fin, at']) (.inr at')⟩
     case Closing | LastAck | TimeWait =>
-      exact ⟨_, by simp [TcpEffect.tcp_error_of_eq], .finished (by simp [TcpReceiveEnded, at'])⟩
+      exact ⟨_, by simp [TcpTop.toldAs], .finished (by simp [TcpReceiveEnded, at']) heard⟩
+    case Listen => exact absurd at' heard
     all_goals
       exact ⟨_, by simp, .notOpen (by simp [TcpReceiveEnded, fin, at']) (by simp [TcpReceiveBefore, at'])⟩
 

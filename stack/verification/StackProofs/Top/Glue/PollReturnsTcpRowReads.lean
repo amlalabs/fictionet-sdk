@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
 import TcpLayer.Effect.Tcp.TcpErrorOf
-import TcpLayer.Effect.User.Receive
 
 /-! # What the socket table reads of a row returns
 
@@ -57,18 +56,6 @@ theorem tcp_error_returns (error : user.CallError) : ∃ said, tcp_error_of erro
   rw [TcpEffect.tcp_error_of_eq]
   cases error <;> exact ⟨_, rfl⟩
 
-theorem tcp_read_empty_returns (row : conn.Conn p.B p.G) :
-    ∃ refusal, stream.read_empty_at (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst
-      (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst row = ok refusal := by
-  unfold stream.read_empty_at
-  rw [TcpEffect.receive_end_eq, Std.bind_ok]
-  cases TcpEffect.receiveEnd row with
-  | none => cases row.incarnation.state <;> simp
-  | some error =>
-    obtain ⟨said, named⟩ := tcp_error_returns error
-    simp only [named, Std.bind_ok]
-    exact ⟨_, rfl⟩
-
 theorem tcp_recv_error_returns (error : fictionet_interface_streams.tcp.TcpError) :
     ∃ said, sockets.tcp_data.recv_error error = ok said := by
   unfold sockets.tcp_data.recv_error
@@ -76,22 +63,22 @@ theorem tcp_recv_error_returns (error : fictionet_interface_streams.tcp.TcpError
 
 theorem tcp_read_refusal_returns (table : p.TcpTable) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ refusal, stream.Tcp.read_refusal TcpMem table.host nm = ok refusal := by
-  unfold stream.Tcp.read_refusal
-  obtain ⟨found, read, _⟩ := tcp_named_returns table nm
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    dsimp only
-    split
-    · exact ⟨_, rfl⟩
-    · exact tcp_read_empty_returns row
+  obtain ⟨found, read⟩ := tcp_row_read table nm.row
+  exact ⟨_, TcpTop.read_refusal_eq read⟩
+
+theorem tcp_listens_returns (table : p.TcpTable) (at_ : Usize) :
+    ∃ listens, sockets.tcp_data.TcpSockets.listens p.tcp table at_ = ok listens := by
+  obtain ⟨found, read⟩ := tcp_row_read table at_
+  obtain ⟨listens, asked, _⟩ := tcp_listens_eq (tcp := p.tcp) read
+  exact ⟨listens, asked⟩
 
 theorem tcp_recv_empty_returns (table : p.TcpTable) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ answer, sockets.tcp_data.TcpSockets.recv_empty p.tcp table nm = ok answer := by
-  unfold sockets.tcp_data.TcpSockets.recv_empty
+  obtain ⟨listens, asked⟩ := tcp_listens_returns table nm.row
   obtain ⟨refusal, read⟩ := tcp_read_refusal_returns table nm
-  simp only [read, Std.bind_ok]
+  rw [tcp_recv_empty_eq asked read]
+  split
+  · exact ⟨_, rfl⟩
   cases refusal with
   | none => exact ⟨_, rfl⟩
   | some error =>

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Effect.Sockets.Close
+import StackProofs.Top.Glue.PollTcpRecvNone
 
 /-! # Public TCP calls that keep every socket keep the TCP table ready
 
@@ -318,7 +319,9 @@ theorem tcp_recv_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .refl _
-      · exact into run
+      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
+        · exact .refl _
+        · exact into run
 
 private theorem finish_open_kept {a b : TcpSocks} {slot : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
     {endpoint : sockets.ListenEndpoint} (run : sockets.tcp.TcpSockets.finish_open tcp a slot nm endpoint = ok b) :

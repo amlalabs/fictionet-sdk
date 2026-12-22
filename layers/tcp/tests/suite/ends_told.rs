@@ -141,7 +141,7 @@ fn an_end_is_told_once() {
         let mut w = World::new(seed);
         let mut told = [Told::default(), Told::default()];
         for _ in 0..1500 {
-            let (h, did) = w.step();
+            let (h, _, did) = w.step();
             match did {
                 Did::Pulled(Some(r)) => told[h].hear(r, &mut tally),
                 Did::Called(TcpHostCall::OpenActive { .. }, TcpHostAnswer::Named(name))

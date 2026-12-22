@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveRead
 import StackProofs.Top.Glue.PollTcpReadInPlace
+import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollTcpConsumeBuffer
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
@@ -39,6 +40,7 @@ def TcpRestUnread (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst
 private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {table next : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}
     (at_ : TcpLiveAt tcp table handle slot entry row) (received : RingWf (bufLaw laws) row.recv_buffer)
+    (heard : row.recv_buffer.len = 0#usize → row.incarnation.state ≠ .Listen)
     {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.read_into tcp table slot out = ok (answer, next, written)) :
     TcpLivePeekSlice (bufLaw laws) row out answer written ∧ TcpRestUnread tcp laws next slot row answer := by
@@ -93,19 +95,20 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
       · intro none_; rw [none_] at unread; exact absurd unread (lt_irrefl 0)
       · rw [room]; exact (Nat.zero_min _).symm
       · simp
-    | empty found there none_ refusal end_ =>
+    | empty found there none_ =>
       obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt))
       obtain ⟨said, emptyRun, why⟩ := at_.recv_empty none_
-      unfold sockets.tcp_data.TcpSockets.recv_empty stream.Tcp.read_refusal at emptyRun
-      have zero : ¬ found.recv_buffer.len > 0#usize := by rw [none_]; exact lt_irrefl _
-      simp only [at_.named, Std.bind_ok, zero, ↓reduceIte, end_] at emptyRun
-      cases refusal with
+      rw [tcp_recv_empty_eq (tcp_listens_false at_.rowAt (heard none_))
+        (TcpTop.read_refusal_nothing (who := ⟨slot, found.generation⟩) at_.rowAt rfl at_.owned none_), ite_eq_right (by decide)] at emptyRun
+      cases ends : TcpTop.readEnd found with
       | none =>
+        rw [ends] at emptyRun run
         obtain rfl := Library.ok_inj emptyRun
         dsimp only [Option.elim] at run
         obtain ⟨rfl, rfl, rfl⟩ := keeps run
         exact ⟨.nothing none_ why, after rfl rfl⟩
       | some error =>
+        rw [ends] at emptyRun run
         obtain ⟨mine, reads, emptyRun⟩ := Library.bind_ok_inv emptyRun
         obtain rfl := Library.ok_inj emptyRun
         dsimp only [Option.elim] at run
@@ -125,20 +128,21 @@ theorem tcpSockets_recv_slice_live (laws : TcpStorageLaws tcp.fictionet_layer_tc
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   simp only [at_.selected, Std.bind_ok] at run
   obtain ⟨ready, unread, run⟩ := Library.bind_ok_inv run
+  rw [tcp_row_ready_eq at_.rowAt] at unread
+  obtain rfl := Library.ok_inj unread
   split at run
-  · exact read_into_live laws at_ received run
+  · rename_i some_
+    refine read_into_live laws at_ received (fun none_ => ?_) run
+    rw [none_] at some_
+    exact absurd (of_decide_eq_true some_) (lt_irrefl _)
   · rename_i notReady
+    have none_ : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos fun some_ =>
+      notReady (decide_eq_true some_))
     obtain ⟨open_, mayReceive, run⟩ := Library.bind_ok_inv run
     split at run
     · rename_i isOpen
       obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-      unfold stream.Tcp.row_ready stream.Tcp.row_unread at unread
-      simp only [at_.rowAt, Std.bind_ok] at unread
-      have zero : ¬ 0 < row.recv_buffer.len.val := by
-        have := Library.ok_inj unread
-        simpa [← this] using notReady
-      have none_ : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos zero)
       refine ⟨.nothing none_ ?_, row, at_.rowAt, received, rfl⟩
       unfold stream.Tcp.row_may_recv at mayReceive
       simp only [at_.rowAt, Std.bind_ok] at mayReceive
@@ -153,7 +157,13 @@ theorem tcpSockets_recv_slice_live (laws : TcpStorageLaws tcp.fictionet_layer_tc
       rintro (fin | closing | last | waits)
       · exact shut fin opens
       all_goals rcases opens with state | state | state <;> simp_all
-    · exact read_into_live laws at_ received run
+    · rcases tcp_recv_none_cases run with ⟨listens, rfl, rfl, rfl⟩ | ⟨other, run⟩
+      · have heard : row.incarnation.state = .Listen := by
+          by_contra other
+          exact absurd (Library.ok_inj ((tcp_listens_false at_.rowAt other).symm.trans listens)) (by decide)
+        exact ⟨.refused _ none_ (.listening heard), row, at_.rowAt, received, rfl⟩
+      · refine read_into_live laws at_ received (fun _ heard => ?_) run
+        exact absurd (Library.ok_inj ((tcp_listens_true at_.rowAt heard).symm.trans other)) (by decide)
 
 #print axioms tcpSockets_recv_slice_live
 

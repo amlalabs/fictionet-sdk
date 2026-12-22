@@ -82,99 +82,24 @@ private theorem TcpTableLive.consumes (live : TcpTableLive p m one) {at_ : Usize
     (fun state => (open_ state).1) (fun state => (open_ state).2)
   exact user_conn_nonempty_of_consume some_ held ran
 
-private theorem is_empty_eq (octets : Slice U8) :
-    core.slice.Slice.is_empty octets = ok (decide (octets.length = 0)) := by
-  unfold core.slice.Slice.is_empty
-  simp
-
-/-- The unread octets of a row that has some are copied out and consumed. -/
-private theorem TcpTableLive.read_row (live : TcpTableLive p m one) {at_ : Usize} {row : conn.Conn p.B p.G}
-    (read : layer.Rows.row (TcpMem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst one.host.rows at_ = ok (some row))
-    (unread : 0 < row.recv_buffer.len.val) (out : Slice U8) (wanted : 0 < out.length) :
-    ∃ first second taken out1 out2 count row1,
-      stream.ready_of (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst
-        (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst row =
-          ok (first, second) ∧
-      stream.copy_prefix out first = ok (taken, out1) ∧
-      (if ((taken = Slice.len first) && (taken < Slice.len out1)) && (¬ decide (second.length = 0)) then do
-          let (s, index_mut_back) ← core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1 { start := taken }
-          let (i2, s1) ← stream.copy_prefix s second
-          let count1 ← taken + i2
-          let out3 := index_mut_back s1
-          ok (out3, count1)
-        else ok (out1, taken)) = ok (out2, count) ∧
-      user.Conn.consume_nonempty (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst
-        (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst
-        (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst row count = ok row1 := by
-  have ring := (live.rings read).2
-  obtain ⟨first, second, front, runs⟩ := tcpUnreadRuns_of_front (bufLaw p.storage.tcpLayer) row.recv_buffer ring
-  have firstSome : 0 < first.length := by
-    have held := ring.2.1
-    have start := ring.2.2.1 (by omega)
-    rw [runs.firstRun]
-    omega
-  obtain ⟨taken, out1, copy1, takenVal, out1Val⟩ := observed_copy_prefix out first
-  have out1Len : out1.length = out.length := by
-    change out1.val.length = _
-    have : first.val.length = first.length := rfl
-    have : out.val.length = out.length := rfl
-    rw [out1Val, List.length_append, List.length_take, List.length_drop]
-    omega
-  obtain ⟨out2, count, copies, some_, held⟩ : ∃ out2 count,
-      (if ((taken = Slice.len first) && (taken < Slice.len out1)) && (¬ decide (second.length = 0)) then do
-          let (s, index_mut_back) ← core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1 { start := taken }
-          let (i2, s1) ← stream.copy_prefix s second
-          let count1 ← taken + i2
-          let out3 := index_mut_back s1
-          ok (out3, count1)
-        else ok (out1, taken)) = ok (out2, count) ∧ 0 < count.val ∧ count.val ≤ row.recv_buffer.len.val := by
-    have total := runs.total
-    split
-    · rename_i more
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at more
-      have all : taken.val = first.length := by rw [more.1.1]; exact Slice.len_val first
-      obtain ⟨⟨window, back⟩, put, _, windowLen, _⟩ := Library.ok_of_spec
-        (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-          ({ start := taken } : core.ops.range.RangeFrom Usize) out1 (by change taken.val ≤ out1.length; omega))
-      have windowSize : window.length = out1.length - taken.val := windowLen
-      obtain ⟨b, part, copy2, bVal, _⟩ := observed_copy_prefix window second
-      have bound : out.length ≤ Usize.max := out.property
-      obtain ⟨count, sum, countVal⟩ := Library.ok_of_spec (Usize.add_spec (x := taken) (y := b) (by omega))
-      refine ⟨back part, count, ?_, by omega, by omega⟩
-      rw [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, put, Std.bind_ok, uncurry_apply_pair, layer_copy_prefix,
-        copy2, Std.bind_ok, uncurry_apply_pair, sum, Std.bind_ok]
-    · exact ⟨_, _, rfl, by omega, by omega⟩
-  obtain ⟨row1, consumes⟩ := live.consumes read some_ held
-  exact ⟨first, second, taken, out1, out2, count, row1, front, copy1, copies, consumes⟩
-
 theorem TcpTableLive.read_recv_at (live : TcpTableLive p m one) (at_ : Usize) (out : Slice U8) :
     ∃ answer next filled, stream.Tcp.read_recv_at TcpMem one.host at_ out = ok (answer, next, filled) := by
   suffices returns : ∃ r, stream.Tcp.read_recv_at TcpMem one.host at_ out = ok r by
     obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
     exact ⟨answer, next, filled, run⟩
-  unfold stream.Tcp.read_recv_at
-  obtain ⟨found, back, read, borrow⟩ := p.storage.tcpLayer.rows.1 one.host.rows at_
-  simp only [borrow, Std.bind_ok, uncurry_apply_pair]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    simp only [is_empty_eq, Std.bind_ok]
-    split
-    · exact ⟨_, rfl⟩
-    · split
-      · rename_i both
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at both
-        obtain ⟨first, second, taken, out1, out2, count, row1, ready, copy, copies, consumes⟩ :=
-          live.read_row read both.1 out (Nat.pos_of_ne_zero (by simpa using both.2))
-        simp only [ready, copy, copies, consumes, Std.bind_ok, uncurry_apply_pair]
-        exact ⟨_, rfl⟩
-      · split
-        · exact ⟨_, rfl⟩
-        · obtain ⟨refusal, ends⟩ := tcp_read_empty_returns row
-          simp only [ends, Std.bind_ok]
-          cases refusal <;> exact ⟨_, rfl⟩
+  obtain ⟨found, back, read, place⟩ := p.storage.tcpLayer.rows.1 one.host.rows at_
+  by_cases gone : ∀ row, found = some row → row.orphaned = true
+  · exact ⟨_, TcpTop.read_recv_at_absent place gone out⟩
+  obtain ⟨row, rfl, held⟩ : ∃ row, found = some row ∧ row.orphaned = false := by
+    simpa only [not_forall, exists_prop, Bool.not_eq_true] using gone
+  rcases Nat.eq_zero_or_pos row.recv_buffer.len.val with zero | unread
+  · exact ⟨_, TcpTop.read_recv_at_nothing place held (UScalar.eq_of_val_eq zero) out⟩
+  rcases Nat.eq_zero_or_pos out.length with none_ | room
+  · exact ⟨_, TcpTop.read_recv_at_no_room place held unread none_⟩
+  obtain ⟨_, _, count, _, _, counted, _, reads⟩ :=
+    TcpTop.read_recv_at_ready (bufLaw p.storage.tcpLayer) place held (live.rings read).2 unread room
+  obtain ⟨row1, consumed⟩ := live.consumes read (count := count) (by omega) (by omega)
+  exact ⟨_, by rw [reads, consumed, Std.bind_ok]⟩
 
 theorem TcpTableLive.read_into (live : TcpTableLive p m one) (at_ : Usize) (out : Slice U8) :
     ∃ r, sockets.tcp_data.TcpSockets.read_into p.tcp one at_ out = ok r := by
@@ -196,7 +121,7 @@ theorem PublicReached.tcpRecvSlice_returns (reached : PublicReached p before m) 
   suffices returns : ∃ r, sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok r by
     obtain ⟨⟨answer, next, filled⟩, run⟩ := returns
     exact ⟨answer, next, filled, run⟩
-  unfold sockets.tcp_data.TcpSockets.recv_slice sockets.tcp_data.TcpSockets.recv_none
+  unfold sockets.tcp_data.TcpSockets.recv_slice
   obtain ⟨found, read⟩ := tcp_row_of_returns before.sockets.tcp handle
   simp only [read, Std.bind_ok]
   cases found with
@@ -209,7 +134,11 @@ theorem PublicReached.tcpRecvSlice_returns (reached : PublicReached p before m) 
     · exact reached.tcpLive.read_into slot out
     · split
       · exact ⟨_, rfl⟩
-      · exact reached.tcpLive.read_into slot out
+      · obtain ⟨listens, asked⟩ := tcp_listens_returns before.sockets.tcp slot
+        rw [tcp_recv_none_eq out asked]
+        split
+        · exact ⟨_, rfl⟩
+        · exact reached.tcpLive.read_into slot out
 
 theorem PublicReached.tcpConsume_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (count : Usize) :

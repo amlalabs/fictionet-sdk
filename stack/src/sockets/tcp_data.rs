@@ -1,7 +1,7 @@
 //! SEND and RECEIVE on a TCP socket: in place, where the octets lie in the
 //! connection's buffers, or by copy.
 
-use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName};
+use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 
 use super::tcp::{RecvError, SendError};
 use super::{TcpHandle, TcpMemory, TcpSockets};
@@ -23,12 +23,20 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
     }
 
-    /// Why nothing can be read now, when no octet is ready: `Ok` when the
-    /// connection is open to receive. Before it is open (LISTEN, SYN-SENT,
-    /// SYN-RECEIVED) nothing can be read.
+    /// Whether the socket at `at` listens: it has no connection to read,
+    /// as Linux's `ENOTCONN` says.
+    fn listens(&self, at: usize) -> bool {
+        matches!(self.host.row_state(at), Some(TcpState::Listen))
+    }
+
+    /// Why nothing can be read now, when no octet is ready: `Ok` when more
+    /// may come, also before the handshake is done.
     #[cold]
     #[inline(never)]
     fn recv_empty(&self, name: TcpName) -> Result<(), RecvError> {
+        if self.listens(name.row) {
+            return Err(RecvError::InvalidState);
+        }
         match self.host.read_refusal(name) {
             None => Ok(()),
             Some(e) => Err(recv_error(e)),
@@ -179,14 +187,15 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// Copies ready octets into `out` and takes them (RECEIVE); how many,
-    /// zero when none is ready.
+    /// zero when none is ready, also in SYN-SENT and SYN-RECEIVED (RFC 9293
+    /// section 3.10.3), where a listener's row may be too.
     ///
     /// # Errors
     ///
     /// Once every octet was read, the end, each time: `Finished` when the
     /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
-    /// connection ended. `InvalidState` with no connection open to receive:
-    /// before the handshake is done, or after the socket's own abort.
+    /// connection ended. `InvalidState` with no connection: in LISTEN, or
+    /// after the socket's own abort.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
@@ -212,6 +221,9 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     #[cold]
     #[inline(never)]
     fn recv_none(&mut self, at: usize, out: &mut [u8]) -> Result<usize, RecvError> {
+        if self.listens(at) {
+            return Err(RecvError::InvalidState);
+        }
         self.read_into(at, out)
     }
 

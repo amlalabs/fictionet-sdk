@@ -161,11 +161,14 @@ fn a_refused_connection_gives_refused() {
     // No socket of the peer listens on port 81.
     let to = endpoint(ipv4(10, 0, 0, 2), 81);
     assert_eq!(connect(&w.ours, to, &mut stream), OK);
-    let (mut buf, mut n) = ([0xa5; 4], 23);
     for read in [fnet_tcp_recv, fnet_tcp_peek] {
+        let (mut buf, mut n) = ([0xa5; 4], 23);
         let r = unsafe { read(w.ours.net, stream, buf.as_mut_ptr(), 4, &raw mut n) };
-        assert_eq!(r, c(Code::InvalidState), "before the handshake is done");
-        assert_eq!((buf, n), ([0xa5; 4], 23));
+        // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
+        // entering ESTABLISHED state." The call is not refused, so it writes
+        // the buffer, as on an open connection with nothing ready.
+        assert_eq!((r, n), (OK, 0), "before the handshake is done");
+        assert_eq!(buf, [0; 4]);
     }
     w.run(10);
     w.reads(stream, b"", Code::Refused);

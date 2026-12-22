@@ -286,11 +286,12 @@ fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
 fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t *data,
                          size_t len, size_t *sent);
 /* tcp_recv + tcp_recved: copies and takes ready octets; *received is 0
- * with none ready. What came in order stays readable after the connection
- * ends; once it was read, each call gives the end, the same each time:
- * FNET_ERR_FINISHED (the peer closed), FNET_ERR_RESET, FNET_ERR_REFUSED or
- * FNET_ERR_TIMED_OUT. Before the handshake is done:
- * FNET_ERR_INVALID_STATE. */
+ * with none ready, also before the handshake is done. What came in order
+ * stays readable after the connection ends; once it was read, each call
+ * gives the end, the same each time: FNET_ERR_FINISHED (the peer closed),
+ * FNET_ERR_RESET, FNET_ERR_REFUSED or FNET_ERR_TIMED_OUT.
+ * FNET_ERR_INVALID_STATE when this end closed the connection before the
+ * handshake was done. */
 fnet_err_t fnet_tcp_recv(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
                          size_t *received);
 /* As fnet_tcp_recv, leaving the octets. */

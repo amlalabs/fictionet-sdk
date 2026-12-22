@@ -61,8 +61,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Why a read of the connection `name` names is refused, as
-    /// [`Self::read_recv_at`] answers it; `None` when octets are ready or the
-    /// connection is open to receive. It changes nothing.
+    /// [`Self::read_recv_at`] answers it; `None` when octets are ready or may
+    /// still come. It changes nothing.
     #[must_use]
     pub fn read_refusal(&self, name: TcpName) -> Option<TcpError> {
         match self.named(&name) {
@@ -222,15 +222,16 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Reads ready octets from row `at` into `out` and consumes them (RECEIVE,
-    /// `ReceiveRead`) in one row lookup, returning `(count, row.owes)`.
+    /// `ReceiveRead`) in one row lookup, returning `(count, row.owes)`; zero
+    /// octets while none is ready and more may come, also before the
+    /// connection is open (section 3.10.3).
     ///
     /// # Errors
     ///
     /// Once all octets were read, `ConnectionClosing` after the peer closed
     /// and else why the connection ended (`ConnectionReset`,
     /// `ConnectionRefused`, `ConnectionTimedOut`); `ConnectionDoesNotExist`
-    /// when the connection cannot receive yet, or after CLOSE or ABORT
-    /// deleted it.
+    /// after CLOSE or ABORT deleted it.
     #[allow(
         clippy::inline_always,
         reason = "keeps receive fast path inline in caller loops without call overhead"
@@ -313,23 +314,15 @@ impl<M: Memory> Tcp<M> {
 }
 
 /// Empty-buffer result for `read_recv_at`: the end (`Conn::receive_end`),
-/// `ConnectionDoesNotExist` before the connection is open, else `None`
-/// (`Ok(0)`).
+/// else `None` (`Ok(0)`).
 #[cold]
 #[inline(never)]
 const fn read_empty_at<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &Conn<B, E>,
 ) -> Option<TcpError> {
-    if let Some(e) = row.receive_end() {
-        return Some(tcp_error_of(e));
-    }
-    if matches!(
-        row.incarnation.state,
-        State::Listen | State::SynSent | State::SynReceived
-    ) {
-        Some(TcpError::ConnectionDoesNotExist)
-    } else {
-        None
+    match row.receive_end() {
+        Some(e) => Some(tcp_error_of(e)),
+        None => None,
     }
 }
 

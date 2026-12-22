@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
+import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
@@ -94,8 +95,10 @@ theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (slot : Usize
       cases may with
       | true => exact leave ran ▸ .refl slot _
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, sockets.tcp_data.TcpSockets.recv_none] at ran
-        exact into ran
+        simp only [Bool.false_eq_true, ↓reduceIte] at ran
+        rcases tcp_recv_none_cases ran with ⟨_, _, rfl, _⟩ | ⟨_, ran⟩
+        · exact .refl slot _
+        · exact into ran
 
 theorem tcpSockets_set_options_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     (slot : Usize) {table after : TcpSocks} {handle : sockets.TcpHandle} {options} {answer}

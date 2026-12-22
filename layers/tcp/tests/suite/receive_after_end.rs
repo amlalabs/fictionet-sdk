@@ -247,7 +247,9 @@ fn a_new_open_names_another_connection() {
     let new = b.listen(0, 81, Bound::Any).unwrap();
     assert_eq!(b.row_unread(0), 0);
     assert_eq!(b.read_refusal(old), Some(TcpError::ConnectionDoesNotExist));
-    assert_eq!(b.read_refusal(new), Some(TcpError::ConnectionDoesNotExist));
+    // RFC 9293 section 3.10.3, LISTEN: "Queue for processing after entering
+    // ESTABLISHED state."
+    assert_eq!(b.read_refusal(new), None);
     assert_eq!(
         b.host_call(5, TcpHostCall::Close { name: new }),
         TcpHostAnswer::Taken

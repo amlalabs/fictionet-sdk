@@ -1,6 +1,5 @@
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek_slice
-import FictionetLayerTcp.Groups.stream_copy_prefix
-import Library
+import CoreProofs.Lemmas.SliceWindows
 
 /-! # Copying the unread octets, which lie in two runs -/
 
@@ -29,22 +28,10 @@ theorem observed_copy_prefix (dst src : Slice U8) :
   dsimp only
   rw [choose, Std.bind_ok]
   by_cases some_ : n > 0#usize
-  · obtain ⟨⟨window, back⟩, put, _, windowLen, write⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
-        ({ «end» := n } : core.ops.range.RangeTo Usize) dst (by change n.val ≤ dst.length; omega))
-    obtain ⟨part, cut, partVal, partLen⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        ({ «end» := n } : core.ops.range.RangeTo Usize) src (by change n.val ≤ src.length; omega))
-    obtain ⟨copied, copy, same⟩ := Library.ok_of_spec
-      (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 window part (windowLen.trans partLen.symm))
-    rw [same] at copy
-    refine ⟨n, back part, ?_, value, ?_⟩
-    · rw [ite_eq_left some_, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, put, Std.bind_ok, uncurry_apply_pair,
-        Slice.index_SliceIndexRangeToUsizeSliceInst, cut, Std.bind_ok, copy, Std.bind_ok]
-    · have fits : n.val ≤ dst.val.length := by change n.val ≤ dst.length; omega
-      have long : n.val ≤ src.val.length := by change n.val ≤ src.length; omega
-      rw [write, partVal]
-      simp [List.setSlice!, List.slice, min_eq_left long, min_eq_left fits]
+  · obtain ⟨window, back, part, copied, put, cut, copy, bytes⟩ :=
+      SliceWindows.front_copied dst src n (by omega) (by omega)
+    exact ⟨n, back copied, by rw [ite_eq_left some_, put, Std.bind_ok, uncurry_apply_pair, cut, Std.bind_ok, copy,
+      Std.bind_ok], value, bytes⟩
   · have none_ : n.val = 0 := by
       have : ¬ 0 < n.val := some_
       omega
@@ -86,41 +73,20 @@ theorem observed_copy_runs (first second out : Slice U8) :
       omega
     have whole : a.val = first.length := by omega
     rw [ite_eq_right done]
-    obtain ⟨⟨window, back⟩, put, windowVal, windowLen, write⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
-        ({ start := a } : core.ops.range.RangeFrom Usize) out1 (by change a.val ≤ out1.length; omega))
-    have windowSize : window.length = out.length - a.val := windowLen.trans (by rw [← out1Len])
+    obtain ⟨window, back, put, windowVal, windowLen, write⟩ := SliceWindows.rest_window out1 a (by omega)
     obtain ⟨b, part, copy2, bVal, partVal⟩ := observed_copy_prefix window second
     have bound : out.length ≤ Usize.max := out.property
     obtain ⟨count, sum, countVal⟩ := Library.ok_of_spec (Usize.add_spec (x := a) (y := b) (by omega))
+    have windowSize : window.val.length = window.length := rfl
+    have partLen : part.length = window.length := by
+      change part.val.length = _
+      rw [partVal, List.length_append, List.length_take, List.length_drop]
+      omega
     refine ⟨count, back part, ?_, by omega, ?_⟩
-    · rw [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, put, Std.bind_ok, uncurry_apply_pair, copy2, Std.bind_ok,
-        uncurry_apply_pair, sum, Std.bind_ok]
-    · have partLen : part.val.length = out.val.length - a.val := by
-        have secondHas : b.val ≤ second.val.length := by omega
-        have windowHas : window.val.length = out.length - a.val := windowSize
-        rw [partVal, List.length_append, List.length_take, List.length_drop]
-        omega
-      have head : out1.val.take a.val = first.val := by
-        rw [out1Val, whole]
-        simp
-      have rest : window.val.drop b.val = out.val.drop count.val := by
-        rw [show window.val = out1.val.drop a.val from windowVal, out1Val, countVal, whole]
-        simp [List.drop_drop]
-      have set_ : (back part).val = out1.val.take a.val ++ part.val := by
-        rw [write]
-        change out1.val.setSlice! a.val part.val = _
-        have : out1.val.length = out.val.length := out1Len
-        have inside : a.val ≤ out1.val.length := by omega
-        have all : min part.val.length (out1.val.length - a.val) = part.val.length := by omega
-        simp only [List.setSlice!]
-        rw [all, List.take_length, List.drop_eq_nil_of_le (by omega), List.append_nil]
-      rw [set_, head, partVal, rest, ← List.append_assoc]
-      congr 1
-      rw [countVal, whole, ← firstLen, List.take_length_add_append]
-
-/-- The layer copies as the socket does. -/
-theorem layer_copy_prefix (dst src : Slice U8) :
-    fictionet_layer_tcp.stream.copy_prefix dst src = sockets.tcp_calls.copy_prefix dst src := rfl
+    · rw [put, Std.bind_ok, uncurry_apply_pair, copy2, Std.bind_ok, uncurry_apply_pair, sum, Std.bind_ok]
+    · have joined := SliceWindows.runs_joined (first := first.val) (second := second.val) (out := out.val)
+        (b := b.val)
+      rw [write part partLen, partVal, windowVal, out1Val, countVal, whole, ← firstLen, List.take_length]
+      exact joined
 
 end StackGlue.Poll

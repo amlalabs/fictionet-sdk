@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
+import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
@@ -63,8 +64,9 @@ theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.
       · obtain ⟨_, rest⟩ := Library.ok_pair_inj run
         obtain ⟨rfl, _⟩ := Prod.mk.inj rest
         exact .refl _
-      · unfold sockets.tcp_data.TcpSockets.recv_none at run
-        exact tcp_read_into_ran (ready at_) run
+      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
+        · exact .refl _
+        · exact tcp_read_into_ran (ready at_) run
 
 #print axioms public_tcp_recv_slice_ran
 

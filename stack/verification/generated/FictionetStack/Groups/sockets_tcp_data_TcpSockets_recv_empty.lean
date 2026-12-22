@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.stream_Tcp_read_refusal
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_RecvError
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,13 +37,17 @@ def sockets.tcp_data.TcpSockets.recv_empty
   («name» : fictionet_interface_streams.tcp.TcpName) :
   Result (core.result.Result Unit sockets.tcp.RecvError)
   := do
-  let o ←
-    fictionet_layer_tcp.stream.Tcp.read_refusal
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «name»
-  match o with
-  | none => ok (core.result.Result.Ok ())
-  | some e =>
-    let re ← sockets.tcp_data.recv_error e
-    ok (core.result.Result.Err re)
+  let b ← sockets.tcp_data.TcpSockets.listens TcpMemoryInst self «name».row
+  if b
+  then ok (core.result.Result.Err sockets.tcp.RecvError.InvalidState)
+  else
+    let o ←
+      fictionet_layer_tcp.stream.Tcp.read_refusal
+        TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «name»
+    match o with
+    | none => ok (core.result.Result.Ok ())
+    | some e =>
+      let re ← sockets.tcp_data.recv_error e
+      ok (core.result.Result.Err re)
 
 end fictionet_stack

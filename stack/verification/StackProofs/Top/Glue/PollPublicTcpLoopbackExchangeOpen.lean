@@ -10,9 +10,9 @@ import TcpLayer.Lemmas.Handshake.Open.Returns
 Executes public `TcpSockets.listen` on the server handle (`row = 0`) and public
 `TcpSockets.connect` on the client handle (`row = 1`) over `192.0.2.1` starting
 from `BareIpLoopbackTcpPairFixture` with zero caller setup premises, and proves
-explicit pre-poll negative checks (omitted-poll `recv_slice` returns
-`InvalidState` on both handles, and mismatched handles are rejected with
-`InvalidHandle`). -/
+explicit pre-poll checks (omitted-poll `recv_slice` returns `InvalidState` on the
+listening handle and zero on the connecting one, RFC 9293 3.10.3, and mismatched
+handles are rejected with `InvalidHandle`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -133,7 +133,7 @@ structure BareIpLoopbackTcpOpenedState
       ok (.Err .InvalidState, ssConnect.tcp, buf)
   omitPollClientRecv : ∀ buf,
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ssConnect.tcp f.client buf =
-      ok (.Err .InvalidState, ssConnect.tcp, buf)
+      ok (.Ok 0#usize, ssConnect.tcp, buf)
   wrongHandleRecv : ∀ (hBad : sockets.TcpHandle) (buf : Slice U8),
     hBad.tag ≠ f.tag →
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ssConnect.tcp hBad buf =
@@ -339,14 +339,13 @@ theorem bare_ip_loopback_tcp_open_pair
     rw [hIdx]; simp [loopbackNamedTcpEntry]
   have hStateAt1 : sockets.tcp.TcpSockets.state_at vecTcpSocketsMemory tsListen 1#usize =
       ok .Closed := by
-    unfold sockets.tcp.TcpSockets.state_at fictionet_layer_tcp.stream.Tcp.row_state
+    unfold sockets.tcp.TcpSockets.state_at
     rw [hMem]
     have hRd1 : tcpRows.row tsListen.host.rows 1#usize = ok (some f.closedRow) := by
       rw [show tsListen.host.rows = loopbackTwoTcpRows listenRow f.closedRow from rfl, loopback_row_at]; rfl
-    rw [hRd1, Std.bind_ok]; dsimp only
-    rw [f.closedState]
-    unfold fictionet_layer_tcp.tcp_state_of sockets.tcp.state_of
-    rw [Std.bind_ok]
+    rw [TcpTop.row_state_closed hRd1 f.closedState, Std.bind_ok]
+    unfold sockets.tcp.state_of
+    rfl
   let ends : fictionet_layer_tcp.conn.Ends :=
     { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
       local_port := clientPort, remote_port := serverPort }
@@ -684,10 +683,10 @@ theorem bare_ip_loopback_tcp_open_pair
     openActiveRow := ⟨rowC0, hOpenActCall, rfl⟩,
     omitPollServerRecv := fun buf =>
       loopback_recv_slice_pre_established tsConnect listenRow synSentRow f.server 0#usize
-        buf hRowOfSConn rfl (Or.inl rfl) (Or.inl hRowL0State) hRowL0RxLen hRowL0Fin hRowL0Orph,
+        buf _ hRowOfSConn rfl (Or.inl rfl) (Or.inl ⟨hRowL0State, rfl⟩) hRowL0RxLen hRowL0Fin hRowL0Orph,
     omitPollClientRecv := fun buf =>
       loopback_recv_slice_pre_established tsConnect listenRow synSentRow f.client 1#usize
-        buf hRowOfCConn rfl (Or.inr rfl) (Or.inr hRowC0State) hRowC0RxLen hRowC0Fin hRowC0Orph,
+        buf _ hRowOfCConn rfl (Or.inr rfl) (Or.inr ⟨hRowC0State, rfl⟩) hRowC0RxLen hRowC0Fin hRowC0Orph,
     wrongHandleRecv := hWrongHandle }⟩
 
 #print axioms BareIpLoopbackTcpOpenedState

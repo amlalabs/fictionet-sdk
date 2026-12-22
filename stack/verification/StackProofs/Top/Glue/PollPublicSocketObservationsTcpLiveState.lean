@@ -51,9 +51,9 @@ def TcpReceiveEnded (row : conn.Conn B G) : Prop :=
 def TcpReceiveOpen (row : conn.Conn B G) : Prop :=
   row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2
 
-/-- The handshake is not done. -/
+/-- The handshake is not done: a RECEIVE waits for it (RFC 9293 3.10.3). -/
 def TcpReceiveBefore (row : conn.Conn B G) : Prop :=
-  row.incarnation.state = .Listen ∨ row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived
+  row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived
 
 /-- How a CLOSED row says its connection ended, in the user's words. `none` is no
 connection, or one the user ended. -/
@@ -69,8 +69,11 @@ inductive TcpNothingUnread (row : conn.Conn B G) : core.result.Result Unit socke
   /-- CLOSE-WAIT is here for a row with no FIN marked, which native lets wait. -/
   | more (going : ¬ TcpReceiveEnded row) (open_ : TcpReceiveOpen row ∨ row.incarnation.state = .CloseWait) :
       TcpNothingUnread row (.Ok ())
-  | finished (ended : TcpReceiveEnded row) : TcpNothingUnread row (.Err .Finished)
-  | notOpen (going : ¬ TcpReceiveEnded row) (before : TcpReceiveBefore row) : TcpNothingUnread row (.Err .InvalidState)
+  | notOpen (going : ¬ TcpReceiveEnded row) (before : TcpReceiveBefore row) : TcpNothingUnread row (.Ok ())
+  | finished (ended : TcpReceiveEnded row) (other : row.incarnation.state ≠ .Listen) :
+      TcpNothingUnread row (.Err .Finished)
+  /-- A listening row has no connection to read. -/
+  | listening (listens : row.incarnation.state = .Listen) : TcpNothingUnread row (.Err .InvalidState)
   | closed (going : ¬ TcpReceiveEnded row) (gone : row.incarnation.state = .Closed) :
       TcpNothingUnread row (.Err (tcpEndError row.incarnation.ended))
 

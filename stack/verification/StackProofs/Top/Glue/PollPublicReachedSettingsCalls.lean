@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
+import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
@@ -469,7 +470,9 @@ theorem recv_slice (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle out
     · pop run
       split at run
       · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact start
-      · exact into run
+      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
+        · exact start
+        · exact into run
 
 end TcpSettingsFrame
 

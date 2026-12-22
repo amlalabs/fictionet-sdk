@@ -1,7 +1,8 @@
 //! Two TCP hosts of a few places each, driven at random through the calls a
 //! stack makes: `Tcp::host_call`, `Tcp::settle`, and the layer's `arrive`,
-//! `pull`, `prepare` and `emit`. Each step makes one call and says what the
-//! application heard of it.
+//! `pull`, `prepare` and `emit`. Each step makes one call and says what it was,
+//! what it answered, and the state of every place before it. The tests that
+//! check what the calls answer read the steps.
 
 use std::collections::VecDeque;
 
@@ -10,7 +11,7 @@ use fictionet_core::layer::{Pulled, Takes};
 use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, LinkCast, Specific, Up, Upward};
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
-    TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpRowReport, TcpSetting,
+    TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpRowReport, TcpSetting, TcpState, TcpStatus,
 };
 
 use super::{
@@ -25,15 +26,32 @@ pub const BYTES: usize = 512;
 /// A port nothing opens.
 pub const CLOSED_PORT: u16 = 999;
 
-/// What the application heard of one step.
+/// One step: the call and what it answered.
 #[derive(Clone, Debug)]
 pub enum Did {
-    /// What a call of its own answered.
+    /// A call of the application.
     Called(TcpHostCall, TcpHostAnswer),
+    /// `Tcp::settle` of a place.
+    Settled(usize, bool),
     /// A pull of the reports TCP owes.
     Pulled(Option<TcpRowReport>),
-    /// Nothing: a segment, an ICMP error, a settlement, or the clock.
-    Unheard,
+    /// A segment sent.
+    Sent(Vec<u8>),
+    /// A segment that arrived.
+    Took(Vec<u8>),
+    /// An ICMP error about the last segment sent arrived.
+    Icmp,
+    /// The clock moved on.
+    Later,
+}
+
+/// What a host holds, as its public reads say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub states: Vec<Option<TcpState>>,
+    pub unread: Vec<usize>,
+    /// STATUS of the last name each place gave.
+    pub status: Vec<Option<TcpStatus>>,
 }
 
 pub struct World {
@@ -81,8 +99,22 @@ impl World {
         self.draw % n
     }
 
+    pub fn seen(&self, h: usize) -> Seen {
+        let host = &self.hosts[h];
+        Seen {
+            states: (0..PLACES).map(|at| host.row_state(at)).collect(),
+            unread: (0..PLACES).map(|at| host.row_unread(at)).collect(),
+            status: (0..PLACES)
+                .map(|at| {
+                    let name = self.names[h].iter().rev().find(|n| n.row == at)?;
+                    host.status(*name)
+                })
+                .collect(),
+        }
+    }
+
     /// A segment arrives at the host `h`.
-    pub fn arrive(&mut self, h: usize, bytes: &[u8]) {
+    pub fn arrive(&mut self, h: usize, bytes: &[u8]) -> Did {
         let endpoints = DatagramEndpoints::V4 {
             source: address(1 - h),
             destination: address(h),
@@ -109,6 +141,7 @@ impl World {
             Up::Upward(Upward::Transport { protocol: 6, d }),
         );
         self.last[h] = Some(bytes.to_vec());
+        Did::Took(bytes.to_vec())
     }
 
     /// An ACK for no connection arrives at the host `h`: it owes a reset.
@@ -121,14 +154,14 @@ impl World {
         s[12] = 5 << 4;
         s[13] = F_ACK;
         fix(&to_host(h), &mut s);
-        self.arrive(h, &s);
+        let _ = self.arrive(h, &s);
     }
 
     /// The ICMP error of type 3, code `code`, that names the MTU `mtu`, about
     /// the last segment the host `h` sent.
-    pub fn icmp(&mut self, h: usize, code: u8, mtu: u16) {
+    pub fn icmp(&mut self, h: usize, code: u8, mtu: u16) -> Did {
         let Some(sent) = self.sent[h].clone() else {
-            return;
+            return Did::Later;
         };
         let [high, low] = mtu.to_be_bytes();
         let mut packet = vec![3, code, 0, 0, 0, 0, high, low];
@@ -146,6 +179,7 @@ impl World {
             self.now,
             Up::Upward(Upward::Error { protocol: 6, e }),
         );
+        Did::Icmp
     }
 
     /// The next report the host `h` owes.
@@ -215,6 +249,14 @@ impl World {
         )
     }
 
+    /// RECEIVE of up to `count` octets: the octets ready before the call.
+    pub fn receive(&mut self, h: usize, name: TcpName, count: usize) -> (Vec<u8>, TcpHostAnswer) {
+        let (first, second) = self.hosts[h].readable(name);
+        let ready = [first, second].concat();
+        let answer = self.call(h, TcpHostCall::ReceiveRead { name, count });
+        (ready, answer)
+    }
+
     fn open(&mut self, h: usize) -> TcpHostCall {
         let row = self.some_place();
         if self.below(2) == 0 {
@@ -262,9 +304,11 @@ impl World {
         Some(s)
     }
 
-    /// One step at random: the host it was at, and what its application heard.
-    pub fn step(&mut self) -> (usize, Did) {
+    /// One step at random: the host it was at, what that host held before,
+    /// and what was done.
+    pub fn step(&mut self) -> (usize, Seen, Did) {
         let h = self.below(2) as usize;
+        let before = self.seen(h);
         let did = match self.below(100) {
             0..=9 => {
                 let call = self.open(h);
@@ -287,8 +331,8 @@ impl World {
             18..=25 => {
                 let name = self.some_name(h);
                 let count = self.below(100) as usize;
-                let call = TcpHostCall::ReceiveRead { name, count };
-                Did::Called(call, self.call(h, call))
+                let (_, answer) = self.receive(h, name, count);
+                Did::Called(TcpHostCall::ReceiveRead { name, count }, answer)
             }
             26..=35 => {
                 let name = self.some_name(h);
@@ -306,44 +350,37 @@ impl World {
             }
             36..=45 => {
                 let at = self.some_place();
-                let _ = self.hosts[h].settle(at);
-                Did::Unheard
+                Did::Settled(at, self.hosts[h].settle(at))
             }
             46..=51 => Did::Pulled(self.pull_report(h)),
-            52..=72 => {
-                if let Some(s) = self.send_one(h) {
+            52..=72 => match self.send_one(h) {
+                Some(s) => {
                     match self.below(20) {
                         0 => {}
                         1 => {
                             self.wire[1 - h].push_back(s.clone());
-                            self.wire[1 - h].push_back(s);
+                            self.wire[1 - h].push_back(s.clone());
                         }
-                        _ => self.wire[1 - h].push_back(s),
+                        _ => self.wire[1 - h].push_back(s.clone()),
                     }
+                    Did::Sent(s)
                 }
-                Did::Unheard
-            }
-            73..=91 => {
-                if let Some(s) = self.wire[h].pop_front() {
-                    self.arrive(h, &s);
-                }
-                Did::Unheard
-            }
-            92 => {
-                if let Some(s) = self.forged(h) {
-                    self.arrive(h, &s);
-                }
-                Did::Unheard
-            }
-            93 if self.below(3) == 0 => {
-                self.icmp(h, 3, 0);
-                Did::Unheard
-            }
+                None => Did::Later,
+            },
+            73..=91 => match self.wire[h].pop_front() {
+                Some(s) => self.arrive(h, &s),
+                None => Did::Later,
+            },
+            92 => match self.forged(h) {
+                Some(s) => self.arrive(h, &s),
+                None => Did::Later,
+            },
+            93 if self.below(3) == 0 => self.icmp(h, 3, 0),
             93 => {
                 for _ in 0..=self.below(6) {
                     self.arrive_for_nothing(h);
                 }
-                Did::Unheard
+                Did::Later
             }
             _ => {
                 self.now += match self.below(40) {
@@ -352,9 +389,9 @@ impl World {
                     3..=8 => 250,
                     _ => 3,
                 };
-                Did::Unheard
+                Did::Later
             }
         };
-        (h, did)
+        (h, before, did)
     }
 }

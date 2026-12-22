@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollTcpRowReads
+import StackProofs.Top.Glue.PollTcpRecvNone
+import TcpLayer.Top.Calls.Reads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
@@ -8,8 +10,8 @@ import TcpLayer.Effect.Conn.ApplySetting
 
 Provides the `192.0.2.1` address helpers, public `ownedTcpListen` and
 `ownedTcpConnect` wrappers, two-row `Vec` access lemmas, `give_changed` for
-default `ack_delay_ms = 10`, loopback `active_ends`, and pre-established
-`recv_slice` `InvalidState` rejection. -/
+default `ack_delay_ms = 10`, loopback `active_ends`, and what `recv_slice`
+answers before the connection is open. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -331,23 +333,27 @@ theorem loopback_active_ends (cx : iface.context.Context)
   rw [hUnspec, Std.bind_ok, ite_eq_right (by decide), hBad, Std.bind_ok]
   simp [hS, hC]
 
+/-- Before the connection is open `recv_slice` refuses a listening row, and a row in SYN-SENT has nothing
+yet (RFC 9293 3.10.3). -/
 theorem loopback_recv_slice_pre_established
     (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
       (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
       (alloc.vec.Vec LoopbackTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed))
     (r0 r1 : LoopbackTcpRow) (h : sockets.TcpHandle) (at_ : Usize) (buf : Slice U8)
+    (answer : core.result.Result Usize sockets.tcp.RecvError)
     (hRowOf : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ts h = ok (.Ok at_))
     (hRows : ts.host.rows = loopbackTwoTcpRows r0 r1)
     (hSlot : at_ = 0#usize ∨ at_ = 1#usize)
-    (hState : (if at_ = 0#usize then r0 else r1).incarnation.state = .Listen ∨
-              (if at_ = 0#usize then r0 else r1).incarnation.state = .SynSent)
+    (hState : ((if at_ = 0#usize then r0 else r1).incarnation.state = .Listen ∧ answer = .Err .InvalidState) ∨
+              ((if at_ = 0#usize then r0 else r1).incarnation.state = .SynSent ∧ answer = .Ok 0#usize))
     (hRxEmpty : (if at_ = 0#usize then r0 else r1).recv_buffer.len = 0#usize)
     (hNoFin : (if at_ = 0#usize then r0 else r1).incarnation.recv.fin = false)
     (hNoOrph : (if at_ = 0#usize then r0 else r1).orphaned = false) :
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ts h buf =
-      ok (.Err .InvalidState, ts, buf) := by
+      ok (answer, ts, buf) := by
   let row := if at_ = 0#usize then r0 else r1
-  have hStateRow : row.incarnation.state = .Listen ∨ row.incarnation.state = .SynSent := hState
+  have hStateRow : row.incarnation.state = .Listen ∨ row.incarnation.state = .SynSent :=
+    hState.imp And.left And.left
   have hRxRow : row.recv_buffer.len = 0#usize := hRxEmpty
   have hFinRow : row.incarnation.recv.fin = false := hNoFin
   have hOrphRow : row.orphaned = false := hNoOrph
@@ -365,27 +371,24 @@ theorem loopback_recv_slice_pre_established
   have hRestore : alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_ (some row)) =
       ts.host.rows := by
     rw [hRows]; rcases hSlot with rfl | rfl <;> rfl
-  have hReadAt : fictionet_layer_tcp.stream.Tcp.read_recv_at vecTcpMemory ts.host at_ buf =
-      ok (.Err .ConnectionDoesNotExist, ts.host, buf) := by
-    unfold fictionet_layer_tcp.stream.Tcp.read_recv_at
-    rw [hMut, Std.bind_ok, Std.uncurry_apply_pair]; dsimp only
-    have hIsEmp : ∃ be, core.slice.Slice.is_empty buf = ok be := ⟨_, rfl⟩
-    obtain ⟨be, hbe⟩ := hIsEmp
-    rw [ite_eq_right (by simp [hOrphRow]), hbe, Std.bind_ok, ite_eq_right (by simp [hRxRow]),
-      ite_eq_right (by simp [hRxRow]),
-      tcp_read_empty_before_open (hStateRow.elim .inl fun h => .inr (.inl h)) hFinRow, Std.bind_ok]
-    dsimp only
-    rw [hRestore]
+  have hReadAt (hSt : row.incarnation.state = .SynSent) :
+      fictionet_layer_tcp.stream.Tcp.read_recv_at vecTcpMemory ts.host at_ buf =
+      ok (.Ok (0#usize, false), ts.host, buf) := by
+    rw [TcpTop.read_recv_at_nothing hMut hOrphRow hRxRow, hRestore,
+      TcpTop.readEnd_before_open (.inr (.inl hSt)) hFinRow]
+    rfl
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   unfold sockets.tcp_data.TcpSockets.recv_slice
   rw [hRowOf, Std.bind_ok]; dsimp only
   rw [hMem, hReady, Std.bind_ok, ite_eq_right (by decide), hMay, Std.bind_ok, ite_eq_right (by decide)]
-  unfold sockets.tcp_data.TcpSockets.recv_none sockets.tcp_data.TcpSockets.read_into
-  rw [hMem, hReadAt, Std.bind_ok, Std.uncurry_apply_pair]
-  dsimp only
-  unfold sockets.tcp_data.recv_error
-  simp only [Std.bind_ok]
-  rfl
+  rcases hState with ⟨hSt, rfl⟩ | ⟨hSt, rfl⟩
+  · rw [tcp_recv_none_eq buf (tcp_listens_true hRd hSt)]; rfl
+  · have hOther : row.incarnation.state ≠ .Listen := by
+      rw [show row.incarnation.state = .SynSent from hSt]; nofun
+    rw [tcp_recv_none_eq buf (tcp_listens_false hRd hOther), ite_eq_right (by decide)]
+    unfold sockets.tcp_data.TcpSockets.read_into
+    rw [hMem, hReadAt hSt, Std.bind_ok, Std.uncurry_apply_pair]
+    rfl
 
 #print axioms loopback_native_tcp_new_cookie_sent_at
 #print axioms loopbackIpv4Octets

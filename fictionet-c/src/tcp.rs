@@ -236,8 +236,9 @@ pub unsafe extern "C" fn fnet_tcp_send(
 /// Copies ready octets into the `cap` at `buf`, takes them, and writes
 /// how many in `*received`: lwIP's `tcp_recv` callback and `tcp_recved`.
 ///
-/// Zero on an open connection with none ready. `FNET_ERR_INVALID_STATE`
-/// before the handshake is done. What was received in order stays readable
+/// Zero with none ready, also before the handshake is done.
+/// `FNET_ERR_INVALID_STATE` when this end closed the connection before the
+/// handshake was done. What was received in order stays readable
 /// after the connection ends. Once every octet was read, each call gives
 /// the end, the same each time: `FNET_ERR_FINISHED` when the peer closed,
 /// else `FNET_ERR_RESET`, `FNET_ERR_REFUSED` or `FNET_ERR_TIMED_OUT`.

@@ -178,11 +178,16 @@ fn a_connection_through_every_tcp_call() {
         a.poll_delay(Instant::ZERO),
         Some(fictionet_net::time::Duration::ZERO)
     );
-    // Before the handshake: no data, and the state says so.
+    // Before the handshake a receive waits. RFC 9293 section 3.10.3,
+    // SYN-SENT: "Queue for processing after entering ESTABLISHED state."
     assert_eq!(a.tcp(&client).status().unwrap().state, State::SynSent);
+    assert_eq!(a.tcp_mut(&client).recv(&mut [0; 4]), Ok(0));
+    assert_eq!(a.tcp(&client).peek_slice(&mut [0; 4]), Ok(0));
+    assert_eq!(a.tcp(&client).peek(4), Ok(&[][..]));
+    assert_eq!(a.tcp(&client).fill_buf(), Err(Error::WouldBlock));
     assert_eq!(
-        a.tcp_mut(&client).recv(&mut [0; 4]),
-        Err(Error::InvalidState)
+        a.tcp_mut(&client).recv_with(|d| (d.len(), ())),
+        Err(Error::WouldBlock)
     );
     settle(&mut a, &mut da, &mut b, &mut db, 1);
     let server = b.accept(&mut listener).unwrap().expect("accepted");

@@ -5,6 +5,7 @@ preservation on `PollLiveStateByRows` over `AdmittedNativeEmptyRoutesStagedLive`
 
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
+import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpWriteInPlace
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
@@ -224,8 +225,9 @@ theorem public_tcp_recv_slice_preserves_live (law : RowsLawful TcpRows)
       · obtain ⟨_, h2⟩ := Library.ok_pair_inj run
         obtain ⟨hts, _⟩ := Prod.mk.inj h2
         rw [← hts]; exact ⟨joined, live⟩
-      · unfold sockets.tcp_data.TcpSockets.recv_none at run
-        exact handleReadInto run
+      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
+        · exact ⟨joined, live⟩
+        · exact handleReadInto run
 
 end SliceOps
 

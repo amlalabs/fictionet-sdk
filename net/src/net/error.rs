@@ -27,8 +27,9 @@ pub enum Error {
     /// closed.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive before the handshake is done, a
-    /// shutdown with no connection left (Linux's `ENOTCONN`).
+    /// that sends no more, a receive on one this end closed before its
+    /// handshake was done, a shutdown with no connection left (Linux's
+    /// `ENOTCONN`).
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
     /// listen, an unspecified or broadcast remote.

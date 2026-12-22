@@ -30,24 +30,7 @@ def stream.read_empty_at
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row
   match o with
-  | none =>
-    let b ←
-      match row.incarnation.state with
-      | conn.State.Closed => _root_.Counted.C.pure false
-      | conn.State.Listen => _root_.Counted.C.pure true
-      | conn.State.SynSent => _root_.Counted.C.pure true
-      | conn.State.SynReceived => _root_.Counted.C.pure true
-      | conn.State.Established => _root_.Counted.C.pure false
-      | conn.State.FinWait1 => _root_.Counted.C.pure false
-      | conn.State.FinWait2 => _root_.Counted.C.pure false
-      | conn.State.CloseWait => _root_.Counted.C.pure false
-      | conn.State.Closing => _root_.Counted.C.pure false
-      | conn.State.LastAck => _root_.Counted.C.pure false
-      | conn.State.TimeWait => _root_.Counted.C.pure false
-    if b
-    then
-      _root_.Counted.C.pure (some fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
-    else _root_.Counted.C.pure none
+  | none => _root_.Counted.C.pure none
   | some e => let te ← tcp_error_of e
               _root_.Counted.C.pure (some te)
 

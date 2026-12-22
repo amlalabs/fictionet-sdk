@@ -351,6 +351,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_add_loop
 public import FictionetStack.Groups.sockets_SocketSet_add_tcp
 public import FictionetStack.Groups.sockets_listener_SocketSet_listen_fresh
 public import FictionetStack.Groups.sockets_tcp_RecvError
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek

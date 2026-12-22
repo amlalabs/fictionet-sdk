@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_RecvError
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,6 +39,10 @@ def sockets.tcp_data.TcpSockets.recv_none
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) × (Slice
     Std.U8))
   := do
-  sockets.tcp_data.TcpSockets.read_into TcpMemoryInst self «at» out
+  let b ← sockets.tcp_data.TcpSockets.listens TcpMemoryInst self «at»
+  if b
+  then
+    ok (core.result.Result.Err sockets.tcp.RecvError.InvalidState, self, out)
+  else sockets.tcp_data.TcpSockets.read_into TcpMemoryInst self «at» out
 
 end fictionet_stack
