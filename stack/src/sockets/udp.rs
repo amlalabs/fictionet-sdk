@@ -209,6 +209,25 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) payload6_max: usize,
 }
 
+impl<UM: UdpMemory> Clone for UdpSockets<UM>
+where
+    Udp<UM>: Clone,
+    UM::Entries: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            set: self.set,
+            udp: self.udp.clone(),
+            entries: self.entries.clone(),
+            count: self.count,
+            queue_entries: self.queue_entries,
+            queue_bytes: self.queue_bytes,
+            payload4_max: self.payload4_max,
+            payload6_max: self.payload6_max,
+        }
+    }
+}
+
 impl<UM: UdpMemory> UdpSockets<UM> {
     pub(crate) const fn new(
         set: u32,

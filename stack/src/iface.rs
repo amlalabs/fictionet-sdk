@@ -75,6 +75,7 @@ impl Addressing {
 
 /// A network interface on a [`Stack`] whose reassembly arena holds `R`
 /// octets and whose ICMP message arena `MB`.
+#[derive(Clone)]
 pub struct InterfaceOf<const R: usize, const MB: usize> {
     /// The moment of the last poll.
     pub(crate) now: Instant,

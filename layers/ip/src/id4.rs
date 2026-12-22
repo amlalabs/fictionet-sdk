@@ -50,6 +50,7 @@ const EMPTY: Entry = Entry {
 };
 
 /// Bounded storage for the identification sequences of active tuples.
+#[derive(Clone)]
 pub struct Identifications {
     entries: [Entry; SLOTS],
 }

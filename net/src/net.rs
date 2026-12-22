@@ -358,6 +358,18 @@ pub struct Net<
     sockets: SocketSet<TM, UM>,
 }
 
+impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Clone for Net<TM, UM, R, MB>
+where
+    SocketSet<TM, UM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            iface: self.iface.clone(),
+            sockets: self.sockets.clone(),
+        }
+    }
+}
+
 /// A network on memory it owns: [`Builder::build`].
 #[cfg(feature = "alloc")]
 pub type OwnedNet = Net<OwnedTcp, OwnedUdp<false>>;

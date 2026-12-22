@@ -238,6 +238,22 @@ pub struct SocketSet<TM: TcpMemory, UM: UdpMemory> {
     pub(crate) udp_quiet: bool,
 }
 
+impl<TM: TcpMemory, UM: UdpMemory> Clone for SocketSet<TM, UM>
+where
+    TcpSockets<TM>: Clone,
+    UdpSockets<UM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            tcp: self.tcp.clone(),
+            udp: self.udp.clone(),
+            config_gen: self.config_gen,
+            arrived_changed: self.arrived_changed,
+            udp_quiet: self.udp_quiet,
+        }
+    }
+}
+
 /// The row `at` with its generation as a handle's fields, or `None` past
 /// what a handle names.
 const fn row_u32(at: usize) -> Option<u32> {

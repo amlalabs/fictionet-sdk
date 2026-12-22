@@ -19,6 +19,7 @@ pub type OwnedTcpRow = Conn<Vec<u8>, Vec<Run>>;
 pub type OwnedUdpRow = fictionet_layer_udp::Socket<Vec<Meta>, Vec<u8>>;
 
 /// TCP memory the set owns.
+#[derive(Clone)]
 pub struct OwnedTcp;
 
 impl fictionet_layer_tcp::Memory for OwnedTcp {
@@ -33,6 +34,7 @@ impl TcpMemory for OwnedTcp {
 }
 
 /// UDP memory the set owns.
+#[derive(Clone)]
 pub struct OwnedUdp<const ACQUIRE: bool>;
 
 impl<const ACQUIRE: bool> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE> {

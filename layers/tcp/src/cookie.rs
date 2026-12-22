@@ -20,6 +20,7 @@ const MSS_BITS: u32 = 2;
 const MSS_MASK: u32 = (1 << MSS_BITS) - 1;
 
 /// Issues and validates cookies for one host, using its own entropy source.
+#[derive(Clone)]
 pub struct CookieCodec {
     key: [u8; 32],
 }

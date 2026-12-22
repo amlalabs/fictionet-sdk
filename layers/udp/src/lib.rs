@@ -212,6 +212,7 @@ impl Clone for Meta {
 
 /// A queue of datagrams: their entries in a ring of `M`, their data, each
 /// in one run, in a ring of octets `P`.
+#[derive(Clone)]
 pub struct Queue<M, P> {
     /// The entries.
     pub meta: M,
@@ -635,6 +636,7 @@ pub enum BootstrapRefusal {
 }
 
 /// IPv6 neighbour resolution for the datagram at the head of a send queue.
+#[derive(Clone)]
 pub enum WaitV6 {
     /// The datagram has no outstanding neighbour resolution.
     None,
@@ -646,6 +648,7 @@ pub enum WaitV6 {
 
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
+#[derive(Clone)]
 pub struct Socket<M, P> {
     /// The local port; zero when not bound.
     pub port: u16,
@@ -880,6 +883,7 @@ impl<M> BootstrapMarker for M {
 }
 
 /// The bootstrap permission available to sockets in a UDP memory.
+#[derive(Clone)]
 pub struct BootstrapMode<M> {
     mode: Bootstrap,
     memory: core::marker::PhantomData<<M as BootstrapMarker>::Empty>,
@@ -903,6 +907,7 @@ impl<M: Memory> BootstrapMode<M> {
 
 /// The UDP layer: the sockets, and which one sends first, in the arenas
 /// `M` names.
+#[derive(Clone)]
 pub struct Udp<M: Memory> {
     /// The sockets.
     pub rows: M::Rows,

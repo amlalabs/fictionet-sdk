@@ -338,6 +338,50 @@ pub struct Link<M: Memory> {
     pub prior_deferral: When,
 }
 
+impl<M: Memory> Clone for Link<M>
+where
+    Nd<M>: Clone,
+    M::Addresses: Clone,
+    M::Neighbours: Clone,
+    M::Owed: Clone,
+    M::OwedUp: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            medium: self.medium,
+            receive_limit: self.receive_limit,
+            device_mtu: self.device_mtu,
+            address: self.address,
+            addresses: self.addresses.clone(),
+            addresses_len: self.addresses_len,
+            ipv4_broadcasts: self.ipv4_broadcasts.clone(),
+            broadcasts_capacity: self.broadcasts_capacity,
+            broadcasts_len: self.broadcasts_len,
+            neighbours: self.neighbours.clone(),
+            neighbours_used: self.neighbours_used,
+            neighbour_hint: self.neighbour_hint.clone(),
+            keep_ms: self.keep_ms,
+            unreachable_ms: self.unreachable_ms,
+            resolution_serial: self.resolution_serial,
+            nd: self.nd.clone(),
+            owed: self.owed.clone(),
+            owed_start: self.owed_start,
+            owed_len: self.owed_len,
+            owed_up: self.owed_up.clone(),
+            owed_up_start: self.owed_up_start,
+            owed_up_len: self.owed_up_len,
+            upward_notices: self.upward_notices,
+            now: self.now,
+            due: self.due,
+            arp_due: self.arp_due,
+            deferred: self.deferred,
+            last_deferral: self.last_deferral,
+            prior_deferral: self.prior_deferral,
+        }
+    }
+}
+
+#[derive(Clone)]
 struct NeighbourHint {
     at: usize,
     address: u32,

@@ -29,6 +29,7 @@ impl Node {
 /// packets to, in the first `added` rows of `routes`, and the trees that
 /// answer for them, in the first `v4_len` and `v6_len` rows of `v4` and
 /// `v6`.
+#[derive(Clone)]
 pub struct Routing<R, N> {
     routes: R,
     added: usize,

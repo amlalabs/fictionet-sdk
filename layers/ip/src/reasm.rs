@@ -169,6 +169,7 @@ pub enum Overlaps {
 
 /// The datagrams in reassembly, in the caller's memory: the slots and
 /// their octets, the arenas `M` names.
+#[derive(Clone)]
 pub struct Reassembly<M: Memory> {
     /// The octets: `count` slots of [`slot_bytes`] each.
     pub memory: M::Reassembly,

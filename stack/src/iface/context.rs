@@ -9,6 +9,7 @@ use crate::{GivenAddrs, GivenRoutes};
 use crate::{select_source4, select_source6};
 
 /// What the sockets read of the interface.
+#[derive(Clone)]
 pub struct Context {
     /// The addresses and routes the interface holds or takes at its next
     /// poll.
