@@ -1,4 +1,5 @@
 import UdpLayer.Effect.Call
+import UdpLayer.Effect.Send
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
@@ -9,7 +10,6 @@ import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
 import UdpLayer.Record.Build.IpSend
 import UdpLayer.Record.Build.Meta
-import CoreProofs.Effect.Addresses.V4
 
 /-! # A send under the bootstrap permission
 
@@ -100,8 +100,6 @@ theorem send_boot_sim
     show stepF = { facts.sendFacts q.host.ports q.host.bootstrap (sendOf req) with sendQueueBusy := busy }
     rw [hstepFdef, heffF, hsendFacts]
   set loc : fictionet_core.addresses.Address := .V4 (core.num.U32.to_be_bytes 0#u32) with hlocdef
-  have hlocv : fictionet_core.addresses.Address.v4 0#u32 = ok loc :=
-    CoreEffect.Addresses.v4_eq _
   have hlocA : toAddress loc = .v4 [0, 0, 0, 0] rfl := by
     simp only [hlocdef, toAddress, Udp.Host.Address.v4.injEq]; exact u32_zero_to_be_bytes
   have haA : toAddress a = .v4 [0, 0, 0, 0] rfl := by
@@ -109,9 +107,7 @@ theorem send_boot_sim
     · exact (v4_eq_zero_iff u).1 (v4_zero_of hza)
     · simp [toAddress, Udp.Host.Address.isV4] at hv4a
   have hsrcEq : toAddress a = toAddress loc := by rw [haA, hlocA]
-  set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
-  have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
-  have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
+  set tos : U8 := UdpEffect.tosOf req with htosdef
   obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s.rows j
   have hro := hrowAt.row
   have hrm := hrowAt.row_mut
@@ -131,9 +127,6 @@ theorem send_boot_sim
   have hpush := hpo.call
   have hfalse := hpo.full
   have htrue := hpo.queued
-  have hpush' : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc req.destination req.dst_port
-      (Entry.Outbound req.src_port SourceCheck.Unspecified tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)) req.data =
-      ok (b, q1) := by rw [← hedef]; exact hpush
   have hwrit := hRows.law.write s.rows j s0 back hrm { s0 with tx := q1 }
   have hcnt1 := hwrit.count
   have hrow1 := hwrit.rows
@@ -142,13 +135,7 @@ theorem send_boot_sim
     obtain ⟨rfl, hfull⟩ := hfalse rfl
     have hsend : Udp.send mem s req =
         ok (.Sent (.Refused .BufferFull), { s with rows := back (some { s0 with tx := s0.tx }) }) := by
-      unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
-      simp only [↓reduceIte]
-      rw [hracq]
-      simp only [bind_ok]
-      cases ht' : req.tos with
-      | none => simp [hlocv, hrm, htos0 ht', hpush', UdpBuild.dfMode_result]
-      | some t => simp [hlocv, hrm, htos1 t ht', hpush', UdpBuild.dfMode_result]
+      exact (UdpEffect.send_effect mem s _ req _).2 (.bootstrap ⟨hoptT, hbfit⟩ hracq hrm hpush)
     have href_bf : Udp.Host.RefusalAllowed stepF (sendOf req) .bufferFull := by
       rcases hfull with hne | hlt
       · left
@@ -209,19 +196,11 @@ theorem send_boot_sim
       (UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment) () () (initializing := true)) with hodef
     have hsend : Udp.send mem s req =
         ok (.Sent (.Sent o (some loc)), { s with rows := back (some { s0 with tx := q1 }) }) := by
-      unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
-      simp only [↓reduceIte]
-      rw [hracq]
-      simp only [bind_ok]
-      cases ht' : req.tos with
-      | none =>
-          simp [hlocv, hrm, htos0 ht', hpush', hodef, UdpBuild.dfMode_result]
-      | some t =>
-          simp [hlocv, hrm, htos1 t ht', hpush', hodef, UdpBuild.dfMode_result]
+      exact (UdpEffect.send_effect mem s _ req _).2 (.bootstrap ⟨hoptT, hbfit⟩ hracq hrm hpush)
     have hans : answerUp (some (.Sent (.Sent o (some loc))), out)
         (.taken (sendOf req) (some (toAddress loc))) := by
       refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, df_mode := ?_ }⟩
-      · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
+      · cases h : req.tos <;> simp [hodef, htosdef, UdpEffect.tosOf, h, sendOf, Udp.Host.sendTos]
       · cases h : req.ttl <;> simp [hodef, h, sendOf]
       · simp [hodef, sendOf, UdpBuild.explicitDfMode]
     have hup : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) i =
@@ -243,7 +222,7 @@ theorem send_boot_sim
                     asked := by simp [sendOf, hsrc, hsrcEq] }) }⟩
           destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
           source := hssrc, fits := hsmall_req, ended := revokedEntry_false rfl (fun h => nomatch h) }
-      · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
+      · cases h : req.tos <;> simp [htosdef, UdpEffect.tosOf, h, sendOf, Udp.Host.sendTos]
       · cases h : req.ttl <;> simp [h, sendOf]
       · rw [hread]; rfl
     have hboots : effF.bootstrap = true := by

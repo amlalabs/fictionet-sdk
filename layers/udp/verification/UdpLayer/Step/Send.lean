@@ -1,4 +1,5 @@
 import UdpLayer.Effect.Call
+import UdpLayer.Effect.Send
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendBoot
 import UdpLayer.Lemmas.Sim.Prepare
@@ -71,7 +72,7 @@ theorem send_sim_from_rows
       rw [hopt_empty, decide_eq_false hopt]
     have hsend : Udp.send mem s req =
         ok (.Sent (.Refused .OptionsUnsupported), s) := by
-      unfold Udp.send; rw [hoptF, bind_ok]; rfl
+      exact (UdpEffect.send_effect mem s _ req _).2 (.options hoptF)
     have hoptPos : 0 < (sendOf req).options.length := by
       simp only [sendOf, octs_length]
       have : req.options.val.length ≠ 0 := hopt
@@ -132,7 +133,7 @@ theorem send_sim_from_rows
       intro h; have := hbfitv.2 h; cases this
     have hsend : Udp.send mem s req =
         ok (.Sent (.Refused .DoesNotFit), s) := by
-      unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp
+      exact (UdpEffect.send_effect mem s _ req _).2 (.too_big hoptT hbfit)
     refine ⟨some (.Sent (.Refused .DoesNotFit)), s,
         { returns := UdpEffect.call_send now out hsend,
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .doesNotFit)), q,
@@ -169,7 +170,7 @@ theorem send_sim_from_rows
     | Err why =>
       have hsend : Udp.send mem s req =
           ok (.Sent (.Refused why), s) := by
-        unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp [hracq, hrc]
+        exact (UdpEffect.send_effect mem s _ req _).2 (.no_source ⟨hoptT, hbfit⟩ hracq hrc)
       refine ⟨some (.Sent (.Refused why)), s,
           { returns := UdpEffect.call_send now out hsend,
             after := ⟨.step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why))), q,
@@ -191,9 +192,7 @@ theorem send_sim_from_rows
       have hmemA := hsf.host
       have hgrpA := hsf.not_group
       have hzeroA := hsf.not_zero
-      set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
-      have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
-      have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
+      set tos : U8 := UdpEffect.tosOf req with htosdef
       obtain ⟨sc, hscv⟩ : ∃ sc, UdpEffect.checkOf c.s4 c.s6 c.addrs loc = sc := ⟨_, rfl⟩
       have hsc : check mem.AddressListInst c.s4 c.s6 s.addresses loc = ok sc := by
         rw [UdpEffect.check_eq hsA, hscv]
@@ -212,12 +211,8 @@ theorem send_sim_from_rows
         obtain ⟨hsame, hfull⟩ := hbm
         have hsend : Udp.send mem s req =
             ok (.Sent (.Refused .BufferFull), { s with rows := t' }) := by
-          unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
-          cases ht' : req.tos with
-          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop,
-              UdpBuild.dfMode_result]
-          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop,
-              UdpBuild.dfMode_result]
+          exact (UdpEffect.send_effect mem s _ req _).2 (.ordinary ⟨hoptT, hbfit⟩ hracq hrc
+            (by rw [hs4, hs6]; exact hsc) (UdpEffect.queue_anywhere_of_loop mem hs.count hloop))
         have href_bf : Udp.Host.RefusalAllowed (stepF)
             (sendOf req) .bufferFull := by
           rw [heffBusy]
@@ -296,21 +291,15 @@ theorem send_sim_from_rows
         have hans : answerUp (some (.Sent (.Sent o (some loc))), out)
             (.taken (sendOf req) (some (toAddress loc))) := by
           refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, df_mode := ?_ }⟩
-          · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
+          · cases h : req.tos <;> simp [hodef, htosdef, UdpEffect.tosOf, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [hodef, h, sendOf]
           · simp [hodef, sendOf, UdpBuild.explicitDfMode]
         have hup : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) i =
             handlePort ups i := fun i => by rw [handlePort_append]
         have hsend : Udp.send mem s req =
             ok (.Sent (.Sent o (some loc)), { s with rows := t' }) := by
-          unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
-          cases ht' : req.tos with
-          | none =>
-              simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef,
-                UdpBuild.dfMode_result]
-          | some t =>
-              simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef,
-                UdpBuild.dfMode_result]
+          exact (UdpEffect.send_effect mem s _ req _).2 (.ordinary ⟨hoptT, hbfit⟩ hracq hrc
+            (by rw [hs4, hs6]; exact hsc) (UdpEffect.queue_anywhere_of_loop mem hs.count hloop))
         have h0 := hg j s0 hjn hjs0
         obtain ⟨es0, met0, pay0, htq0⟩ := h0.tx
         have hv0 := htq0.view
@@ -342,7 +331,7 @@ theorem send_sim_from_rows
               destination := rfl, dst_port := rfl, data := ?_, no_options := ⟨hopt_nil, rfl⟩, reported := rfl
               source := hssrc, fits := hsmall_req
               ended := revokedEntry_false rfl (fun hR => by subst hR; exact check_not_revoked c.s4 c.s6 c.addrs loc hscv) }
-          · cases h : req.tos <;> simp [htosdef, h, sendOf, Udp.Host.sendTos]
+          · cases h : req.tos <;> simp [htosdef, UdpEffect.tosOf, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [h, sendOf]
           · rw [hread]; rfl
         have hallow_take : ∃ o : Udp.Host.IpSend,
