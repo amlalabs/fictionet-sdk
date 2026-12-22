@@ -35,9 +35,9 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.slot_bytes (data_max : Std.Usize) : Result Std.Usize := do
-  let i ← reasm.HEAD + data_max
+  let i ← lift (core.num.Usize.saturating_add reasm.HEAD data_max)
   let i1 ← core.num.Usize.div_ceil data_max 8#usize
-  i + i1
+  ok (core.num.Usize.saturating_add i i1)
 
 /-- [fictionet_layer_ip::reasm::{fictionet_layer_ip::reasm::Reassembly<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::new]: loop 0:
     Source: 'layers/ip/src/reasm.rs'

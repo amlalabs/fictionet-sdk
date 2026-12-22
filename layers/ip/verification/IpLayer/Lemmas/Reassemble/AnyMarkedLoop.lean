@@ -264,18 +264,29 @@ theorem slotUnitBytes_eq_append (bs : Slice U8) (dataMax i head len : Nat)
       rw [hlen_h]
       omega
 
+/-- `slot_bytes` answers for every size, `usize::MAX` when the octets do not fit. It is the
+only proof that unfolds `reasm.slot_bytes`. -/
+theorem slot_bytes_sat (data_max : Usize) :
+    ∃ sb, reasm.slot_bytes data_max = ok sb ∧
+      sb.val = min (slotBytesNat data_max.val) Usize.max := by
+  obtain ⟨i1, hi1, hi1v⟩ := ceilDiv8_spec data_max
+  refine ⟨core.num.Usize.saturating_add
+    (core.num.Usize.saturating_add reasm.HEAD data_max) i1, ?_, ?_⟩
+  · unfold reasm.slot_bytes
+    simp only [lift, bind_ok, hi1]
+  · rw [core.num.Usize.saturating_add_val_eq, core.num.Usize.saturating_add_val_eq,
+      UScalar.max_USize_eq, hi1v, head_val]
+    unfold slotBytesNat
+    omega
+
 theorem slot_bytes_spec (data_max : Usize) (hdm : data_max.val ≤ 65472) :
     ∃ sb, reasm.slot_bytes data_max = ok sb ∧ sb.val = slotBytesNat data_max.val := by
   have hum := usize_max_ge
-  obtain ⟨i, hi, hiv⟩ := usize_add_ok reasm.HEAD data_max (by rw [head_val]; omega)
-  obtain ⟨i1, hi1, hi1v⟩ := ceilDiv8_spec data_max
-  have hc : ceilDiv8 data_max.val ≤ 8184 := by unfold ceilDiv8; omega
-  obtain ⟨sb, hsb, hsbv⟩ := usize_add_ok i i1 (by rw [hiv, hi1v, head_val]; omega)
-  refine ⟨sb, ?_, ?_⟩
-  · unfold reasm.slot_bytes
-    rw [hi, bind_ok, hi1, bind_ok, hsb]
-  · unfold slotBytesNat
-    rw [hsbv, hiv, hi1v, head_val]
+  obtain ⟨sb, hsb, hsbv⟩ := slot_bytes_sat data_max
+  refine ⟨sb, hsb, ?_⟩
+  rw [hsbv]
+  unfold slotBytesNat ceilDiv8
+  omega
 
 theorem base_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

@@ -17,9 +17,9 @@ def reasm.slot_bytes (data_max : Std.Usize) :
   C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (reasm.HEAD + data_max)
+  let i ← _root_.Counted.lift (lift (core.num.Usize.saturating_add reasm.HEAD data_max))
   let i1 ← _root_.Counted.lift (core.num.Usize.div_ceil data_max 8#usize)
-  i + i1
+  _root_.Counted.C.pure (core.num.Usize.saturating_add i i1)
 
 def reasm.Reassembly.new_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

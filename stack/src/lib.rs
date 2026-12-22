@@ -20,6 +20,7 @@ mod tx;
 mod upper;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
+use fictionet_core::sat_mul_usize;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::AddressRequest;
 use fictionet_layer_ip::{
@@ -51,19 +52,21 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 /// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
 /// link MTU (RFC 1122 section 3.3.2): what `R` of [`Stack`] is for that
 /// link. RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
-/// receives and reassembles (`MMS_R`). No stack is made on a link below 68
-/// octets.
+/// receives and reassembles (`MMS_R`). `usize::MAX` when they do not fit a
+/// `usize`. No stack is made on a link below 68 octets.
 #[must_use]
 pub const fn reassembly_arena(mtu: usize) -> usize {
     reassembly_bytes(reassembly_data(mtu))
 }
 
 /// The octets of the ICMP message arena a stack on a link of `mtu` needs:
-/// [`QUEUE`] messages of up to the link MTU. What `MB` of [`Stack`] is for
-/// that link. No stack is made on a link below 68 octets.
+/// [`QUEUE`] messages of up to the link MTU.
+///
+/// It is what `MB` of [`Stack`] is for that link; `usize::MAX` when they do
+/// not fit a `usize`. No stack is made on a link below 68 octets.
 #[must_use]
 pub const fn message_arena(mtu: usize) -> usize {
-    QUEUE * mtu
+    sat_mul_usize(QUEUE, mtu)
 }
 
 /// The largest link MTU a stack with `reassembly` and `messages` octets of

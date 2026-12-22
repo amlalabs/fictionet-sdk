@@ -10,6 +10,7 @@
 //! length is known (a fragment with More Fragments clear came), its
 //! headers came, and every block up to the end did.
 
+use fictionet_core::sat_mul_usize;
 use fictionet_interface_packets::LinkCast;
 
 use crate::memory::{Layout, Memory};
@@ -28,17 +29,20 @@ pub const DATA_MAX: usize = 65_472;
 const UNKNOWN: usize = usize::MAX;
 
 /// The octets one slot takes for `data_max` octets of data: the headers,
-/// the data, and an octet for each eight.
+/// the data, and an octet for each eight; `usize::MAX` when they do not
+/// fit a `usize`.
 #[must_use]
 pub const fn slot_bytes(data_max: usize) -> usize {
-    HEAD + data_max + data_max.div_ceil(8)
+    HEAD.saturating_add(data_max)
+        .saturating_add(data_max.div_ceil(8))
 }
 
 /// The memory the layer needs to reassemble datagrams of up to `data_max`
-/// octets of data, [`SLOTS`] at once (`layout` gives it for any number).
+/// octets of data, [`SLOTS`] at once (`layout` gives it for any number);
+/// `usize::MAX` when it does not fit a `usize`.
 #[must_use]
 pub const fn reassembly_bytes(data_max: usize) -> usize {
-    SLOTS * slot_bytes(data_max)
+    sat_mul_usize(SLOTS, slot_bytes(data_max))
 }
 
 /// Where a slot stands.

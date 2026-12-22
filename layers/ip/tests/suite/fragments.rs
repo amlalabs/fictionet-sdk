@@ -435,6 +435,26 @@ fn mms_r_is_what_a_slot_reassembles() {
     assert!(Ip::new(Config::new(9000), &limits, heap(&limits)).is_none());
 }
 
+/// The sizes of a reassembly arena are `usize::MAX` where they do not fit a
+/// `usize`, and exact below that.
+#[test]
+fn reassembly_sizes_past_a_usize_are_usize_max() {
+    use fictionet_layer_ip::{reassembly_bytes, reassembly_data, slot_bytes};
+    // 128 octets of headers, the data, and an octet for each eight of it.
+    assert_eq!(slot_bytes(65_472), 73_784);
+    assert_eq!(reassembly_bytes(65_472), 295_136);
+    assert_eq!(slot_bytes(usize::MAX), usize::MAX);
+    assert_eq!(slot_bytes(usize::MAX - 128), usize::MAX);
+    assert_eq!(
+        slot_bytes(usize::MAX / 2),
+        129 + usize::MAX / 2 + usize::MAX / 16
+    );
+    assert_eq!(reassembly_bytes(usize::MAX / 2), usize::MAX);
+    assert_eq!(reassembly_bytes(usize::MAX), usize::MAX);
+    // The largest MTU less the shortest header, in whole blocks of eight.
+    assert_eq!(reassembly_data(usize::MAX), usize::MAX - 15);
+}
+
 #[test]
 fn ipv4_path_mtu_cache_replaces_a_colliding_destination() {
     let mut limits = Limits::new(1500, 1504);
