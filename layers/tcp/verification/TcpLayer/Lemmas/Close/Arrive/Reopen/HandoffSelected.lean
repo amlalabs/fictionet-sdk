@@ -332,7 +332,7 @@ theorem public_time_wait_handoff_or_donor
   obtain ⟨seg, segmentRead, _⟩ := seg_of_spec decoded bytes headerSize
   have clockedFind : Tcp.find_for mem { start with clock := effNow start now } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
-    find_for_congr_ok mem ⟨rfl, fun _ => rfl⟩ net _ _ find
+    TcpLayerFindFor.find_for_same find rfl
   have keepSegment : syn_ignored seg.flags syns net = ok false := by
     obtain ⟨_, _, flags, _⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segmentRead
     rwa [flags]

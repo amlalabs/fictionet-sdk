@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -68,7 +69,6 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
       rcold.sack_recent = c.recv_cold.sack_recent ∧
       rcold.sack_recent_len = c.recv_cold.sack_recent_len ∧
       rcold.early_last = c.recv_cold.early_last := by
-  unfold arrive.Conn.note_urgent
   have hlen_u64 : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_u64_usize _
   have hfin_u64 : (UScalar.cast_fromBool .U64 c.recv.fin).val = if c.recv.fin then 1 else 0 := by
     cases c.recv.fin <;> rfl
@@ -79,8 +79,6 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
   obtain ⟨up, hup, _⟩ := ok_of_spec
     (lift_seq_spec base (core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)) (by omega))
   set i5 : U64 := if up > c.recv.urgent then up else c.recv.urgent
-  have hi5_ok : (if up > c.recv.urgent then ok up else ok c.recv.urgent) = ok i5 := by
-    dsimp only [i5]; split <;> rfl
   have hi5_ge : up.val ≤ i5.val := by
     dsimp only [i5]; split
     · exact Nat.le_refl _
@@ -97,7 +95,7 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
       refine ⟨cm, i5, c1.reports, c1.recv_cold, ?_, hdef, hsound, rfl, rfl, rfl,
         hcons_eq, rfl, rfl, rfl, rfl⟩
-      simp only [lift, bind_ok, hheld, hi2, hup, hi5_ok, hgt, ↓reduceIte, hsig, hi6, hcm, c1]
+      exact (TcpEffect.note_urgent_effect iR iM eR eM c seg base _).mpr (.signal hheld hi2 hup hgt hsig hi6 hcm)
     · have hcms' : ColdMaskSound { c with
           incarnation.recv := { c.recv with urgent := i5 },
           incarnation.recv_cold := { c.recv_cold with consumed := i2 } } := by
@@ -106,7 +104,8 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
         · intro hrx; exact hcms.2 (by unfold coldRx at hrx ⊢; exact hrx)
       refine ⟨c.cold_mask, i5, c.reports, { c.recv_cold with consumed := i2 }, ?_, rfl, hcms',
         rfl, rfl, rfl, hcons_eq, rfl, rfl, rfl, rfl⟩
-      simp only [lift, bind_ok, hheld, hi2, hup, hi5_ok, hgt, ↓reduceIte, hsig, Bool.false_eq_true]
+      exact (TcpEffect.note_urgent_effect iR iM eR eM c seg base _).mpr (
+        .known hheld hi2 hup hgt (Bool.eq_false_iff.mpr hsig))
   · have hcms' : ColdMaskSound { c with
         incarnation.recv := { c.recv with urgent := i5 },
         incarnation.recv_cold := { c.recv_cold with consumed := i2 } } := by
@@ -115,7 +114,7 @@ theorem note_urgent_total_spec (c : conn.Conn B E) (seg : arrive.Seg) (base : U6
       · intro hrx; exact hcms.2 (by unfold coldRx at hrx ⊢; exact hrx)
     refine ⟨c.cold_mask, i5, c.reports, { c.recv_cold with consumed := i2 }, ?_, rfl, hcms',
       rfl, rfl, rfl, hcons_eq, rfl, rfl, rfl, rfl⟩
-    simp only [lift, bind_ok, hheld, hi2, hup, hi5_ok, hgt, Bool.false_eq_true, ↓reduceIte]
+    exact (TcpEffect.note_urgent_effect iR iM eR eM c seg base _).mpr (.within hheld hi2 hup hgt)
 
 private theorem record_sack_recent_loop_total (a : Array U64 4#usize) (start end_ : U64) (len : Usize) :
     ∀ fuel (next : Array U64 4#usize) (out i : Usize),

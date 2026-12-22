@@ -190,7 +190,7 @@ theorem take_general_open_fixed_row
       rw [← heq]
   have hfind0 : Tcp.find_for mem { base with clock := effective } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ hfind
+    TcpLayerFindFor.find_for_same hfind rfl
   obtain ⟨n0, hcnt0, hlt0, hr0⟩ := hslot
   obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
   rw [hr0] at hrd0
@@ -265,7 +265,7 @@ theorem take_general_open_fixed_closed
       rw [← heq]
   have hfind0 : Tcp.find_for mem { base with clock := effective } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ hfind
+    TcpLayerFindFor.find_for_same hfind rfl
   obtain ⟨n0, hcnt0, hlt0, hr0⟩ := hslot
   obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
   rw [hr0] at hrd0

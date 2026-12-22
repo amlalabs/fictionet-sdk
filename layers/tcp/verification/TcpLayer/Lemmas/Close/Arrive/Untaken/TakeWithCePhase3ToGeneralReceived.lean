@@ -226,7 +226,7 @@ theorem take_with_ce_phase3_to_general_received
     · simp only [hfast, ↓reduceIte]
       rcases hp3 with hcl | ⟨_, hfin_true⟩
       · have hfind1 : Tcp.find_for mem sClk net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
-          find_for_congr_ok mem (s2 := s) ⟨rfl, fun _ => rfl⟩ net _ _ hfind
+          TcpLayerFindFor.find_for_same hfind rfl
         rw [hfind1, bind_ok]
         dsimp only
         obtain ⟨o, back, ho, hmut⟩ := (laws.rows).1 sClk.rows i
@@ -360,7 +360,8 @@ theorem take_with_ce_no_match_eq
         (UScalar.cast .Usize i3 = 8#usize)) && (headerLength <= Slice.len bytes)) &&
         ((decoded.fields.flags &&& mask) = arrive.ACK)) = true
     · have noneAtClock : Tcp.find_for mem clocked net decoded.fields.source_port
-          decoded.fields.destination_port = ok none := unmatched
+          decoded.fields.destination_port = ok none :=
+        TcpLayerFindFor.find_for_same unmatched rfl
       simp only [mask] at predicts
       simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_unfiled_eq, word0, high, source,
         destination, word1, word2, word3, offset, flags, low, word4, lengthRead, lift, noneAtClock,

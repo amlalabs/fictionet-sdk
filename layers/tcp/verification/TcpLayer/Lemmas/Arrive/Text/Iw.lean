@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -89,18 +90,11 @@ theorem arm_idle_iw (c c' : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM 
 
 theorem note_urgent_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') : IwKeep c c' := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM h) rfl id
-    · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+  cases (TcpEffect.note_urgent_effect _ _ _ _ _ _ _ _).mp h with
+  | within => exact ⟨rfl, id, rfl⟩
+  | known => exact ⟨rfl, id, rfl⟩
+  | signal _ _ _ _ _ _ h =>
+    exact IwKeep.mid (IwKeep.of_refresh iR iM eR eM h) rfl id
 
 theorem write_uncovered_iw (c c' : conn.Conn B E) (pos : U64) (data : Slice U8)
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') : IwKeep c c' := by

@@ -1,6 +1,8 @@
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Cookie.SlotCongr
+import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TimeWaitHandoff
 
 /-! # Calls of the general path that do not read the cookie MTU stash
 
@@ -27,7 +29,8 @@ section
 variable (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (m : U32)
 
 theorem find_for_stash (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
-    Tcp.find_for mem (stash m s) net sp dp = Tcp.find_for mem s net sp dp := rfl
+    Tcp.find_for mem (stash m s) net sp dp = Tcp.find_for mem s net sp dp :=
+  TcpLayerFindFor.find_for_of_rows (s := s) (s' := stash m s) rfl net sp dp
 
 theorem row_would_owe_reset_stash (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem (stash m s) at_ sg = Tcp.row_would_owe_reset mem s at_ sg := rfl
@@ -40,7 +43,10 @@ theorem syn_would_owe_reset_stash (at_ : Usize) (sg : arrive.Seg) (mss : Option 
 theorem time_wait_handoff_stash (at_ : Usize) (net : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) (sg : arrive.Seg) (mss : Option U16) (mtu : U32) :
     Tcp.time_wait_handoff mem (stash m s) at_ net sp dp sg mss mtu =
-      Tcp.time_wait_handoff mem s at_ net sp dp sg mss mtu := rfl
+      Tcp.time_wait_handoff mem s at_ net sp dp sg mss mtu := by
+  rw [TcpEffect.time_wait_handoff_eq, TcpEffect.time_wait_handoff_eq]
+  simp only [TcpLayerFindFor.find_for_with_of_rows (mem := mem) (s := s) (s' := stash m s) rfl,
+    syn_would_owe_reset_stash]
 
 theorem persistent_listener_slot_stash (net : fictionet_proto_tcp.segment.Network) (dp : U16)
     {out : Option Usize} (h : Tcp.persistent_listener_slot mem (stash m s) net dp = ok out) :

@@ -341,7 +341,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     TcpLayerTopHandshakeSynSentZeroMss.reset_for_noAck_spec sg noAck noRst textBound
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ find
+    TcpLayerFindFor.find_for_same find rfl
   have room : base.owed_len.val < ((owedLaw laws).view base.owed).length := by
     have eq := baseObservation.1.1
     have owedEq : base.owed = s.owed :=

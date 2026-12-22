@@ -164,7 +164,8 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
     rw [find_for_congr laws.rows (by
       obtain ⟨_, -, rows, -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
-      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]
+    exact TcpLayerFindFor.find_for_same hfind rfl
   obtain ⟨s2, hov⟩ := hcookie eff s0 sg hclk heq0_full hsg
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
   have htake_ok : Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (.Cookie, s2) := by

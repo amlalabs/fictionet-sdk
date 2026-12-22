@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -506,8 +507,6 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
         c'.reports.urgent_remaining.val = newUrg - cons) ∧
       (notify = false → c'.reports = c.reports) := by
   intro held cons up newUrg notify
-  unfold arrive.Conn.note_urgent
-  simp only [lift, bind_ok]
   have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
   have hb_fin : (UScalar.cast_fromBool .U64 c.recv.fin).val = if c.recv.fin then 1 else 0 := by
     cases c.recv.fin <;> rfl
@@ -531,18 +530,13 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
     simp only [i4, core.num.U32.wrapping_add, UScalar.wrapping_add, UScalar.val, BitVec.toNat_add, hu16]; rfl
   obtain ⟨up_u, hup, hupv⟩ := ok_of_spec (lift_seq_spec base i4 hbase)
   have hup_eq : up_u.val = up := by rw [hupv, hi4v]
-  rw [hh_u64, bind_ok, hi2, bind_ok, hup, bind_ok]
   let i5 : U64 := if up_u > c.recv.urgent then up_u else c.recv.urgent
-  have hi5_eq : (if up_u > c.recv.urgent then ok up_u else ok c.recv.urgent) = ok i5 := by
-    by_cases h : up_u > c.recv.urgent <;> simp [i5, h]
   have hi5_val : i5.val = newUrg := by
     dsimp only [i5, newUrg]; by_cases h : up_u > c.recv.urgent
     · have : c.recv.urgent.val < up_u.val := h; simp only [h, ↓reduceIte]; omega
     · have : ¬ c.recv.urgent.val < up_u.val := h; simp only [h, ↓reduceIte]; omega
-  rw [hi5_eq, bind_ok]
   by_cases hgt : up_u > i2
   · have hgtv : cons < up := by have : i2.val < up_u.val := hgt; omega
-    simp only [hgt, ↓reduceIte]
     by_cases hnot : (decide (¬ c.recv_cold.urgent_signaled = true) || decide (up_u > c.recv.urgent)) = true
     · have hnot_eq : notify = true := by
         simp only [notify, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true']
@@ -551,15 +545,14 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
         rcases hnot with hn | hlt
         · left; cases hs : c.recv_cold.urgent_signaled <;> simp [hs] at hn ⊢
         · right; have : c.recv.urgent.val < up_u.val := hlt; omega
-      simp only [hnot, ↓reduceIte]
       obtain ⟨i6, hi6, hi6v, -⟩ := ok_of_spec (UScalar.sub_spec (x := i5) (y := i2) (by omega))
-      rw [hi6, bind_ok]
       obtain ⟨c', hc', hceq, -⟩ := refresh_cold_mask_spec bR bM eR eM
         { c with
           incarnation.recv.urgent := i5
           reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
           incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
-      refine ⟨c', hc', by rw [hceq], by rw [hceq]; exact hi2_eq, by rw [hceq]; exact hi5_val,
+      refine ⟨c', (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (
+        .signal hh_u64 hi2 hup hgt hnot hi6 hc'), by rw [hceq], by rw [hceq]; exact hi2_eq, by rw [hceq]; exact hi5_val,
         by rw [hceq, hnot_eq]; rfl,
         fun _ => ⟨by rw [hceq], by rw [hceq]; dsimp only; omega⟩,
         fun hf => by rw [hnot_eq] at hf; cases hf⟩
@@ -570,14 +563,14 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
           cases h : c.recv_cold.urgent_signaled <;> simp [h] at hnot ⊢
         have hle : ¬ (c.recv.urgent.val < up) := fun hlt => hnot.2 (by show c.recv.urgent.val < up_u.val; omega)
         simp [hs, hle]
-      simp only [hnot, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, rfl, hi2_eq, hi5_val, by rw [hnot_eq]; simp,
+      exact ⟨_, (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (
+        .known hh_u64 hi2 hup hgt (Bool.eq_false_iff.mpr hnot)), rfl, hi2_eq, hi5_val, by rw [hnot_eq]; rfl,
         (fun ht => by rw [hnot_eq] at ht; cases ht), fun _ => rfl⟩
   · have hnot_eq : notify = false := by
       have hle : ¬ (cons < up) := by have : ¬ i2.val < up_u.val := hgt; omega
       simp [notify, hle]
-    simp only [hgt, ↓reduceIte]
-    exact ⟨_, rfl, rfl, hi2_eq, hi5_val, by rw [hnot_eq]; simp,
+    exact ⟨_, (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (
+      .within hh_u64 hi2 hup hgt), rfl, hi2_eq, hi5_val, by rw [hnot_eq]; rfl,
       (fun ht => by rw [hnot_eq] at ht; cases ht), fun _ => rfl⟩
 
 #print axioms arrive_write_uncovered_bytes_spec

@@ -462,7 +462,7 @@ theorem openData_due_arrive_plus
       rw [← hstepped]; exact htick
     have hfind0 : Tcp.find_for mem { start with clock := now1 } net
         decoded.fields.source_port decoded.fields.destination_port = ok (some at_) :=
-      TcpLayerTopDataTake.find_for_congr mem start _ net _ _ rfl (fun _ => rfl) _ startFind
+      TcpLayerFindFor.find_for_same startFind rfl
     have hclk1 : after1.clock = now1 := frame.clock.trans (by rw [hstepped])
     have slotC : SlotSome mem (stepped start startNow) at_ row := by rw [hstepped]; exact startSlot
     obtain ⟨oC, backC, hreadC, hmutC⟩ := laws.rows.1 (stepped start startNow).rows at_

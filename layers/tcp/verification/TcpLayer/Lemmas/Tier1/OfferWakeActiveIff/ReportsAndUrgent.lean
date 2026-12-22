@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.CloseRow
@@ -630,51 +631,37 @@ theorem note_urgent_rfc {B E : Type}
       c'.reports.pending = true ∧
       c'.reports.urgent_remaining.val = c'.incarnation.recv.urgent.val - c'.incarnation.recv_cold.consumed.val ∧
       c'.reports.urgent_remaining = rem) := by
-  unfold arrive.Conn.note_urgent at h_note
-  simp only [lift, bind_ok] at h_note
-  obtain ⟨held, _, h_note⟩ := bind_ok_inv h_note
-  obtain ⟨cons, _, h_note⟩ := bind_ok_inv h_note
-  rw [h_up, bind_ok] at h_note
-  obtain ⟨newUrg, hnewUrg, h_note⟩ := bind_ok_inv h_note
-  have hnewUrg_val : newUrg.val = max c.incarnation.recv.urgent.val up.val := by
-    by_cases hgt : up > c.incarnation.recv.urgent
-    · rw [ite_eq_left hgt] at hnewUrg
-      rw [← ok_inj hnewUrg]
-      have : c.incarnation.recv.urgent.val < up.val := hgt
-      omega
-    · rw [ite_eq_right hgt] at hnewUrg
-      rw [← ok_inj hnewUrg]
-      have : ¬ (c.incarnation.recv.urgent.val < up.val) := hgt
-      omega
+  have pointer (u : U64) (same : u = up) :
+      (TcpEffect.urgentPointer c u).val = max c.incarnation.recv.urgent.val up.val := by
+    subst same
+    unfold TcpEffect.urgentPointer
+    split
+    · rename_i past; have : c.incarnation.recv.urgent.val < u.val := past; omega
+    · rename_i past; have : ¬ c.incarnation.recv.urgent.val < u.val := past; omega
   have hrem_val : rem.val = c'.incarnation.recv.urgent.val - c'.incarnation.recv_cold.consumed.val := by
     rewrite [conn.Conn.urgent_remaining_eq] at h_rem
     obtain ⟨r, hr, hrv⟩ := sub0_eq c'.incarnation.recv.urgent c'.incarnation.recv_cold.consumed
     rw [hr] at h_rem
     rw [← ok_inj h_rem, hrv]
-  by_cases hgt_cons : up > cons
-  · rw [ite_eq_left hgt_cons] at h_note
-    split at h_note
-    · obtain ⟨i6, hi6, h_note⟩ := bind_ok_inv h_note
-      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-      rw [hmask] at h_note
-      have hc' := ok_inj h_note
-      subst hc'
-      have hi6_val := (sub_ok_val hi6).2
-      refine ⟨hnewUrg_val, hrem_val, fun _ _ => ⟨rfl, rfl, rfl, hi6_val, ?_⟩⟩
-      exact UScalar.eq_of_val_eq (by rw [hi6_val, hrem_val])
-    · rename_i hnotif
-      have hc' := ok_inj h_note
-      subst hc'
-      refine ⟨hnewUrg_val, hrem_val, fun _ hor => False.elim (hnotif ?_)⟩
-      rcases hor with hs | hu
-      · simp [hs]
-      · have : up > c.incarnation.recv.urgent := hu
-        simp [this]
-  · rw [ite_eq_right hgt_cons] at h_note
-    have hc' := ok_inj h_note
-    subst hc'
-    have hle : ¬ (cons.val < up.val) := hgt_cons
-    exact ⟨hnewUrg_val, hrem_val, fun hlt _ => False.elim (hle hlt)⟩
+  cases (TcpEffect.note_urgent_effect iR iM eR eM c seg base c').mp h_note with
+  | within heldOk consumedOk upOk notPast =>
+    obtain rfl := ok_inj (upOk.symm.trans h_up)
+    exact ⟨pointer _ rfl, hrem_val, fun lt _ => absurd lt notPast⟩
+  | known heldOk consumedOk upOk past stale =>
+    obtain rfl := ok_inj (upOk.symm.trans h_up)
+    refine ⟨pointer _ rfl, hrem_val, fun _ news => absurd stale ?_⟩
+    rcases news with quiet | later
+    · simp [TcpEffect.urgentFresh, quiet]
+    · have : _ > c.incarnation.recv.urgent := later
+      simp [TcpEffect.urgentFresh, this]
+  | signal heldOk consumedOk upOk past fresh remainingOk refresh =>
+    obtain rfl := ok_inj (upOk.symm.trans h_up)
+    obtain ⟨mask, refreshed⟩ := refresh_cold_mask_eq iR iM eR eM _
+    rw [refreshed] at refresh
+    obtain rfl := ok_inj refresh
+    have left := (sub_ok_val remainingOk).2
+    exact ⟨pointer _ rfl, hrem_val, fun _ _ =>
+      ⟨rfl, rfl, rfl, left, UScalar.eq_of_val_eq (left.trans hrem_val.symm)⟩⟩
 
 /-- RFC 9293 §3.8.5 (MUST-30, MUST-31), §3.10.2 (`SendUrgentOk`):
 - `user.Conn.send_written_urgent` with `urgent = true` sets

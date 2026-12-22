@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import StorageLaws
 import TcpLayer.Effect.Congestion.HystartRound
 import TcpLayer.Effect.Congestion.HystartOn
@@ -260,20 +261,9 @@ theorem note_urgent_row_wit (rep : conn.Reports) :
     obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec 4294967296#u64 0#u32 (by decide))
     rw [hp]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hpv]; decide))
   have hnote : ∃ c_urg, arrive.Conn.note_urgent asRef asMut asRefRuns asMutRuns { row with reports := rep } ackSegR 4294967296#u64 = ok c_urg := by
-    unfold arrive.Conn.note_urgent; simp only [TcpEffect.sub0_eq]
-    simp only [row, ackSegR, lift, bind_ok]
-    have h0 : (UScalar.cast UScalarTy.U64 (0#usize : Usize)) = 0#u64 := UScalar.eq_of_val_eq (by simp)
-    have h1 : (UScalar.cast_fromBool UScalarTy.U64 false) = 0#u64 := UScalar.eq_of_val_eq (by simp)
-    rw [h0, h1]
-    obtain ⟨a0, ha0, ha0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 0#u64) (y := 0#u64) (by scalar_tac))
-    have ha0_0 : a0 = 0#u64 := UScalar.eq_of_val_eq (by simpa using ha0v)
-    rw [ha0, ha0_0, bind_ok]
-    rw [sat_sub_u64_eq 4294967297#u64 0#u64 4294967297#u64 (by decide)]
-    have hup' : seq.lift_seq 4294967296#u64
-        (core.num.U32.wrapping_add 0#u32 (UScalar.cast UScalarTy.U32 0#u16)) = ok 4294967296#u64 := hup
-    rw [hup', bind_ok]
-    simp only [show ¬ (4294967296#u64 > 4294967297#u64) from by decide, ↓reduceIte, bind_ok]
-    exact ⟨_, rfl⟩
+    obtain ⟨c_urg, run, -⟩ := TcpLayerTopDataArriveCore.arrive_note_urgent_spec asRef asMut asRefRuns
+      asMutRuns { row with reports := rep } ackSegR 4294967296#u64 (Nat.zero_le _) (by decide)
+    exact ⟨c_urg, run⟩
   obtain ⟨c_urg, hcu⟩ := hnote
   refine ⟨c_urg, core.num.U64.saturating_sub c_urg.incarnation.recv.urgent c_urg.incarnation.recv_cold.consumed, hup, hcu, ?_⟩
   exact TcpEffect.sub0_eq _ _

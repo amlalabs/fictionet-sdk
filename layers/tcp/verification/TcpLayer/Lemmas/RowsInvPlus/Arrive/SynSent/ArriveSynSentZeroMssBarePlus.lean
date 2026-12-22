@@ -337,7 +337,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     rw [nativeAt] at dueTime; exact quiet ⟨dueTime, finite⟩
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ find
+    TcpLayerFindFor.find_for_same find rfl
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
     have twFar : row.incarnation.tw_at_far = false :=

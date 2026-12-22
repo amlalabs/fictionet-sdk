@@ -55,7 +55,7 @@ theorem rowQuiet_of_slot {s : Tcp M Bf Rn Rw Ow} {now : U64}
   obtain ⟨count, countRun, -, rowRun⟩ := selected
   refine ⟨slot, row, ?_, ?_, notListen, notTw, notClosed, wake eff s1 clock, far eff s1 clock⟩
   · subst s1Eq
-    exact TcpLayerTopDataTake.find_for_congr mem s _ net _ _ rfl (fun _ => rfl) _ find
+    exact TcpLayerFindFor.find_for_same find rfl
   · subst s1Eq; exact rowRun
 
 /-- A decoded SYN whose row was found before the clock step, is neither

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
@@ -481,19 +482,8 @@ theorem note_urgent_ecn_eq
     (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-      rw [hm]; exact ⟨rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl⟩
 
 theorem write_uncovered_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

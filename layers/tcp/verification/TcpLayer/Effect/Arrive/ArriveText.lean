@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Alive.ArmIdle
@@ -727,22 +728,8 @@ private theorem note_urgent_invalid_ack_at {row row' : conn.Conn B E} {seg : arr
     (h : arrive.Conn.note_urgent iR iM eR eM row seg base = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     row'.incarnation.state = row.incarnation.state := by
-  unfold arrive.Conn.note_urgent at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      have hrc := refresh_cold_mask_invalid_ack_at iR iM eR eM h
-      exact ⟨hrc.1, hrc.2⟩
-    · obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
-  · obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl⟩
 
 private theorem write_uncovered_invalid_ack_at {row row' : conn.Conn B E}
     {start_pos : U64} {data : Slice U8}

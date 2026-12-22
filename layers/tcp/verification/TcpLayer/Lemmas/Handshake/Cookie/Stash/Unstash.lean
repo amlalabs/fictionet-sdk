@@ -154,7 +154,8 @@ theorem atRow_unstash {h : Tcp M Bf Rn Rw Ow} {m : U32} {at_ : Usize}
   have tw := fun {x : Bool × Option Usize}
       (e : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss mtu' = ok x) =>
-    (time_wait_handoff_noSyn mem h at_ network _ _ sg _ mtu mtu' noSyn).trans e
+    (time_wait_handoff_stash mem h m at_ network _ _ sg _ mtu).trans
+      ((time_wait_handoff_noSyn mem h at_ network _ _ sg _ mtu mtu' noSyn).trans e)
   have sw := fun {at1 : Usize} {x : Bool}
       (e : Tcp.syn_would_owe_reset mem h at1 sg decoded.options.mss network mtu' = ok x) =>
     (syn_would_owe_reset_noSyn mem h at1 sg _ network mtu mtu' noSyn).trans e
@@ -189,15 +190,15 @@ theorem found_unstash {s1 : Tcp M Bf Rn Rw Ow} {m : U32} (nonzero : m ≠ 0#u32)
     exact .row find (tick_row_for_take_unstash mem tick) (cf confirm)
       (atRow_unstash mem (mtu := 0#u32) noSyn atRow)
   | gone find tick findAgain overflow view readRst full noRst =>
-    exact .gone find (tick_row_for_take_unstash mem tick) findAgain (ov overflow) view readRst full
+    exact .gone find (tick_row_for_take_unstash mem tick) ((find_for_stash mem _ m _ _ _).trans findAgain) (ov overflow) view readRst full
       noRst
   | goneClosed find tick findAgain overflow view readRst room readEnds resetFor owe =>
-    exact .goneClosed find (tick_row_for_take_unstash mem tick) findAgain (ov overflow) view readRst
+    exact .goneClosed find (tick_row_for_take_unstash mem tick) ((find_for_stash mem _ m _ _ _).trans findAgain) (ov overflow) view readRst
       room readEnds resetFor (owe_with_ts_unstash mem owe)
   | goneCookie find tick findAgain overflow =>
-    exact .goneCookie find (tick_row_for_take_unstash mem tick) findAgain (ov overflow)
+    exact .goneCookie find (tick_row_for_take_unstash mem tick) ((find_for_stash mem _ m _ _ _).trans findAgain) (ov overflow)
   | moved find tick findAgain confirm atRow =>
-    exact .moved find (tick_row_for_take_unstash mem tick) findAgain (cf confirm)
+    exact .moved find (tick_row_for_take_unstash mem tick) ((find_for_stash mem _ m _ _ _).trans findAgain) (cf confirm)
       (atRow_unstash mem (mtu := 0#u32) noSyn atRow)
 
 /-- **The general path at `m` is the general path at MTU 0 with `m` in the
@@ -220,6 +221,8 @@ theorem run_unstash {s : Tcp M Bf Rn Rw Ow} {m : U32} (nonzero : m ≠ 0#u32)
   | dropped c decode => exact .dropped (clock c) decode
   | ignored c decode seg ignore => exact .ignored (clock c) decode seg ignore
   | kept c decode seg keep found =>
-    exact .kept (clock c) decode seg keep (found_unstash mem nonzero (noSyn _ _ decode seg) found)
+    refine .kept (clock c) decode seg keep ?_
+    rw [find_for_stash]
+    exact found_unstash mem nonzero (noSyn _ _ decode seg) found
 
 end TcpLayerCookieStash

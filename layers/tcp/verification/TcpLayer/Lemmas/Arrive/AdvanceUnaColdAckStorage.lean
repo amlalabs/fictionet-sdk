@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpSegment
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -190,36 +191,14 @@ theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM x sg base = ok d) :
     d.incarnation.recv.next = x.incarnation.recv.next ∧ d.incarnation.recv.edge = x.incarnation.recv.edge ∧ d.recv_buffer = x.recv_buffer ∧
       d.early = x.early ∧ d.incarnation.recv.fin = x.incarnation.recv.fin ∧ d.incarnation.state = x.incarnation.state := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, frame⟩ := refresh_cold_mask_only_mask iR iM eR eM _ _ h
-      rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem note_urgent_early_fin (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM x sg base = ok d) :
     d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask iR iM eR eM _ d h
-      rfl
-    · rw [← ok_inj h]
-  · rw [← ok_inj h]
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  rfl
 
 /-- Taking an ACK's window (the update of section 3.10.7.4, or the shrink
 that keeps the right edge) leaves the receiving side, the state and SND.UNA. -/

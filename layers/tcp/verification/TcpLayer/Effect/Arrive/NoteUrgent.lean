@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 import Library
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 /-! # `Conn::note_urgent`, the one place proofs read it
 
@@ -13,8 +14,9 @@ news (not signaled yet, or a later pointer), the user is told: the reports
 carry the urgent mark and how much urgent data remains, and the cold mask is
 refreshed (`urgentSignaled`).
 
-`note_urgent_effect` states a run as `NoteUrgentRun`. It is the only proof
-that unfolds `arrive.Conn.note_urgent`. -/
+`note_urgent_effect` states a run as `NoteUrgentRun`, and `note_urgent_writes`
+lists the fields a run may change. Only this file unfolds
+`arrive.Conn.note_urgent`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -129,5 +131,35 @@ theorem note_urgent_effect (self : conn.Conn B E) (seg : arrive.Seg) (base : U64
           (up > self.incarnation.recv.urgent)) = true := fresh
       simp only [heldOk, consumedOk, upOk, bind_ok, ite_eq_left past, ite_eq_left news, remainingOk]
       exact refresh
+
+/-- The fields a run may change: the cold mask, the urgent pointer, what the
+user has consumed, and the urgent report. Every other field stays. -/
+theorem note_urgent_writes {self out : conn.Conn B E} {seg : arrive.Seg} {base : U64}
+    (run : arrive.Conn.note_urgent iR iM eR eM self seg base = ok out) :
+    ∃ (mask : U8) (pointer consumed remaining : U64) (signaled told pending : Bool),
+      out = { self with
+        incarnation := { self.incarnation with
+          cold_mask := mask
+          recv := { self.incarnation.recv with urgent := pointer }
+          recv_cold := { self.incarnation.recv_cold with
+            consumed := consumed, urgent_signaled := signaled } }
+        reports := { self.reports with
+          urgent := told, urgent_remaining := remaining, pending := pending } } := by
+  cases (note_urgent_effect iR iM eR eM self seg base out).mp run with
+  | within => exact ⟨_, _, _, _, _, _, _, rfl⟩
+  | known => exact ⟨_, _, _, _, _, _, _, rfl⟩
+  | @signal _ consumed up remaining _ _ _ _ _ _ _ refresh =>
+    obtain ⟨mask, refreshed⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+      (urgentSignaled self up consumed remaining)
+    rw [refreshed] at refresh
+    cases Library.ok_inj refresh
+    exact ⟨_, _, _, _, _, _, _, rfl⟩
+
+/-- `note_urgent` does not read the segment's flags. -/
+theorem note_urgent_flags (self : conn.Conn B E) (seg : arrive.Seg) (flags : U8) (base : U64) :
+    arrive.Conn.note_urgent iR iM eR eM self { seg with flags := flags } base =
+      arrive.Conn.note_urgent iR iM eR eM self seg base := by
+  unfold arrive.Conn.note_urgent
+  rfl
 
 end TcpEffect

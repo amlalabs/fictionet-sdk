@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinRowRead
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -280,13 +281,6 @@ theorem urgStep_frame (c : conn.Conn B E) (seg : arrive.Seg) (hcms : ColdMaskSou
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, c.cold_mask, c.recv.urgent, c.reports,
       c.recv_cold, rfl, rfl⟩
 
-/-- `note_urgent` reads no flag of the segment. -/
-theorem note_urgent_flags (c : conn.Conn B E) (seg : arrive.Seg) (f : U8) (base : U64) :
-    arrive.Conn.note_urgent iR iM eR eM c { seg with flags := f } base =
-      arrive.Conn.note_urgent iR iM eR eM c seg base := by
-  unfold arrive.Conn.note_urgent
-  rfl
-
 /-- The limit check passes a row with RCV.NXT below the limit. -/
 theorem limitStep_ok (c3 : conn.Conn B E) (h : c3.recv.next.val < seq.LIMIT.val) :
     limitStep iR iM eR eM c3 = ok c3 := by
@@ -376,7 +370,7 @@ theorem urgStep_finFree (c : conn.Conn B E) (sg : arrive.Seg) :
   unfold urgStep
   simp only [TcpLayerArrive.has_urg, finFree_urg, bind_ok]
   unfold finFree
-  rw [note_urgent_flags]
+  rw [TcpEffect.note_urgent_flags]
 
 /-- With no text, the text step answers at once: whole when the segment is
 at RCV.NXT, else not whole, an ACK owed for a FIN beyond RCV.NXT. -/

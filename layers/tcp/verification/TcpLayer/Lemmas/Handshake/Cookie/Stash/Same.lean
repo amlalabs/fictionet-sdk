@@ -75,11 +75,14 @@ theorem atRow_same {h : Tcp M Bf Rn Rw Ow} {m : U32} {at_ : Usize}
     {mtu : U32} {r : Arrived} {t : Tcp M Bf Rn Rw Ow}
     (run : AtRow mem h at_ network bytes decoded sg ce eff mtu r t) :
     AtRow mem (stash m h) at_ network bytes decoded sg ce eff mtu r (stash m t) := by
+  have tw := time_wait_handoff_stash mem h m at_ network decoded.fields.source_port
+    decoded.fields.destination_port sg decoded.options.mss mtu
   cases run with
-  | refused handoff view full would => exact .refused handoff view full would
-  | refusedSyn handoff view full noRow would => exact .refusedSyn handoff view full noRow would
+  | refused handoff view full would => exact .refused (tw.trans handoff) view full would
+  | refusedSyn handoff view full noRow would =>
+    exact .refusedSyn (tw.trans handoff) view full noRow would
   | taken handoff view room hand arrive =>
-    exact .taken handoff view room (handOff_unstash mem hand) (arrive_same mem arrive)
+    exact .taken (tw.trans handoff) view room (handOff_unstash mem hand) (arrive_same mem arrive)
 
 /-- **The general path after the lookup reads past the stash** when the tick
 keeps the found row open and not in LISTEN (`RowKept`). -/
@@ -102,7 +105,7 @@ theorem found_same {s1 : Tcp M Bf Rn Rw Ow} {m : U32}
     rw [find0] at find
     obtain rfl := Option.some.inj (Library.ok_inj find).symm
     obtain ⟨-, row1, rowAt1, nl1, -, -⟩ := ticked _ _ tick
-    exact .row find0 (tick_row_for_take_unstash mem tick) (confirm_cookie_same mem rowAt1 nl1 confirm)
+    exact .row ((find_for_stash mem s1 m _ _ _).trans find0) (tick_row_for_take_unstash mem tick) (confirm_cookie_same mem rowAt1 nl1 confirm)
       (atRow_same mem atRow)
   | gone find tick =>
     rw [find0] at find

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -82,19 +83,8 @@ theorem refresh_ack {c c' : conn.Conn B E}
 theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨h1, h2, h3⟩ := refresh_ack iR iM eR eM h
-      exact ⟨⟨h1.1, h1.2, h1.3, h1.4, h1.5⟩, h2, h3⟩
-    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') :

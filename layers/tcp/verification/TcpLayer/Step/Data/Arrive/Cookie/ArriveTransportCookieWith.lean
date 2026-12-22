@@ -132,7 +132,8 @@ theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
     rw [find_for_congr laws.rows (by
       obtain ⟨_, -, rows, -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
-      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]
+    exact TcpLayerFindFor.find_for_same hfind rfl
   obtain ⟨s2, hov⟩ := hcookie eff s0 sg hclk heq0_full hsg
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
   have htake_ok : Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (.Cookie, s2) := by
@@ -369,7 +370,8 @@ theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
     rw [find_for_congr laws.rows (by
       obtain ⟨_, -, rows, -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
-      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]
+    exact TcpLayerFindFor.find_for_same hfind rfl
   -- `take`'s host: held, unchanged.
   obtain ⟨s2, hov⟩ := hheld eff s0 sg hclk heq0_full hsg
   obtain ⟨hs2, -⟩ := overflow_dropped hov
@@ -382,8 +384,7 @@ theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
     (tcpRowsEquiv_refl mem _) hsg
   have hfindA : Tcp.find_for mem { s with clock := eff } net decoded.fields.source_port
       decoded.fields.destination_port = ok none :=
-    TcpLayerTopDataTake.find_for_congr mem s { s with clock := eff } net _ _ rfl (fun _ => rfl)
-      none hfind
+    TcpLayerFindFor.find_for_same hfind rfl
   obtain ⟨-, ⟨rel, -, -, reads', rows', nb', due'⟩, atTime, onTime⟩ :=
     arrive_cookie_held_rel_with now eff proto dg srcA dstA net bytes syns segIn decoded seg sg hRel heff
       hnet_of hsg hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq

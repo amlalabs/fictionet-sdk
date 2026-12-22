@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -317,7 +318,7 @@ theorem arrive_text_reaches_backed_fin_past (lwB : PoolProofs.Lawful iR iM) (lwE
     hfnext, hbytes, hring, hempty, hedge', hirs, hest, ⟨u, ?_, hushape, ?_, hbf, hlen⟩, rest⟩
   · rw [finFree_and_urg] at hu
     unfold TcpLayerTopCloseArriveFinTake.finFree at hu
-    rw [TcpLayerTopCloseArriveFinTake.note_urgent_flags] at hu
+    rw [TcpEffect.note_urgent_flags] at hu
     exact hu
   · intro h0
     exact hu0 (by rw [finFree_and_urg]; exact h0)

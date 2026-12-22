@@ -66,7 +66,7 @@ theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : memory.Con
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hfin)
   obtain ⟨s0, sg, obs0, tg, obs1⟩ := TcpLayerTopDataTakePredicted.take_route_rev
     (rowsInv_stash (m := m) hRows) (notBeforeInv_stash hNB) (hostQueueInv_stash hq) net bytes sy now
-    d hdec hne r1 s1 ht
+    d hdec (fun a r find => hne a r ((find_for_stash mem s m net _ _).symm.trans find)) r1 s1 ht
   -- The clocked host with the stash.
   have clocked : (if TcpLayerStepClock.clockAt now > (stash m s).clock
       then { stash m s with clock := TcpLayerStepClock.clockAt now } else stash m s) =

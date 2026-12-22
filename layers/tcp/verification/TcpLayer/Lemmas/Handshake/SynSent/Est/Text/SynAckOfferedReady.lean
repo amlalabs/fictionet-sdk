@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -393,19 +394,8 @@ theorem note_urgent_early_fin {B E : Type} (iR : core.convert.AsRef B (Slice U8)
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (seg : arrive.Seg)
     (base : U64) (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     c'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' h
-      rfl
-    · rw [← ok_inj h]
-  · rw [← ok_inj h]
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  rfl
 
 /-! ## The row after the text stage -/
 

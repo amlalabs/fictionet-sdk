@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
 
@@ -25,7 +26,8 @@ theorem arrive_Conn_note_urgent_out
     (base : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base) id := by
-  unfold arrive.Conn.note_urgent
-  outer_run [conn_Conn_refresh_cold_mask_out]
+  refine ⟨fun row run => ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ run
+  exact h
 
 end TcpLayerOuter

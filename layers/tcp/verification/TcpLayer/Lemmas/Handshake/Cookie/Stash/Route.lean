@@ -173,8 +173,9 @@ theorem take_with_mtu_route_due {mem : memory.Memory M Bf Rn Rw Ow}
           -- `take` with the device MTU in the stash: the general path at MTU 0 there.
           obtain ⟨eff', s0', hclk', heq', htk'⟩ :=
             TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_rows_due (s := stash deviceMtu s)
-              now net bytes syns false decoded seg (rowsInv_stash (m := deviceMtu) hrows) hest_due
-              hdue_ack hrec_raw hseg_hdr
+              now net bytes syns false decoded seg (rowsInv_stash (m := deviceMtu) hrows)
+              (fun a r find => hest_due a r ((find_for_stash _ s deviceMtu net _ _).symm.trans find))
+              (fun a r find => hdue_ack a r ((find_for_stash _ s deviceMtu net _ _).symm.trans find)) hrec_raw hseg_hdr
           have effEq : eff' = eff := by
             have c1 := hclk
             have c2 := hclk'

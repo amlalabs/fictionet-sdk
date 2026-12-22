@@ -97,7 +97,8 @@ theorem atRow_stash {h : Tcp M Bf Rn Rw Ow} {m : U32} {at_ : Usize}
   have tw := fun {x : Bool × Option Usize}
       (e : Tcp.time_wait_handoff mem (stash m h) at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss mtu = ok x) =>
-    (time_wait_handoff_noSyn mem h at_ network _ _ sg _ mtu' mtu noSyn).trans e
+    (time_wait_handoff_noSyn mem h at_ network _ _ sg _ mtu' mtu noSyn).trans
+      ((time_wait_handoff_stash mem h m at_ network _ _ sg _ mtu).symm.trans e)
   have sw := fun {at1 : Usize} {x : Bool}
       (e : Tcp.syn_would_owe_reset mem (stash m h) at1 sg decoded.options.mss network mtu = ok x) =>
     (syn_would_owe_reset_noSyn mem h at1 sg _ network mtu' mtu noSyn).trans e
@@ -146,21 +147,21 @@ theorem found_stash {s1 : Tcp M Bf Rn Rw Ow} {m : U32} (nonzero : m ≠ 0#u32)
   | gone find tick findAgain overflow view readRst full noRst =>
     obtain ⟨t1, k1, rfl⟩ := tick_row_for_take_stash mem tick
     obtain ⟨t2, o2, rfl⟩ := ov overflow
-    exact ⟨t2, .gone find k1 findAgain o2 view readRst full noRst, rfl⟩
+    exact ⟨t2, .gone find k1 ((find_for_stash mem _ m _ _ _).symm.trans findAgain) o2 view readRst full noRst, rfl⟩
   | goneClosed find tick findAgain overflow view readRst room readEnds resetFor owe =>
     obtain ⟨t1, k1, rfl⟩ := tick_row_for_take_stash mem tick
     obtain ⟨t2, o2, rfl⟩ := ov overflow
     obtain ⟨t3, w3, e3⟩ := owe_with_ts_stash mem owe
-    exact ⟨t3, .goneClosed find k1 findAgain o2 view readRst room readEnds resetFor w3, e3⟩
+    exact ⟨t3, .goneClosed find k1 ((find_for_stash mem _ m _ _ _).symm.trans findAgain) o2 view readRst room readEnds resetFor w3, e3⟩
   | goneCookie find tick findAgain overflow =>
     obtain ⟨t1, k1, rfl⟩ := tick_row_for_take_stash mem tick
     obtain ⟨t2, o2, e2⟩ := ov overflow
-    exact ⟨t2, .goneCookie find k1 findAgain o2, e2⟩
+    exact ⟨t2, .goneCookie find k1 ((find_for_stash mem _ m _ _ _).symm.trans findAgain) o2, e2⟩
   | moved find tick findAgain confirm atRow =>
     obtain ⟨t1, k1, rfl⟩ := tick_row_for_take_stash mem tick
     obtain ⟨t2, c2, rfl⟩ := cf confirm
     obtain ⟨t3, a3, e3⟩ := atRow_stash mem (mtu' := m) noSyn atRow
-    exact ⟨t3, .moved find k1 findAgain c2 a3, e3⟩
+    exact ⟨t3, .moved find k1 ((find_for_stash mem _ m _ _ _).symm.trans findAgain) c2 a3, e3⟩
 
 /-- **The general path at MTU 0 with `m` in the stash is the general path at
 `m`**, for a segment without SYN, with the stash put on the host it leaves. -/
@@ -189,6 +190,7 @@ theorem run_stash {s : Tcp M Bf Rn Rw Ow} {m : U32} (nonzero : m ≠ 0#u32)
   | kept c decode seg keep found =>
     obtain ⟨c0, rfl⟩ := clock c
     obtain ⟨t0, f0, e0⟩ := found_stash mem nonzero (noSyn _ _ decode seg) found
+    rw [find_for_stash] at f0
     exact ⟨t0, .kept c0 decode seg keep f0, e0⟩
 
 end TcpLayerCookieStash

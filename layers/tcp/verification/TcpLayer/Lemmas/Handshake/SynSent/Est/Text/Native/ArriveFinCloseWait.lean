@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -423,19 +424,8 @@ theorem note_urgent_rest (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent bR bM eR eM c seg base = ok c') :
     c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
       c'.recv_cold.early_fin = c.recv_cold.early_fin := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-      exact ⟨rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl⟩
 
 /-- `arrive_fin` on an ESTABLISHED row with no peer FIN: CLOSE-WAIT, RCV.NXT
 past the FIN, the held runs cleared, an ACK owed (RFC 9293 section 3.10.7.4,

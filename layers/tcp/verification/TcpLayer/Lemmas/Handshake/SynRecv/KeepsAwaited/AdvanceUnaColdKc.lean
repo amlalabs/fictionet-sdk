@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.EnterSackRecovery
 import RfcFormTcpReading
@@ -479,19 +480,8 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 theorem note_urgent_kc (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') : Kc c' = Kc c := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-      rw [hm]
-    · rw [← ok_inj h]
-  · rw [← ok_inj h]
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  rfl
 
 theorem write_uncovered_kc (c c' : conn.Conn B E) (pos : U64) (data : Slice U8)
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') : Kc c' = Kc c := by

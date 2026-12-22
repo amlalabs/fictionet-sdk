@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -121,20 +122,13 @@ theorem enter_time_wait_host {c c' : conn.Conn B E} {t : U64}
 theorem note_urgent_host {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     TextHostFrame c c' ∧ (Synced c.state = true → Synced c'.state = true) := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      have h1 := refresh_host iR iM eR eM h
-      refine ⟨TcpLayerTopCloseArriveTextSpec.TextHostFrame.trans ?_ h1.host, h1.live⟩
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
-  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
+  cases (TcpEffect.note_urgent_effect _ _ _ _ _ _ _ _).mp h with
+  | within => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
+  | known => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
+  | signal _ _ _ _ _ _ h =>
+    have h1 := refresh_host iR iM eR eM h
+    refine ⟨TcpLayerTopCloseArriveTextSpec.TextHostFrame.trans ?_ h1.host, h1.live⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem write_uncovered_host {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') : HostStep c c' := by

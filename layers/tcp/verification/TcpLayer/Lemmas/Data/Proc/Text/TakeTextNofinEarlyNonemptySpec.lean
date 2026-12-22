@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -505,26 +506,8 @@ theorem arrive_urgent_stage_spec {B E : Type}
     have hel1 : c1.recv_cold.early_last = c.recv_cold.early_last ∧
         c1.recv_cold.sack_recent = c.recv_cold.sack_recent ∧
         c1.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by
-      unfold arrive.Conn.note_urgent at hc1
-      simp only [lift, bind_ok] at hc1
-      obtain ⟨h_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-      obtain ⟨i2, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-      obtain ⟨up_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-      obtain ⟨i5, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-      split at hc1
-      · split at hc1
-        · obtain ⟨i6, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-          obtain ⟨c1'', hc1'', hc1''eq, -⟩ := refresh_cold_mask_spec bR bM eR eM
-            { c with
-              incarnation.recv := { c.recv with urgent := i5 }
-              reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
-              incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
-          have h := TcpLayerArrive.ok_inj (hc1''.symm.trans hc1)
-          rw [← h, hc1''eq]; exact ⟨rfl, rfl, rfl⟩
-        · have h := TcpLayerArrive.ok_inj hc1
-          rw [← h]; exact ⟨rfl, rfl, rfl⟩
-      · have h := TcpLayerArrive.ok_inj hc1
-        rw [← h]; exact ⟨rfl, rfl, rfl⟩
+      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ hc1
+      exact ⟨rfl, rfl, rfl⟩
     have hnot_eq : (decide (cons < up) && ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = notify := by
       simp [notify, urg_on, hu]
     have hcons_eq : c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) = cons := by

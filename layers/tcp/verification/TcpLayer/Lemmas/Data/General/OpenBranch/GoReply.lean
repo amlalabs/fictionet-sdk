@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
 import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
@@ -126,15 +127,8 @@ theorem BareKept.trans {row1 row2 row3 : conn.Conn B E} (first : BareKept row1 r
 private theorem note_urgent_ack_owed {row row' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM row seg base = ok row') :
     BareKept row row' ∧ row'.incarnation.state = row.incarnation.state := by
-  unfold arrive.Conn.note_urgent at h
-  iterate 8 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-      exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
-    · obtain rfl := Library.ok_inj h; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
-  · obtain rfl := Library.ok_inj h; exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- A text stage that leaves the row neither CLOSED nor in LISTEN left RCV.NXT
 below the limit: past it the stage ends in `reset`. -/

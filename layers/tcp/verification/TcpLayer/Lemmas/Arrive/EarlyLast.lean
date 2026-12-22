@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -87,23 +88,8 @@ private theorem note_urgent_keeps {c c' : conn.Conn B E} {seg : arrive.Seg} {bas
       c'.recv_cold.early_fin = c.recv_cold.early_fin ∧ c'.recv.next = c.recv.next ∧
       c'.recv.edge = c.recv.edge ∧ c'.recv.fin = c.recv.fin ∧
       c'.recv_buffer = c.recv_buffer ∧ c'.state = c.state := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  replace h := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := h
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **`hold_early` names the run of the octets it holds.** It keeps RCV.NXT, RCV.EDGE, the kept FIN
 and `RunsInv`, and every octet `q` of the text from `position` below RCV.EDGE and below a kept FIN

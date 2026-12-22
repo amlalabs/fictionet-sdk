@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -452,8 +453,6 @@ theorem arrive_note_urgent_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (c.reports.pending = true → c'.reports.pending = true) := by
-  unfold arrive.Conn.note_urgent
-  simp only [lift, bind_ok]
   have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
   have hb_fin : (UScalar.cast_fromBool .U64 c.recv.fin).val = if c.recv.fin then 1 else 0 := by
     cases c.recv.fin <;> rfl
@@ -471,37 +470,33 @@ theorem arrive_note_urgent_spec {B E : Type}
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (sub0_spec c.recv.next held)
   set i4 := core.num.U32.wrapping_add seg.seq (UScalar.cast .U32 seg.urgent)
   obtain ⟨up, hup, hupv⟩ := ok_of_spec (lift_seq_spec base i4 hbase)
-  rw [hheld, bind_ok, hi2, bind_ok, hup, bind_ok]
   let i5 : U64 := if up > c.recv.urgent then up else c.recv.urgent
-  have hi5_eq : (if up > c.recv.urgent then ok up else ok c.recv.urgent) = ok i5 := by
-    by_cases h : up > c.recv.urgent <;> simp [i5, h]
   have hi5_ge : up.val ≤ i5.val := by
     by_cases h : up > c.recv.urgent
     · simp [i5, h]
     · have : ¬ c.recv.urgent.val < up.val := h; simp [i5, h]; omega
-  rw [hi5_eq, bind_ok]
   by_cases hgt : up > i2
   · have hgtv : i2.val < up.val := hgt
-    simp only [hgt, ↓reduceIte]
     by_cases hnot : (decide (¬ c.recv_cold.urgent_signaled = true) || decide (up > c.recv.urgent)) = true
-    · simp only [hnot, ↓reduceIte]
-      obtain ⟨i6, hi6, hi6v, -⟩ := ok_of_spec (UScalar.sub_spec (x := i5) (y := i2) (by omega))
-      rw [hi6, bind_ok]
+    · obtain ⟨i6, hi6, hi6v, -⟩ := ok_of_spec (UScalar.sub_spec (x := i5) (y := i2) (by omega))
       obtain ⟨c', hc', hceq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
         { c with
           incarnation.recv := { c.recv with urgent := i5 }
           reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
           incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
-      refine ⟨c', hc', ?_, hdef, fun _ => by rw [hceq]⟩
+      refine ⟨c', (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (
+        .signal hheld hi2 hup hgt hnot hi6 hc'), ?_, hdef,
+        fun _ => by rw [hceq]⟩
       rw [hceq]
-    · simp only [hnot, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨{ c with
+    · exact ⟨{ c with
         incarnation.recv := { c.recv with urgent := i5 }
-        incarnation.recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
-  · simp only [hgt, ↓reduceIte]
-    exact ⟨{ c with
+        incarnation.recv_cold := { c.recv_cold with consumed := i2 } },
+        (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (
+          .known hheld hi2 hup hgt (Bool.eq_false_iff.mpr hnot)), rfl, rfl, fun h => h⟩
+  · exact ⟨{ c with
       incarnation.recv := { c.recv with urgent := i5 }
-      incarnation.recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
+      incarnation.recv_cold := { c.recv_cold with consumed := i2 } },
+      (TcpEffect.note_urgent_effect bR bM eR eM c seg base _).mpr (.within hheld hi2 hup hgt), rfl, rfl, fun h => h⟩
 
 #print axioms assemble_runs_reached_spec
 #print axioms arrive_update_window_scaled_spec

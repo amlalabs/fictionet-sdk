@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -216,20 +217,8 @@ private theorem note_urgent_preserves {B E : Type} (iR : core.convert.AsRef B (S
     (h : arrive.Conn.note_urgent iR iM eR eM c sg base = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
     c'.incarnation.recv.next = c.incarnation.recv.next ∧ c'.early = c.early ∧ c'.incarnation.recv.fin = c.incarnation.recv.fin := by
-  unfold arrive.Conn.note_urgent at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨r1, r2, r3, r4⟩ := refresh_cold_mask_preserves iR iM eR eM _ _ h
-      obtain ⟨recvEq, earlyEq⟩ := Prod.mk.inj r4
-      exact ⟨r1, r2, r3, by rw [recvEq], earlyEq, by rw [recvEq]⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ h
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem offer_window_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)

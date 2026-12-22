@@ -441,6 +441,19 @@ theorem find_for_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows
   simp only [TcpEffect.Tcp.find_for_eq]
   rw [sameRows]
 
+/-- What `find_for` answered on `s` it answers on a host with the same row table. -/
+theorem find_for_same {s s' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+    {sp dp : U16} {r : Result (Option Usize)} (find : Tcp.find_for mem s net sp dp = r)
+    (sameRows : s'.rows = s.rows) : Tcp.find_for mem s' net sp dp = r :=
+  (find_for_of_rows sameRows net sp dp).trans find
+
+/-- Hosts with the same row table answer the same, for the listener-only scan too. -/
+theorem find_for_with_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows)
+    (first : Bool) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    Tcp.find_for_with first mem s' net sp dp = Tcp.find_for_with first mem s net sp dp := by
+  unfold Tcp.find_for_with
+  rw [sameRows]
+
 /-- When every slot below the row count answers, `find_for` answers. -/
 theorem find_for_ok_of_answers
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)

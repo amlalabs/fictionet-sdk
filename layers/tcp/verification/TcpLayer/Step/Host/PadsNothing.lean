@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.FindFor
 import FictionetLayerTcp
 import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 import TcpProtoSpec.Lookup
@@ -131,7 +132,8 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
   have hfind1 : Tcp.find_for mem (TcpLayerStepClock.stepped s now) n decoded.fields.source_port
       decoded.fields.destination_port = ok none := by
-    rw [TcpLayerStepClock.stepped_eq]; exact hfind
+    rw [TcpLayerStepClock.stepped_eq]
+    exact TcpLayerFindFor.find_for_same hfind rfl
   have hview : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref (TcpLayerStepClock.stepped s now).owed =
       ok (lw.view s.owed) := by
     rw [TcpLayerStepClock.stepped_eq]; exact lw.as_ref _

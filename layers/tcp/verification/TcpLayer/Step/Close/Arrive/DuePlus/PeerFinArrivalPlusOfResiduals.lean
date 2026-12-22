@@ -169,7 +169,7 @@ theorem peerFinKeptPlus_of_goPlus
     rw [← hstepped]; exact htick
   have hfind0 : Tcp.find_for mem { start with clock := now1 } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
-    TcpLayerTopDataTake.find_for_congr mem start _ net _ _ rfl (fun _ => rfl) _ hfind
+    TcpLayerFindFor.find_for_same hfind rfl
   have hclk1 : after1.clock = now1 := frame.clock.trans (by rw [hstepped])
   have hnow1_t : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     show (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
