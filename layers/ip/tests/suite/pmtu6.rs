@@ -238,6 +238,21 @@ fn echo_request(size: usize) -> Vec<u8> {
     )
 }
 
+/// Echo Replies are not held back by the limit on ICMPv6 errors: twenty
+/// requests in one millisecond, twice the errors that may leave at once, are
+/// each answered (RFC 4443 section 2.4 (f) limits error messages).
+#[test]
+fn echo_replies_are_not_rate_limited() {
+    let mut ip = build();
+    for k in 0..20 {
+        let _ = arrive(&mut ip, 10, &echo_request(4));
+        let h = ip.prepare(10).unwrap_or_else(|| panic!("no reply {k}"));
+        let mut out = vec![0u8; h.len];
+        ip.emit(10, &mut out);
+        assert_eq!(out[40], 129, "an Echo Reply");
+    }
+}
+
 #[test]
 fn echo_replies_follow_the_path_mtu() {
     let mut ip = build();

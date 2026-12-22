@@ -478,6 +478,22 @@ fn echo_requests_that_come_together_are_each_answered() {
     assert!(l.prepare(0).is_none());
 }
 
+/// Echo Replies are not held back by the limit on ICMP errors, as in Linux,
+/// whose default `icmp_ratemask` leaves type 0 out: twenty requests in one
+/// millisecond, twice the errors that may leave at once, are each answered.
+#[test]
+fn echo_replies_are_not_rate_limited() {
+    let mut l = ip();
+    for k in 0..20 {
+        let p = v4(1, YOU, ME, &echo_request(b"hi"));
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+        let h = l.prepare(0).unwrap_or_else(|| panic!("no reply {k}"));
+        let mut out = vec![0u8; h.len];
+        l.emit(0, &mut out);
+        assert_eq!(out[20], 0, "an Echo Reply");
+    }
+}
+
 /// An Echo Request of `data` with its checksum.
 fn echo_request(data: &[u8]) -> Vec<u8> {
     let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
