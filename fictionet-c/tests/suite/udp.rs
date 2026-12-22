@@ -427,3 +427,45 @@ fn null_pointers_are_refused() {
         assert_eq!(fnet_udp_status(net, u, &raw mut st), OK, "untouched");
     }
 }
+
+#[test]
+fn commit_checks_handle_when_idle() {
+    let mut t = two();
+    let mut boot = BootstrapSocket::default();
+    let mut b_sock = UdpSocket::default();
+    unsafe {
+        assert_eq!(
+            fnet_udp_commit(t.a.net, UdpSocket::default()),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_udp_consume(t.a.net, UdpSocket::default()),
+            c(Code::InvalidHandle)
+        );
+
+        assert_eq!(fnet_bind_udp(t.a.net, &any(68), &raw mut b_sock), OK);
+        assert_eq!(
+            fnet_start_bootstrap(t.a.net, &raw mut b_sock, &raw mut boot),
+            OK
+        );
+        let wrong_kind = UdpSocket {
+            index: boot.index,
+            serial: boot.serial,
+        };
+        assert_eq!(fnet_udp_commit(t.a.net, wrong_kind), c(Code::InvalidHandle));
+        assert_eq!(
+            fnet_udp_consume(t.a.net, wrong_kind),
+            c(Code::InvalidHandle)
+        );
+
+        let stale = t.ua;
+        assert_eq!(fnet_udp_close(t.a.net, &raw mut t.ua), OK);
+        assert_eq!(fnet_udp_commit(t.a.net, stale), c(Code::InvalidHandle));
+        assert_eq!(fnet_udp_consume(t.a.net, stale), c(Code::InvalidHandle));
+        assert_eq!(
+            fnet_udp_commit(t.b.net, t.ub),
+            c(Code::InvalidCount),
+            "live socket with no room out"
+        );
+    }
+}

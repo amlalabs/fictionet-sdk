@@ -621,3 +621,71 @@ fn null_networks_are_refused() {
         assert_eq!(fnet_tcp_status(h.net, client, &raw mut st), OK);
     }
 }
+
+#[test]
+fn commit_checks_handle_when_idle_and_consume_clears_on_invalid_count() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (listener, mut client, conn, at) = connected(&mut h);
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"ping".as_ptr(), 4, &raw mut sent),
+            OK
+        );
+    }
+    let _ = until(&mut h, at, |h| status(h, conn).recv_queue == 4);
+
+    let wrong_kind = TcpStream {
+        index: listener.index,
+        serial: listener.serial,
+    };
+    let mut data: *const u8 = ptr::null();
+    let mut len = 0;
+    let mut st = TcpStatus::default();
+    unsafe {
+        // Past the first run of ready octets: refused, nothing taken, and the
+        // data buffer is given back, matching fnet_tcp_commit.
+        assert_eq!(
+            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            OK
+        );
+        assert_eq!(len, 4);
+        assert_eq!(
+            fnet_tcp_consume(h.net, conn, len + 1),
+            c(Code::InvalidCount)
+        );
+        assert_eq!(
+            fnet_tcp_status(h.net, conn, &raw mut st),
+            OK,
+            "failed consume gives the buffer back"
+        );
+        assert_eq!(st.recv_queue, 4, "nothing was taken");
+        assert_eq!(fnet_tcp_consume(h.net, conn, 4), OK);
+        assert_eq!(fnet_tcp_status(h.net, conn, &raw mut st), OK);
+        assert_eq!(st.recv_queue, 0);
+
+        // With nothing out, invalid handles are refused as invalid before
+        // reporting that no room is reserved.
+        assert_eq!(
+            fnet_tcp_commit(h.net, TcpStream::default(), 0),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_tcp_commit(h.net, wrong_kind, 0),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_tcp_consume(h.net, TcpStream::default(), 0),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_tcp_consume(h.net, wrong_kind, 0),
+            c(Code::InvalidHandle)
+        );
+
+        let stale = client;
+        assert_eq!(fnet_tcp_close(h.net, &raw mut client), OK);
+        assert_eq!(fnet_tcp_commit(h.net, stale, 0), c(Code::InvalidHandle));
+        assert_eq!(fnet_tcp_consume(h.net, stale, 0), c(Code::InvalidHandle));
+    }
+}

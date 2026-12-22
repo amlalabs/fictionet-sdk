@@ -282,12 +282,15 @@ pub unsafe extern "C" fn fnet_udp_commit(net: *mut Net, socket: UdpSocket) -> i3
     let state = unsafe { enter(net) };
     run(state, |s| {
         let (index, serial) = key(socket);
-        match s.out {
-            Out::UdpRoom(i, k) if (i, k) == (index, serial) => {}
-            Out::Nothing => return Err(Code::InvalidCount),
+        let has_room = match s.out {
+            Out::UdpRoom(i, k) if (i, k) == (index, serial) => true,
+            Out::Nothing => false,
             _ => return Err(Code::Busy),
-        }
+        };
         let (net, u) = s.udp_socket(socket)?;
+        if !has_room {
+            return Err(Code::InvalidCount);
+        }
         let done = net.udp_mut(u).commit();
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
@@ -352,9 +355,10 @@ pub unsafe extern "C" fn fnet_udp_consume(net: *mut Net, socket: UdpSocket) -> i
             _ => return Err(Code::Busy),
         }
         let (net, u) = s.udp_socket(socket)?;
-        net.udp_mut(u).recv_from_with(|_, _| ())?;
+        let done = net.udp_mut(u).recv_from_with(|_, _| ());
+        // The datagram buffer is given up whatever the consume did.
         s.out = Out::Nothing;
-        Ok(())
+        Ok(done?)
     })
 }
 

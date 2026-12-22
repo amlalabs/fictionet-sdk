@@ -502,12 +502,15 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
     let state = unsafe { enter(net) };
     run(state, |s| {
         let (index, serial) = key(stream);
-        match s.out {
-            Out::TcpRoom(i, k) if (i, k) == (index, serial) => {}
-            Out::Nothing => return Err(Code::InvalidCount),
+        let has_room = match s.out {
+            Out::TcpRoom(i, k) if (i, k) == (index, serial) => true,
+            Out::Nothing => false,
             _ => return Err(Code::Busy),
-        }
+        };
         let (net, st) = s.stream(stream)?;
+        if !has_room {
+            return Err(Code::InvalidCount);
+        }
         let done = net.tcp_mut(st).commit(n);
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;
@@ -553,8 +556,10 @@ pub unsafe extern "C" fn fnet_tcp_fill_buf(
 }
 
 /// Takes the first `n` ready octets: after `fnet_tcp_fill_buf`, which it
-/// ends, or after `fnet_tcp_peek`. `FNET_ERR_INVALID_COUNT` when fewer
-/// are ready.
+/// ends, or after `fnet_tcp_peek`.
+///
+/// `FNET_ERR_INVALID_COUNT` when fewer are ready (nothing is taken, and any
+/// data buffer out is given back all the same).
 ///
 /// # Safety
 ///
@@ -571,9 +576,10 @@ pub unsafe extern "C" fn fnet_tcp_consume(net: *mut Net, stream: TcpStream, n: u
             _ => return Err(Code::Busy),
         }
         let (net, st) = s.stream(stream)?;
-        net.tcp_mut(st).consume(n)?;
+        let done = net.tcp_mut(st).consume(n);
+        // The data buffer is given up whatever the consume did.
         s.out = Out::Nothing;
-        Ok(())
+        Ok(done?)
     })
 }
 
