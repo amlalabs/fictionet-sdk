@@ -88,22 +88,14 @@ theorem tcp_recv_empty_returns (table : p.TcpTable) (nm : fictionet_interface_st
 
 theorem TcpTableLive.layer_status (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ status, stream.Tcp.status TcpMem one.host nm = ok status := by
-  unfold stream.Tcp.status
   obtain ⟨found, read⟩ := tcp_row_read one nm.row
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    simp only [conn.Conn.matches_name_eq, Std.bind_ok]
-    split
-    · obtain ⟨room, free, _⟩ := tcpSendRoom_of_wf (bufLaw p.storage.tcpLayer) row.send_buffer (live.rings read).1
-      obtain ⟨here, there, ends⟩ : ∃ here there, addresses_of row.incarnation.ends.network = ok (here, there) := by
-        cases row.incarnation.ends.network <;>
-          simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
-      rw [TcpEffect.tcp_status_of_eq]
-      simp only [ends, free, Std.bind_ok, uncurry_apply_pair, TcpEffect.tcp_state_of_eq]
-      cases row.incarnation.state <;> cases row.incarnation.send.fin <;> simp
-    · exact ⟨_, rfl⟩
+  by_cases named : ∃ row, found = some row ∧ (row.generation = nm.generation ∧ row.orphaned = false) ∧
+      row.incarnation.state ≠ .Closed
+  · obtain ⟨row, rfl, owned, open_⟩ := named
+    obtain ⟨status, run, _⟩ := TcpTop.status_live p.storage.tcpLayer read owned open_ (live.rings read).1.2.1
+    exact ⟨_, run⟩
+  · exact ⟨_, TcpTop.status_none read fun row same owned =>
+      by_contra fun open_ => named ⟨row, same, owned, open_⟩⟩
 
 theorem tcp_row_unread_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ count, stream.Tcp.row_unread TcpMem table.host at_ = ok count := by

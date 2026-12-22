@@ -354,6 +354,7 @@ public import FictionetLayerTcpCounted.icmp_plateau_below
 public import FictionetLayerTcpCounted.icmp_reading
 public import FictionetLayerTcpCounted.listen
 public import FictionetLayerTcpCounted.listen_with_mtu
+public import FictionetLayerTcpCounted.listening_network
 public import FictionetLayerTcpCounted.mapped_peer
 public import FictionetLayerTcpCounted.mapped_source
 public import FictionetLayerTcpCounted.matches_peer

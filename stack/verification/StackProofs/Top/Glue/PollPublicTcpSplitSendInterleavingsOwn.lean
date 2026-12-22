@@ -172,7 +172,7 @@ theorem TcpSendRoomCall.gives (laws : TcpStorageLaws TcpMem) {before after : Tcp
   cases call with
   | @room _ slot' entry' connection _ _ _ selected' named state _ nonempty left kept =>
     obtain rfl : slot' = slot := UScalar.eq_of_val_eq (selected'.row.trans selected.row.symm)
-    obtain ⟨conn', read'', owner⟩ := named.owner
+    obtain ⟨conn', read'', owner⟩ := named.owner laws
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read''))
     have own : conn.orphaned = false ∧ conn.generation = connection.generation := by
       unfold fictionet_layer_tcp.conn.Conn.matches_name at owner
@@ -249,7 +249,7 @@ theorem TcpRoomStands.room_not_refused {laws : TcpStorageLaws TcpMem} {loan : Tc
     rcases sending with ⟨st | st, fin⟩ <;> simp [st, fin, Std.bind_ok] at state
   | @full _ _ connection room _ other named _ lent empty =>
     obtain rfl := slots other
-    obtain ⟨conn', read', owner⟩ := named.owner
+    obtain ⟨conn', read', owner⟩ := named.owner laws
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
     have free := run.free
     cases (TcpEffect.send_room_effect _ _ _ _ _).mp lent with

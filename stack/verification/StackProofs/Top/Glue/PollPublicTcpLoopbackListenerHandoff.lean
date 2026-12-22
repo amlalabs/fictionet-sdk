@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicNetListenerAccept
 import StackProofs.Top.Glue.PollPublicNetAcceptLaws
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
-import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Top.Calls.Status
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
@@ -110,12 +110,11 @@ theorem loopback_tcp_status_of_reached_row
     row_status_reads ts i row hRow fits
   have layer : ∀ gen, ∃ opt, stream.Tcp.status vecTcpMemory ts.host ⟨i, gen⟩ = ok opt := by
     intro gen
-    unfold stream.Tcp.status
-    simp only [hRow, Std.bind_ok, conn.Conn.matches_name_eq]
-    by_cases current : row.orphaned = false ∧ row.generation = gen
-    · obtain ⟨opt, tcpStatus, _⟩ := TcpLayerTopHandshakeSpecs.tcp_status_of_spec vecTcpStorageLaws row fits
-      exact ⟨opt, by simpa [Std.bind_ok, current] using tcpStatus⟩
-    · exact ⟨none, by simp [Std.bind_ok, current]⟩
+    by_cases named : (row.generation = gen ∧ row.orphaned = false) ∧ row.incarnation.state ≠ .Closed
+    · obtain ⟨status, run, _⟩ := TcpTop.status_live vecTcpStorageLaws (nm := ⟨i, gen⟩) hRow named.1 named.2 fits.2.1
+      exact ⟨_, run⟩
+    · exact ⟨_, TcpTop.status_none (nm := ⟨i, gen⟩) hRow fun held same owned =>
+        by_contra fun open_ => named (by cases same; exact ⟨owned, open_⟩)⟩
   unfold sockets.tcp.TcpSockets.status
   simp only [handleRow, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
   unfold sockets.tcp.TcpSockets.status_at

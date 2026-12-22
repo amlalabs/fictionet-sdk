@@ -1,53 +1,65 @@
 import FictionetLayerTcp.Groups.tcp_state_of
 import FictionetLayerTcp.Groups.tcp_status_of
+import TcpLayer.Effect.Tcp.AddressesOf
+import TcpLayer.Effect.Tcp.ListeningNetwork
+import TcpLayer.Effect.Tcp.TcpStateOf
 
 /-! # `tcp_status_of`, the one place proofs read it
 
-STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED.
-
-`tcp_status_of_eq` states the call as the translation writes it. It is the
-only proof that unfolds `fictionet_layer_tcp.tcp_status_of`.
+STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED. It is the only
+file that unfolds `fictionet_layer_tcp.tcp_status_of`.
 -/
 
-open Aeneas Aeneas.Std Result ControlFlow Error
+open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `tcp_status_of` as the translation writes it. -/
-theorem tcp_status_of_eq
-    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (row : conn.Conn B E) :
-    fictionet_layer_tcp.tcp_status_of coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row =
-      ((do
-      let o ← tcp_state_of row.incarnation.state
-      match o with
-      | none => ok none
-      | some state =>
-        let (local_address, remote_address) ←
-          addresses_of row.incarnation.ends.network
-        let i ←
-          ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            row.send_buffer
-        let b ←
-          match row.incarnation.send.fin with
-          | conn.Fin.None => ok true
-          | conn.Fin.Queued => ok false
-          | conn.Fin.Sent _ => ok false
-        ok (some
-          {
-            state,
-            ready := row.recv_buffer.len,
-            queued := row.send_buffer.len,
-            room := i,
-            closed_here := (¬ b),
-            closed_there := row.incarnation.recv.fin,
-            local_address,
-            local_port := row.incarnation.ends.local_port,
-            remote_address,
-            remote_port := row.incarnation.ends.remote_port
-          })
-      ) : Result (Option fictionet_interface_streams.tcp.TcpStatus)) := rfl
+variable {B E : Type _} (refB : core.convert.AsRef B (Slice U8)) (mutB : core.convert.AsMut B (Slice U8))
+
+/-- The addresses STATUS gives: in LISTEN those of the listener, else the connection's. -/
+def statusNetwork (row : conn.Conn B E) : fictionet_proto_tcp.segment.Network :=
+  match row.incarnation.state with
+  | .Listen => listeningNetwork row.bound
+  | _ => row.incarnation.ends.network
+
+/-- The remote port STATUS gives: 0 in LISTEN, else the connection's. -/
+def statusRemotePort (row : conn.Conn B E) : U16 :=
+  match row.incarnation.state with
+  | .Listen => 0#u16
+  | _ => row.incarnation.ends.remote_port
+
+theorem addresses_of_returns (network : fictionet_proto_tcp.segment.Network) :
+    ∃ here there, addresses_of network = ok (here, there) := by
+  cases network
+  · exact ⟨_, _, addresses_of_v4 _ _⟩
+  · exact ⟨_, _, addresses_of_v6 _ _⟩
+
+/-- A CLOSED row has no STATUS. -/
+theorem tcp_status_of_closed (row : conn.Conn B E) (gone : row.incarnation.state = .Closed) :
+    tcp_status_of refB mutB row = ok none := by
+  unfold tcp_status_of
+  simp [gone, tcp_state_of_eq]
+
+/-- STATUS of a live row whose send ring has a free length. -/
+theorem tcp_status_of_live (row : conn.Conn B E) {state : fictionet_interface_streams.tcp.TcpState}
+    {room : Usize} {here there : fictionet_core.addresses.Address}
+    (live : tcp_state_of row.incarnation.state = ok (some state))
+    (ends : addresses_of (statusNetwork row) = ok (here, there))
+    (free : ring.Ring.room refB mutB row.send_buffer = ok room) :
+    tcp_status_of refB mutB row = ok (some
+      { state, ready := row.recv_buffer.len, queued := row.send_buffer.len, room
+        closed_here := match row.incarnation.send.fin with | .None => false | _ => true
+        closed_there := row.incarnation.recv.fin
+        local_address := here, local_port := row.incarnation.ends.local_port
+        remote_address := there, remote_port := statusRemotePort row }) := by
+  unfold tcp_status_of
+  unfold statusNetwork at ends
+  unfold statusRemotePort
+  cases at_ : row.incarnation.state <;> rw [at_, tcp_state_of_eq] at live <;> cases Result.ok_injective live <;>
+    cases fin : row.incarnation.send.fin <;> rw [at_] at ends <;>
+    simp [tcp_state_of_eq, listening_network_run, ends, free]
 
 end TcpEffect

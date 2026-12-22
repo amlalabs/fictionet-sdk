@@ -30,7 +30,7 @@ theorem PublicCall.tcpSendWritten_steps {p : PublicProfile} {before : p.State} {
   | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
     exact idle (by rw [cleared.frame])
   | @called _ _ _ connection said _ _ _ _ named called _ _ =>
-    obtain ⟨conn, read, _⟩ := named.owner
+    obtain ⟨conn, read, _⟩ := named.owner p.storage.tcpLayer
     have place := named.row
     obtain ⟨mtu, called'⟩ := tcp_host_call_send_ignores_device_mtu called model.base.mtu
     obtain ⟨octets, rows, _, _, replay, agree, _⟩ := tcp_send_written_replay p.storage.tcpLayer

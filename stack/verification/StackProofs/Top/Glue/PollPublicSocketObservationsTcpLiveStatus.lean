@@ -53,12 +53,15 @@ private theorem status_open (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemory
   obtain ⟨entries, read, entryAt⟩ := at_.entryAt
   have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) entries slot =
       ok (some entry) := by rw [← entryAt]; rfl
-  obtain ⟨state, here, there, room, closed, stateOf, socketOf, ends, free, roomVal, status⟩ :=
+  obtain ⟨said, socketOf, fields, roomVal, status⟩ :=
     at_.layer_status laws live sends
+  have stateOf := fields.state
+  have free := fields.room
+  have connected := fields.connected
   have stateAt : sockets.tcp.TcpSockets.state_at tcp table slot = ok (tcpSocketState row.incarnation.state) := by
     unfold sockets.tcp.TcpSockets.state_at stream.Tcp.row_state
     simp only [at_.rowAt, stateOf, socketOf, Std.bind_ok]
-  have roomPos : 0 < room.val ↔ row.send_buffer.len.val < ((bufLaw laws).view row.send_buffer.storage).length := by
+  have roomPos : 0 < said.room.val ↔ row.send_buffer.len.val < ((bufLaw laws).view row.send_buffer.storage).length := by
     omega
   unfold sockets.tcp.TcpSockets.status sockets.tcp.TcpSockets.status_at
   simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, stateAt, at_.name_at, status, Std.bind_ok,
@@ -73,7 +76,8 @@ private theorem status_open (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemory
     simp only [at_.rowAt, at', read, get, free, Std.bind_ok]
     cases fin : row.incarnation.send.fin <;>
     · refine ⟨_, by simp; rfl, ?_⟩
-      constructor <;> simp [tcpSocketState, TcpMaySend, TcpReceiveOpen, at', fin, unread, roomPos, ends]
+      constructor <;> simp [tcpSocketState, TcpMaySend, TcpReceiveOpen, at', fin, unread, roomPos, connected,
+        fields.ready, fields.queued, fields.local_port]
 
 /-- `status` on a connection the socket names, in every state. -/
 theorem tcpSockets_status_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)

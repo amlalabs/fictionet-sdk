@@ -412,17 +412,13 @@ theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
         (y := row.send_buffer.len) (by rw [Slice.len_val]; exact hwf.2.1))
     exact ⟨rm, hrm⟩
   obtain ⟨rm, hrm⟩ := hroom
-  have haddr : ∃ la ra, addresses_of row.incarnation.ends.network = ok (la, ra) := by
-    cases row.incarnation.ends.network <;>
-      simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
-  obtain ⟨la, ra, haddr⟩ := haddr
-  simp only [TcpEffect.tcp_status_of_eq]
-  cases hst : row.incarnation.state with
-  | Closed => exact ⟨none, by simp [TcpEffect.tcp_state_of_eq, hst], fun _ => rfl, fun h => absurd rfl h⟩
-  | _ =>
-    cases hfin : row.incarnation.send.fin <;>
-      simp only [TcpEffect.tcp_state_of_eq, hst, hfin, bind_ok, haddr, hrm, uncurry_apply_pair] <;>
-      exact ⟨_, rfl, (fun h => by cases h), (fun _ => ⟨_, rfl, _, rfl, rfl⟩)⟩
+  obtain ⟨la, ra, haddr⟩ := TcpEffect.addresses_of_returns (TcpEffect.statusNetwork row)
+  by_cases gone : row.incarnation.state = .Closed
+  · exact ⟨none, TcpEffect.tcp_status_of_closed _ _ row gone, fun _ => rfl, fun live => absurd gone live⟩
+  · obtain ⟨st, hst⟩ : ∃ st, tcp_state_of row.incarnation.state = ok (some st) := by
+      cases at_ : row.incarnation.state <;> first | exact absurd at_ gone | exact ⟨_, TcpEffect.tcp_state_of_eq _⟩
+    exact ⟨_, TcpEffect.tcp_status_of_live _ _ row hst haddr hrm, fun h => absurd h gone,
+      fun _ => ⟨st, hst, _, rfl, rfl⟩⟩
 
 theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem)

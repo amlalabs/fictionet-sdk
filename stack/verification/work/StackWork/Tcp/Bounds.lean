@@ -115,7 +115,7 @@ def sendRoomBound : Nat := 8
 def readableBound : Nat := 8
 
 /-- `status`: the row's status read. -/
-def statusBound : Nat := 10
+def statusBound : Nat := 11
 
 /-- `close_at`: a CLOSE on one row. -/
 def closeAtBound : Nat := 31

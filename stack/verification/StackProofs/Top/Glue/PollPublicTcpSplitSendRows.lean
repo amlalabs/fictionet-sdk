@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSend
+import TcpLayer.Top.Calls.Status
 
 /-! # What a split send does to the connection
 
@@ -30,7 +31,7 @@ def TcpSendRingsWf (laws : TcpStorageLaws TcpMem) (table : TcpSocks) : Prop :=
   ∀ slot conn, (TcpRows).row table.host.rows slot = ok (some conn) → RingWf (bufLaw laws) conn.send_buffer
 
 /-- The row of a named connection: it is there, and the name is its owner's. -/
-theorem TcpSendNamed.owner {table : TcpSocks} {slot : Usize} {entry : sockets.TcpEntry}
+theorem TcpSendNamed.owner (laws : TcpStorageLaws TcpMem) {table : TcpSocks} {slot : Usize} {entry : sockets.TcpEntry}
     {connection : fictionet_interface_streams.tcp.TcpName}
     (named : TcpSendNamed tcp table slot entry connection) :
     ∃ conn, (TcpRows).row table.host.rows slot = ok (some conn) ∧
@@ -49,16 +50,11 @@ theorem TcpSendNamed.owner {table : TcpSocks} {slot : Usize} {entry : sockets.Tc
     | some _ =>
       simp only [core.option.Option.is_some] at run
       obtain rfl : other = connection := core.result.Result.Ok.inj (Library.ok_inj run)
-      unfold stream.Tcp.status at asked
-      obtain ⟨held, read, asked⟩ := Library.bind_ok_inv asked
-      rw [named.row] at read
-      cases held with
-      | none => cases Library.ok_inj asked
-      | some conn =>
-        obtain ⟨own, owner, asked⟩ := Library.bind_ok_inv asked
-        cases own with
-        | false => simp at asked
-        | true => exact ⟨conn, read, owner⟩
+      obtain ⟨held, _, read, _⟩ := laws.rows.1 table.host.rows other.row
+      by_contra unowned
+      cases Library.ok_inj (asked.symm.trans (TcpTop.status_none read fun row same owned => (unowned
+        ⟨row, named.row ▸ same ▸ read, by
+          rw [fictionet_layer_tcp.conn.Conn.matches_name_eq, (TcpEffect.matchesName_iff row _).mpr owned]⟩).elim))
 
 /-- The layer's SEND on a row that the name owns. -/
 theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM B G C O} {now : U64}
@@ -174,7 +170,7 @@ theorem TcpSendWrittenCall.host (laws : TcpStorageLaws TcpMem) {before after : T
   | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
     exact .inl (by rw [cleared.frame])
   | called selected _ _ _ named ran _ _ =>
-    obtain ⟨conn, read, owner⟩ := named.owner
+    obtain ⟨conn, read, owner⟩ := named.owner laws
     have at_ := named.row
     exact .inr ⟨_, _, _, selected, rfl, at_ ▸ tcp_send_written_rows laws (wf _ _ read) (at_ ▸ read) owner ran⟩
 
@@ -192,7 +188,7 @@ theorem TcpSendWrittenCall.accepted (laws : TcpStorageLaws TcpMem) {before after
   | invalidHandle _ | invalidCount _ _ _ _ | noConnection _ _ _ _ _ _ => cases answered
   | zero _ none _ => exact (positive none).elim
   | @called _ _ _ _ said selected _ _ _ named ran _ _ =>
-    obtain ⟨conn, read, owner⟩ := named.owner
+    obtain ⟨conn, read, owner⟩ := named.owner laws
     have at_ := named.row
     have wrote := at_ ▸ tcp_send_written_rows laws (wf _ _ read) (at_ ▸ read) owner ran
     obtain rfl : said = .Taken := by cases said <;> first | rfl | cases answered

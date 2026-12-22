@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
+import TcpLayer.Top.Calls.Status
 
 /-! # Constructive bare-IP loopback TCP graceful close, settling, reuse & refusal spec
 
@@ -348,57 +349,10 @@ theorem tcpSockets_status_closeWait_empty
   obtain ⟨stTcp, hTcpSt, hReady0, hQueued0⟩ : ∃ stTcp,
       stream.Tcp.status vecTcpMemory ts.host { row := 0#usize, generation := row.generation } = ok (some stTcp) ∧
       stTcp.ready = 0#usize ∧ stTcp.queued = 0#usize := by
-    unfold stream.Tcp.status
-    rw [hRow0, Std.bind_ok]
-    unfold conn.Conn.matches_name
-    simp [hNotOrph]
-    unfold tcp_status_of tcp_state_of
-    simp only [hCw, Std.bind_ok, hRm]
-    cases hNet : row.incarnation.ends.network with
-    | V4 la ra =>
-      obtain ⟨la', hLa⟩ : ∃ x, addresses.Address.v4 la = ok x := by
-        unfold addresses.Address.v4; simp only [lift, Std.bind_ok]; exact ⟨_, rfl⟩
-      obtain ⟨ra', hRa⟩ : ∃ x, addresses.Address.v4 ra = ok x := by
-        unfold addresses.Address.v4; simp only [lift, Std.bind_ok]; exact ⟨_, rfl⟩
-      cases hFin : row.incarnation.send.fin with
-      | None =>
-        refine ⟨
-          { state := .CloseWait, ready := 0#usize, queued := 0#usize, room := rm,
-            closed_here := false, closed_there := row.incarnation.recv.fin,
-            local_address := la', local_port := row.incarnation.ends.local_port,
-            remote_address := ra', remote_port := row.incarnation.ends.remote_port },
-          ?_, rfl, rfl⟩
-        simp [addresses_of, hLa, hRa, hRecvEmpty, hSendEmpty]
-      | Queued | Sent _ =>
-        refine ⟨
-          { state := .CloseWait, ready := 0#usize, queued := 0#usize, room := rm,
-            closed_here := true, closed_there := row.incarnation.recv.fin,
-            local_address := la', local_port := row.incarnation.ends.local_port,
-            remote_address := ra', remote_port := row.incarnation.ends.remote_port },
-          ?_, rfl, rfl⟩
-        simp [addresses_of, hLa, hRa, hRecvEmpty, hSendEmpty]
-    | V6 la ra =>
-      obtain ⟨la', hLa⟩ : ∃ x, addresses.Address.v6 la = ok x := by
-        unfold addresses.Address.v6; simp only [lift, Std.bind_ok]; exact ⟨_, rfl⟩
-      obtain ⟨ra', hRa⟩ : ∃ x, addresses.Address.v6 ra = ok x := by
-        unfold addresses.Address.v6; simp only [lift, Std.bind_ok]; exact ⟨_, rfl⟩
-      cases hFin : row.incarnation.send.fin with
-      | None =>
-        refine ⟨
-          { state := .CloseWait, ready := 0#usize, queued := 0#usize, room := rm,
-            closed_here := false, closed_there := row.incarnation.recv.fin,
-            local_address := la', local_port := row.incarnation.ends.local_port,
-            remote_address := ra', remote_port := row.incarnation.ends.remote_port },
-          ?_, rfl, rfl⟩
-        simp [addresses_of, hLa, hRa, hRecvEmpty, hSendEmpty]
-      | Queued | Sent _ =>
-        refine ⟨
-          { state := .CloseWait, ready := 0#usize, queued := 0#usize, room := rm,
-            closed_here := true, closed_there := row.incarnation.recv.fin,
-            local_address := la', local_port := row.incarnation.ends.local_port,
-            remote_address := ra', remote_port := row.incarnation.ends.remote_port },
-          ?_, rfl, rfl⟩
-        simp [addresses_of, hLa, hRa, hRecvEmpty, hSendEmpty]
+    obtain ⟨status, run, said, _⟩ := TcpTop.status_live vecTcpStorageLaws
+      (nm := { row := 0#usize, generation := row.generation }) hRow0 ⟨rfl, hNotOrph⟩ (by simp [hCw])
+      (by rw [hSendEmpty]; exact Nat.zero_le _)
+    exact ⟨status, run, said.ready.trans hRecvEmpty, said.queued.trans hSendEmpty⟩
   have hMaySend : ∃ b3, stream.Tcp.row_may_send vecTcpMemory ts.host 0#usize = ok b3 := by
     unfold stream.Tcp.row_may_send; rw [hRow0, Std.bind_ok]
     refine ⟨(match row.incarnation.send.fin with | .None => true | _ => false), ?_⟩

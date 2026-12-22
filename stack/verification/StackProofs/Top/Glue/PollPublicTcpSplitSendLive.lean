@@ -322,7 +322,7 @@ theorem public_tcp_split_send_preserves_live
     | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
       exact idle (by rw [cleared.frame])
     | @called _ slot entry connection said selected positive current fits named called left cleared =>
-      obtain ⟨conn, read, owner⟩ := named.owner
+      obtain ⟨conn, read, owner⟩ := named.owner laws
       have place := named.row
       have read' := place ▸ read
       obtain ⟨octets, rows, size, own, replay, agree, quiet⟩ := tcp_send_written_replay laws buffers live.related.1

@@ -3177,6 +3177,25 @@ const fn tcp_state_of(state: State) -> Option<TcpState> {
     }
 }
 
+/// The network of a listener opened on `bound`: its local address, or the
+/// unspecified one, and an unspecified remote address of the same family.
+const fn listening_network(bound: Bound) -> Network {
+    match bound {
+        Bound::Any => Network::V4 {
+            source: 0,
+            destination: 0,
+        },
+        Bound::V4(source) => Network::V4 {
+            source,
+            destination: 0,
+        },
+        Bound::V6(source) => Network::V6 {
+            source,
+            destination: 0,
+        },
+    }
+}
+
 /// STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED.
 /// Inlined: a caller that reads one field of it computes only that one.
 #[inline]
@@ -3187,7 +3206,13 @@ pub(crate) fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
         return None;
     };
     let ends = row.incarnation.ends;
-    let (local_address, remote_address) = addresses_of(&ends.network);
+    // In LISTEN the local socket is the one the passive OPEN gave, and no
+    // remote socket is specified (section 3.9.1.1).
+    let (network, remote_port) = match state {
+        TcpState::Listen => (listening_network(row.bound), 0),
+        _ => (ends.network, ends.remote_port),
+    };
+    let (local_address, remote_address) = addresses_of(&network);
     Some(TcpStatus {
         state,
         ready: row.recv_buffer.len,
@@ -3198,7 +3223,7 @@ pub(crate) fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
         local_address,
         local_port: ends.local_port,
         remote_address,
-        remote_port: ends.remote_port,
+        remote_port,
     })
 }
 

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsState
-import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Top.Calls.Status
 
 /-! # `send_written` returns, and what it answers
 
@@ -77,41 +77,25 @@ theorem tcpSockets_send_name_returns (laws : TcpStorageLaws TcpMem) {table : Tcp
       Library.ok_inj (readRow.symm.trans seen)
     cases held with
     | none =>
-      refine .inr ⟨fun ⟨_, seen, _⟩ => (by cases unique seen), said (status := none) ?_⟩
-      unfold stream.Tcp.status
-      rw [readRow, Std.bind_ok]
+      refine .inr ⟨fun ⟨_, seen, _⟩ => (by cases unique seen), said (TcpTop.status_none
+        (nm := ⟨slot, generation⟩) readRow fun _ same => by cases same)⟩
     | some conn =>
       have dead : ¬ TcpEntryLive entry conn → ¬ ∃ conn, (TcpRows).row table.host.rows slot = ok (some conn) ∧
           TcpEntryLive entry conn := by
         rintro no ⟨_, seen, live⟩
         obtain rfl := Option.some.inj (unique seen)
         exact no live
-      have status : stream.Tcp.status TcpMem table.host ⟨slot, generation⟩ =
-          if conn.orphaned = false ∧ conn.generation = generation then
-            tcp_status_of (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst
-              (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst conn else ok none := by
-        unfold stream.Tcp.status
-        rw [readRow, Std.bind_ok]
-        dsimp only
-        unfold fictionet_layer_tcp.conn.Conn.matches_name
-        cases conn.orphaned with
-        | true => simp [Std.bind_ok]
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, decide_eq_true_eq, true_and]
-      by_cases own : conn.orphaned = false ∧ conn.generation = generation
-      · rw [ite_eq_left own] at status
-        obtain ⟨_, ran, closed, live⟩ := TcpLayerTopHandshakeSpecs.tcp_status_of_spec laws conn (wf _ readRow)
-        have answer := said (status.trans ran)
-        by_cases state : conn.incarnation.state = .Closed
-        · rw [closed state] at answer
-          exact .inr ⟨dead fun live => live.state state, answer⟩
-        · obtain ⟨_, _, _, rfl, _⟩ := live state
-          refine .inl ⟨conn, readRow, ⟨by rw [own.2]; exact opened, own.1, state⟩, ?_⟩
-          rw [own.2]
-          exact answer
-      · rw [ite_eq_right own] at status
-        refine .inr ⟨dead fun live => own ⟨live.owned, ?_⟩, said status⟩
-        exact Option.some.inj (live.opened.symm.trans opened)
+      by_cases live : TcpEntryLive entry conn
+      · have same : conn.generation = generation := Option.some.inj (live.opened.symm.trans opened)
+        obtain ⟨_, ran, _⟩ := TcpTop.status_live laws (nm := ⟨slot, generation⟩) readRow ⟨same, live.owned⟩
+          live.state (wf _ readRow).2.1
+        refine .inl ⟨conn, readRow, live, ?_⟩
+        rw [same]
+        exact said ran
+      · refine .inr ⟨dead live, said (TcpTop.status_none (nm := ⟨slot, generation⟩) readRow fun row same owned =>
+          by_contra fun open_ => live ?_)⟩
+        cases same
+        exact ⟨by rw [owned.1]; exact opened, owned.2, open_⟩
 
 /-- The layer's SEND on a live row returns, and takes the octets exactly when the row
 does. -/

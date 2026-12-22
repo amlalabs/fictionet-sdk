@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.tcp_status_of
 import all FictionetLayerTcp.Groups.tcp_status_of
 public import FictionetLayerTcpCounted.addresses_of
+public import FictionetLayerTcpCounted.listening_network
 public import FictionetLayerTcpCounted.ring_Ring_room
 public import FictionetLayerTcpCounted.tcp_state_of
 public import CoreProofs.Lemmas.CountedBound
@@ -28,8 +29,40 @@ def tcp_status_of
   match o with
   | none => _root_.Counted.C.pure none
   | some state =>
-    let (local_address, remote_address) ←
-      addresses_of row.incarnation.ends.network
+    let (ends, network, remote_port) ←
+      match state with
+      | fictionet_interface_streams.tcp.TcpState.Listen =>
+        counted_do
+        let n ← listening_network row.bound
+        _root_.Counted.C.pure (row.incarnation.ends, n, 0#u16)
+      | fictionet_interface_streams.tcp.TcpState.SynSent =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.SynReceived =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.Established =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.FinWait1 =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.FinWait2 =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.CloseWait =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.Closing =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.LastAck =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+      | fictionet_interface_streams.tcp.TcpState.TimeWait =>
+        _root_.Counted.C.pure (row.incarnation.ends, row.incarnation.ends.network,
+          row.incarnation.ends.remote_port)
+    let (local_address, remote_address) ← addresses_of network
     let i ←
       ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         row.send_buffer
@@ -47,9 +80,9 @@ def tcp_status_of
         closed_here := (¬ b),
         closed_there := row.incarnation.recv.fin,
         local_address,
-        local_port := row.incarnation.ends.local_port,
+        local_port := ends.local_port,
         remote_address,
-        remote_port := row.incarnation.ends.remote_port
+        remote_port
       })
 
 theorem tcp_status_of.up
@@ -58,6 +91,7 @@ theorem tcp_status_of.up
   Std.U8)) (row : conn.Conn B E)  :
     Up (fictionet_layer_tcp.tcp_status_of coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row) (tcp_status_of coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row) := by
   have := @fictionet_layer_tcp.Counted.tcp_state_of.up
+  have := @fictionet_layer_tcp.Counted.listening_network.up
   have := @fictionet_layer_tcp.Counted.addresses_of.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.room.up
   unfold fictionet_layer_tcp.tcp_status_of tcp_status_of
@@ -69,6 +103,7 @@ theorem tcp_status_of.down
   Std.U8)) (row : conn.Conn B E)  :
     Down (fictionet_layer_tcp.tcp_status_of coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row) (tcp_status_of coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst row) := by
   have := @fictionet_layer_tcp.Counted.tcp_state_of.down
+  have := @fictionet_layer_tcp.Counted.listening_network.down
   have := @fictionet_layer_tcp.Counted.addresses_of.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.room.down
   unfold fictionet_layer_tcp.tcp_status_of tcp_status_of
