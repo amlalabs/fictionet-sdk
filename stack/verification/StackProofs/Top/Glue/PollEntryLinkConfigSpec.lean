@@ -36,6 +36,8 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge 
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- Witnessed body of `LinkConfigRel` for an IPv6-capable Ethernet link at

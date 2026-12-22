@@ -10,6 +10,8 @@ open LinkLayerState LinkLayerArp LinkLayerDisabledV6Eth LinkLayerBareIp
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 local notation "FrameIn" => fictionet_interface_frames.Wire (Slice U8)

@@ -27,6 +27,8 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge 
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- Pending Link-to-IP reports in `s.owed_up` match `cs.state.nd.owedUp` in exact FIFO order. -/

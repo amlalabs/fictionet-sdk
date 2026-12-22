@@ -12,6 +12,8 @@ open LinkLayerState
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {state : p.State} {model : PublicModel p}

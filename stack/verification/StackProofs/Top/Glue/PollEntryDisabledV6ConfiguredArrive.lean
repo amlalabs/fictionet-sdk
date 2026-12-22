@@ -14,6 +14,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- `MeetsRfc.arrive` for `DisabledV6EthConfigRel c₀`. -/

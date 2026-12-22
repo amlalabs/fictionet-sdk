@@ -34,6 +34,8 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge 
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-! ## Section 1: Exact `.request6` chronology receipt for `Stack.configure` -/
