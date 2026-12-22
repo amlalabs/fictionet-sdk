@@ -78,7 +78,7 @@ pub(crate) use conn::{
 pub(crate) use conn::{Ecn, Nagle, Settings};
 pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
-pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};
+pub use memory::{Arenas, Config, EARLY_RUNS, MAX_HALF, Memory, layout, runs_for};
 #[cfg(test)]
 pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};
@@ -90,7 +90,7 @@ pub(crate) use seq::{lift_seq, lt32, sub0};
 pub use user::CallError;
 #[cfg(not(fictionet_model))]
 pub(crate) use user::CallError;
-pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remote};
+pub use user::{EPHEMERAL_FIRST, ephemeral_port};
 
 use fictionet_codec::checksum::Internet;
 use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
@@ -116,10 +116,6 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 /// TCP's SEND to IP, the segment written in place behind IP's header: the
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
 pub type ToIp = IpSend<u32, ()>;
-
-/// A report handed up asynchronously by `Tcp::pull`, tagged with the
-/// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
-pub type RowReport = TcpRowReport;
 
 /// What TCP tells the layer above of a stream (`interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
