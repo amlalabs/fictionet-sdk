@@ -3,6 +3,7 @@ import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.Host.NoRoutes
 import IpLayer.Lemmas.Host.OwedSource
 import IpLayer.Lemmas.NativeOwedAnswers
+import IpLayer.Effect.Constants
 
 /-! # The recheck of the owed messages keeps one that goes from an address held
 
@@ -181,7 +182,7 @@ theorem owed_hop4_kept (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (la
           rw [← srcBytes, zero]
           decide
         have igmp_ : header.protocol = igmp.PROTOCOL :=
-          UScalar.eq_of_val_eq (by rw [taken.protocol_eq, protocol]; unfold igmp.PROTOCOL; rfl)
+          UScalar.eq_of_val_eq (by rw [taken.protocol_eq, protocol, IpEffect.igmp_PROTOCOL_eq]; rfl)
         rw [ite_eq_left ⟨unspecified, igmp_⟩]
     obtain ⟨routed, run, routedEq⟩ := ok_of_spec (next_hop4_for_at_spec mem h s4 read fits empty
       header.source header.destination header.tos now

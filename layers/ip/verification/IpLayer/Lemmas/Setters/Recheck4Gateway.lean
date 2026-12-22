@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Host.OwedKept
 import IpLayer.Lemmas.Setters.Gateway4Host
+import IpLayer.Effect.Constants
 
 /-! # The IPv4 recheck of the owed messages after the default gateway changed
 
@@ -72,7 +73,7 @@ theorem owed_hop4_now (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (law
           rw [← srcBytes, zero]
           decide
         have igmp_ : header.protocol = igmp.PROTOCOL :=
-          UScalar.eq_of_val_eq (by rw [taken.protocol_eq, protocol]; unfold igmp.PROTOCOL; rfl)
+          UScalar.eq_of_val_eq (by rw [taken.protocol_eq, protocol, IpEffect.igmp_PROTOCOL_eq]; rfl)
         rw [ite_eq_left ⟨unspecified, igmp_⟩]
     obtain ⟨routed, run, routedEq⟩ := IpLayerRoutes.ok_of_spec (next_hop4_for_at_spec mem h s4 read
       fits empty header.source header.destination header.tos now

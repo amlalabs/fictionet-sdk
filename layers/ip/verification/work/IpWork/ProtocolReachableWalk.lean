@@ -1,6 +1,7 @@
 import Ipv6Walk
 import IpWork.ProtocolStep
 import IpWork.Loops.Walk
+import Ipv6Walk.Constants
 
 /-! # Work of a walk with its reachable index invariant
 
@@ -79,7 +80,7 @@ theorem ipv6.walk_reachable_work {R : Type _} (inst : ipv6.Recognizes R)
       a.val < a'.val ∧ a'.val ≤ bounds.end.val) :
     Bounded (ipv6.walk inst p bounds)
       (1 + (300 + 40 * bounds.end.val) + (bounds.end.val + 1) * (301 + 40 * bounds.end.val)) := by
-  have hHeader : ipv6.HEADER.val = 40 := by rw [Ipv6Walk.k_header]; rfl
+  have hHeader : ipv6.HEADER.val = 40 := by rw [ProtoIp.ipv6_HEADER_eq]; rfl
   unfold ipv6.walk
   apply Bounded.bind_tick_sub
   · apply Bounded.bind_lift

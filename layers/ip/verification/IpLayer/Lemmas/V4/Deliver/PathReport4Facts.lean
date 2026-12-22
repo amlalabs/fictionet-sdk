@@ -6,6 +6,7 @@ import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -258,7 +259,7 @@ theorem lower_path_observed
           · rfl
         let hdr := UScalar.cast .U32 v4.HEADER
         have hdrVal : hdr.val = 20 := by
-          simp [hdr, v4.HEADER, fictionet_proto_ip.ipv4.HEADER_MIN, UScalar.cast_val_eq]
+          simp [hdr, IpEffect.v4_HEADER_eq, UScalar.cast_val_eq]
         obtain ⟨estimate, computed, computedVal⟩ := ok_of_spec
           (UScalar.add_spec (x := payload) (y := hdr) (by scalar_tac))
         have estimateVal : estimate.val = cache.limit link dst.bv := by

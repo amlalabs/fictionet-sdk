@@ -3,6 +3,7 @@ import Ipv6EncodeOptions
 import Ipv6EncodeChain
 import Ipv6EncodeWrite
 import Ipv6EncodeWalk
+import Ipv6Walk.Constants
 
 /-! # The octet and fragment checks of `ipv6::valid`
 
@@ -141,10 +142,10 @@ theorem fragment_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Con
   have hmax := len_lt64 p
   have hoffv : (UScalar.cast .Usize fr.offset : Usize).val = fr.offset.val :=
     U16.cast_Usize_val_eq _
-  have hhbh : ipv6.HOP_BY_HOP.val = 0 := by rw [k_hbh]; rfl
+  have hhbh : ipv6.HOP_BY_HOP.val = 0 := by rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl
   have hz : (0#usize).val = 0 := rfl
   unfold ipv6.fragment_valid
-  rw [k_pmax]
+  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   simp only [lift, bind_ok]
   split
   · rename_i hp
@@ -191,7 +192,7 @@ theorem fragment_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Con
           intro hat
           apply h2
           simp [ueq_iff, hoffv, hz, hat.1, hat.2]
-        have hH40 : ipv6.HEADER.val = 40 := by rw [k_header]; rfl
+        have hH40 : ipv6.HEADER.val = 40 := by rw [ProtoIp.ipv6_HEADER_eq]; rfl
         have hpm : (65535#usize).val = 65535 := rfl
         split
         · rename_i hl

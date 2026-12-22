@@ -6,6 +6,7 @@ import Ipv4Options
 import Ipv4HeaderRfc
 import Ipv4Encode
 import CodecMeaning.Checksum
+import Ipv4Encode.Constants
 
 /-! # The IPv4 header over a slice against RFC 791 3.1 and RFC 1122 3.2.1
 
@@ -263,7 +264,7 @@ theorem options_ok_spec (p : Slice U8) (hl : Usize) (h20 : 20 ≤ hl.val) (h60 :
   · rename_i hle
     have e : hl.val = 20 := by
       have : hl.val ≤ 20 := by
-        have := hle; simp [ipv4.HEADER_MIN] at this; scalar_tac
+        have := hle; simp [ProtoIp.ipv4_HEADER_MIN_eq] at this; scalar_tac
       omega
     simp only [WP.spec_ok, e, Nat.sub_self, slice, List.take_zero, true_iff]
     exact ⟨by simp [frameIpv4Options], [], by simp [frameIpv4Options, interpretAll]⟩
@@ -370,8 +371,6 @@ theorem decode4_options {B : Bytes} (h1 : ¬ B.length < 20) (h2 : v4Version B = 
   · simp [fe, ie]
   · simp [fe, ie, md]
 
-theorem header_min : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-
 theorem be32_split (b : Bytes) (k : Nat) :
     be32 b k = (byteAt b k * 256 + byteAt b (k + 1)) * 65536 +
       (byteAt b (k + 2) * 256 + byteAt b (k + 3)) := by
@@ -443,12 +442,12 @@ theorem decode_other_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.length)
   · rename_i hlt
     simp only [WP.spec_ok, Agrees]
     apply decode4_bad_ihl n20 ver4
-    have : hl.val < 20 := by rw [header_min] at hlt; scalar_tac
+    have : hl.val < 20 := by rw [ProtoIp.ipv4_HEADER_MIN_eq] at hlt; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
   rename_i hge
   have h5 : ¬ v4Ihl (wire p.val) < 5 := by
-    have : 20 ≤ hl.val := by rw [header_min] at hge; scalar_tac
+    have : 20 ≤ hl.val := by rw [ProtoIp.ipv4_HEADER_MIN_eq] at hge; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
   split
@@ -530,10 +529,10 @@ theorem decode_spec (p : Slice U8) :
   split
   · rename_i h
     simp only [WP.spec_ok, Agrees]
-    rw [header_min] at h
+    rw [ProtoIp.ipv4_HEADER_MIN_eq] at h
     exact decode4_short (by rw [hB]; scalar_tac)
   rename_i h20
-  rw [header_min] at h20
+  rw [ProtoIp.ipv4_HEADER_MIN_eq] at h20
   have hp20 : 20 ≤ p.length := by scalar_tac
   have n20 : ¬ (wire p.val).length < 20 := by rw [hB]; omega
   step with be32_spec p 0#usize (by scalar_tac) as ⟨w0, hw0⟩
@@ -624,10 +623,10 @@ theorem decode_spec (p : Slice U8) :
   split
   · rename_i hsmall
     simp only [WP.spec_ok, Agrees]
-    rw [header_min] at hsmall
+    rw [ProtoIp.ipv4_HEADER_MIN_eq] at hsmall
     exact decode4_bad_total_length n20 ver4 h5 hin' csum (by rw [hhlv, ← htlv]; scalar_tac)
   rename_i hbig
-  rw [header_min] at hbig
+  rw [ProtoIp.ipv4_HEADER_MIN_eq] at hbig
   have h6 : ¬ v4TotalLength (wire p.val) < v4HeaderLen (wire p.val) := by
     rw [hhlv, ← htlv]; scalar_tac
   split
@@ -659,7 +658,7 @@ theorem decode_spec (p : Slice U8) :
       Nat.and_two_pow_sub_one_eq_mod, hw1_eq, hu16]
     have hb6 := b_lt 6; have hb7 := b_lt 7
     omega
-  refine ⟨d, d4o [] d fe ho hd, by rw [header_min, hhlv]; rfl, htlv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨d, d4o [] d fe ho hd, by rw [ProtoIp.ipv4_HEADER_MIN_eq, hhlv]; rfl, htlv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- tos
     rw [UScalar.cast_val_eq, UScalar.val_and, show (255#u32 : U32).val = 2 ^ 8 - 1 by rfl,
       Nat.and_two_pow_sub_one_eq_mod, hi15, Nat.shiftRight_eq_div_pow, hw0_eq, hu8, v4Tos]

@@ -3,6 +3,7 @@ import IpWork.ProtocolHelpers
 import IpWork.ProtocolStep
 import FictionetProtoIpCounted.ipv6_decode
 import FictionetProtoIpCounted.ipv6_walk_loop
+import Ipv6Walk.Constants
 
 /-! # Composition of the byte-list reader
 
@@ -19,7 +20,7 @@ theorem ipv6.decode_work_of_walk {R : Type _} (RecognizesInst : ipv6.Recognizes 
     (W : Nat) (hWalk : ∀ bounds, bounds.end.val ≤ p.length →
       bounds.end.val = 40 + bounds.payload.val → Bounded (ipv6.walk RecognizesInst p bounds) W) :
     Bounded (ipv6.decode RecognizesInst p) (200 + 100 * p.length + W) := by
-  have hHeader : ipv6.HEADER.val = 40 := by rw [Ipv6Walk.k_header]; rfl
+  have hHeader : ipv6.HEADER.val = 40 := by rw [ProtoIp.ipv6_HEADER_eq]; rfl
   unfold ipv6.decode
   bound_done_split
 

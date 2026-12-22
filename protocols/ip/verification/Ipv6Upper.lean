@@ -1,6 +1,7 @@
 import FictionetProtoIp
 import Ip.Facts.HostRules
 import Ipv6Walk
+import Ipv6Walk.Constants
 
 /-! # Walking a quoted or rejected IPv6 packet's header chain (RFC 4443 2.4(d)-(e))
 
@@ -99,7 +100,7 @@ private theorem walk_loop_spec (q : Slice U8) (odd : ipv6.OddAh) :
     | succ f =>
       have hwl : (wire q.val).length = q.length := by simp [Slice.length]
       rw [ipv6.walk_to_upper_loop.eq_def]
-      rw [Ipv6Walk.k_nonext, Ipv6Walk.k_esp]
+      rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_ESP_eq]
       by_cases hstop : (next = 59#u8) || (next = 50#u8)
       · simp only [hstop, ↓reduceIte, WP.spec_ok]
         have hv : next.val = 59 ∨ next.val = 50 := by
@@ -134,7 +135,7 @@ private theorem walk_loop_spec (q : Slice U8) (odd : ipv6.OddAh) :
             have hge2 : at'.val + 2 ≤ q.length := by scalar_tac
             have hat_le : at'.val ≤ q.length := by omega
             step with fragment_offset_spec q at' hat_le as ⟨fo, hfo⟩
-            rw [Ipv6Walk.k_frag]
+            rw [ProtoIp.ipv6_FRAGMENT_eq]
             by_cases hf_nz : (next = 44#u8) && (fo != 0#u16)
             · simp only [hf_nz, ↓reduceIte, WP.spec_ok]
               simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hf_nz

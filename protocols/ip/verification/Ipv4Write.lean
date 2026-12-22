@@ -3,6 +3,7 @@ import Ip.Facts.ProtoSpec
 import IpCodecWire
 import Ipv4Encode
 import CodecMeaning.Checksum
+import Ipv4Encode.Constants
 
 /-! # The IPv4 header written in front of a datagram, against RFC 791 3.1
 
@@ -250,8 +251,8 @@ theorem write_spec (out : Slice U8) (o : ipv4.Outgoing) (h20 : 20 ≤ out.length
   have hav : out.val.length = out.length := rfl
   unfold ipv4.write
   dsimp only
-  have hmin : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-  have hmx : ipv4.TOTAL_MAX = 65535#usize := by unfold ipv4.TOTAL_MAX; rfl
+  have hmin : ipv4.HEADER_MIN = 20#usize := ProtoIp.ipv4_HEADER_MIN_eq
+  have hmx : ipv4.TOTAL_MAX = 65535#usize := ProtoIp.ipv4_TOTAL_MAX_eq
   rw [hmin, hmx]
   have c1' : ¬ Slice.len out < 20#usize := by scalar_tac
   have c2' : ¬ Slice.len out > 65535#usize := by scalar_tac
@@ -444,8 +445,8 @@ theorem write_false (out : Slice U8) (o : ipv4.Outgoing)
     (h : ¬ (20 ≤ out.length ∧ out.length ≤ 65535)) : ipv4.write out o = ok (false, out) := by
   unfold ipv4.write
   dsimp only
-  have hmin : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-  have hmx : ipv4.TOTAL_MAX = 65535#usize := by unfold ipv4.TOTAL_MAX; rfl
+  have hmin : ipv4.HEADER_MIN = 20#usize := ProtoIp.ipv4_HEADER_MIN_eq
+  have hmx : ipv4.TOTAL_MAX = 65535#usize := ProtoIp.ipv4_TOTAL_MAX_eq
   rw [hmin, hmx]
   by_cases h1 : out.length < 20
   · have : Slice.len out < 20#usize := by scalar_tac

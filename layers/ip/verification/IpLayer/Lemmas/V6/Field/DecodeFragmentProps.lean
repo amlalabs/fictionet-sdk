@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Field.StepFragNext
+import Ipv6Walk.Constants
 
 /-! # IP layer proofs: V6 Field
 
@@ -56,7 +57,7 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
   unfold ipv6.walk at hwalk
   obtain ⟨nx0, hnx0, hnx0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 6#usize (by scalar_tac))
   change nx0.val = byteAt (wire p.val) 6 at hnx0v
-  rw [hnx0, bind_ok, Ipv6Walk.k_header] at hwalk
+  rw [hnx0, bind_ok, ProtoIp.ipv6_HEADER_eq] at hwalk
   obtain ⟨g0, hg0, hg0_rel, hg0_next, hg0_end⟩ :=
     ok_of_spec (step_frag_spec p bd nx0 40#usize 6#usize true hbd_le (by scalar_tac) (by show 40 ≤ bd.end.val; omega) hbd_40)
   rw [hg0, bind_ok] at hwalk

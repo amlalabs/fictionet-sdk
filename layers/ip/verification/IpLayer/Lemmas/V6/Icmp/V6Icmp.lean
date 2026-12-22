@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Icmp.V6MessageOf
+import IpLayer.Effect.Constants
 
 /-! # IPv6 ICMPv6 handling (`v6.icmp`)
 
@@ -371,7 +372,7 @@ theorem v6_icmp_spec
     | V6PacketTooBig mtu =>
       dsimp only at hmean hdisp
       have hmtu_u : (UScalar.cast .Usize mtu : Usize).val = mtu.val := U32.cast_Usize_val_eq mtu
-      have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
+      have h1280_v : v6.MTU_MIN.val = 1280 := by rw [IpEffect.v6_MTU_MIN_eq]; rfl
       by_cases hlt1280 : UScalar.cast .Usize mtu < v6.MTU_MIN
       · have hlt_v : mtu.val < 1280 := by
           have h1 : (UScalar.cast .Usize mtu : Usize).val < v6.MTU_MIN.val := by scalar_tac

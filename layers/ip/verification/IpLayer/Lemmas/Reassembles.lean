@@ -4,6 +4,7 @@ import FictionetLayerIp.Groups.memory_REASSEMBLED6
 import FictionetLayerIp.Groups.v6_MTU_MIN
 import Library
 import FictionetLayerIp.Groups.memory_reassembles
+import IpLayer.Effect.Constants
 
 /-! # `memory::emtu_r`, `memory::reassembly_data` and `memory::reassembles`
 
@@ -49,14 +50,14 @@ def data6Of (mtu : Nat) : Nat := if mtu < 1280 then 0 else 1460
 theorem data6_val (mtu : Usize) :
     ∃ d, memory.data6 mtu = ok d ∧ d.val = data6Of mtu.val := by
   unfold memory.data6 data6Of
-  have hmin : v6.MTU_MIN = 1280#usize := by unfold v6.MTU_MIN; rfl
+  have hmin : v6.MTU_MIN = 1280#usize := IpEffect.v6_MTU_MIN_eq
   rw [hmin]
   by_cases h : mtu < 1280#usize
   · have : mtu.val < 1280 := by scalar_tac
     exact ⟨0#usize, by simp [h], by simp [this]⟩
   · have : ¬ mtu.val < 1280 := by scalar_tac
-    have h6 : memory.REASSEMBLED6 = 1500#usize := by unfold memory.REASSEMBLED6; rfl
-    have hh : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
+    have h6 : memory.REASSEMBLED6 = 1500#usize := IpEffect.memory_REASSEMBLED6_eq
+    have hh : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
     rw [h6, hh]
     obtain ⟨d, hd, hdv, -⟩ := Library.ok_of_spec
       (UScalar.sub_spec (x := 1500#usize) (y := 40#usize) (by scalar_tac))
@@ -70,8 +71,7 @@ theorem reassembly_data_val (mtu : Usize) (hmtu : mtu.val ≤ 65535) :
       d.val = (max (max mtu.val 576 - 20) (data6Of mtu.val) + 7) / 8 * 8 := by
   obtain ⟨e, he, hev⟩ := emtu_r_val mtu
   obtain ⟨s6, hs6, hs6v⟩ := data6_val mtu
-  have hhdr : v4.HEADER = 20#usize := by
-    unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hhdr : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
   have hs6le : s6.val ≤ 1460 := by rw [hs6v]; unfold data6Of; split <;> omega
   unfold memory.reassembly_data
   rw [he, Std.bind_ok, hhdr]

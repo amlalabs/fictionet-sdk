@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.Wire
 import Library
 import CoreProofs.Lemmas.Loop.Stride
+import IpLayer.Effect.Constants
 
 /-! The ingress option scan reads the framed loose and strict source-route kinds.
 
@@ -117,7 +118,7 @@ private theorem source_routed_loop_eq (options : Slice U8) (bounded : options.le
 theorem source_routed_eq (h : fictionet_proto_ip.ipv4.Header) (p : Slice U8)
     (wellFormed : WellFormed4 (wire p.val)) (header : h.header_len.val = v4HeaderLen (wire p.val)) :
     v4.source_routed h p = ok ((options4 (wire p.val)).any sourceRoute) := by
-  have first : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have first : v4.HEADER.val = 20 := by rw [v4_HEADER_eq]; rfl
   have lower : 20 ≤ h.header_len.val := by
     have ihl := wellFormed.fields.ihl_ge_5
     rw [header, v4HeaderLen]

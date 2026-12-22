@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Effect.Constants
 
 /-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
 
@@ -47,7 +48,7 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
     ∃ allowed lim', LimitTakePost lim past now allowed lim' := by
   have htok := hinv.tokens_le; have hle := hinv.past_le_last; have hrl := hinv.rate_limited
   have hpot := hinv.potential; have htight := hinv.tight
-  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
   have hnt_ok : now / 100#u64 = ok (UScalar.ofNat (now.val / 100) (by scalar_tac)) := by
     have h : now / 100#u64 ⦃ r => r = UScalar.ofNat (now.val / 100) (by scalar_tac) ⦄ := by
       step as ⟨r, hr⟩; exact UScalar.eq_of_val_eq (by rw [hr]; rfl)

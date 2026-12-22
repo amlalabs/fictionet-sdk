@@ -1,4 +1,5 @@
 import Ipv4Write
+import Ipv4Encode.Constants
 
 /-! # IPv4 fragment header writer against RFC 791 sections 3.1 and 3.2
 
@@ -56,8 +57,8 @@ theorem write_fragment_spec (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (of
   have hav : out.val.length = out.length := rfl
   unfold ipv4.write_fragment
   dsimp only
-  have hmin : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-  have hmx : ipv4.TOTAL_MAX = 65535#usize := by unfold ipv4.TOTAL_MAX; rfl
+  have hmin : ipv4.HEADER_MIN = 20#usize := ProtoIp.ipv4_HEADER_MIN_eq
+  have hmx : ipv4.TOTAL_MAX = 65535#usize := ProtoIp.ipv4_TOTAL_MAX_eq
   rw [hmin, hmx]
   have c1' : ¬ Slice.len out < 20#usize := by scalar_tac
   have c2' : ¬ Slice.len out > 65535#usize := by scalar_tac
@@ -263,8 +264,8 @@ theorem write_fragment_false (out : Slice U8) (o : ipv4.Outgoing) (mf : Bool) (o
     ipv4.write_fragment out o mf off ⦃ r => r = (false, out) ⦄ := by
   unfold ipv4.write_fragment
   dsimp only
-  have hmin : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-  have hmx : ipv4.TOTAL_MAX = 65535#usize := by unfold ipv4.TOTAL_MAX; rfl
+  have hmin : ipv4.HEADER_MIN = 20#usize := ProtoIp.ipv4_HEADER_MIN_eq
+  have hmx : ipv4.TOTAL_MAX = 65535#usize := ProtoIp.ipv4_TOTAL_MAX_eq
   rw [hmin, hmx]
   by_cases h1 : out.length < 20
   · have : Slice.len out < 20#usize := by scalar_tac

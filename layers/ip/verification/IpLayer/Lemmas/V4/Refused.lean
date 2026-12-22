@@ -7,6 +7,7 @@ import IpLayer.Lemmas.SpecFields.Recv4
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.SpecFields.MaySend
 import IpLayer.Lemmas.SpecFields.Icmp4Error
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Refused
 
@@ -177,7 +178,7 @@ theorem v4_held_spec
       rw [hac_eq]; split_ifs <;> cases cast <;> nofun
     have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := hne_not.mp hac_not
     have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := ⟨hwf, hwh, haddr, hclean⟩
-    have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+    have hicmp_n : v4.ICMP = 1#u8 := IpEffect.v4_ICMP_eq
     by_cases hp1 : h.protocol = 1#u8
     · have hp1v : v4Protocol (wire unit.val) = 1 := by rw [← hpr, hp1]; rfl
       have hlen : (wire unit.val).length = unit.length := by simp [Slice.length]

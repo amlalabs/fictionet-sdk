@@ -12,7 +12,7 @@ import all FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseByt
 import all FictionetCodec.Groups.checksum_Internet_new
 import all FictionetCodec.Groups.checksum_Internet_take
 import all FictionetCodec.Groups.checksum_Internet_take_long
-import all FictionetCodec.Groups.checksum_SHORT_BYTES
+public import CodecMeaning.Constants
 
 @[expose] public section
 
@@ -257,7 +257,7 @@ theorem run_spec (s : checksum.Internet) (r : Slice U8) :
   · simp only [hshort, ↓reduceIte]
     exact take_spec s r .Short (by
       simp only [RunFits]
-      simp [checksum.SHORT_BYTES] at hshort
+      simp [checksum_SHORT_BYTES_eq] at hshort
       scalar_tac)
   · simp only [hshort, ↓reduceIte]
     unfold checksum.Internet.take_long
@@ -545,7 +545,7 @@ theorem internet_spec (bytes : Slice U8) :
     checksum.internet bytes ⦃ v => v.val = internetChecksum bytes.val ⦄ := by
   by_cases hs : Slice.len bytes < checksum.SHORT_BYTES
   · obtain ⟨t, htok, ht⟩ := ok_of_spec
-      (sum_short_spec bytes (by simp [checksum.SHORT_BYTES] at hs; scalar_tac))
+      (sum_short_spec bytes (by simp [checksum_SHORT_BYTES_eq] at hs; scalar_tac))
     have hrs := CodecEffect.sum_short_to_run htok
     obtain ⟨v, hvok, hv⟩ := ok_of_spec (complement_spec bytes t ht)
     have hrc := CodecEffect.complement_to_run hvok

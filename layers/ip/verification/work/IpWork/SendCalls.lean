@@ -14,6 +14,7 @@ import FictionetLayerIpCounted.id4_Tuple_bucket
 import FictionetLayerIpCounted.id4_Tuple_matches
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import FictionetLayerIpCounted.wrap6
+import IpLayer.Effect.Constants
 
 /-! # Work of outbound call composition -/
 
@@ -33,7 +34,7 @@ theorem id4.Identifications.slot_loop.work (table : id4.Identifications) (tuple 
     rw [id4.Identifications.slot_loop]
     bound_ite
     · rename_i remaining
-      have slots : id4.SLOTS = 64#usize := by rw [fictionet_layer_ip.id4.SLOTS]
+      have slots : id4.SLOTS = 64#usize := by rw [IpEffect.id4_SLOTS_eq]
       obtain ⟨next, nextCall, nextVal⟩ := Loop.loopIndex_next probe 64#usize (by rwa [← slots])
       have bound : ∀ free time,
           Bounded (id4.Identifications.slot_loop table tuple now start next free time)

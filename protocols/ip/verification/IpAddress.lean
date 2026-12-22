@@ -1,5 +1,6 @@
 import FictionetProtoIp
 import Ip.Facts.ProtoSpec
+import Ipv6Walk.Constants
 
 /-! # The forms of an address (RFC 1122 3.2.1.3 and 3.3.6, RFC 4291 2.7.1)
 
@@ -100,12 +101,12 @@ theorem all_nodes6_rfc (a : U128) :
   unfold v6IsAllNodes
   have e1 : a = address.ALL_NODES_INTERFACE ↔ a.val = 0xff01 * 2 ^ 112 + 1 := by
     constructor
-    · intro h; rw [h]; unfold address.ALL_NODES_INTERFACE; rfl
-    · intro h; apply UScalar.eq_of_val_eq; rw [h]; unfold address.ALL_NODES_INTERFACE; rfl
+    · intro h; rw [h, ProtoIp.address_ALL_NODES_INTERFACE_eq]; rfl
+    · intro h; apply UScalar.eq_of_val_eq; rw [h, ProtoIp.address_ALL_NODES_INTERFACE_eq]; rfl
   have e2 : a = address.ALL_NODES_LINK ↔ a.val = 0xff02 * 2 ^ 112 + 1 := by
     constructor
-    · intro h; rw [h]; unfold address.ALL_NODES_LINK; rfl
-    · intro h; apply UScalar.eq_of_val_eq; rw [h]; unfold address.ALL_NODES_LINK; rfl
+    · intro h; rw [h, ProtoIp.address_ALL_NODES_LINK_eq]; rfl
+    · intro h; apply UScalar.eq_of_val_eq; rw [h, ProtoIp.address_ALL_NODES_LINK_eq]; rfl
   rw [e1, e2]
 
 end IpAddress

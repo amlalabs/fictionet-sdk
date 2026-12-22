@@ -1,4 +1,5 @@
 import IpLayer.Step.DropTo
+import IpLayer.Effect.Constants
 
 /-! # The owed IPv6 messages after a reconfiguration
 
@@ -25,7 +26,7 @@ theorem zeros16 : List.replicate 16 (0 : UInt8) = natBytes 16 0 := by decide
 
 theorem mldv2_routers_bytes :
     ([255, 2] : List UInt8) ++ List.replicate 13 0 ++ [22] = natBytes 16 mld.ALL_MLDV2_ROUTERS.val := by
-  unfold mld.ALL_MLDV2_ROUTERS
+  rw [IpEffect.mld_ALL_MLDV2_ROUTERS_eq]
   decide
 
 /-- The source IP may still send from, read on the octets: the native test of

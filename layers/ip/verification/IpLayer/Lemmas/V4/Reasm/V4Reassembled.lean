@@ -2,6 +2,7 @@ import IpLayer.Effect.V4.Reassembled
 import IpLayer.Lemmas.V4.Reasm.Answer4OfReassembled
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.V4.Route.SourceRouteFraming
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Reasm (`v4.reassembled`)
 
@@ -559,7 +560,7 @@ StepCompleteReasmIcmp4Facts.step {
       have hpr1 := htk1.protocol_eq
       have hsrc1 := htk1.source_eq
       have hdst1 := htk1.destination_eq
-      have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+      have hicmp_n : v4.ICMP = 1#u8 := IpEffect.v4_ICMP_eq
       by_cases hp1 : h1.protocol = 1#u8
       · have hp1v : v4Protocol (wire unit1.val) = 1 := by rw [← hpr1, hp1]; rfl
         obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec

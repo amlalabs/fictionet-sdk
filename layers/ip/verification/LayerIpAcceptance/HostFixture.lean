@@ -327,7 +327,7 @@ theorem ip_starts_net_default :
     have h1 : Slice.len hostAddrs6 = 1#usize :=
       UScalar.eq_of_val_eq (by simp [hostAddrs6, slOf, Slice.from_val])
     rw [h1]; decide
-  simp only [IpLayerSix.configured6_eq, bind_ok, hfew6, ↓reduceIte]
+  simp only [IpEffect.CONFIGURED6_eq, bind_ok, hfew6, ↓reduceIte]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧
       ip0.host.config = hostCfg ∧

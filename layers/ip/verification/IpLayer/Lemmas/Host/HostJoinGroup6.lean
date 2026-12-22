@@ -715,7 +715,7 @@ theorem host_join_group6_spec
   obtain ⟨hff, hsc2, hne_all, hall⟩ := hm_post hb
   have hfrom : (Array.from_slice h.groups6 s1).val = s1.val :=
     Array.from_slice_val h.groups6 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
-  have large : 1280 ≤ h.config.mtu.val := by unfold v6.MTU_MIN at small; scalar_tac
+  have large : 1280 ≤ h.config.mtu.val := by rw [IpEffect.v6_MTU_MIN_eq] at small; scalar_tac
   exact ⟨hff, hsc2, hne_all, large, fun x => by rw [hfrom]; exact hall x⟩
 
 end IpLayerHost

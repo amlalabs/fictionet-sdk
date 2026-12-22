@@ -3,6 +3,7 @@ import FictionetLayerIp.Groups.Host_df4
 import IpLayer.Lemmas.Wire
 import CodecMeaning.Emit
 import Library
+import IpLayer.Effect.Constants
 
 /-! `payload_max4_native` reads the selected bucket of the configured IPv4 cache.
 A bucket holds an estimate only for the destination it names. -/
@@ -131,7 +132,7 @@ theorem payload_max4_native
         unfold limit
         rw [CodecMeaning.u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
         have mtuFits : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by scalar_tac
-        have headerSize : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+        have headerSize : v4.HEADER.val = 20 := by rw [IpEffect.v4_HEADER_eq]; rfl
         rw [Nat.mod_eq_of_lt mtuFits, headerSize]
         rfl
       change ∃ r, (if limit < link then ok limit else ok link) = ok r ∧

@@ -2,6 +2,7 @@ import IpLayer.Step.Build
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
 import LayerIpAcceptance.HostFixture
+import IpLayer.Effect.Constants
 
 /-! # Shared IPv4 send fixture for IP layer acceptance
 
@@ -75,7 +76,7 @@ theorem testRq_header
       unfold IpLayerHost.hop4For; rw [hdir4]; rfl
     rw [hhop]
   have hlen : fictionet_interface_datagrams.length v4.HEADER = ok 20#u32 := by
-    have hv : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+    have hv : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
     have hok := IpLayerQueue.length_u32_ok 20#usize (by scalar_tac)
     have hcast : UScalar.cast UScalarTy.U32 20#usize = 20#u32 :=
       UScalar.eq_of_val_eq (by rw [hok.2]; rfl)
@@ -92,7 +93,7 @@ theorem testRq_header
     have h : (3221225986#u32 : U32) >>> 24#i32 ⦃ x => x = 192#u32 ⦄ := by
       step as ⟨x, hx, _⟩; exact UScalar.eq_of_val_eq (by rw [hx, Nat.shiftRight_eq_div_pow]; rfl)
     obtain ⟨x, hx, rfl⟩ := IpLayerWire.ok_of_spec h; exact hx
-  have hv4h : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hv4h : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
   obtain ⟨entries, pmtuView, _, pmtuFloor, -⟩ := hinv0.pmtu4
   obtain ⟨pmax4, cap, capValue⟩ := IpLayerPmtu.payload_max4_native testMem s₀.host entries pmtuView 3221225986#u32
   have hpay_ok : ¬ (8#u32 > pmax4) := by

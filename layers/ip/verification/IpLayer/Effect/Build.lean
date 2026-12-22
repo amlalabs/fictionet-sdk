@@ -5,7 +5,7 @@ import CodecMeaning
 import Table
 import IpLayer.Lemmas.ConfigValid
 import IpLayer.Lemmas.LimitsValid
-import IpLayer.Lemmas.Configured6
+import IpLayer.Effect.Constants
 
 /-! # `Ip::build`, the one place proofs read it
 
@@ -105,16 +105,6 @@ inductive BuildGroup6Run
       (next : i + 1#usize = ok iNext)
       (rest : BuildGroup6Run mem groups6 { ip with host := h } joined iNext ipFinal okFinal) :
       BuildGroup6Run mem groups6 ip ok1 i ipFinal okFinal
-
-/-- `LENGTH_MAX`, the largest IP datagram, is 65,535 octets. -/
-theorem LENGTH_MAX_eq : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
-
-/-- `v6::MTU_MIN`, the IPv6 minimum link MTU, is 1,280 octets. -/
-theorem v6_MTU_MIN_eq : v6.MTU_MIN = 1280#usize := by unfold v6.MTU_MIN; rfl
-
-/-- `v4::HEADER`, the IPv4 header without options, is 20 octets. -/
-theorem v4_HEADER_eq : v4.HEADER = 20#usize := by
-  unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
 
 /-- Minimum MTU enforced by `Ip.build` depending on whether `addrs6` is empty. -/
 def buildMinMtu (addrs6 : Slice Cidr6) : Usize :=
@@ -633,7 +623,7 @@ theorem ip_build_to_run
     exact .badAddrs mtuLo hvalid
   | true =>
     simp only [↓reduceIte] at h
-    rw [IpLayerSix.configured6_eq, bind_ok] at h
+    rw [CONFIGURED6_eq, bind_ok] at h
     by_cases hmany : Slice.len addrs6 > 8#usize
     · simp only [hmany, ↓reduceIte, ok.injEq] at h; subst h
       exact .tooMany6 mtuLo hvalid (by scalar_tac)
@@ -729,21 +719,21 @@ theorem ip_build_of_run
   | tooMany6 hc hvalid many =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
     have hmany : Slice.len addrs6 > 8#usize := by scalar_tac
-    simp only [↓reduceIte, IpLayerSix.configured6_eq, Std.bind_ok, hmany]
+    simp only [↓reduceIte, CONFIGURED6_eq, Std.bind_ok, hmany]
   | newFailed hc hvalid few6 hnew =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
-    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok]
+    simp only [↓reduceIte, CONFIGURED6_eq, hfew, hnew, Std.bind_ok]
   | installFailed hc hvalid few6 hnew hr0 hr1 hr2 hr3 =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc.mtuLo, hvalid, Std.bind_ok]
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
-    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
+    simp only [↓reduceIte, CONFIGURED6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, Bool.false_eq_true]
   | built hc hvalid few6 hnew hr0 hr1 hr2 hr3 held hcfg =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc.mtuLo, hvalid, Std.bind_ok]
     have hfew : ¬ (Slice.len addrs6 > 8#usize) := by scalar_tac
-    simp only [↓reduceIte, IpLayerSix.configured6_eq, hfew, hnew, Std.bind_ok,
+    simp only [↓reduceIte, CONFIGURED6_eq, hfew, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, held, hcfg]
 
@@ -789,9 +779,8 @@ theorem ip_build_empty_of_new_and_configured
       rw [eq,r.outEq]
       unfold held6
       rw [held6_loop]
-      obtain ⟨_,bound,_⟩ := Library.ok_of_spec (UScalar.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-      unfold CONFIGURED6 ADDRESSES
-      simp only [bound, bind_ok, h6, lt_self_iff_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+      rw [CONFIGURED6_eq]
+      simp only [bind_ok, h6, lt_self_iff_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
       unfold hostNewState NO_CONFIGURED6
       rfl
   exact ip_build_of_run mem config limits arenas addrs4 addrs6 groups4 groups6 (some ipCfg)

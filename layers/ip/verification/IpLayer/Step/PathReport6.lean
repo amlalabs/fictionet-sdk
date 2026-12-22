@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V6.TooBig
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Effect.Constants
 
 /-! # A transport's IPv6 path report (`Ip.path_too_big` with `Address.V6`) refines `Whole.Ev.pathTooBig`
 
@@ -173,7 +174,7 @@ theorem path_report_v6
       ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl⟩
   by_cases hge : UScalar.cast .Usize t.mtu >= v6.MTU_MIN
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
-    have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
+    have h1280_v : v6.MTU_MIN.val = 1280 := by rw [IpEffect.v6_MTU_MIN_eq]; rfl
     have hge_v : 1280 ≤ t.mtu.val := by
       have : v6.MTU_MIN.val ≤ (UScalar.cast .Usize t.mtu : Usize).val := hge
       omega
@@ -237,7 +238,7 @@ theorem path_report_v6
       rw [hout] at hrun
       exact keep hcase hrun
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
-    have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
+    have h1280_v : v6.MTU_MIN.val = 1280 := by rw [IpEffect.v6_MTU_MIN_eq]; rfl
     have hlt_v : t.mtu.val < 1280 := by
       have : ¬ v6.MTU_MIN.val ≤ (UScalar.cast .Usize t.mtu : Usize).val := hge
       omega

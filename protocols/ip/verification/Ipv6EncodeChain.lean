@@ -1,6 +1,7 @@
 import Ipv6EncodeDefs
 import Ipv6EncodeWords
 import Ipv6EncodeTail
+import Ipv6Walk.Constants
 
 /-! # The chain and tail checks of `ipv6::encode`, against `rfc/ip`
 
@@ -67,7 +68,7 @@ theorem fragment_loop_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) 
   induction n with
   | zero =>
     intro next at' hn hle
-    rw [ipv6.fragment_follows_loop, Ipv6Walk.k_frag]
+    rw [ipv6.fragment_follows_loop, ProtoIp.ipv6_FRAGMENT_eq]
     have hsl : (Ipv6Walk.seg (wire p.val) at'.val e.val).length < 2 := by
       rw [Ipv6Walk.seg_length _ _ _ (by rw [hb]; exact he)]
       omega
@@ -77,7 +78,7 @@ theorem fragment_loop_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) 
       rw [this, chf_fragment, WP.spec_ok]
     · rename_i n44
       have n44' : next.val ≠ 44 := fun e' => n44 (UScalar.eq_of_val_eq (by rw [e']; rfl))
-      rw [Ipv6Walk.k_hbh, Ipv6Walk.k_routing, Ipv6Walk.k_dest, Ipv6Walk.k_ah]
+      rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_ROUTING_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_AH_eq]
       split
       · rename_i hc
         have hx : next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 51 := by
@@ -94,7 +95,7 @@ theorem fragment_loop_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) 
         rw [chf_other _ _ n44' hx]
   | succ n ih =>
     intro next at' hn hle
-    rw [ipv6.fragment_follows_loop, Ipv6Walk.k_frag]
+    rw [ipv6.fragment_follows_loop, ProtoIp.ipv6_FRAGMENT_eq]
     have sl := Ipv6Walk.seg_length (wire p.val) at'.val e.val (by rw [hb]; exact he)
     split
     · rename_i h
@@ -102,7 +103,7 @@ theorem fragment_loop_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) 
       rw [this, chf_fragment, WP.spec_ok]
     · rename_i n44
       have n44' : next.val ≠ 44 := fun e' => n44 (UScalar.eq_of_val_eq (by rw [e']; rfl))
-      rw [Ipv6Walk.k_hbh, Ipv6Walk.k_routing, Ipv6Walk.k_dest, Ipv6Walk.k_ah]
+      rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_ROUTING_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_AH_eq]
       split
       · rename_i hc
         have hx : next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 51 := by

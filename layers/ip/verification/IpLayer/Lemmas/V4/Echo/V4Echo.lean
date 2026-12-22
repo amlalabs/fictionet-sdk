@@ -8,6 +8,7 @@ import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.ProtoReply
 import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Echo
 
@@ -76,7 +77,7 @@ theorem v4_echo_spec
   have hicmp_mtu := hinv.icmpSizeMtu
   have hicmp_max := hinv.icmpSizeMax
   have noRoute : (options4 w).any sourceRoute = false := allowed
-  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
   obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
     specDest_choice c e4 e6 g4 g6 w (hw.fields).len_ge_20 link haddr d_m hdm
   have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) w link :=

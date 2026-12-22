@@ -1,6 +1,7 @@
 import RfcFormIpReading
 import CallTime
 import IpLayer.Lemmas.Wire
+import IpLayer.Effect.Constants
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
@@ -195,9 +196,9 @@ the link MTU less the IPv4 and the IPv6 header (RFC 8201 5.2: a path starts at
 the first-hop link's MTU). -/
 theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
     payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ := by
-  unfold payload_limits v4.HEADER v6.HEADER LENGTH_MAX
-    fictionet_proto_ip.ipv4.HEADER_MIN fictionet_proto_ip.ipv6.HEADER
-    fictionet_interface_datagrams.length
+  unfold payload_limits
+  rw [IpEffect.v4_HEADER_eq, IpEffect.v6_HEADER_eq, IpEffect.LENGTH_MAX_eq]
+  unfold fictionet_interface_datagrams.length
   simp only [lift, bind_ok]
   generalize hfour : core.num.Usize.saturating_sub mtu 20#usize = four
   have hs4 : four.val = mtu.val - 20 := by
@@ -245,7 +246,7 @@ theorem host_link_parameters_spec
                         link_mtu6 := next.link_mtu6 }
       else next = h := by
   have receivedCast := U32.cast_Usize_val_eq p.link_mtu
-  have minMtu : v6.MTU_MIN.val = 1280 := by simp [v6.MTU_MIN]
+  have minMtu : v6.MTU_MIN.val = 1280 := by simp [IpEffect.v6_MTU_MIN_eq]
   unfold Host.link_parameters
   simp only [lift, bind_ok]
   by_cases valid : 1280 ≤ p.link_mtu.val

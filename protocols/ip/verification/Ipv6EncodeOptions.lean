@@ -1,4 +1,5 @@
 import Ipv6EncodeOptionsWalk
+import Ipv6Walk.Constants
 
 /-! # The option checks of `ipv6::encode` against `rfc/ip`'s `walkOptions`
 
@@ -106,7 +107,7 @@ theorem jumbo_valid_spec (p : Slice U8) (offset at' data : Usize) (sizes : ipv6.
       step as ⟨value, hv⟩
       have hvv : value.val = w.val := by rw [hv, U32.cast_Usize_val_eq]
       rw [hi] at hw
-      rw [Ipv6Walk.k_pmax]
+      rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
       split
       · rename_i hle
         have hle' : value.val ≤ 65535 := by scalar_tac
@@ -188,7 +189,7 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
   step with idx_spec p at' (by omega) as ⟨kind, hkk⟩
   have hkt : kind.val = t.toNat := by rw [t0, hkk]
   clear ht hl2 t0 l0 hkk hk hd
-  rw [Ipv6Walk.k_padn, Ipv6Walk.k_ra, Ipv6Walk.k_jumbo]
+  rw [ProtoIp.ipv6_PAD_N_eq, ProtoIp.ipv6_ROUTER_ALERT_eq, ProtoIp.ipv6_JUMBO_eq]
   split
   · -- Pad N
     rename_i e1
@@ -272,7 +273,7 @@ theorem option_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Confi
             have hr : (i4 = ipv6.ALERT_RSVP) ↔
                 (BitVec.ofNat 16 (be16 (seg (wire p.val) (at'.val + 2)
                   (at'.val + 2 + data.val)) 0)).toNat = 1 := by
-              rw [hx, u16_eq_iff, k_rsvp]; rfl
+              rw [hx, u16_eq_iff, ProtoIp.ipv6_ALERT_RSVP_eq]; rfl
             rw [hst5, hop5]
             refine ⟨by simp [hsf5, hmod, hb2t', ha', OptsSendable], fun s hs' => ?_⟩
             simp only [Option.some.injEq] at hs'

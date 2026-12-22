@@ -1,4 +1,5 @@
 import Ipv4Decode
+import Ipv4Encode.Constants
 
 /-! # Taking an IPv4 datagram at the host it is for
 
@@ -156,7 +157,7 @@ theorem options_ok_deliver_spec (p : Slice U8) (hl : Usize)
   · rename_i hle
     have e : hl.val = 20 := by
       have : hl.val ≤ 20 := by
-        have := hle; simp [ipv4.HEADER_MIN] at this; scalar_tac
+        have := hle; simp [ProtoIp.ipv4_HEADER_MIN_eq] at this; scalar_tac
       omega
     simp only [WP.spec_ok, e, Nat.sub_self, slice, List.take_zero, true_iff]
     exact ⟨by simp [frameIpv4Options], fun _ _ h => by simp [frameIpv4Options] at h⟩
@@ -270,12 +271,12 @@ theorem decode_other_deliver_spec (p : Slice U8) (first : U8) (hp20 : 20 ≤ p.l
   · rename_i hlt
     simp only [WP.spec_ok, AgreesD]
     apply decode4_bad_ihl n20 ver4
-    have : hl.val < 20 := by rw [header_min] at hlt; scalar_tac
+    have : hl.val < 20 := by rw [ProtoIp.ipv4_HEADER_MIN_eq] at hlt; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
   rename_i hge
   have h5 : ¬ v4Ihl (wire p.val) < 5 := by
-    have : 20 ≤ hl.val := by rw [header_min] at hge; scalar_tac
+    have : 20 ≤ hl.val := by rw [ProtoIp.ipv4_HEADER_MIN_eq] at hge; scalar_tac
     rw [v4HeaderLen] at hhlv
     omega
   split
@@ -378,7 +379,7 @@ theorem decode_deliver_eq (p : Slice U8) :
          let first ← lift (UScalar.cast .U8 i1)
          if first != 69#u8 then ipv4.decode_other p first .Deliver
          else ipv4.decode p .Receive) := by
-  have hmin : ipv4.HEADER_MIN = 20#usize := header_min
+  have hmin : ipv4.HEADER_MIN = 20#usize := ProtoIp.ipv4_HEADER_MIN_eq
   by_cases h20' : Slice.len p < 20#usize
   · unfold ipv4.decode; rw [hmin]; simp only [h20', ↓reduceIte]
   · have hp20' : 20 ≤ p.length := by scalar_tac

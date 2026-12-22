@@ -7,6 +7,8 @@ import IpLayer.Lemmas.SpecFields.MaySend
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Inv.IpInv
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Effect.Constants
+import Ipv6Walk.Constants
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -588,7 +590,7 @@ private theorem solicitedNode6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
     solicitedNode6 (natBytes 16 x) = decide (x / 2 ^ 24 = SOLICITED_NODE_PREFIX.val) := by
   have hc : ([0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xff] : List UInt8) =
       natBytes 13 SOLICITED_NODE_PREFIX.val := by
-    unfold SOLICITED_NODE_PREFIX; decide
+    rw [IpEffect.SOLICITED_NODE_PREFIX_eq]; decide
   unfold solicitedNode6
   rw [natBytes16_take13, hc, length_natBytes]
   simp only [beq_self_eq_true, Bool.true_and]
@@ -597,18 +599,19 @@ private theorem solicitedNode6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
   constructor
   · intro h
     exact natBytes_inj 13 _ _ (by simp; omega)
-      (by have := SOLICITED_NODE_PREFIX.hmax; unfold SOLICITED_NODE_PREFIX; decide) h
+      (by have := SOLICITED_NODE_PREFIX.hmax; rw [IpEffect.SOLICITED_NODE_PREFIX_eq]; decide) h
   · intro h; rw [h]
 
 private theorem allRouters6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
     (natBytes 16 x == allRouters6) = decide (x = ALL_ROUTERS6.val) := by
   have hc : allRouters6 = natBytes 16 ALL_ROUTERS6.val := by
-    unfold allRouters6 ALL_ROUTERS6; decide
+    unfold allRouters6
+    rw [IpEffect.ALL_ROUTERS6_eq]; decide
   rw [hc]
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq, decide_eq_true_eq]
   constructor
-  · intro h; exact natBytes16_inj _ _ hx (by unfold ALL_ROUTERS6; decide) h
+  · intro h; exact natBytes16_inj _ _ hx (by rw [IpEffect.ALL_ROUTERS6_eq]; decide) h
   · intro h; rw [h]
 
 /-- `Initialization6Send` reads no payload. -/
@@ -637,7 +640,7 @@ theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit
   have hp : decide (rq.protocol = fictionet_proto_ip.ipv6.ICMPV6) = (rq.protocol.val == 58) := by
     apply Bool.eq_iff_iff.mpr
     simp only [beq_iff_eq, decide_eq_true_eq]
-    unfold fictionet_proto_ip.ipv6.ICMPV6
+    rw [ProtoIp.ipv6_ICMPV6_eq]
     constructor
     · intro h; rw [h]; rfl
     · intro h; exact UScalar.eq_of_val_eq h

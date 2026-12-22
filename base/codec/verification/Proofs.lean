@@ -6,7 +6,6 @@ public import Library
 import all FictionetCodec.Groups.ascii_Class
 import all FictionetCodec.Groups.ascii_TCHAR
 import all FictionetCodec.Groups.ascii_Token_Insts_Fictionet_codecAsciiClass_has
-import all FictionetCodec.Groups.ascii_WIDE
 import all FictionetCodec.Groups.ascii_is_alphanumeric
 import all FictionetCodec.Groups.ascii_is_tchar
 import all FictionetCodec.Groups.ascii_leading_loop0
@@ -35,6 +34,7 @@ import all FictionetCodec.Groups.parse_Until_Insts_Fictionet_codecParseBytewise_
 import all FictionetCodec.Groups.parse_Until_Insts_Fictionet_codecParseBytewise_run
 import all FictionetCodec.Groups.parse_count_of
 import all FictionetCodec.Groups.parse_narrow
+public import CodecMeaning.Constants
 
 @[expose] public section
 
@@ -191,10 +191,6 @@ section Leading
 
 variable {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
 
-theorem wide_const : ascii.WIDE = 64#usize := by
-  unfold ascii.WIDE
-  rfl
-
 /-- The ascii.wide step counts inside the 64 bytes from `frm`, when there are 64. -/
 theorem wide_some (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (frm : Usize)
     (h : frm.val + 64 ≤ bytes.val.length) :
@@ -205,11 +201,11 @@ theorem wide_some (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (frm : U
   cases he : Usize.checked_add frm ascii.WIDE with
   | none =>
     rw [he] at hadd
-    simp only [wide_const] at hadd
+    simp only [CodecMeaning.ascii_WIDE_eq] at hadd
     scalar_tac
   | some e =>
     rw [he] at hadd
-    simp only [wide_const] at hadd
+    simp only [CodecMeaning.ascii_WIDE_eq] at hadd
     obtain ⟨_, hev, _⟩ := hadd
     have hev64 : e.val = frm.val + 64 := by simpa using hev
     have hrange : frm ≤ e ∧ e ≤ bytes.length := by
@@ -255,7 +251,7 @@ theorem wide_none (bytes : Slice U8) (frm : Usize) (h : bytes.val.length < frm.v
   | none => simp [ascii.wide, lift, he]
   | some e =>
     rw [he] at hadd
-    simp only [wide_const] at hadd
+    simp only [CodecMeaning.ascii_WIDE_eq] at hadd
     obtain ⟨_, hev, _⟩ := hadd
     have hev64 : e.val = frm.val + 64 := by simpa using hev
     have hrange : ¬ (frm.val ≤ e.val ∧ e.val ≤ bytes.val.length) := by
@@ -305,7 +301,7 @@ theorem loop0_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
           usize_wadd_val n c (by omega)
         by_cases hc64 : c.val = 64
         · have hceq : c = ascii.WIDE := by
-            rw [wide_const]
+            rw [CodecMeaning.ascii_WIDE_eq]
             scalar_tac
           have hall := cnt_window_all pc 64 (bytes.val.drop n.val) (by rw [← hcv, hc64])
           obtain ⟨n1, found1, hloop, h1, h2, h3⟩ :=
@@ -319,7 +315,7 @@ theorem loop0_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
         · have hstop := cnt_window_stop pc 64 (bytes.val.drop n.val) (by rw [← hcv]; omega)
           have hne : ¬ c = ascii.WIDE := by
             intro h
-            rw [h, wide_const] at hc64
+            rw [h, CodecMeaning.ascii_WIDE_eq] at hc64
             simp at hc64
           have hzero : cnt pc (bytes.val.drop (n.val + c.val)) = 0 := by
             rw [← List.drop_drop, hcv, ← hstop]

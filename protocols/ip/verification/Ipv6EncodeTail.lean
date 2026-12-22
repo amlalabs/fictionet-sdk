@@ -1,4 +1,5 @@
 import Ipv6EncodeWords
+import Ipv6Walk.Constants
 
 /-! # The Authentication Header and ESP of `ipv6::encode`, against `rfc/ip`
 
@@ -100,7 +101,7 @@ theorem ah_core (p : Slice U8) (at' : Usize) (h : at'.val ≤ p.length) :
     ipv6.ah_valid p at' ⦃ b => (b = true ↔ AhShape ((wire p.val).drop at'.val)) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hlen : ((wire p.val).drop at'.val).length = p.length - at'.val := by simp [hb]
-  have e51 : ipv6.AH.val = 51 := by rw [Ipv6Walk.k_ah]; rfl
+  have e51 : ipv6.AH.val = 51 := by rw [ProtoIp.ipv6_AH_eq]; rfl
   unfold ipv6.ah_valid
   have hL : (Slice.len p).val = p.length := Slice.len_val p
   step as ⟨left, hleft⟩

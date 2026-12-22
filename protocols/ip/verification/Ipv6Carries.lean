@@ -1,5 +1,6 @@
 import Ipv6Upper
 import Ipv6Walk
+import Ipv6Walk.Constants
 
 /-! # Whether an IPv6 packet carries an ICMPv6 error or a Redirect
 
@@ -137,8 +138,6 @@ theorem quotedUpperBy_eq_chainUpperBy (past : Bool) (b : Bytes) :
 
 /-! ## How far the packet is read -/
 
-theorem k_icmpv6 : ipv6.ICMPV6 = 58#u8 := by unfold ipv6.ICMPV6; rfl
-
 /-- `inspect_length` is `v6ErrorInspectLength`, and within the packet. -/
 theorem inspect_length_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
     ipv6.inspect_length p ⦃ r =>
@@ -153,7 +152,7 @@ theorem inspect_length_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
   step with Ipv6Walk.idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega)
     as ⟨i1, hi1⟩
   have nv : i1.val = v6NextHeader (wire p.val) := hi1
-  rw [Ipv6Walk.k_hbh, Ipv6Walk.k_pmax]
+  rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_PAYLOAD_MAX_eq]
   unfold v6ErrorInspectLength
   split
   · rename_i hc
@@ -176,7 +175,7 @@ theorem inspect_length_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
         UScalar.eq_of_val_eq (by rw [nv, nh0]; rfl)⟩, ?_⟩
       have := (Ipv6Walk.valid_none_iff _ pl0).mp (Option.isNone_iff_eq_none.mp hvj)
       rw [← hpl] at this; scalar_tac
-    rw [if_f hnot, Ipv6Walk.k_header]
+    rw [if_f hnot, ProtoIp.ipv6_HEADER_eq]
     step as ⟨i3, hi3⟩
     split
     · rename_i hgt
@@ -219,7 +218,7 @@ theorem carries_icmp6_error_rfc (p : Slice U8) :
   have hlimB : v6ErrorInspectLength (wire p.val) ≤ (wire p.val).length := by
     unfold v6ErrorInspectLength; split <;> omega
   unfold ipv6.carries_icmp6_error_or_redirect
-  rw [Ipv6Walk.k_header]
+  rw [ProtoIp.ipv6_HEADER_eq]
   dsimp only
   split
   · rename_i hs
@@ -272,7 +271,7 @@ theorem carries_icmp6_error_rfc (p : Slice U8) :
     | some pr =>
       obtain ⟨nh, at'⟩ := pr
       simp only at ho
-      rw [k_icmpv6]
+      rw [ProtoIp.ipv6_ICMPV6_eq]
       show (if (nh != 58#u8) = true then ok false
         else if at' ≥ lim then ok false
         else do

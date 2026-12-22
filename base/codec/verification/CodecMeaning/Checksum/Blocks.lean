@@ -6,8 +6,8 @@ public import CodecMeaning.Effect.LeQuad
 public import CodecMeaning.Effect.SumLe
 public import CodecMeaning.Effect.SumLeHalves
 public import CodecMeaning.Effect.TotalBlocks
-import all FictionetCodec.Groups.checksum_BLOCK_BYTES
 import all FictionetCodec.Groups.checksum_sum_le_widened_loop0
+public import CodecMeaning.Constants
 
 @[expose] public section
 
@@ -501,7 +501,7 @@ theorem total_blocks_spec (bytes : Slice U8) :
       foldCarries t.val = foldCarries (leSum (evenPart bytes.val)) ∧
         t.val < 4611686018427387904 ⦄ := by
   have hblock : checksum.BLOCK_BYTES.val = 1073741824 := by
-    unfold checksum.BLOCK_BYTES; rfl
+    rw [checksum_BLOCK_BYTES_eq]; rfl
   obtain ⟨blocks, hw, hflat, hb, hrem⟩ := ok_of_spec
     (chunks_exact_spec bytes checksum.BLOCK_BYTES (by rw [hblock]; norm_num))
   rcases blocks with ⟨bs, rem⟩

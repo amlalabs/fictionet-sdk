@@ -58,7 +58,7 @@ theorem write_igmp_header_val (src d : U32) (h : Slice U8) (h24 : 24 ≤ h.lengt
   have hlen : 24 ≤ h.val.length := h24
   have w0 := Wrote.start h
   unfold multicast.write_igmp_header
-  rw [k_igmp_ipv4_header, k_igmp_proto, k_igmp_pkt_len]
+  rw [IpEffect.multicast_IGMP_IPV4_HEADER_eq, IpEffect.igmp_PROTOCOL_eq, IpEffect.multicast_IGMP_PACKET_LEN_eq]
   simp only [lift, bind_ok]
   obtain ⟨h1, r1, w1⟩ := w0.update 0#usize 70#u8 (by simp) (by simp; omega)
   obtain ⟨h2, r2, w2⟩ := w1.update 1#usize 0#u8 (by simp) (by simp; omega)
@@ -170,7 +170,7 @@ theorem write_igmp_packet_spec (src : U32) (kind : igmp.Kind) (notQuery : kind �
   by_cases short : Slice.len out < 32#usize
   · refine ⟨(none, out), ?_, rfl, .inr (by scalar_tac)⟩
     unfold multicast.write_igmp_packet
-    simp only [hb, bind_ok, ↓reduceIte, k_igmp_pkt_len, short]
+    simp only [hb, bind_ok, ↓reduceIte, IpEffect.multicast_IGMP_PACKET_LEN_eq, short]
   have room : 32 ≤ out.length := by scalar_tac
   obtain ⟨p1, b1, r1, q1⟩ := slice_range_mut_ok out { start := 24#usize, «end» := 32#usize }
     (by simp) (by simpa using room)
@@ -194,7 +194,7 @@ theorem write_igmp_packet_spec (src : U32) (kind : igmp.Kind) (notQuery : kind �
   have both : (hd.val ++ m.val).length = 32 := by rw [List.length_append, lh, lm]
   refine ⟨(some 32#usize, b4 hd), ?_, iff.mp rfl, room, rfl, ?_, ?_, ?_⟩
   · unfold multicast.write_igmp_packet
-    simp only [hb, bind_ok, ↓reduceIte, k_igmp_pkt_len, short, k_igmp_ipv4_header, r1, r2,
+    simp only [hb, bind_ok, ↓reduceIte, IpEffect.multicast_IGMP_PACKET_LEN_eq, short, IpEffect.multicast_IGMP_IPV4_HEADER_eq, r1, r2,
       Std.uncurry_apply_pair]
     cases kind <;> simp only [igmpTo] at r5 <;>
       simp only [r4, r5, bind_ok, Std.uncurry_apply_pair]

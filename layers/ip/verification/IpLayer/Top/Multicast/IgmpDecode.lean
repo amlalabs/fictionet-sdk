@@ -1,6 +1,7 @@
 import FictionetLayerIp
 import Ip.Facts.Multicast
 import Ipv6Write
+import IpLayer.Effect.Constants
 
 /-! # IPv4 IGMPv2 (RFC 2236) and IPv6 MLDv2 (RFC 3810) verification
 
@@ -47,81 +48,19 @@ theorem bv128_ofNat_val (x : U128) : BitVec.ofNat 128 x.val = x.bv := by
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u128_lt x)]
   rfl
 
-theorem k_igmp_hdr : igmp.HEADER_LEN = 8#usize := by unfold igmp.HEADER_LEN; rfl
-
-theorem k_igmp_proto : igmp.PROTOCOL = 2#u8 := by unfold igmp.PROTOCOL; rfl
-
-private theorem k_igmp_all_hosts : igmp.ALL_HOSTS = 3758096385#u32 := by
-  unfold igmp.ALL_HOSTS; rfl
-
-private theorem k_igmp_all_routers : igmp.ALL_ROUTERS = 3758096386#u32 := by
-  unfold igmp.ALL_ROUTERS; rfl
-
-private theorem k_igmp_query : igmp.QUERY = 17#u8 := by unfold igmp.QUERY; rfl
-
-private theorem k_igmp_v1 : igmp.V1_REPORT = 18#u8 := by unfold igmp.V1_REPORT; rfl
-
-private theorem k_igmp_v2 : igmp.V2_REPORT = 22#u8 := by unfold igmp.V2_REPORT; rfl
-
-private theorem k_igmp_leave : igmp.LEAVE = 23#u8 := by unfold igmp.LEAVE; rfl
-
-theorem k_mld_query_type : mld.QUERY_TYPE = 130#u8 := by unfold mld.QUERY_TYPE; rfl
-
-theorem k_mld_v2_report_type : mld.V2_REPORT_TYPE = 143#u8 := by
-  unfold mld.V2_REPORT_TYPE; rfl
-
-theorem k_mld_query_min : mld.QUERY_MIN_LEN = 28#usize := by
-  unfold mld.QUERY_MIN_LEN; rfl
-
-theorem k_mld_single_report : mld.SINGLE_REPORT_LEN = 28#usize := by
-  unfold mld.SINGLE_REPORT_LEN; rfl
-
 private theorem k_mld_all_nodes :
     mld.ALL_NODES = 338963523518870617245727861364146307073#u128 := by
-  unfold mld.ALL_NODES; rfl
+  rw [IpEffect.mld_ALL_NODES_eq]
 
 private theorem k_mld_all_routers :
     mld.ALL_MLDV2_ROUTERS = 338963523518870617245727861364146307094#u128 := by
-  unfold mld.ALL_MLDV2_ROUTERS; rfl
-
-theorem k_ipv4_hdr_min : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-
-theorem k_ipv6_hdr : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-
-theorem k_ipv6_icmpv6 : ipv6.ICMPV6 = 58#u8 := by unfold ipv6.ICMPV6; rfl
-
-theorem k_igmp_ipv4_header : multicast.IGMP_IPV4_HEADER = 24#usize := by
-  unfold multicast.IGMP_IPV4_HEADER; rfl
-
-theorem k_igmp_pkt_len : multicast.IGMP_PACKET_LEN = ok 32#usize := by
-  unfold multicast.IGMP_PACKET_LEN
-  rw [k_igmp_ipv4_header, k_igmp_hdr]
-  have h : (24#usize : Usize) + 8#usize ⦃ x => x = 32#usize ⦄ := by
-    step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
-  obtain ⟨x, hx, rfl⟩ := ok_of_spec h
-  exact hx
-
-theorem k_mld_report_at : multicast.MLD_REPORT_AT = ok 48#usize := by
-  unfold multicast.MLD_REPORT_AT
-  rw [k_ipv6_hdr]
-  have h : (40#usize : Usize) + 8#usize ⦃ x => x = 48#usize ⦄ := by
-    step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
-  obtain ⟨x, hx, rfl⟩ := ok_of_spec h
-  exact hx
-
-theorem k_mld_pkt_len : multicast.MLD_REPORT_PACKET_LEN = ok 76#usize := by
-  unfold multicast.MLD_REPORT_PACKET_LEN
-  rw [k_mld_report_at, k_mld_single_report, bind_ok]
-  have h : (48#usize : Usize) + 28#usize ⦃ x => x = 76#usize ⦄ := by
-    step as ⟨x, hx⟩; exact UScalar.eq_of_val_eq (by rw [hx]; rfl)
-  obtain ⟨x, hx, rfl⟩ := ok_of_spec h
-  exact hx
+  rw [IpEffect.mld_ALL_MLDV2_ROUTERS_eq]
 
 theorem igmp_all_hosts_bv : igmp.ALL_HOSTS.bv = igmpAllSystems :=
-  BitVec.eq_of_toNat_eq (by unfold igmpAllSystems; rw [k_igmp_all_hosts]; decide)
+  BitVec.eq_of_toNat_eq (by unfold igmpAllSystems; rw [IpEffect.igmp_ALL_HOSTS_eq]; decide)
 
 theorem igmp_all_routers_bv : igmp.ALL_ROUTERS.bv = igmpAllRouters :=
-  BitVec.eq_of_toNat_eq (by unfold igmpAllRouters; rw [k_igmp_all_routers]; decide)
+  BitVec.eq_of_toNat_eq (by unfold igmpAllRouters; rw [IpEffect.igmp_ALL_ROUTERS_eq]; decide)
 
 theorem mld_all_nodes_bv : mld.ALL_NODES.bv = mldAllNodes :=
   BitVec.eq_of_toNat_eq (by unfold mldAllNodes; rw [k_mld_all_nodes]; decide)
@@ -369,7 +308,7 @@ def igmpKindOf : igmp.Kind → Igmp2Kind
 theorem igmp_wire_type_spec (k : igmp.Kind) :
     igmp.Kind.wire_type k ⦃ b => b.val = (igmpKindOf k).wireType ⦄ := by
   cases k <;>
-    simp [igmp.Kind.wire_type, k_igmp_query, k_igmp_v1, k_igmp_v2, k_igmp_leave,
+    simp [igmp.Kind.wire_type, IpEffect.igmp_QUERY_eq, IpEffect.igmp_V1_REPORT_eq, IpEffect.igmp_V2_REPORT_eq, IpEffect.igmp_LEAVE_eq,
       igmpKindOf, Igmp2Kind.wireType]
 
 private theorem igmp_from_wire_type_spec (b : U8) :
@@ -403,7 +342,7 @@ private theorem igmp_decode_unchecked_spec (p : Slice U8) :
         (Igmp2Kind.ofWireType (MulticastWire.byteAt (wire p.val) 0)).isSome = false ⦄ := by
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   unfold igmp.decode_unchecked
-  rw [k_igmp_hdr]
+  rw [IpEffect.igmp_HEADER_LEN_eq]
   by_cases hshort : Slice.len p < 8#usize
   · simp only [hshort, ↓reduceIte, WP.spec_ok]
     exact Or.inl (by unfold igmpHeaderLen; scalar_tac)
@@ -486,7 +425,7 @@ theorem igmp_decode_rfc (p : Slice U8) :
       | .Err _ => ¬ Igmp2Valid (wire p.val) ⦄ := by
     have hlen : (wire p.val).length = p.length := by simp [Slice.length]
     unfold igmp.decode
-    rw [k_igmp_hdr]
+    rw [IpEffect.igmp_HEADER_LEN_eq]
     by_cases hshort : Slice.len p < 8#usize
     · simp only [hshort, ↓reduceIte, WP.spec_ok]
       intro hv

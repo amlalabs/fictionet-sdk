@@ -273,8 +273,6 @@ theorem seen_append (s : ipv6.Seen) (A B : List Ipv6Option) :
   | cons x A ih => cases x <;> simp [seenAfter, ih]
 
 
-theorem k_rsvp : ipv6.ALERT_RSVP = 1#u16 := by unfold ipv6.ALERT_RSVP; rfl
-
 /-! ## Combining one option with the rest -/
 
 theorem comb_none (payload : Nat) (sn : ipv6.Seen) (W1 W R : OptionsWalk)

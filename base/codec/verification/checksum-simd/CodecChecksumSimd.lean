@@ -3,10 +3,10 @@ module
 public import CodecMeaning.Checksum
 public import SimdSpec.Dispatch
 public import SimdSpec.Transfer
-import all FictionetCodec.Groups.checksum_vector_BATCH_BYTES
 import all FictionetCodec.Groups.checksum_vector_batch_loop
 import all FictionetCodec.Groups.checksum_vector_internet_simd_loop
 import all FictionetCodec.Groups.checksum_vector_quad_sum
+public import CodecMeaning.Constants
 
 @[expose] public section
 
@@ -365,7 +365,7 @@ theorem internet_simd_spec (bytes : Slice U8) :
     checksum.vector.internet_simd bytes ⦃ r => r.val = internetChecksum bytes.val ⦄ := by
   unfold checksum.vector.internet_simd
   have hn : checksum.vector.BATCH_BYTES.val = 65536 := by
-    unfold checksum.vector.BATCH_BYTES
+    rw [CodecMeaning.checksum_vector_BATCH_BYTES_eq]
     rfl
   obtain ⟨⟨chunks, tail⟩, hchunks, hflat, hsize, hshort⟩ :=
     ok_of_spec (chunks_spec bytes checksum.vector.BATCH_BYTES (by rw [hn]; decide))

@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V6.Send.HostSameCore
 import IpLayer.Lemmas.V6.Send.V6BuildIcmp6
+import IpLayer.Effect.Constants
 
 /-! # IPv6 ICMPv6 send and cut (`v6.send`, `v6.cut`)
 
@@ -92,7 +93,7 @@ theorem v6_send_spec_3
       V6SendPost mem c e4 e6 g4 g6 host q to_ from_ msg x d0 d1 d2 room h' owe := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := haddr6
   obtain ⟨hmtu1280, _⟩ := hostOf_mtu6_ge_1280 hok he6_ne
-  have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
+  have h40_hdr : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
   have hmtu_usz : c.mtu.val ≤ Usize.max := by scalar_tac
   have hmtu_hi : c.mtu.val ≤ 65535 := (hostOf_mtu4_ge_576 hok).2
   let arr : Std.Array (Slice U8) 3#usize := Array.make 3#usize [d0, d1, d2]
@@ -386,7 +387,7 @@ theorem v6_send_spec_3
         have hw6 := IpLayerWire.Ipv6HeaderWritten.of hspec6
         have hv := hw6.version_6; have htc := hw6.traffic_class_eq
         have hsrc_w := hw6.src_eq; have hdst_w := hw6.dst_eq; have henc_fn := hw6.encoded
-        have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6 nhIcmpv6; rfl
+        have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg nhIcmpv6; rw [IpEffect.v6_ICMP6_eq]; rfl
         obtain ⟨pk, hpk⟩ :=
           henc_fn (Or.inl hicmp58) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
             (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
@@ -431,7 +432,7 @@ theorem v6_send_spec_3
         have hspec6 := Ipv6Write.ipv6_header_write Ipv6Walk.C out5 outg
         rw [hw6_ok, WP.spec_ok] at hspec6
         dsimp only at hspec6
-        simpa [f, wire, outg, v6.ICMP6, fictionet_proto_ip.ipv6.ICMPV6, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
+        simpa [f, wire, outg, IpEffect.v6_ICMP6_eq, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
       have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk f.bytes := by
         intro cfg6
         obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6

@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V4.Reasm.Ipv4RejoinEqReassembledEcn4
 import IpLayer.Lemmas.SpecFields.Storage
 import IpLayer.Lemmas.WireMut
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Reasm
 
@@ -173,7 +174,7 @@ theorem reasm_unit_mut_local
   obtain ⟨bm0, backB, hlawB⟩ := hRe.fields_at r.memory
   have hbm0 := hlawB.ref_eq; have hmutB := hlawB.mut_eq; have hrefB := hlawB.back_ref
   rw [hbs, Result.ok.injEq] at hbm0; subst hbm0
-  have head_v : reasm.HEAD.val = 128 := by simp [reasm.HEAD]
+  have head_v : reasm.HEAD.val = 128 := by simp [IpEffect.reasm_HEAD_eq]
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := bi) (y := reasm.HEAD) (by rw [hbiv, head_v]; omega))
   obtain ⟨i1, hi1, hi1v, _⟩ := ok_of_spec (Usize.sub_spec (x := i) (y := sl.head) (by rw [hiv, hbiv, head_v]; omega))
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := sl.total) (by rw [hiv, hbiv, head_v]; omega))

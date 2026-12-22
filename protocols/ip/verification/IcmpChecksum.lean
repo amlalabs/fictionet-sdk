@@ -2,6 +2,7 @@ import FictionetProtoIp
 import Ip.Facts.ProtoSpec
 import Ipv4Write
 import CodecMeaning.Checksum
+import Ipv6Walk.Constants
 
 /-! # The ICMP and ICMPv6 checksums, against RFC 792 and RFC 4443 2.3
 
@@ -261,7 +262,7 @@ theorem pseudo6_spec (s d : U128) (len : U32) :
   step as ⟨i2, hi2⟩
   have hl : (UScalar.cast UScalarTy.U64 len).val = len.val := U32.cast_U64_val_eq len
   have k58 : (UScalar.cast UScalarTy.U64 icmp.ICMPV6).val = 58 := by
-    unfold icmp.ICMPV6; simp
+    rw [ProtoIp.icmp_ICMPV6_eq]; simp
   step as ⟨i4, hi4⟩
   step as ⟨t, ht⟩
   rw [hl] at hi4

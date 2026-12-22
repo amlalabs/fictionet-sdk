@@ -2,6 +2,7 @@ import Ipv6EncodeDefs
 import Ipv6Write
 import Ipv6EncodeBytes
 import Ipv6EncodePut
+import Ipv6Walk.Constants
 
 /-! # The writing half of `ipv6::encode`, against the spec
 
@@ -32,7 +33,7 @@ theorem sized_spec (data : fictionet_codec.parse.Span) (fixed backing : Usize) (
         fixed.val + (data.end.val - data.start.val) ≤ 2048)) ∧
       ∀ s, o = some s → s.size.val = fixed.val + (data.end.val - data.start.val) ∧
         s.fixed = fixed ∧ s.data = data ⦄ := by
-  have hE : ipv6.EXTENSION_MAX = 2048#usize := by unfold ipv6.EXTENSION_MAX; rfl
+  have hE : ipv6.EXTENSION_MAX = 2048#usize := ProtoIp.ipv6_EXTENSION_MAX_eq
   unfold ipv6.sized
   split
   · rename_i hgt
@@ -209,8 +210,7 @@ theorem chain_size_loop_spec (headers : Slice ip.Extension) (backing : Slice U8)
         (o = none →
           (¬ ∀ h ∈ headers.val.drop i.val, HeaderFits h (wire backing.val)) ∨
           4294967295 < total.val + (chainOctets (pairs (headers.val.drop i.val) (wire backing.val))).length) ⦄ := by
-  have hM : ipv6.PACKET_PAYLOAD_MAX = 4294967295#usize := by
-    unfold ipv6.PACKET_PAYLOAD_MAX; rfl
+  have hM : ipv6.PACKET_PAYLOAD_MAX = 4294967295#usize := ProtoIp.ipv6_PACKET_PAYLOAD_MAX_eq
   have hlen : (Slice.len headers).val = headers.length := Slice.len_val headers
   have sh := slen headers
   intro n
@@ -327,11 +327,11 @@ theorem chain_size_spec (headers : Slice ip.Extension) (backing : Slice U8) :
 /-! ## Next Header checks: `ipv6::kind`, `ipv6::names`, `ipv6::linked`, `ipv6::after_chain` -/
 
 theorem kind_spec (h : ip.Extension) : ipv6.kind h ⦃ k => k.val = kindOf h ⦄ := by
-  have c0 : ipv6.HOP_BY_HOP.val = 0 := by unfold ipv6.HOP_BY_HOP; rfl
-  have c43 : ipv6.ROUTING.val = 43 := by unfold ipv6.ROUTING; rfl
-  have c44 : ipv6.FRAGMENT.val = 44 := by unfold ipv6.FRAGMENT; rfl
-  have c51 : ipv6.AH.val = 51 := by unfold ipv6.AH; rfl
-  have c60 : ipv6.DESTINATION.val = 60 := by unfold ipv6.DESTINATION; rfl
+  have c0 : ipv6.HOP_BY_HOP.val = 0 := by rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl
+  have c43 : ipv6.ROUTING.val = 43 := by rw [ProtoIp.ipv6_ROUTING_eq]; rfl
+  have c44 : ipv6.FRAGMENT.val = 44 := by rw [ProtoIp.ipv6_FRAGMENT_eq]; rfl
+  have c51 : ipv6.AH.val = 51 := by rw [ProtoIp.ipv6_AH_eq]; rfl
+  have c60 : ipv6.DESTINATION.val = 60 := by rw [ProtoIp.ipv6_DESTINATION_eq]; rfl
   unfold ipv6.kind
   cases h <;> simp [WP.spec_ok, kindOf, c0, c43, c44, c51, c60]
 
@@ -610,7 +610,7 @@ theorem put_chain_spec (out : Slice U8) (headers : Slice ip.Extension) (backing 
       (wire r.val) = (wire out.val).take 40 ++ chainOctets (pairs headers.val (wire backing.val)) ++
         (wire out.val).drop (40 + (chainOctets (pairs headers.val (wire backing.val))).length) ⦄ := by
   unfold ipv6.put_chain
-  have hH : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
+  have hH : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
   rw [hH]
   have h0 : (0#usize).val = 0 := rfl
   refine WP.spec_mono (put_chain_loop_spec headers backing hfits headers.length out 40#usize 0#usize

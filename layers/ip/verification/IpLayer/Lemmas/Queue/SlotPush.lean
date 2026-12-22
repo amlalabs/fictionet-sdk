@@ -4,6 +4,7 @@ import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes
 import IpLayer.Inv.Limit
+import IpLayer.Effect.Constants
 
 /-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
 
@@ -653,7 +654,7 @@ theorem slot_push
 theorem limitInv_new :
     icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
       LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
-  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
   refine ⟨by unfold icmp.Limit.new; rw [hB],
     by refine { tokens_le := by decide, past_le_last := by simp, rate_limited := fun _ _ => by simp,
                 potential := fun _ => by simp, tight := fun h => absurd h (by decide) }⟩
@@ -665,7 +666,7 @@ theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
 `≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
 theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
     ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
-  have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
+  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
   have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
     unfold icmp.Limit.take
     step as ⟨nt, hnt⟩

@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import IpLayer.Effect.Constants
 
 /-! # IPv6 receive, rejection, ICMPv6, and refusal of the IP layer against `rfc/ip`
 
@@ -845,7 +846,7 @@ theorem packet_payload_len_spec (p : Slice U8) (fixed_next : U8) (fixed_pl : U16
       ((fixed_pl = 0#u16 ∧ fixed_next = 0#u8 ∧ pl = 0#usize) ↔
         (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
           (v6ValidJumboField (wire p.val)).isNone = true)) ⦄ := by
-  have h40_hdr : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
+  have h40_hdr : v6.HEADER = 40#usize := IpEffect.v6_HEADER_eq
   have h48_add : v6.HEADER + 8#usize = ok 48#usize := by
     rw [h40_hdr]; obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.add_spec (x := 40#usize) (y := 8#usize) (by scalar_tac))
     rw [hv, show v = 48#usize from UScalar.eq_of_val_eq hvv]

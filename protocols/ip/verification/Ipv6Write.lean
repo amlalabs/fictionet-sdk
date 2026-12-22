@@ -1,4 +1,5 @@
 import Ipv6Write.Octets
+import Ipv6Walk.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip CodecMeaning
@@ -30,7 +31,7 @@ theorem ipv6_fixed_read (cfg : Ipv6Config) (p : Slice U8) :
   have hav : (wire p.val).length = p.length := by simp [Slice.length]
   have hmax := usize_max p
   unfold ipv6.fixed
-  have hh : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
+  have hh : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
   rw [hh]
   by_cases short : p.length < 40
   · have : Slice.len p < 40#usize := by scalar_tac
@@ -432,8 +433,8 @@ theorem ipv6_write_ok (out : Slice U8) (h : ipv6.Outgoing) (h40 : 40 ≤ out.len
         Wire.beBytes 2 (out.length - 40) ++ [h.next_header, h.hop_limit] ++
         Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val ++ out.val.drop 40 ⦄ := by
   have hav : out.val.length = out.length := rfl
-  have hh : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-  have hp : ipv6.PAYLOAD_MAX = 65535#usize := by unfold ipv6.PAYLOAD_MAX; rfl
+  have hh : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
+  have hp : ipv6.PAYLOAD_MAX = 65535#usize := ProtoIp.ipv6_PAYLOAD_MAX_eq
   unfold ipv6.write
   rw [hh, hp]
   have c1 : ¬ Slice.len out < 40#usize := by scalar_tac
@@ -456,8 +457,8 @@ theorem ipv6_write_ok (out : Slice U8) (h : ipv6.Outgoing) (h40 : 40 ≤ out.len
 theorem ipv6_write_false (out : Slice U8) (h : ipv6.Outgoing)
     (hbad : ¬ (40 ≤ out.length ∧ out.length - 40 ≤ 65535 ∧ h.flow_label.val < 2 ^ 20)) :
     ipv6.write out h ⦃ r => r = (false, out) ⦄ := by
-  have hh : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-  have hp : ipv6.PAYLOAD_MAX = 65535#usize := by unfold ipv6.PAYLOAD_MAX; rfl
+  have hh : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
+  have hp : ipv6.PAYLOAD_MAX = 65535#usize := ProtoIp.ipv6_PAYLOAD_MAX_eq
   unfold ipv6.write
   rw [hh, hp]
   by_cases h1 : out.length < 40
@@ -772,8 +773,8 @@ theorem ipv6_rejoin (unit : Slice U8) (field : Usize) (next ecn : U8) :
         (wire r.2.val) = overwrite base 1
           [UInt8.ofNat (byteAt base 1 / 64 * 64 + (ecn.val % 4) * 16 + byteAt base 1 % 16)]) ⦄ := by
   have hav : unit.val.length = unit.length := rfl
-  have hh : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-  have hp : ipv6.PAYLOAD_MAX = 65535#usize := by unfold ipv6.PAYLOAD_MAX; rfl
+  have hh : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
+  have hp : ipv6.PAYLOAD_MAX = 65535#usize := ProtoIp.ipv6_PAYLOAD_MAX_eq
   by_cases hc : 40 ≤ unit.length ∧ unit.length - 40 ≤ 65535 ∧ field.val < unit.length
   · obtain ⟨h40, hmax, hf⟩ := hc
     unfold ipv6.rejoin

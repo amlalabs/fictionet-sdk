@@ -29,7 +29,7 @@ structure JoinsGroup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U12
   refused : host.groups6_len.val ≤ 8 → joined = false → after = host
   room : host.groups6_len.val ≤ 8 → after.groups6_len.val ≤ 8
 
-private theorem mtu_min : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
+private theorem mtu_min : v6.MTU_MIN.val = 1280 := by rw [IpEffect.v6_MTU_MIN_eq]; rfl
 
 private theorem join_and {α : Type} {large reportable : Prop} {group : α} {room : Nat} {old new : List α}
     {joined : Bool} (yes : large) (join : GroupJoin reportable group room old joined new) :

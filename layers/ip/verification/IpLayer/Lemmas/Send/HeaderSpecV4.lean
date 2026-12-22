@@ -11,6 +11,7 @@ import IpLayer.Effect.Initialization4
 import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Effect.Constants
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -496,8 +497,7 @@ theorem header_spec_v4
             · have hle_pay : rq.payload.val ≤ c.mtu.val - 20 := by
                 have : rq.payload.val ≤ most4.val := by scalar_tac
                 omega
-              have hhdr4 : v4.HEADER = 20#usize := by
-                unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+              have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
               obtain ⟨hlu, hluv⟩ := length_u32_ok 20#usize (by scalar_tac)
               let bytes4 : U32 := UScalar.ofNat (20 + rq.payload.val) (by change 20 + rq.payload.val ≤ 4294967295; omega)
               have hadd : (UScalar.cast .U32 20#usize : U32) + rq.payload = ok bytes4 := by
@@ -741,7 +741,7 @@ theorem header_spec_v4
               src32.val = 0 ∧ dst32.val = 4294967295 := by
             simp only [boot4, Bool.and_eq_true, decide_eq_true_eq] at hinit
             obtain ⟨⟨⟨hi, hp⟩, hs⟩, hd⟩ := hinit
-            refine ⟨hi, by rw [hp]; unfold UDP; rfl, by rw [hs]; rfl, by rw [hd]; rfl⟩
+            refine ⟨hi, by rw [hp, IpEffect.UDP_eq]; rfl, by rw [hs]; rfl, by rw [hd]; rfl⟩
           have hinit4 : initialization4 rq src32 dst32 = ok true := by
             rw [IpEffect.initialization4_eq]; exact congrArg ok hinit
           exact hbody4 (Or.inl ⟨hs0, hboot⟩) (.lookup (.inl heq0) hnh4at) (fun _ route =>
@@ -775,7 +775,7 @@ theorem header_spec_v4
               apply hinit
               simp only [boot4, Bool.and_eq_true, decide_eq_true_eq]
               refine ⟨⟨⟨hi, ?_⟩, ?_⟩, ?_⟩
-              · unfold UDP; exact UScalar.eq_of_val_eq (by rw [← hproto, hp17]; rfl)
+              · rw [IpEffect.UDP_eq]; exact UScalar.eq_of_val_eq (by rw [← hproto, hp17]; rfl)
               · exact UScalar.eq_of_val_eq (by rw [← hdg_src, hs00]; rfl)
               · exact UScalar.eq_of_val_eq (by rw [← hdg_dst, hlb]; rfl))
       · have hne0 : s24 ≠ 0#u32 := by intro h; exact hs0 (by rw [← hs24v, h]; rfl)

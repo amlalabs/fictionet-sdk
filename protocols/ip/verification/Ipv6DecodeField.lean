@@ -1,5 +1,6 @@
 import Ipv6Walk
 import Ipv6DecodeStep
+import Ipv6Walk.Constants
 
 /-! # The field `ipv6::decode` returns, for a walk that ends at a fragment
 
@@ -143,7 +144,7 @@ theorem walk_x (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
       | .Err _ => True ⦄ := by
   unfold ipv6.walk
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
-  rw [k_header]
+  rw [ProtoIp.ipv6_HEADER_eq]
   apply WP.spec_bind (step_x hrep p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
   intro g hg
   have hl := loop_x hrep p bd hE hend (bd.end.val - (40#usize : Usize).val) g nx 40#usize 6#usize true []
@@ -208,7 +209,7 @@ theorem decode_tail_x (p : Slice U8) (base : Usize) (nh : U8)
           (∀ a0, k.tail = .Fragment a0 → FieldOK (ipv6Walk cfg (wire p.val)).exts a0.val k.field.val)
       | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
-  rw [k_header, k_hbh, k_pmax]
+  rw [ProtoIp.ipv6_HEADER_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_PAYLOAD_MAX_eq]
   step with payload_length_spec p base h40' bv as ⟨payload, hpay⟩
   step as ⟨i14, hi14⟩
   split
@@ -283,11 +284,11 @@ theorem decode_x (p : Slice U8) :
   simp only []
   split
   · rename_i h
-    rw [k_header] at h
+    rw [ProtoIp.ipv6_HEADER_eq] at h
     have : (wire p.val).length < 40 := by rw [hb]; scalar_tac
     simp only [WP.spec_ok, spec6, Ipv6HasError]; exact Or.inl this
   rename_i h40
-  rw [k_header] at h40
+  rw [ProtoIp.ipv6_HEADER_eq] at h40
   have h40' : 40 ≤ p.length := by scalar_tac
   step with idx_spec p 0#usize (by simp only [show (0#usize : Usize).val = 0 from rfl]; omega) as ⟨i1, hi1⟩
   step as ⟨i2, hi2, _⟩
@@ -307,19 +308,19 @@ theorem decode_x (p : Slice U8) :
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨i4, hi4⟩
   have nv : i4.val = v6NextHeader (wire p.val) := hi4
   have h48 : ipv6.HEADER + 8#usize = ok 48#usize := by
-    obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 8#usize) (by rw [k_header]; scalar_tac))
-    have : v = 48#usize := UScalar.eq_of_val_eq (by rw [hvv, k_header]; rfl)
+    obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 8#usize) (by rw [ProtoIp.ipv6_HEADER_eq]; scalar_tac))
+    have : v = 48#usize := UScalar.eq_of_val_eq (by rw [hvv, ProtoIp.ipv6_HEADER_eq]; rfl)
     rw [hv, this]
   rw [h48]; simp only [bind_ok]
   split
   · rename_i hcand
-    simp only [Bool.and_eq_true, decide_eq_true_eq, k_hbh] at hcand
+    simp only [Bool.and_eq_true, decide_eq_true_eq, ProtoIp.ipv6_HOP_BY_HOP_eq] at hcand
     obtain ⟨⟨hb0, hnh0⟩, hge48⟩ := hcand
     have pl0 : v6PayloadLength (wire p.val) = 0 := by rw [← bv, hb0]; rfl
     have nh0 : v6NextHeader (wire p.val) = nhHopByHop := by rw [← nv, hnh0]; rfl
     have h41 : ipv6.HEADER + 1#usize = ok 41#usize := by
-      obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 1#usize) (by rw [k_header]; scalar_tac))
-      have : v = 41#usize := UScalar.eq_of_val_eq (by rw [hvv, k_header]; rfl)
+      obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 1#usize) (by rw [ProtoIp.ipv6_HEADER_eq]; scalar_tac))
+      have : v = 41#usize := UScalar.eq_of_val_eq (by rw [hvv, ProtoIp.ipv6_HEADER_eq]; rfl)
       rw [hv, this]
     rw [h41]; simp only [bind_ok]
     step with idx_spec p 41#usize (by scalar_tac) as ⟨i8, hi8⟩
@@ -333,8 +334,8 @@ theorem decode_x (p : Slice U8) :
       have hfitH : (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
         rw [hb, ← hev]; scalar_tac
       have h42 : ipv6.HEADER + 2#usize = ok 42#usize := by
-        obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 2#usize) (by rw [k_header]; scalar_tac))
-        have : v = 42#usize := UScalar.eq_of_val_eq (by rw [hvv, k_header]; rfl)
+        obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.add_spec (x := ipv6.HEADER) (y := 2#usize) (by rw [ProtoIp.ipv6_HEADER_eq]; scalar_tac))
+        have : v = 42#usize := UScalar.eq_of_val_eq (by rw [hvv, ProtoIp.ipv6_HEADER_eq]; rfl)
         rw [hv, this]
       rw [h42]; simp only [bind_ok]
       unfold ipv6.options
@@ -379,7 +380,7 @@ theorem decode_x (p : Slice U8) :
       · rename_i hc
         exfalso
         apply hnocand
-        simp only [Bool.and_eq_true, decide_eq_true_eq, k_hbh]
+        simp only [Bool.and_eq_true, decide_eq_true_eq, ProtoIp.ipv6_HOP_BY_HOP_eq]
         refine ⟨⟨UScalar.eq_of_val_eq (by rw [bv, hc.1]; rfl),
           UScalar.eq_of_val_eq (by rw [nv, hc.2.1]; rfl)⟩, ?_⟩
         have : 48 ≤ p.length := by rw [← hb]; omega

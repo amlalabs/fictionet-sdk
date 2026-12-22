@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Pmtu4Cache
 import IpLayer.Lemmas.PmtuHeld
+import IpLayer.Effect.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -96,7 +97,7 @@ theorem lower_pmtu4_observed
     split
     · exact Nat.min_le_left _ _
     · exact Nat.le_refl _
-  have h20 : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have h20 : v4.HEADER.val = 20 := by rw [IpEffect.v4_HEADER_eq]; rfl
   have hwidth32 : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
   have hcast : (UScalar.cast .U32 v4.HEADER).val = 20 := by
     rw [UScalar.cast_val_eq, h20, Nat.mod_eq_of_lt (by omega)]
@@ -114,7 +115,7 @@ theorem lower_pmtu4_observed
   obtain ⟨threshold, hthreshold, htval⟩ :=
     ok_of_spec (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by scalar_tac))
   have htotal : threshold.val = current := by rw [htval, hcast, hlimit]
-  have hmin : MIN_PMTU4.val = 552 := by unfold MIN_PMTU4; rfl
+  have hmin : MIN_PMTU4.val = 552 := by rw [IpEffect.MIN_PMTU4_eq]; rfl
   have cast16 (x : U16) : (core.convert.num.FromU32U16.from x).val = x.val :=
     U16.cast_U32_val_eq x
   have minCast : (core.convert.num.FromU32U16.from MIN_PMTU4).val = 552 := by

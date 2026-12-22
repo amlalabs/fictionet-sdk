@@ -6,6 +6,7 @@ import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Effect.Constants
 
 /-! # IP asks the link for no padding
 
@@ -69,7 +70,7 @@ private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) :
     hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
   obtain ⟨_, made⟩ := header4_to_now mem run
-  exact header_to_shape (by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; scalar_tac) made
+  exact header_to_shape (by rw [IpEffect.v4_HEADER_eq]; scalar_tac) made
 
 private theorem header4_hop {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
@@ -132,7 +133,7 @@ theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   | anyIp _ _ _ _ _ _ _ header =>
     cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
     | routed _ _ _ _ _ header => exact header4_shape mem header
-  | v6 _ _ header => exact header_to_shape (by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; scalar_tac) header
+  | v6 _ _ header => exact header_to_shape (by rw [IpEffect.v6_HEADER_eq]; scalar_tac) header
   | v6Refused _ found =>
     cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
     | refused route =>

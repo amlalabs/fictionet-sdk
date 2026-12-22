@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Wire
-import IpLayer.Lemmas.Configured6
+import IpLayer.Effect.Constants
 
 /-! # `held6`: the IPv6 table `Ip::build` holds from the start
 
@@ -32,12 +32,12 @@ theorem held6_loop_spec (addresses : Slice Cidr6) :
   | zero =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
-    rw [configured6_eq, bind_ok, ite_eq_right (by scalar_tac)]
+    rw [IpEffect.CONFIGURED6_eq, bind_ok, ite_eq_right (by scalar_tac)]
     exact ⟨six, «at», rfl, by omega, haddr, hasg, rfl, rfl, rfl, rfl, rfl⟩
   | succ fuel ih =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
-    rw [configured6_eq, bind_ok, ite_eq_left (by scalar_tac)]
+    rw [IpEffect.CONFIGURED6_eq, bind_ok, ite_eq_left (by scalar_tac)]
     obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec addresses «at» (by scalar_tac))
     obtain ⟨a, ha, hav⟩ := ok_of_spec (Array.update_spec six.addresses «at» x (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (Array.update_spec six.assigned «at» true (by scalar_tac))

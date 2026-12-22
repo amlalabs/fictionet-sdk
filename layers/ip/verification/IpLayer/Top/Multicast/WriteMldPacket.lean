@@ -59,7 +59,7 @@ private theorem ipv6_header_written (src : U128) (out : Slice U8) (long : out.le
       (out' := r) (h := { traffic_class := 0#u8, flow_label := 0#u32, next_header := ipv6.HOP_BY_HOP
                           hop_limit := 1#u8, source := src, destination := mld.ALL_MLDV2_ROUTERS }) post
     have len : r.val.length = 76 := by have := w.out_length; show r.length = 76; omega
-    have hop : ipv6.HOP_BY_HOP = 0#u8 := by unfold ipv6.HOP_BY_HOP; rfl
+    have hop : ipv6.HOP_BY_HOP = 0#u8 := ProtoIp.ipv6_HOP_BY_HOP_eq
     refine ⟨r, run, len, w.tail_eq, header6_octets (by simp [wire, len]) w.version_6
       w.traffic_class_eq w.flow_label_eq (by erw [w.payload_length_eq]; omega)
       (by erw [w.next_header_eq, hop]; rfl) w.hop_limit_eq w.src_eq ?_⟩
@@ -69,7 +69,7 @@ private theorem hop_by_hop_octets : (Array.to_slice multicast.MLD_HOP_BY_HOP).va
     [58#u8, 0#u8, 5#u8, 2#u8, 0#u8, 0#u8, 1#u8, 0#u8] := by
   rw [to_slice_val]
   unfold multicast.MLD_HOP_BY_HOP
-  rw [k_ipv6_icmpv6]
+  rw [ProtoIp.ipv6_ICMPV6_eq]
   rfl
 
 /-- RFC 3810 5, 5.2.13, 5.2.14, 6.1: `write_mld_report_packet` writes the packet of the Report for a
@@ -100,7 +100,7 @@ theorem write_mld_report_packet_spec (src group : U128) (kind : mld.RecordType) 
   by_cases short : Slice.len out < 76#usize
   · refine ⟨(none, out), ?_, rfl, .inr (.inr (by scalar_tac))⟩
     unfold multicast.write_mld_report_packet
-    simp only [hb, hv, bind_ok, ↓reduceIte, k_mld_pkt_len, short]
+    simp only [hb, hv, bind_ok, ↓reduceIte, IpEffect.multicast_MLD_REPORT_PACKET_LEN_eq, short]
   have room : 76 ≤ out.length := by scalar_tac
   obtain ⟨p1, b1, r1, q1⟩ := slice_range_mut_ok out { start := 48#usize, «end» := 76#usize }
     (by simp) (by simpa using room)
@@ -145,8 +145,8 @@ theorem write_mld_report_packet_spec (src group : U128) (kind : mld.RecordType) 
   refine ⟨(some 76#usize, b7 (Array.to_slice multicast.MLD_HOP_BY_HOP)), ?_, iff.mp rfl,
     valid.mp rfl, room, rfl, ?_, ?_, ?_⟩
   · unfold multicast.write_mld_report_packet
-    simp only [hb, hv, bind_ok, ↓reduceIte, k_mld_pkt_len, k_mld_report_at, short, r1, r2, r4, r5,
-      k_ipv6_hdr, r7, c7, lift, Std.uncurry_apply_pair]
+    simp only [hb, hv, bind_ok, ↓reduceIte, IpEffect.multicast_MLD_REPORT_PACKET_LEN_eq, IpEffect.multicast_MLD_REPORT_AT_eq, short, r1, r2, r4, r5,
+      ProtoIp.ipv6_HEADER_eq, r7, c7, lift, Std.uncurry_apply_pair]
   · show (b7 _).val.length = _
     rw [v8, List.length_append, whole, List.length_drop]; omega
   · have hop : wire [58#u8, 0#u8, 5#u8, 2#u8, 0#u8, 0#u8, 1#u8, 0#u8] =

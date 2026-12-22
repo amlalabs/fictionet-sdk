@@ -4,6 +4,7 @@ import Ipv6EncodeSend
 import Ipv6EncodeChain
 import Ipv6EncodeWrite
 import Ipv6EncodeWalk
+import Ipv6Walk.Constants
 
 /-! # `ipv6::valid` against `Sendable`
 
@@ -31,18 +32,18 @@ theorem tail_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     (body : Bytes) (hat : at'.val ≤ p.length) (hdrop : (wire p.val).drop at'.val = body) :
     ipv6.tail_valid inst p nh at' s ⦃ b => (b = true ↔ TailSendable cfg nh.val body s) ⦄ := by
   obtain ⟨-, hup, -⟩ := hrep
-  have k0 : ipv6.HOP_BY_HOP.val = 0 := by rw [k_hbh]; rfl
-  have k43 : ipv6.ROUTING.val = 43 := by rw [k_routing]; rfl
-  have k44 : ipv6.FRAGMENT.val = 44 := by rw [k_frag]; rfl
-  have k60 : ipv6.DESTINATION.val = 60 := by rw [k_dest]; rfl
-  have k59 : ipv6.NO_NEXT.val = 59 := by rw [k_nonext]; rfl
-  have k51 : ipv6.AH.val = 51 := by rw [k_ah]; rfl
-  have k50 : ipv6.ESP.val = 50 := by rw [k_esp]; rfl
+  have k0 : ipv6.HOP_BY_HOP.val = 0 := by rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl
+  have k43 : ipv6.ROUTING.val = 43 := by rw [ProtoIp.ipv6_ROUTING_eq]; rfl
+  have k44 : ipv6.FRAGMENT.val = 44 := by rw [ProtoIp.ipv6_FRAGMENT_eq]; rfl
+  have k60 : ipv6.DESTINATION.val = 60 := by rw [ProtoIp.ipv6_DESTINATION_eq]; rfl
+  have k59 : ipv6.NO_NEXT.val = 59 := by rw [ProtoIp.ipv6_NO_NEXT_eq]; rfl
+  have k51 : ipv6.AH.val = 51 := by rw [ProtoIp.ipv6_AH_eq]; rfl
+  have k50 : ipv6.ESP.val = 50 := by rw [ProtoIp.ipv6_ESP_eq]; rfl
   have k58 : ipv6.ICMPV6.val = 58 := by
-    have e : ipv6.ICMPV6 = 58#u8 := by unfold ipv6.ICMPV6; rfl
+    have e : ipv6.ICMPV6 = 58#u8 := ProtoIp.ipv6_ICMPV6_eq
     rw [e]; rfl
   have k46 : ipv6.RSVP.val = 46 := by
-    have e : ipv6.RSVP = 46#u8 := by unfold ipv6.RSVP; rfl
+    have e : ipv6.RSVP = 46#u8 := ProtoIp.ipv6_RSVP_eq
     rw [e]; rfl
   unfold ipv6.tail_valid
   split
@@ -216,9 +217,9 @@ theorem ptail_spec (s2 : Slice U8) (sizes : ipv6.Sizes) (seen : ipv6.Seen) (last
       (v = true ↔ (65535 < sizes.payload.val → seen.jumbo = true ∧ seen.fragment = false ∧
         ¬ (last.val = 51 ∧ chainHasFragment 51 body = true))) ⦄ := by
   have hmax := usize_max s2
-  have k51 : ipv6.AH.val = 51 := by rw [k_ah]; rfl
+  have k51 : ipv6.AH.val = 51 := by rw [ProtoIp.ipv6_AH_eq]; rfl
   have hslen : (Slice.len s2).val = s2.length := Slice.len_val s2
-  rw [k_pmax]
+  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   split
   · rename_i hP
     have hP' : 65535 < sizes.payload.val := by scalar_tac
@@ -284,7 +285,7 @@ theorem valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     ipv6.valid inst s2 nh headers c sz ⦃ v =>
       (v = true ↔ Sendable cfg sz.field.val sz.payload.val nh.val hs body) ⦄ := by
   have hmax := usize_max s2
-  have hH : ipv6.HEADER.val = 40 := by rw [k_header]; rfl
+  have hH : ipv6.HEADER.val = 40 := by rw [ProtoIp.ipv6_HEADER_eq]; rfl
   have hplen : s2.length = 40 + sz.payload.val := by
     have h1 := congrArg List.length hlay
     rw [wire_len] at h1

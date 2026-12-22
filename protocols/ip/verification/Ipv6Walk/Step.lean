@@ -1,5 +1,6 @@
 import Ipv6Walk.Options
 import Ipv6Walk.Chain
+import Ipv6Walk.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -156,7 +157,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   have s8 : 8 ≤ size.val := by omega
   split
   · rename_i hr
-    have k43 : next.val = nhRouting := by rw [hr, k_routing]; rfl
+    have k43 : next.val = nhRouting := by rw [hr, ProtoIp.ipv6_ROUTING_eq]; rfl
     simp only [k43, ↓reduceIte] at hcw
     have b3 := byteAt_segk (wire p.val) (at'.val + 2) (at'.val + size.val) 1 (by omega)
     rw [b3] at hcw
@@ -184,18 +185,18 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
     · intro e he; simpa [WC, hn0, hi8, seg_drop] using he
   rename_i hnr
   have n43 : ¬ next.val = nhRouting := by
-    intro e; apply hnr; rw [k_routing]; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
+    intro e; apply hnr; rw [ProtoIp.ipv6_ROUTING_eq]; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
   simp only [n43, ↓reduceIte] at hcw
   have hcar : ∃ carrier, (carrier = ipv6.Carrier.HopByHop ↔ next.val = nhHopByHop) ∧
       (if next = ipv6.HOP_BY_HOP then ok ipv6.Carrier.HopByHop else ok ipv6.Carrier.Destination) =
         (ok carrier : Result ipv6.Carrier) := by
     by_cases hh : next = ipv6.HOP_BY_HOP
     · refine ⟨ipv6.Carrier.HopByHop, ?_, by simp [hh]⟩
-      rw [hh, k_hbh]; simp; rfl
+      rw [hh, ProtoIp.ipv6_HOP_BY_HOP_eq]; simp; rfl
     · refine ⟨ipv6.Carrier.Destination, ?_, by simp [hh]⟩
       simp only [reduceCtorEq, false_iff]
       unfold nhHopByHop
-      intro e; apply hh; rw [k_hbh]; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
+      intro e; apply hh; rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; exact UScalar.eq_of_val_eq (by rw [e]; rfl)
   obtain ⟨carrier, hc, hce⟩ := hcar
   rw [hce]; simp only [bind_ok]
   step as ⟨i5, hi5⟩
@@ -269,7 +270,7 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   simp (config := { decide := true }) only [nhHopByHop,
     ↓reduceIte, false_and] at hcw
   unfold ipv6.fragment
-  rw [k_pmax]
+  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   split
   · rename_i hj
     have : bd.payload.val > 65535 := by scalar_tac
@@ -306,7 +307,7 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
     · intro h; rw [h]; rfl
     · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
   have en : (nx = ipv6.HOP_BY_HOP) ↔ byteAt (wire p.val) at'.val = 0 := by
-    rw [k_hbh, ← hnx]; constructor
+    rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ← hnx]; constructor
     · intro h; rw [h]; rfl
     · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
   have em : (i3 = 1#u16) ↔ be16 (wire p.val) (at'.val + 2) % 2 = 1 := by
@@ -349,7 +350,7 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) 
   simp only [hmis, ↓reduceIte]
   have hfine : be16 (wire p.val) (at'.val + 2) % 2 = 1 → (bd.end.val - at'.val - 8) % 8 = 0 := by
     intro h; by_contra h'; exact hmis ⟨h, h'⟩
-  rw [k_header]
+  rw [ProtoIp.ipv6_HEADER_eq]
   step as ⟨before, hbv⟩
   have bl : before.val ≤ 65575 := by rw [hbv]; omega
   step as ⟨i4, hi4⟩
@@ -417,7 +418,7 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
   have l12 : (seg (wire p.val) at'.val bd.end.val).length ≥ 12 := by rw [← iv]; scalar_tac
   have b1 := byteAt_segk (wire p.val) at'.val bd.end.val 1 (by omega)
   have b4 := be32_segk (wire p.val) at'.val bd.end.val 4 (by omega)
-  rw [k_ah]
+  rw [ProtoIp.ipv6_AH_eq]
   step as ⟨i1, hi1⟩
   step with idx_spec p i1 (by scalar_tac) as ⟨l1, hl1⟩
   step with extsize_spec as ⟨sz, hsz⟩
@@ -504,7 +505,7 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
   simp only [WP.spec_ok, StepRel]; rw [← hcw]
   have hs : (espMeaning (seg (wire p.val) at'.val bd.end.val)).isSome = true := by
     simp [espMeaning, l8, this]
-  simp [hs, tailSpec, k_esp]
+  simp [hs, tailSpec, ProtoIp.ipv6_ESP_eq]
 
 include hrep hup in
 /-- One step of the walk is one step of `walkChain`. -/
@@ -514,7 +515,7 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
     ipv6.step inst p bd next at' field first ⦃ s =>
       StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   unfold ipv6.step
-  rw [k_nonext, k_hbh, k_dest, k_routing, k_frag, k_ah, k_esp]
+  rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_ROUTING_eq, ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq, ProtoIp.ipv6_ESP_eq]
   have nb := bits_lt next
   split
   · rename_i h
@@ -636,7 +637,7 @@ theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
       | .Err e => Refuses (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40) (spec6 e) ⦄ := by
   unfold ipv6.walk
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
-  rw [k_header]
+  rw [ProtoIp.ipv6_HEADER_eq]
   apply WP.spec_bind (step_spec hrep hup p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
   intro g hg
   have := loop_spec hrep hup p bd hE hend (bd.end.val - 40) g nx.val 6 true 40 nx 40#usize 6#usize true
@@ -755,7 +756,7 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
   unfold ipv6Walk at hcw
   simp only [hpl0, hnh, nhHopByHop, hv, and_self, ↓reduceIte] at hcw
   unfold ipv6.missing_jumbo
-  rw [k_header]
+  rw [ProtoIp.ipv6_HEADER_eq]
   step as ⟨i1, hi1⟩
   split
   · rename_i hs

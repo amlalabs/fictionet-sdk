@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import Ipv6Walk.Constants
 
 /-! # IP layer proofs: V6 Field
 
@@ -341,7 +342,7 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
     congr 1; congr 1; omega
   by_cases h43 : nx = ipv6.ROUTING
   · rw [v6_if_t h43] at hg
-    have h43v : nx.val = nhRouting := by rw [h43, Ipv6Walk.k_routing]; rfl
+    have h43v : nx.val = nhRouting := by rw [h43, ProtoIp.ipv6_ROUTING_eq]; rfl
     obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 3#usize) (by scalar_tac))
     have hi5v' : i5.val = a.val + 3 := by simpa [show (3#usize : Usize).val = 3 from rfl] using hi5v
     obtain ⟨b3, hb3, hb3v⟩ := ok_of_spec (Ipv6Walk.idx_spec p i5 (by omega))
@@ -370,12 +371,12 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
     rw [hb1_seg, hb0_seg, ← hi7v, hdrop_eq, ← hszv', ← hi8v]
   · rw [v6_if_f h43] at hg
     have h43v : nx.val ≠ nhRouting := by
-      intro h; apply h43; rw [Ipv6Walk.k_routing]; exact UScalar.eq_of_val_eq h
+      intro h; apply h43; rw [ProtoIp.ipv6_ROUTING_eq]; exact UScalar.eq_of_val_eq h
     let car := if nx = ipv6.HOP_BY_HOP then ipv6.Carrier.HopByHop else ipv6.Carrier.Destination
     have hcar_eq : (if nx = ipv6.HOP_BY_HOP then ok ipv6.Carrier.HopByHop else ok ipv6.Carrier.Destination) = ok car := by
       dsimp only [car]; split_ifs <;> rfl
     have hcar_hbh : car = ipv6.Carrier.HopByHop ↔ nx.val = nhHopByHop := by
-      dsimp only [car]; rw [Ipv6Walk.k_hbh]
+      dsimp only [car]; rw [ProtoIp.ipv6_HOP_BY_HOP_eq]
       by_cases h0 : nx = 0#u8
       · simp [h0, nhHopByHop]
       · have h0' : nx.val ≠ nhHopByHop := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
@@ -440,7 +441,7 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
   · rw [v6_if_t hpl] at hg; simp at hg
   rw [v6_if_f hpl] at hg
   have hnpl : ¬ bd.payload.val > 65535 := by
-    rw [Ipv6Walk.k_pmax] at hpl; scalar_tac
+    rw [ProtoIp.ipv6_PAYLOAD_MAX_eq] at hpl; scalar_tac
   obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (Usize.sub_spec (x := bd.end) (y := a) (by scalar_tac))
   rw [hi, bind_ok] at hg
   by_cases hi8 : i < 8#usize
@@ -475,7 +476,7 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     rw [Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega), Nat.add_zero] at h2
     refine ⟨UScalar.eq_of_val_eq (by rw [hoff_v, h1]; rfl),
-      by rw [Ipv6Walk.k_hbh]; exact UScalar.eq_of_val_eq (by rw [hnxv, h2]; rfl)⟩
+      by rw [ProtoIp.ipv6_HOP_BY_HOP_eq]; exact UScalar.eq_of_val_eq (by rw [hnxv, h2]; rfl)⟩
   by_cases hatom : ((offset = 0#usize) && decide (¬ i3 = 1#u16)) = true
   · rw [v6_if_t hatom] at hg
     obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 8#usize) (by scalar_tac))
@@ -653,8 +654,8 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
   · intro n' a' f' hgn
     subst hgn
     unfold ipv6.step at hg
-    rw [Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
-      Ipv6Walk.k_frag, Ipv6Walk.k_ah, Ipv6Walk.k_esp] at hg
+    rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_ROUTING_eq,
+      ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq, ProtoIp.ipv6_ESP_eq] at hg
     split at hg
     · simp at hg
     split at hg
@@ -731,8 +732,8 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
         (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.base.val).result = .ok (.upper pr.val at_.val) := by
       simpa [wire, Ipv6Walk.StepRel, Ipv6Walk.WC, Ipv6Walk.tailSpec] using hrel
     unfold ipv6.step at hg
-    rw [Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing,
-      Ipv6Walk.k_frag, Ipv6Walk.k_ah, Ipv6Walk.k_esp] at hg
+    rw [ProtoIp.ipv6_NO_NEXT_eq, ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_ROUTING_eq,
+      ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq, ProtoIp.ipv6_ESP_eq] at hg
     split at hg; · simp at hg
     split at hg; · simp at hg
     split at hg; · exact absurd hg (ext_never_end p bd nx a f _)

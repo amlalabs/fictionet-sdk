@@ -10,6 +10,7 @@ import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.SpecFields.MaySend
 import IpLayer.Lemmas.SpecFields.Icmp4Error
 import IpLayer.Lemmas.V4.NoErrorAbout
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Timeout
 
@@ -261,7 +262,7 @@ theorem v4_timed_out_spec
       owe_size := fun _ h => by cases h }⟩
   | Unicast =>
     have hlg_f : z.linkGroup = false := by rw [hlg_eq, hcast]; rfl
-    have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+    have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
     have hnot_bad_hd : ((sl.head < v4.HEADER) || (sl.head > 60#usize)) = false := by
       rw [hhdr4]; simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
     have hnf_sl : ∀ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss0 →
@@ -802,7 +803,7 @@ theorem v4_timed_out_spec
               now_kept := hnow'
               icmp_len := by omega
               owe_size := fun x hx => by simp only [List.mem_singleton] at hx; subst hx; have := hquote_len.2; omega }⟩
-      have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+      have hicmp_n : v4.ICMP = 1#u8 := IpEffect.v4_ICMP_eq
       by_cases hp1 : sl.key.protocol = 1#u8
       · obtain ⟨s6, hs6, hs6v, hs6l⟩ := ok_of_spec
           (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := sl.head } quote

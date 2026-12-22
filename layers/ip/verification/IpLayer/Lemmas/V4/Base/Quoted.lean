@@ -1,4 +1,6 @@
 import IpLayer.Lemmas.V4.Base.Datagram
+import IpLayer.Effect.Constants
+import Ipv4Encode.Constants
 
 /-! # IP layer proofs: V4 Base (`v4.quoted`)
 
@@ -137,7 +139,7 @@ theorem quoted_spec
     have hc : ((payload4 w).drop 8).length ≥ 20 ∧ v4Version ((payload4 w).drop 8) = 4 ∧
         v4Ihl ((payload4 w).drop 8) ≥ 5 := ⟨by omega, hv4_q, hihl5_q⟩
     simp only [hc, and_self, ↓reduceIte, hproto_w]
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+  have hicmp_n : v4.ICMP = 1#u8 := IpEffect.v4_ICMP_eq
   by_cases hp1 : proto = v4.ICMP
   · simp only [hp1, ↓reduceIte, WP.spec_ok]
     intro pr hqp'
@@ -413,7 +415,7 @@ theorem quoted_spec
       (try simp only [hi1_v, hi3_v, hi4_v, hpkt_len, hsrc_w', hdst_w', hhdr_w', hpay_w', hoh_w', hqd_w'])
     all_goals first | exact hhl_ge20 | omega
   have hp6 : (fictionet_proto_ip.ip.protocol.TCP : U8).val = 6 := by
-    unfold fictionet_proto_ip.ip.protocol.TCP; rfl
+    rw [ProtoIp.ip_protocol_TCP_eq]; rfl
   have hlq : (Slice.len qs).val = ((payload4 w).drop 8).length := by rw [hqs_wlen]; rfl
   have hhdr_le : hdrU.val ≤ (Slice.len qs).val := by rw [hlq, hhdr_v]; omega
   by_cases htcp : proto = fictionet_proto_ip.ip.protocol.TCP

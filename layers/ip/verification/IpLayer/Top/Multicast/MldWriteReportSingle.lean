@@ -1,5 +1,6 @@
 import IcmpWrite
 import IpLayer.Top.Multicast.IgmpDecode
+import IpLayer.Effect.Constants
 
 /-! # IPv4 IGMPv2 (RFC 2236) and IPv6 MLDv2 (RFC 3810) verification
 
@@ -28,7 +29,7 @@ theorem igmp_write_spec (out : Slice U8) (msg : igmp.Message) :
   have hav : out.val.length = out.length := rfl
   rcases msg with ⟨kind, max_resp_time, group⟩
   unfold igmp.write
-  have kh8 : igmp.HEADER_LEN.val = 8 := by rw [k_igmp_hdr]; rfl
+  have kh8 : igmp.HEADER_LEN.val = 8 := by rw [IpEffect.igmp_HEADER_LEN_eq]; rfl
   by_cases hshort : Slice.len out < igmp.HEADER_LEN
   · simp only [hshort, ↓reduceIte, WP.spec_ok]
     exact ⟨trivial, by unfold igmpHeaderLen; scalar_tac⟩
@@ -187,7 +188,7 @@ private theorem mld_decode_report_single_unchecked_spec (p : Slice U8) :
         (e = .BadCode ∧ MulticastWire.byteAt (wire p.val) 1 ≠ 0) ⦄ := by
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   unfold mld.decode_v2_report_single_unchecked
-  rw [k_mld_single_report, k_mld_v2_report_type]
+  rw [IpEffect.mld_SINGLE_REPORT_LEN_eq, IpEffect.mld_V2_REPORT_TYPE_eq]
   by_cases hshort : Slice.len p < 28#usize
   · simp only [hshort, ↓reduceIte, WP.spec_ok]
     refine Or.inl ?_
@@ -343,7 +344,7 @@ theorem mld_decode_report_single_rfc (src dst : U128) (p : Slice U8) :
         (e = .BadCode ∧ MulticastWire.byteAt (wire p.val) 1 ≠ 0) ⦄ := by
     have hlen : (wire p.val).length = p.length := by simp [Slice.length]
     unfold mld.decode_v2_report_single
-    rw [k_mld_single_report]
+    rw [IpEffect.mld_SINGLE_REPORT_LEN_eq]
     by_cases hshort : Slice.len p < 28#usize
     · simp only [hshort, ↓reduceIte, WP.spec_ok]
       refine Or.inr (Or.inl ?_)
@@ -398,8 +399,8 @@ theorem mld_write_report_single_spec (src dst : U128) (record : mld.ReportRecord
         r.2 = out ∧ out.length < mldSingleReportLen ⦄ := by
   have hav : out.val.length = out.length := rfl
   unfold mld.write_v2_report_single
-  have klen28 : mld.SINGLE_REPORT_LEN.val = 28 := by rw [k_mld_single_report]; rfl
-  have kty143 : mld.V2_REPORT_TYPE = 143#u8 := k_mld_v2_report_type
+  have klen28 : mld.SINGLE_REPORT_LEN.val = 28 := by rw [IpEffect.mld_SINGLE_REPORT_LEN_eq]; rfl
+  have kty143 : mld.V2_REPORT_TYPE = 143#u8 := IpEffect.mld_V2_REPORT_TYPE_eq
   by_cases hshort : Slice.len out < mld.SINGLE_REPORT_LEN
   · simp only [hshort, ↓reduceIte, WP.spec_ok]
     exact ⟨trivial, by unfold mldSingleReportLen mldReportHeaderLen mldRecordHeaderLen; scalar_tac⟩
@@ -663,7 +664,7 @@ private theorem mld_decode_query_unchecked_spec (p : Slice U8) :
         (e = .BadCode ∧ MulticastWire.byteAt (wire p.val) 1 ≠ 0) ⦄ := by
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   unfold mld.decode_query_unchecked
-  rw [k_mld_query_min, k_mld_query_type]
+  rw [IpEffect.mld_QUERY_MIN_LEN_eq, IpEffect.mld_QUERY_TYPE_eq]
   by_cases hshort : Slice.len p < 28#usize
   · simp only [hshort, ↓reduceIte, WP.spec_ok]
     exact Or.inl (by unfold mldQueryMinLen; scalar_tac)
@@ -762,7 +763,7 @@ theorem mld_decode_query_rfc (src dst : U128) (p : Slice U8) :
         (e = .BadCode ∧ MulticastWire.byteAt (wire p.val) 1 ≠ 0) ⦄ := by
     have hlen : (wire p.val).length = p.length := by simp [Slice.length]
     unfold mld.decode_query
-    rw [k_mld_query_min]
+    rw [IpEffect.mld_QUERY_MIN_LEN_eq]
     by_cases hshort : Slice.len p < 28#usize
     · simp only [hshort, ↓reduceIte, WP.spec_ok]
       refine Or.inl (fun hv => ?_)

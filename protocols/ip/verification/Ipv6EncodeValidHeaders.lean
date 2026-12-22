@@ -1,4 +1,5 @@
 import Ipv6EncodeValidFragment
+import Ipv6Walk.Constants
 
 /-! # The header checks of `ipv6::valid` against `Ipv6EncodeSend`
 
@@ -460,7 +461,7 @@ theorem headers_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Conf
     (hlay : (wire p.val) = F ++ chainOctets hs ++ body) (hshape : ∀ x ∈ hs, Shaped x.1 x.2) :
     ipv6.headers_valid inst p headers sizes ⦃ r =>
       r = hdrsSeen cfg sizes.field.val sizes.payload.val body 40 true seen0 hs ⦄ := by
-  have h40 : ipv6.HEADER.val = 40 := by rw [k_header]; rfl
+  have h40 : ipv6.HEADER.val = 40 := by rw [ProtoIp.ipv6_HEADER_eq]; rfl
   have hz : (0#usize).val = 0 := rfl
   have hlen : hs.length = headers.val.length := by
     have h := congrArg List.length hhs

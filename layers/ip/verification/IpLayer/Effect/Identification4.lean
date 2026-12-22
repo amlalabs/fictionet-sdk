@@ -8,6 +8,7 @@ import FictionetLayerIp.Groups.id4_Identifications_take
 import FictionetLayerIp.Groups.id4_Identifications_wait
 import FictionetLayerIp.Groups.id4_Tuple_bucket
 import FictionetLayerIp.Groups.id4_Tuple_matches
+import IpLayer.Effect.Constants
 
 /-! The active IPv4 identification sequences read from the native table. -/
 
@@ -401,10 +402,6 @@ private theorem ok_of_spec {A : Type} {result : Result A} {P : A → Prop}
     (spec : result ⦃ P ⦄) : ∃ a, result = ok a ∧ P a := by
   cases result <;> simp_all
 
-private theorem slots_eq : id4.SLOTS = 64#usize := by rw [id4.SLOTS]
-
-private theorem ids_eq : id4.IDS = 65536#u32 := by rw [id4.IDS]
-
 private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
     (now : U64) (safe : now.val < UScalar.max .U64)
     (start : Usize) (startLt : start.val < 64) (probe available : Usize) (wake : U64)
@@ -416,12 +413,12 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
   induction fuel using Nat.strong_induction_on generalizing probe available wake with
   | h fuel ih =>
     by_cases remaining : probe.val < 64
-    · have remaining' : probe < id4.SLOTS := by rw [slots_eq]; exact remaining
+    · have remaining' : probe < id4.SLOTS := by rw [IpEffect.id4_SLOTS_eq]; exact remaining
       obtain ⟨sum, sumCall, sumVal⟩ := ok_of_spec (UScalar.add_spec (x := start) (y := probe) (by scalar_tac))
-      have slotsNe : id4.SLOTS.val ≠ 0 := by rw [slots_eq]; decide
+      have slotsNe : id4.SLOTS.val ≠ 0 := by rw [IpEffect.id4_SLOTS_eq]; decide
       obtain ⟨index, indexCall, indexVal⟩ := ok_of_spec (UScalar.rem_spec sum (y := id4.SLOTS) slotsNe)
       have indexEq : index.val = visited start.val probe.val := by
-        have slotsVal : id4.SLOTS.val = 64 := by rw [slots_eq]; rfl
+        have slotsVal : id4.SLOTS.val = 64 := by rw [IpEffect.id4_SLOTS_eq]; rfl
         simpa only [visited, slotsVal, sumVal] using indexVal
       have indexLt : index.val < table.entries.length := by
         change index.val < table.entries.val.length
@@ -436,7 +433,7 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
       have aged : deadline ≤ now ↔ row.last_at.val + row.hold_for.val ≤ now.val := deadline_le safe
       have empty : row.issued = 0#u32 ↔ row.issued.val = 0 := scalar_eq _ _
       have noCandidate : available = id4.SLOTS ↔ available.val = 64 := by
-        rw [slots_eq]
+        rw [IpEffect.id4_SLOTS_eq]
         exact scalar_eq _ _
       by_cases hit : Hit tuple row
       · have active : row.issued ≠ 0#u32 := fun zero => hit.1 (empty.mp zero)
@@ -445,7 +442,7 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
         by_cases room : row.issued.val < 65536
         · refine ⟨.Ok index, ?_, .hit remaining read indexEq seen.no_hit hit (.inl room)⟩
           rw [id4.Identifications.slot_loop.eq_def]
-          simp [remaining', sumCall, indexCall, rowCall, deadlineCall, pos, tuple_matches, same, ids_eq, room]
+          simp [remaining', sumCall, indexCall, rowCall, deadlineCall, pos, tuple_matches, same, IpEffect.id4_IDS_eq, room]
         · have noRoom : ¬ row.issued < 65536#u32 := room
           have noRoomVal : ¬ row.issued.val < 65536 := room
           by_cases elapsed : deadline ≤ now
@@ -453,7 +450,7 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
             rw [id4.Identifications.slot_loop.eq_def]
             have agedVal : deadline.val ≤ now.val := elapsed
             simp [remaining', sumCall, indexCall, rowCall, deadlineCall, pos, tuple_matches,
-              same, ids_eq, noRoomVal, agedVal]
+              same, IpEffect.id4_IDS_eq, noRoomVal, agedVal]
           · have blocked : ¬ (row.issued.val < 65536 ∨ Reusable now row) := by
               intro openSlot
               rcases openSlot with hr | he | expiry
@@ -464,7 +461,7 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
             rw [id4.Identifications.slot_loop.eq_def]
             have stillLive : ¬ deadline.val ≤ now.val := elapsed
             simp [remaining', sumCall, indexCall, rowCall, deadlineCall, pos, tuple_matches,
-              same, ids_eq, noRoomVal, stillLive]
+              same, IpEffect.id4_IDS_eq, noRoomVal, stillLive]
       · let pick := if Reusable now row ∧ available.val = 64 then index else available
         let earlier := if deadline < wake then deadline else wake
         have pickVal : pick.val =
@@ -524,13 +521,13 @@ private theorem scan_loop (table : id4.Identifications) (tuple : id4.Tuple)
           rw [pickCall, bind_ok, wakeCall, bind_ok, nextCall, bind_ok, run]
           simp
     · have done : probe.val = 64 := by omega
-      have done' : ¬ probe < id4.SLOTS := by rw [slots_eq]; exact remaining
+      have done' : ¬ probe < id4.SLOTS := by rw [IpEffect.id4_SLOTS_eq]; exact remaining
       by_cases no : available.val = 64
-      · have no' : available = id4.SLOTS := UScalar.eq_of_val_eq (by rw [slots_eq]; exact no)
+      · have no' : available = id4.SLOTS := UScalar.eq_of_val_eq (by rw [IpEffect.id4_SLOTS_eq]; exact no)
         refine ⟨.Err wake, ?_, .full (done ▸ seen.no_hit) (done ▸ seen.no_free no) (done ▸ seen.wake_bound)⟩
         rw [id4.Identifications.slot_loop.eq_def]
         simp [done', no']
-      · have no' : available ≠ id4.SLOTS := fun eq => no (by rw [eq, slots_eq]; rfl)
+      · have no' : available ≠ id4.SLOTS := fun eq => no (by rw [eq, IpEffect.id4_SLOTS_eq]; rfl)
         obtain ⟨j, jLt, row, atRow, index, free⟩ := seen.free no
         refine ⟨.Ok available, ?_, .free (by omega) atRow index (done ▸ seen.no_hit) free⟩
         rw [id4.Identifications.slot_loop.eq_def]
@@ -542,9 +539,9 @@ private theorem bucket (tuple : id4.Tuple) :
   unfold id4.Tuple.bucket
   simp only [lift, bind_ok]
   step as ⟨r, hr⟩
-  · rw [slots_eq]
+  · rw [IpEffect.id4_SLOTS_eq]
     decide
-  · rw [hr, slots_eq]
+  · rw [hr, IpEffect.id4_SLOTS_eq]
     exact Nat.mod_lt _ (by decide)
 
 private theorem scan_at (table : id4.Identifications) (tuple : id4.Tuple)
@@ -561,7 +558,7 @@ private theorem scan_at (table : id4.Identifications) (tuple : id4.Tuple)
       have impossible : j < 0 := less
       omega
     · intro unequal
-      exact False.elim (unequal (by rw [slots_eq]; rfl))
+      exact False.elim (unequal (by rw [IpEffect.id4_SLOTS_eq]; rfl))
     · intro j less
       have impossible : j < 0 := less
       omega

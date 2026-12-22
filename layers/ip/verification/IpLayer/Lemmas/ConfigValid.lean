@@ -19,9 +19,6 @@ set_option autoImplicit false
 
 namespace IpLayerConfigValid
 
-/-- `LINK_MTU_MIN`, the smallest MTU of a link, is 68 octets. -/
-theorem LINK_MTU_MIN_eq : LINK_MTU_MIN = 68#usize := by unfold LINK_MTU_MIN; rfl
-
 /-- Half of `u64::MAX`, as the check computes it. -/
 theorem half_u64 : ∃ halfU64 : U64, core.num.U64.MAX / 2#u64 = ok halfU64 ∧
     halfU64.val = U64.max / 2 := by

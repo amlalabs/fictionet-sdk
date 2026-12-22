@@ -2,11 +2,11 @@ module
 
 public import CodecMeaning.Checksum
 import all FictionetCodec.Groups.checksum_Internet_copy
-import all FictionetCodec.Groups.checksum_SHORT_BYTES
 import all FictionetCodec.Groups.checksum_copy_long_le
 import all FictionetCodec.Groups.checksum_copy_rest
 import all FictionetCodec.Groups.checksum_copy_tail
 import all FictionetCodec.Groups.checksum_copy_total_le
+public import CodecMeaning.Constants
 
 @[expose] public section
 
@@ -337,7 +337,7 @@ theorem copy_total_le_spec (src dst : Slice U8) (h : src.val.length = dst.val.le
     rintro ⟨to2, total1, at1⟩ ⟨hi2, h64⟩
     simp only at hi2 h64
     have hlt : src.val.length < 128 := by
-      have hshort : checksum.SHORT_BYTES.val = 128 := by simp [checksum.SHORT_BYTES]
+      have hshort : checksum.SHORT_BYTES.val = 128 := by simp [checksum_SHORT_BYTES_eq]
       scalar_tac
     exact copy_rest_spec src to2 total1 at1 hi2 (by
       have : (0#usize : Usize).val = 0 := by simp

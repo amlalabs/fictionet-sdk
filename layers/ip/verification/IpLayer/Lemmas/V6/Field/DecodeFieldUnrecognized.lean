@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Field.ExtNextField
+import Ipv6Walk.Constants
 
 /-! # IP layer proofs: V6 Field
 
@@ -69,7 +70,7 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
       bd.base.val = v6PayloadLength (wire p.val) ∧
       ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field)) := by
     unfold ipv6.decode at hdec
-    rw [Ipv6Walk.k_header] at hdec
+    rw [ProtoIp.ipv6_HEADER_eq] at hdec
     have hn40 : ¬ Slice.len p < 40#usize := by scalar_tac
     simp only [hn40, ↓reduceIte] at hdec
     obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 0#usize (by scalar_tac))
@@ -283,7 +284,7 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
   unfold ipv6.walk at hwalk
   obtain ⟨nx0, hnx0, hnx0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 6#usize (by scalar_tac))
   change nx0.val = byteAt (wire p.val) 6 at hnx0v
-  rw [hnx0, bind_ok, Ipv6Walk.k_header] at hwalk
+  rw [hnx0, bind_ok, ProtoIp.ipv6_HEADER_eq] at hwalk
   have h40_v : (40#usize : Usize).val = 40 := rfl
   have h6_v : (6#usize : Usize).val = 6 := rfl
   obtain ⟨g0, hg0, hg0_rel, hg0_next, hg0_end⟩ :=
@@ -381,7 +382,7 @@ theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
       version := hcond.2.2
       no_missing_jumbo := hno_mj
       bounds := ?_ }
-  unfold ipv6.decode at hdec; rw [Ipv6Walk.k_header] at hdec
+  unfold ipv6.decode at hdec; rw [ProtoIp.ipv6_HEADER_eq] at hdec
   have hn40 : ¬ Slice.len p < 40#usize := by scalar_tac
   simp only [hn40, ↓reduceIte] at hdec
   obtain ⟨b0, hb0, hb0v⟩ := ok_of_spec (Ipv6Walk.idx_spec p 0#usize (by scalar_tac))
@@ -560,7 +561,7 @@ theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usiz
     (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.End (.Fragment at_f))) :
     FragEndProps p bd a at_f := by
   unfold ipv6.fragment at hg
-  rw [Ipv6Walk.k_pmax] at hg
+  rw [ProtoIp.ipv6_PAYLOAD_MAX_eq] at hg
   by_cases hp : bd.payload > 65535#usize
   · rw [v6_if_t hp] at hg; simp at hg
   rw [v6_if_f hp] at hg
@@ -614,8 +615,8 @@ theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usiz
     rw [hbt] at hb_mv
     have : 8 ∣ lenU.val := by simpa [Nat.dvd_iff_mod_eq_zero] using hb_mv.mp rfl
     omega
-  obtain ⟨bef, hbef, hbefv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := ipv6.HEADER) (by rw [Ipv6Walk.k_header]; scalar_tac))
-  have hbef_v : bef.val = a.val - 40 := by rw [hbefv.1, Ipv6Walk.k_header]; rfl
+  obtain ⟨bef, hbef, hbefv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := ipv6.HEADER) (by rw [ProtoIp.ipv6_HEADER_eq]; scalar_tac))
+  have hbef_v : bef.val = a.val - 40 := by rw [hbefv.1, ProtoIp.ipv6_HEADER_eq]; rfl
   have hoff_lt : offU.val < 8192 := by
     rw [hoff_v]; have : be16 (wire p.val) (a.val + 2) < 65536 := by unfold be16; exact IpLayerWire.beNat_lt _ _ 2
     omega
@@ -652,7 +653,7 @@ theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usiz
   have hnh_ne0 : byteAt (wire p.val) a.val ≠ nhHopByHop := by
     intro h0; apply h0hbh; simp only [Bool.and_eq_true, decide_eq_true_eq]
     have hnxv' : nx.val = byteAt (wire p.val) a.val := hnxv
-    exact ⟨hoff0, UScalar.eq_of_val_eq (by rw [hnxv', h0, Ipv6Walk.k_hbh]; rfl)⟩
+    exact ⟨hoff0, UScalar.eq_of_val_eq (by rw [hnxv', h0, ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl)⟩
   have hb1t : b1 = true := by
     cases hb1' : b1 with
     | true => rfl
@@ -728,7 +729,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
       n'.val = byteAt (wire p.val) a.val ∧
       be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1 ∧
       byteAt (wire p.val) a.val ≠ nhHopByHop := by
-    unfold ipv6.fragment at hg; rw [Ipv6Walk.k_pmax] at hg
+    unfold ipv6.fragment at hg; rw [ProtoIp.ipv6_PAYLOAD_MAX_eq] at hg
     by_cases hp : bd.payload > 65535#usize; · rw [v6_if_t hp] at hg; simp at hg
     rw [v6_if_f hp] at hg
     obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := bd.end) (y := a) hle)
@@ -762,7 +763,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
       refine ⟨by scalar_tac, ha8, by rw [← hg.2.1, ha8v]; rfl, by rw [← hg.1, hnx1v'],
         by rw [← hoff_v, hat.1]; rfl, fun h1 => hat.2 (UScalar.eq_of_val_eq (by rw [hm_v, h1]; rfl)),
         fun h0 => h0hbh (by
-          have hnx_hbh : nx1 = ipv6.HOP_BY_HOP := UScalar.eq_of_val_eq (by rw [hnx1v', h0, Ipv6Walk.k_hbh]; rfl)
+          have hnx_hbh : nx1 = ipv6.HOP_BY_HOP := UScalar.eq_of_val_eq (by rw [hnx1v', h0, ProtoIp.ipv6_HOP_BY_HOP_eq]; rfl)
           simp [hat.1, hnx_hbh])⟩
     · rw [v6_if_f hat] at hg
       exfalso
@@ -770,8 +771,8 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
       obtain ⟨bm, hbm, _⟩ := ok_of_spec (core.num.Usize.is_multiple_of.spec lenU 8#usize)
       rw [hlenU, bind_ok, hbm, bind_ok] at hg
       split at hg; · simp at hg
-      obtain ⟨bef, hbef, hbefv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := ipv6.HEADER) (by rw [Ipv6Walk.k_header]; scalar_tac))
-      have hbef_v : bef.val = a.val - 40 := by rw [hbefv.1, Ipv6Walk.k_header]; rfl
+      obtain ⟨bef, hbef, hbefv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := ipv6.HEADER) (by rw [ProtoIp.ipv6_HEADER_eq]; scalar_tac))
+      have hbef_v : bef.val = a.val - 40 := by rw [hbefv.1, ProtoIp.ipv6_HEADER_eq]; rfl
       have hpl_le : bd.payload.val ≤ 65535 := by scalar_tac
       have hlen_v : lenU.val = bd.end.val - (a.val + 8) := by rw [hlenUv.1, hremv.1]; change (bd.end.val - a.val) - 8 = _; omega
       have hoff_lt : offU.val < 8192 := by rw [hoff_v]; have := IpLayerWire.beNat_lt (wire p.val) (a.val + 2) 2; unfold be16; omega

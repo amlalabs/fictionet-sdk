@@ -4,6 +4,7 @@ import Ip.Facts.ProtoSpec
 import Ip.Facts.Receive4
 import Ipv4Decode
 import Ipv4Write
+import Ipv4Encode.Constants
 
 /-! # The quoted header, the ECN codepoint and the reassembled header
 
@@ -24,8 +25,6 @@ namespace Ipv4Rejoin
 /-- The octets of translated bytes, as the spec reads them. -/
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
-theorem header_min : ipv4.HEADER_MIN = 20#usize := by unfold ipv4.HEADER_MIN; rfl
-
 /-- RFC 1122 3.2.2: the quoted header names the protocol (`quotedProtocol`),
 and `ipv4::quoted` gives it, with the header's length, exactly when the
 whole header is in the quote. -/
@@ -39,7 +38,7 @@ theorem ipv4_quoted (q : Slice U8) :
   have hB : (wire q.val).length = q.length := by simp [Slice.length]
   unfold ipv4.quoted
   dsimp only
-  rw [header_min]
+  rw [ProtoIp.ipv4_HEADER_MIN_eq]
   split
   · rename_i h
     simp only [WP.spec_ok]
@@ -117,9 +116,6 @@ theorem ipv4_ecn (p : Slice U8) (h : 2 ≤ p.length) :
 
 /-! ## The reassembled header -/
 
-theorem header_max : ipv4.HEADER_MAX = 60#usize := by unfold ipv4.HEADER_MAX; rfl
-theorem total_max : ipv4.TOTAL_MAX = 65535#usize := by unfold ipv4.TOTAL_MAX; rfl
-
 /-- The Type of Service octet with its two low bits replaced. -/
 theorem tos_bits (a e : Nat) (ha : a < 256) :
     (a &&& 252) ||| (e &&& 3) = a / 4 * 4 + e % 4 := by
@@ -183,7 +179,7 @@ theorem rejoin_true (unit : Slice U8) (hl : Usize) (ecn : U8) (h20 : 20 ≤ hl.v
   have hav : unit.val.length = unit.length := rfl
   have hrl : rest.length + 12 = unit.length := by rw [← hav, hu]; simp
   unfold ipv4.rejoin
-  rw [header_min, header_max, total_max]
+  rw [ProtoIp.ipv4_HEADER_MIN_eq, ProtoIp.ipv4_HEADER_MAX_eq, ProtoIp.ipv4_TOTAL_MAX_eq]
   have c1 : ¬ hl < 20#usize := by scalar_tac
   have c2 : ¬ hl > 60#usize := by scalar_tac
   have c3 : ¬ Slice.len unit < hl := by scalar_tac
@@ -348,7 +344,7 @@ theorem ipv4_rejoin (unit : Slice U8) (hl : Usize) (ecn : U8) :
         interval_cases i <;> first | (exfalso; contradiction) | rfl
       · rw [byteAt_past _ _ (by simp) _ (by omega), byteAt_past _ _ (by simp) _ (by omega)]
   · unfold ipv4.rejoin
-    rw [header_min, header_max, total_max]
+    rw [ProtoIp.ipv4_HEADER_MIN_eq, ProtoIp.ipv4_HEADER_MAX_eq, ProtoIp.ipv4_TOTAL_MAX_eq]
     try dsimp only
     split
     · simp only [WP.spec_ok]; refine ⟨?_, by simp, by simp⟩; simp; scalar_tac

@@ -2,6 +2,7 @@ import IcmpWrite
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
+import IpLayer.Effect.Constants
 
 /-! # Building an ICMPv6 message into an IPv6 frame
 
@@ -226,7 +227,7 @@ theorem v6_build_icmp6_witness (hop_limit : U8) (to_ from_ : U128)
     have hw6 := IpLayerWire.Ipv6HeaderWritten.of hspec6
     have hv := hw6.version_6; have htc := hw6.traffic_class_eq
     have hsrc_w := hw6.src_eq; have hdst_w := hw6.dst_eq; have henc_fn := hw6.encoded
-    have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6 nhIcmpv6; rfl
+    have hicmp58 : outg.next_header.val = nhIcmpv6 := by unfold outg nhIcmpv6; rw [IpEffect.v6_ICMP6_eq]; rfl
     obtain ⟨pk, hpk⟩ :=
       henc_fn (Or.inl hicmp58) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
         (by rw [hicmp58]; decide) (by rw [hicmp58]; decide) (by rw [hicmp58]; decide)
@@ -244,7 +245,7 @@ theorem v6_build_icmp6_witness (hop_limit : U8) (to_ from_ : U128)
     have hspec6 := Ipv6Write.ipv6_header_write Ipv6Walk.C out5 outg
     rw [hw6_ok, WP.spec_ok] at hspec6
     dsimp only at hspec6
-    simpa [wire, outg, v6.ICMP6, fictionet_proto_ip.ipv6.ICMPV6, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
+    simpa [wire, outg, IpEffect.v6_ICMP6_eq, nhIcmpv6] using (IpLayerWire.Ipv6HeaderWritten.of hspec6).next_header_eq
   have henc_all_cfg : ∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk (wire out6.val) := by
     intro cfg6
     obtain ⟨_, _, _, _, pk', henc', _⟩ := hhdr_gen cfg6

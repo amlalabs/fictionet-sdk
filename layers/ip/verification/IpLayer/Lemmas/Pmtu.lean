@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.LowerPmtu4
 import IpLayer.Lemmas.Pmtu6Records
 import DatagramsInterface.Effect.Length
+import IpLayer.Effect.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -114,8 +115,8 @@ theorem max_sizes4_native
   -- The receive size does not need the MTU bounds: it is capped at 65,515 octets.
   have _ := hlo
   have _ := hhi
-  have hlenMax : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
-  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hlenMax : LENGTH_MAX = 65535#usize := IpEffect.LENGTH_MAX_eq
+  have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
   obtain ⟨r, hr, hrv⟩ := payload_max4_native mem s.host entries view query.2.1
   obtain ⟨reassembly, hlen, hlenv⟩ := DatagramsEffect.length_val s.reasm.data_max
   obtain ⟨d, hd, hdv, -⟩ :=

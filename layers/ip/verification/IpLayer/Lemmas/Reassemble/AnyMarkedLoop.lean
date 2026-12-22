@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Wire
+import IpLayer.Effect.Constants
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -125,7 +126,7 @@ theorem u64_max_sub_one :
   exact ⟨z, hz, by rw [hv, u64_max_val]; rfl⟩
 
 theorem head_val : reasm.HEAD.val = 128 := by
-  unfold reasm.HEAD; rfl
+  rw [IpEffect.reasm_HEAD_eq]; rfl
 
 theorem unknown_val : reasm.UNKNOWN.val = Usize.max := by
   unfold reasm.UNKNOWN core.num.Usize.MAX

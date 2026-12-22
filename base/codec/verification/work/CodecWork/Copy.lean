@@ -4,6 +4,7 @@ import CodecWork.Blocks
 import FictionetCodecCounted.checksum_copy_rest
 import FictionetCodecCounted.checksum_Internet_copy
 import FictionetCodecCounted.checksum_copy_total_le
+import CodecMeaning.Constants
 
 /-! # The work of copying while summing
 
@@ -43,7 +44,7 @@ namespace fictionet_codec.Counted
 theorem checksum.copy_total_le.work («from» «to» : Slice U8) :
     Bounded (checksum.copy_total_le «from» «to») (2 * «from».length + 240) := by
   have hS : fictionet_codec.checksum.SHORT_BYTES.val = 128 := by
-    unfold fictionet_codec.checksum.SHORT_BYTES
+    rw [CodecMeaning.checksum_SHORT_BYTES_eq]
     simp
   unfold checksum.copy_total_le
   bound_done_split

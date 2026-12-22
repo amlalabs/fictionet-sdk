@@ -1,4 +1,5 @@
 import Ipv6Walk.Octets
+import Ipv6Walk.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -131,7 +132,7 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
   step with idx_spec p at' (by omega) as ⟨kind, hk⟩
   rw [← hk]
   have kl := bits_lt kind
-  rw [k_padn, k_ra, k_jumbo]
+  rw [ProtoIp.ipv6_PAD_N_eq, ProtoIp.ipv6_ROUTER_ALERT_eq, ProtoIp.ipv6_JUMBO_eq]
   unfold optStop
   split
   · rename_i e1
@@ -190,7 +191,7 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
       step as ⟨wz, hwz⟩
       have bs : be32 (seg (wire p.val) (at'.val + 2) (at'.val + 2 + 4)) 0 = w.val := by
         rw [be32_seg _ _ _ (by omega), hw, hi]
-      rw [k_pmax]
+      rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
       have wzv : wz.val = w.val := by rw [hwz, U32.cast_Usize_val_eq]
       split
       · rename_i hle

@@ -1,5 +1,6 @@
 import Ipv6EncodeWrite
 import Ipv6EncodeWalk
+import Ipv6Walk.Constants
 
 /-! # What `ipv6::encode` writes before it decides
 
@@ -65,9 +66,9 @@ theorem encode_spec {R : Type} (inst : ipv6.Recognizes R) (out : Slice U8) (head
           (wire (fixedU8 header (fieldOf
             ((chainOctets (pairs headers.val (wire backing.val))).length + body.length)))) ++
           chainOctets (pairs headers.val (wire backing.val)) ++ (wire body.val)) ⦄ := by
-  have hH : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-  have hP : ipv6.PACKET_PAYLOAD_MAX = 4294967295#usize := by unfold ipv6.PACKET_PAYLOAD_MAX; rfl
-  have hM : ipv6.PAYLOAD_MAX = 65535#usize := by unfold ipv6.PAYLOAD_MAX; rfl
+  have hH : ipv6.HEADER = 40#usize := ProtoIp.ipv6_HEADER_eq
+  have hP : ipv6.PACKET_PAYLOAD_MAX = 4294967295#usize := ProtoIp.ipv6_PACKET_PAYLOAD_MAX_eq
+  have hM : ipv6.PAYLOAD_MAX = 65535#usize := ProtoIp.ipv6_PAYLOAD_MAX_eq
   have hbl : body.length = body.val.length := rfl
   unfold ipv6.encode
   rw [hH]

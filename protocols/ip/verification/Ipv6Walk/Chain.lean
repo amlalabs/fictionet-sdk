@@ -1,4 +1,5 @@
 import Ipv6Walk.Octets
+import Ipv6Walk.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip FictionetSpec.Ip
@@ -22,14 +23,14 @@ variable (hup : ∀ n, cfg.recognizesUpper n = true)
 theorem chained_eq (n : U8) :
     ipv6.chained n = ok (decide (n.val = 0 ∨ n.val = 43 ∨ n.val = 60 ∨ n.val = 44 ∨ n.val = 51)) := by
   unfold ipv6.chained
-  rw [k_hbh, k_routing, k_dest, k_frag, k_ah]
+  rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_ROUTING_eq, ProtoIp.ipv6_DESTINATION_eq, ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq]
   simp only [u8_eq_iff]
   simp [Bool.or_assoc]
 
 theorem extsize_spec (n l : U8) :
     ipv6.extension_size n l ⦃ s => s.val = extSize n.val l.val ⦄ := by
   unfold ipv6.extension_size
-  rw [k_frag, k_ah]
+  rw [ProtoIp.ipv6_FRAGMENT_eq, ProtoIp.ipv6_AH_eq]
   have ll := bits_lt l
   split
   · rename_i h
@@ -58,7 +59,7 @@ theorem ahmis_eq (n : U8) (sz : Usize) :
     ipv6.ah_misaligned n sz ⦃ b => b = decide (n.val = 51 ∧ (sz.val < 12 ∨ sz.val % 8 ≠ 0)) ⦄ := by
   unfold ipv6.ah_misaligned
   step as ⟨m, hm⟩
-  rw [k_ah]
+  rw [ProtoIp.ipv6_AH_eq]
   simp only [u8_eq_iff]
   have : (12#usize : Usize).val = 12 := rfl
   by_cases h51 : n.val = 51 <;> simp [h51, hm]
@@ -306,7 +307,7 @@ theorem chain_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
     have hsl : (seg (wire p.val) at'.val e.val).length < 2 := by
       rw [hseg at']
       omega
-    rw [k_nonext]
+    rw [ProtoIp.ipv6_NO_NEXT_eq]
     split
     · rename_i h
       have : next.val = 59 := by rw [h]; rfl
@@ -337,7 +338,7 @@ theorem chain_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
   | succ n ih =>
     intro next at' hn hle hsm
     rw [ipv6.chain_complete_loop]
-    rw [k_nonext]
+    rw [ProtoIp.ipv6_NO_NEXT_eq]
     split
     · rename_i h
       have : next.val = 59 := by rw [h]; rfl
@@ -572,7 +573,7 @@ theorem find_jumbo_spec (p : Slice U8) (tE : Usize) (hto : tE.val ≤ p.length) 
       have fit : len.toNat ≤ (seg (wire p.val) (at'.val + 1 + 1) tE.val).length := by
         rw [dl, ← dv]; scalar_tac
       rw [fj_tlv _ _ _ _ k0 fit, seg_drop]
-      rw [k_jumbo]
+      rw [ProtoIp.ipv6_JUMBO_eq]
       split
       · rename_i ej
         have : t.toNat = 194 := by rw [t0, ← hk, ej]; rfl
@@ -613,7 +614,7 @@ theorem jumbo_field_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.jumbo_field
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nh, hnh⟩
-  rw [k_hbh, k_header]
+  rw [ProtoIp.ipv6_HOP_BY_HOP_eq, ProtoIp.ipv6_HEADER_eq]
   unfold v6JumboField v6NextHeader
   split
   · rename_i hne
@@ -682,7 +683,7 @@ theorem payload_length_spec (p : Slice U8) (base : Usize) (h40 : 40 ≤ p.length
     | some j =>
       rw [hfj] at ho
       simp only [Option.map_some, Option.some.injEq] at ho
-      simp only [lift, bind_ok, k_pmax]
+      simp only [lift, bind_ok, ProtoIp.ipv6_PAYLOAD_MAX_eq]
       have hcast : (UScalar.cast .Usize v : Usize).val = v.val := U32.cast_Usize_val_eq v
       split
       · rename_i hgt

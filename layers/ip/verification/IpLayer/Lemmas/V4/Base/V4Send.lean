@@ -9,6 +9,7 @@ import IpLayer.Lemmas.SpecFields.ProtoReply
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.V4.Base.Acquired4
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Effect.Constants
 
 /-! # IP layer proofs: V4 Base
 
@@ -126,8 +127,8 @@ theorem v4_send_spec
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg : s.host.config = c := hinv.cfgEq
   have hadd_c : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max := hinv.icmpCountHalf
-  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+  have hhdr4 : v4.HEADER = 20#usize := IpEffect.v4_HEADER_eq
+  have hicmp_n : v4.ICMP = 1#u8 := IpEffect.v4_ICMP_eq
   have hstep_len : v4.HEADER + 8#usize = ok 28#usize := by
     rw [hhdr4]
     have h : 20#usize + 8#usize ⦃ x => x.val = 28 ⦄ := by step as ⟨x, hx⟩; exact hx

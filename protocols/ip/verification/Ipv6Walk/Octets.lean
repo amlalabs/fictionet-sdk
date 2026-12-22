@@ -226,19 +226,6 @@ theorem receiver_upper : ∀ n, C.recognizesUpper n = true := fun _ => rfl
 
 /-! ## The Rust constants -/
 
-theorem k_ah : ipv6.AH = 51#u8 := by unfold ipv6.AH; rfl
-theorem k_esp : ipv6.ESP = 50#u8 := by unfold ipv6.ESP; rfl
-theorem k_hbh : ipv6.HOP_BY_HOP = 0#u8 := by unfold ipv6.HOP_BY_HOP; rfl
-theorem k_nonext : ipv6.NO_NEXT = 59#u8 := by unfold ipv6.NO_NEXT; rfl
-theorem k_padn : ipv6.PAD_N = 1#u8 := by unfold ipv6.PAD_N; rfl
-theorem k_routing : ipv6.ROUTING = 43#u8 := by unfold ipv6.ROUTING; rfl
-theorem k_dest : ipv6.DESTINATION = 60#u8 := by unfold ipv6.DESTINATION; rfl
-theorem k_header : ipv6.HEADER = 40#usize := by unfold ipv6.HEADER; rfl
-theorem k_pmax : ipv6.PAYLOAD_MAX = 65535#usize := by unfold ipv6.PAYLOAD_MAX; rfl
-theorem k_ra : ipv6.ROUTER_ALERT = 5#u8 := by unfold ipv6.ROUTER_ALERT; rfl
-theorem k_frag : ipv6.FRAGMENT = 44#u8 := by unfold ipv6.FRAGMENT; rfl
-theorem k_jumbo : ipv6.JUMBO = 194#u8 := by unfold ipv6.JUMBO; rfl
-
 theorem be32_seg (b : Bytes) (a e : Nat) (h4 : a + 4 ≤ e) :
     be32 (seg b a e) 0 = be32 b a := by
   rw [be32_eq, be32_eq, byteAt_seg _ _ _ _, byteAt_seg _ _ _ _, byteAt_seg _ _ _ _,
