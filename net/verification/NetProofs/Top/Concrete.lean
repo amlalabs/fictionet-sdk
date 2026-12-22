@@ -1,7 +1,12 @@
 import NetProofs.Top.Top
 import StackProofs.Lemmas.StackStorageSliceVec
 
-/-! # Concrete borrowed (`&mut [T]`) and owned (`Vec<T>`) top-level `fictionet-net` theorems
+/-! OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+# Concrete borrowed (`&mut [T]`) and owned (`Vec<T>`) top-level `fictionet-net` theorems
 
 Specializes `NetTop.net_meets_rfc_open` and `NetTop.net_on_time_open` to
 borrowed mutable slices (`borrowTcpMemory`, `borrowUdpMemory`) and owned
@@ -48,7 +53,12 @@ structure NetOpenStackInitConcrete {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     fictionet_layer_tcp.Tcp.set_device_mtu tmem installed (UScalar.cast .U32 mtu) = ok tcp₀
   udp_new : fictionet_layer_udp.Udp.new umem ucfg uhost uarenas = ok (some udp₀)
 
-/-- Borrowed `&mut [T]` open-API whole-stack safety theorem with every TCP and
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+Borrowed `&mut [T]` open-API whole-stack safety theorem with every TCP and
 UDP storage-law hypothesis discharged. -/
 theorem net_meets_rfc_open_borrowed
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
@@ -110,7 +120,12 @@ theorem net_meets_rfc_open_borrowed
       udp_rows_lawful := (borrowUdpStorageLaws boot).rows
       udp_new := hinit.udp_new }
 
-/-- Borrowed `&mut [T]` open-API whole-stack driven-run timeliness theorem with
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+Borrowed `&mut [T]` open-API whole-stack driven-run timeliness theorem with
 every TCP and UDP storage-law hypothesis discharged. -/
 theorem net_on_time_open_borrowed
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
@@ -167,7 +182,12 @@ theorem net_on_time_open_borrowed
       udp_new := hinit.udp_new }
     run
 
-/-- Owned `Vec<T>` open-API whole-stack safety theorem with every TCP and UDP
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+Owned `Vec<T>` open-API whole-stack safety theorem with every TCP and UDP
 storage-law hypothesis discharged. -/
 theorem net_meets_rfc_open_vec
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
@@ -229,7 +249,12 @@ theorem net_meets_rfc_open_vec
       udp_rows_lawful := (vecUdpStorageLaws boot).rows
       udp_new := hinit.udp_new }
 
-/-- Owned `Vec<T>` open-API whole-stack driven-run timeliness theorem with
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+Owned `Vec<T>` open-API whole-stack driven-run timeliness theorem with
 every TCP and UDP storage-law hypothesis discharged. -/
 theorem net_on_time_open_vec
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)

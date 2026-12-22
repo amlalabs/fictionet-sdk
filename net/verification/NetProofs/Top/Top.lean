@@ -1,7 +1,12 @@
 import NetProofs.Lemmas.TopCore
 import LinkLayer.Top.Nd.Bridge
 
-/-! # Top-level `fictionet-net` stack theorems (`net_meets_rfc`, `net_on_time`)
+/-! OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+# Top-level `fictionet-net` stack theorems (`net_meets_rfc`, `net_on_time`)
 
 Plugs `LinkLayerNdBridge.link_meets_rfc` into `NetTopCore` (`Stack.new` ↔
 `Link.new` + `Ip.build`, `IpLayerTop.ip_meets_rfc`,
@@ -21,7 +26,12 @@ namespace NetTop
 
 variable {R MB : Usize}
 
-/-- **Top safety theorem (`net_meets_rfc`)**: the four-layer network stack built
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+**Top safety theorem (`net_meets_rfc`)**: the four-layer network stack built
 from `Stack.new` (`link` + `ip`), `Tcp`, and `Udp.new` meets the composed RFC
 specifications of Link, IP, TCP, and UDP (`Machines.Calls.StackMeetsRfc`). -/
 theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fictionet_layer_link.Medium}
@@ -51,7 +61,12 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
         none (some Udp.Host.udpArrivalEvidence) true :=
   net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit
 
-/-- **Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+**Top driven-run liveness/timeliness theorem (`net_on_time`)**: on every
 `DrivenReach` run from `netStackOf st tcp₀ udp₀` to state `s` at time `T`, the
 stack satisfies `StackOnTime` (joined Link/IP/TCP/UDP logs with zero missed RFC
 deadlines, and every deferral in what crossed one the run made). -/
@@ -78,7 +93,12 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
       s T D :=
   net_on_time_of_link LinkLayerNdBridge.link_meets_rfc_shaped cfgOf secret tolPpm tcfg hinit run
 
-/-- **Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+**Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
 plugs `LinkLayerNdBridge.link_meets_rfc` and
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (full `TcpHostCall` user API over
 `Tcp.new` on its own key) into the four-layer `StackMeetsRfc` join. -/
@@ -121,7 +141,12 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     medium address mtu loopback sources st key cookieKey tmem tBuf tRuns tRows tOwed
     tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
 
-/-- **Open-API whole-stack driven-run timeliness theorem (`net_on_time_open`)**:
+/-- OLD: this is not about the code that runs. It is about core's Chain/Pair
+join. Net::poll runs the join in stack/src. The theorem about the running code
+is `StackGlue.Poll.public_net_trace_correspondence`; the RFC theorem over it,
+`net_runs_rfc`, is not proven yet.
+
+**Open-API whole-stack driven-run timeliness theorem (`net_on_time_open`)**:
 on every `DrivenReach` run over the full open-API `(TcpHostCall, ToUdp)` stack,
 `StackOnTime` holds at time `T`. -/
 theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
