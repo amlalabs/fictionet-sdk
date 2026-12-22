@@ -244,4 +244,13 @@ theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
         refine ⟨hb_eq, { hag with arp_eq := ?_ }⟩
         simp only [taughtState, hag.arp_eq]
 
+/-- The log settles the held IPv4 addresses: two `linkConfigRfc c₀` runs over the same event
+log hold the same ones, in the same order. -/
+theorem linkConfigRuns_addrs4 {c₀ : _root_.Link.Calls.Config}
+    {l : List LinkConfigEv} {cs₁ cs₂ : LinkConfigState}
+    (h1 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₁)
+    (h2 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₂) :
+    cs₁.state.addrs4 = cs₂.state.addrs4 :=
+  (linkConfigRuns_agree h1 h2).2.addrs4_eq
+
 end LinkLayerForm
