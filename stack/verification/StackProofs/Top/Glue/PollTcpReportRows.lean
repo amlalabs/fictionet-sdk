@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Tcp.PullReportAt
@@ -12,6 +12,8 @@ import TcpLayer.Effect.Tcp.ResolutionFailure
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_interface_streams
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

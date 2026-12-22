@@ -4,13 +4,15 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import UdpLayer.Lemmas.Rfc.SendQueue
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 
 /-! Empty transport prepares that the native poll can skip. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp fictionet_layer_udp
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

@@ -129,14 +129,14 @@ theorem TcpTableRan.of_close_at (law : RowsLawful TcpRows) {now : U64} {at_ : Us
     (ran : stream.Tcp.close_at TcpMem one.host now at_ = ok (result, two.host)) : TcpTableRan tcp laws mtu one two := by
   have ignores := tcp_close_at_ignores_mtu (mem := TcpMem) now at_
   obtain ⟨nm, answer, rows, call, agree, _⟩ :=
-    tcp_close_at_to_host_call_rows law (RowsAgree.refl _ _) (ignores.at ran mtu)
+    tcp_close_at_to_host_call_rows law (Machines.Storage.RowsAgree.refl _ _) (ignores.at ran mtu)
   exact ran_of_replay (call := .Close nm) ⟨nofun, nofun⟩ trivial call agree (ignores.keeps ran)
 
 theorem TcpTableRan.of_abort_at (law : RowsLawful TcpRows) {now : U64} {at_ : Usize} {result}
     (ran : stream.Tcp.abort_at TcpMem one.host now at_ = ok (result, two.host)) : TcpTableRan tcp laws mtu one two := by
   have ignores := tcp_abort_at_ignores_mtu (mem := TcpMem) now at_
   obtain ⟨nm, answer, rows, call, agree, _⟩ :=
-    tcp_abort_at_to_host_call_rows law (RowsAgree.refl _ _) (ignores.at ran mtu)
+    tcp_abort_at_to_host_call_rows law (Machines.Storage.RowsAgree.refl _ _) (ignores.at ran mtu)
   exact ran_of_replay (call := .Abort nm) ⟨nofun, nofun⟩ trivial call agree (ignores.keeps ran)
 
 end StackGlue.Poll

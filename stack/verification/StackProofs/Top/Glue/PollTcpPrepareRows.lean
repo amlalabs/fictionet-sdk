@@ -17,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {M B G C O : Type} {tcp : memory.Memory M B G C O}

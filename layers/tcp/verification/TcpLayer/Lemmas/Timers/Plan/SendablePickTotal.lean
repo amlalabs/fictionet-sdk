@@ -570,11 +570,15 @@ theorem take_report_some_of_pending {B E : Type}
     (hp : row.reports.pending = true)
     (hne : rowPendingReports row ≠ [])
     (ht : conn.Conn.take_report iR iM eR eM row = ok (none, c)) : False := by
-  rewrite [conn.Conn.take_report_eq] at ht; simp only [conn.Conn.refresh_has_report_eq] at ht
-  cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
-    cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
-    by_cases ha : 0 < row.reports.abandoned.val <;>
-    simp [hp, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, rowPendingReports] at hne ht
+  cases (conn.Conn.take_report_effect iR iM eR eM row none c).mp ht with
+  | idle next =>
+    simp only [reportNext, hp, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at next
+    cases hc : row.reports.close <;> simp only [hc] at next <;>
+      (try split_ifs at next) <;> cases next
+  | clearPending next =>
+    simp only [reportNext, hp, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at next
+    cases hc : row.reports.close <;> simp only [hc] at next <;>
+      (try split_ifs at next) <;> simp_all [rowPendingReports]
 
 end PullFacts
 end TcpLayerTopTimersPlan

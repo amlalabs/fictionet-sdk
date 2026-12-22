@@ -91,27 +91,6 @@ private theorem predicted_fin_advance_with_row_frame
   exact ⟨z, call, state, una, sendNext, max, sendWindow, wl1, wl2, fin, recv, agreed, emptyAfter,
     hasWindow, window, idle, clock, flight, reports, reset, generation, ring, received, owner⟩
 
-theorem loopback_native_predicted_fin_advance
-    (row : LoopbackTcpRow) (seg : arrive.Seg) (offered : U64) (ready : LoopbackFinAdvancingAckReady row)
-    (empty : row.send_buffer.len = 0#usize) :
-    let input := loopbackPredictedFinAckInput row seg offered
-    let ack := row.incarnation.send.max
-    ∃ z, arrive.Conn.advance_una bRef bMut eRef eMut input ack seg.stamps = ok z ∧
-      z.incarnation.state = row.incarnation.state ∧
-      z.incarnation.send.una = ack ∧ z.incarnation.send.next = ack ∧ z.incarnation.send.max = ack ∧
-      z.incarnation.send.window = row.incarnation.send.window ∧
-      z.incarnation.send.wl1 = row.incarnation.send.wl1 ∧ z.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
-      z.incarnation.send.fin = row.incarnation.send.fin ∧ z.incarnation.recv = row.incarnation.recv ∧
-      z.incarnation.agreed = row.incarnation.agreed ∧ z.send_buffer.len = 0#usize ∧
-      z.incarnation.has_rx_ack_window = true ∧ z.incarnation.last_rx_ack_window = seg.window ∧
-      z.incarnation.idle = row.incarnation.idle ∧ z.now = row.now ∧
-      TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut { input with recovery_exit := none } z ack := by
-  obtain ⟨z, call, state, una, next, max, window, wl1, wl2, fin, recv, agreed, emptyAfter,
-    hasWindow, advertised, idle, clock, flight, _⟩ :=
-    predicted_fin_advance_with_row_frame row seg offered ready empty
-  exact ⟨z, call, state, una, next, max, window, wl1, wl2, fin, recv, agreed, emptyAfter,
-    hasWindow, advertised, idle, clock, flight⟩
-
 /-- Exact row data retained by the native final ACK before draining. -/
 structure LoopbackLastAckRowReadback (before after : LoopbackTcpRow) : Prop where
   reports : after.reports = { before.reports with close := .Normal, pending := true }
@@ -286,7 +265,6 @@ theorem loopback_native_predicted_fin_ack_steps
   obtain ⟨drop, closed, noFin, pending, _⟩ := last state
   exact ⟨drop, closed, noFin, pending⟩
 
-#print axioms loopback_native_predicted_fin_advance
 #print axioms loopback_native_predicted_fin_ack_steps_with_row_frame
 #print axioms loopback_native_predicted_fin_ack_steps_with_report
 #print axioms loopback_native_predicted_fin_ack_steps

@@ -9,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}

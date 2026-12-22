@@ -22,6 +22,8 @@ open StackDriven.Prepare (linkTakes ipTakes ipLayer networkTakes)
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 /-! ## Section 1: Row-agreement transfer for TCP live invariants -/

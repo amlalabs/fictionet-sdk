@@ -2,7 +2,7 @@ import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 
 /-! # The host calls of one call on the TCP table
 
@@ -14,6 +14,8 @@ open Machines Machines.Calls
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

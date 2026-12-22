@@ -201,34 +201,6 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     cases after.reports.pending <;> simp <;>
     erw [← fin.trans ready.fin, ← afterStamps, ← hr, ← hk]
 
-theorem loopback_native_predict_client_fin_ack
-    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
-    (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
-    (selected : tcpRows.row_mut host.rows slot = ok (some row, put))
-    (clientPort serverPort : U16)
-    (ends : row.incarnation.ends =
-      { network := loopbackFinalAckNet, local_port := clientPort, remote_port := serverPort })
-    (state : row.incarnation.state = .FinWait1) (ready : LoopbackFinAdvancingAckReady row)
-    (reads : LoopbackFinAckPredictionReads row) (empty : row.send_buffer.len = 0#usize)
-    (bytes : Slice U8) (pos ack : U32) {window : U16}
-    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack window)
-    (seqWire : seq.wire row.incarnation.recv.next = ok pos)
-    (seqLift : seq.lift_seq row.incarnation.recv.next pos = ok row.incarnation.recv.next)
-    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max)
-    (opened : 0 < window.val := by decide) :
-    ∃ after : LoopbackTcpRow,
-      after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = row.incarnation.send.max ∧
-      after.incarnation.send.next = row.incarnation.send.max ∧ after.incarnation.send.fin = row.incarnation.send.fin ∧
-      after.send_buffer.len = 0#usize ∧
-      let out : LoopbackTcpRow := { after with owes := true }
-      Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
-        ok (some (.Row slot), { host with rows := put (some out), reports_owed := host.reports_owed || out.reports.pending }) := by
-  obtain ⟨after, stateAfter, una, next, fin, length, _, run⟩ :=
-    loopback_native_predict_client_fin_ack_with_quiet host row slot put selected clientPort serverPort ends
-      state ready reads empty bytes pos ack wire seqWire seqLift ackLift opened
-  exact ⟨after, stateAfter, una, next, fin, length, run⟩
-
 #print axioms loopback_native_predict_client_fin_ack_with_quiet
-#print axioms loopback_native_predict_client_fin_ack
 
 end StackGlue.Poll

@@ -9,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 section TcpRows

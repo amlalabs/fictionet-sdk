@@ -16,6 +16,8 @@ open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkT
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -317,7 +319,7 @@ theorem relatedByRows_of_related
     RelatedByRows (tcpRows tcp) s ss control joined := by
   unfold Related at h
   subst joined
-  exact ⟨RowsAgree.refl (tcpRows tcp) _, rfl⟩
+  exact ⟨Machines.Storage.RowsAgree.refl (tcpRows tcp) _, rfl⟩
 
 /-- Every succeeding `Stack.deliver_frame` ends with `Stack.sync_link_due`, so
 `link_due` matches `min link.due link.arp_due`. -/

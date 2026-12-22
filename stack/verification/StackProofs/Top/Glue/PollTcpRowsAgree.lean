@@ -1,7 +1,7 @@
 import TcpLayer.Top.Join.InPlace.Names
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 
 /-! # The TCP relation over tables that read the same
 
@@ -12,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

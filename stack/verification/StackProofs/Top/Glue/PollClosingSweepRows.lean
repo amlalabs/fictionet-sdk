@@ -13,6 +13,8 @@ open TcpLayerTopClosePull
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 section TcpSocketsSweep

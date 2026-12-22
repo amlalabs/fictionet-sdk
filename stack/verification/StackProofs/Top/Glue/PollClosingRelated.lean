@@ -277,7 +277,7 @@ theorem finish_egress_poll_keeps_too_big
       obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj sweep)
       obtain ⟨midHost, _, _, _, _, hpull, hsettleSteps, _, _, _, _, _, _, _, _, _, _, _⟩ :=
-        tcp_settle_pending_rows rowsLaw (RowsAgree.refl rowOps _) hsettle
+        tcp_settle_pending_rows rowsLaw (Machines.Storage.RowsAgree.refl rowOps _) hsettle
       have h1 := tcp_pull_steps_keeps_too_big hpull
       have h2 := tcp_settle_steps_keeps_too_big hsettleSteps
       exact ⟨h2.trans h1, rfl⟩

@@ -1,13 +1,13 @@
 import StorageLaws
 import Library
 
-/-! Row observations and the storage operations used during poll. -/
+/-! Two row tables that read the same, whatever way they are stored. -/
 
-open Aeneas Aeneas.Std Result fictionet_core Machines.Storage
+open Aeneas Aeneas.Std Result fictionet_core
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace Machines.Storage
 
 variable {Table Row : Type}
 
@@ -59,4 +59,4 @@ end RowsAgree
 
 #print axioms RowsAgree.borrow
 
-end StackGlue.Poll
+end Machines.Storage

@@ -149,7 +149,7 @@ private theorem tcp_offer_quiet_at_agree
     · rw [TcpEffect.Tcp.offer_eq, hMut, Std.bind_ok]
       simp only [uncurry_apply_pair]
     · rw [rowsLaw.2.2.2 host.rows index back hMut]
-      exact RowsAgree.refl _ _
+      exact Machines.Storage.RowsAgree.refl _ _
   | some row =>
     obtain ⟨hOwes, hEarly, hHostEarly⟩ := quiet row hRow
     obtain ⟨hCountEq, hRowsEq⟩ := rowsLaw.2.1 host.rows index row back hMut row
@@ -287,7 +287,7 @@ private theorem choose_rows_cold_loop_quiet_agree
   | zero =>
     intro host atIdx seen hfuel _ _
     have hGe : ¬ (seen < count) := by scalar_tac
-    refine ⟨host.rows, ?_, RowsAgree.refl _ _⟩
+    refine ⟨host.rows, ?_, Machines.Storage.RowsAgree.refl _ _⟩
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq, ite_eq_right hGe]
   | succ fuel ih =>
     intro host atIdx seen hfuel hat quiet

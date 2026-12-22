@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.WriteChosen
@@ -11,6 +11,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

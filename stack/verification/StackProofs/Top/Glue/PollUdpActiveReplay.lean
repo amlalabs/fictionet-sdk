@@ -59,7 +59,7 @@ theorem udp_active_step_with_skipped_tcp
   obtain ⟨control, joined, frames, replay⟩ := matched replayedStep
   have writtenBack : RowsAgree TcpRows replayed.sockets.tcp.host.rows out.sockets.tcp.host.rows := by
     simpa only [replayed, tcpEq] using rows.symm
-  exact ⟨control, joined, frames, replay.withNativeTcpRows active (RowsAgree.refl _ _) writtenBack⟩
+  exact ⟨control, joined, frames, replay.withNativeTcpRows active (Machines.Storage.RowsAgree.refl _ _) writtenBack⟩
 
 abbrev LiveUdpStepByRows (isIp : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

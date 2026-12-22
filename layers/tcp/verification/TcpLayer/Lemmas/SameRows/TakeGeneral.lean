@@ -1,10 +1,10 @@
-import StackProofs.Top.Glue.PollTcpTakeGeneralLeafRows
+import TcpLayer.Lemmas.SameRows.TakeGeneralLeaf
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 
 /-! # Row-agreement congruence for `Tcp::take_general_with_mtu` and `Tcp::take_general_looked` (Lane 13b)
 
-Builds on `PollTcpTakeGeneralLeafRows` (Lane 13a) and `TcpLayerTakeGeneral` to
+Builds on `SameRows.TakeGeneralLeaf` (Lane 13a) and `TcpLayerTakeGeneral` to
 prove full native row-agreement congruence (`RowsAgree` under `RowsLawful rowOps`
 alone, with zero row extensionality) for every stage of general TCP unicast
 segment arrival:
@@ -23,7 +23,7 @@ open Machines.Storage TcpLayerTakeGeneral
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpLayerSameRows
 
 variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
@@ -463,29 +463,6 @@ theorem tcp_take_general_with_mtu_rows (law : RowsLawful rowOps)
     tcp_take_general_run_rows law same ((take_general_with_mtu_effect tcp ..).mp run)
   exact ⟨written, (take_general_with_mtu_effect tcp ..).mpr runOther, agreeOut⟩
 
-/-- Symmetric `RowsAgree rowOps other host.rows` phrasing of
-`tcp_take_general_with_mtu_rows`. -/
-theorem tcp_take_general_with_mtu_rows_symm (law : RowsLawful rowOps)
-    {host next : Host} {other : C}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {answer : Arrived}
-    (same : RowsAgree rowOps other host.rows)
-    (run : Tcp.take_general_with_mtu tcp host network bytes syns ce now mtu = ok (answer, next)) :
-    ∃ written, Tcp.take_general_with_mtu tcp { host with rows := other } network bytes syns ce now
-      mtu = ok (answer, { next with rows := written }) ∧ RowsAgree rowOps next.rows written :=
-  tcp_take_general_with_mtu_rows law same.symm run
-
-/-- Convenience wrapper for callers carrying `TcpLayerTopInv.TcpStorageLaws tcp`. -/
-theorem tcp_take_general_with_mtu_rows_of_laws (laws : TcpLayerTopInv.TcpStorageLaws tcp)
-    {host next : Host} {other : C}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {syns : Syns} {ce : Bool} {now : U64} {mtu : U32} {answer : Arrived}
-    (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.take_general_with_mtu tcp host network bytes syns ce now mtu = ok (answer, next)) :
-    ∃ written, Tcp.take_general_with_mtu tcp { host with rows := other } network bytes syns ce now
-      mtu = ok (answer, { next with rows := written }) ∧ RowsAgree rowOps next.rows written :=
-  tcp_take_general_with_mtu_rows laws.rows same run
-
 /-- Specialization of `tcp_take_general_with_mtu_rows` to `Tcp.take_general`
 (MTU `0#u32`). -/
 theorem tcp_take_general_rows (law : RowsLawful rowOps)
@@ -507,8 +484,6 @@ theorem tcp_take_general_rows (law : RowsLawful rowOps)
 #print axioms tcp_take_general_run_rows
 #print axioms tcp_take_general_looked_rows
 #print axioms tcp_take_general_with_mtu_rows
-#print axioms tcp_take_general_with_mtu_rows_symm
-#print axioms tcp_take_general_with_mtu_rows_of_laws
 #print axioms tcp_take_general_rows
 
-end StackGlue.Poll
+end TcpLayerSameRows

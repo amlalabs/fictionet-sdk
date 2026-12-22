@@ -1,5 +1,5 @@
 import StackProofs.Top.Driven.Call
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import FictionetCore.Groups.layer_Either
 import FictionetCore.Groups.layer_Pending
 import FictionetStack.Groups.iface_InterfaceOf
@@ -10,6 +10,8 @@ open Aeneas Aeneas.Std
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets fictionet_stack
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 
@@ -91,7 +93,7 @@ theorem Related.byRows
     (related : Related s sockets control joined) :
     RelatedByRows rowOps s sockets control joined := by
   rw [related]
-  exact ⟨RowsAgree.refl _ _, rfl⟩
+  exact ⟨Machines.Storage.RowsAgree.refl _ _, rfl⟩
 
 /-- Use the actual TCP row writeback in the joined state. The native
 socket set is the original value, and the two table views still agree. -/

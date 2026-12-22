@@ -200,7 +200,7 @@ theorem prefixSockets_of_tcp_prepare_none
       rcases live.cache lastNow (Nat.le_refl _) hLastMax with hLe | ⟨_, hRes, _, hReason⟩
       · exact (hDue hLe).elim
       · obtain ⟨writtenRows, hPrep, hAgree⟩ := tcp_quiet_reason_prepare_none_related
-          Tcp tcpRowsLaw (RowsAgree.refl TcpRows ss.tcp.host.rows) hRes hReason
+          Tcp tcpRowsLaw (Machines.Storage.RowsAgree.refl TcpRows ss.tcp.host.rows) hRes hReason
         have hIdleEq : idleTcp = { ss.tcp.host with rows := writtenRows } :=
           (Prod.mk.inj (Library.ok_inj (tcpIdle.symm.trans hPrep))).2
         rw [hIdleEq]; exact tcpDueCacheOk_rowsAgree hAgree (live.cache tick hTick hMax)

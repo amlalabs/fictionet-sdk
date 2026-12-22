@@ -468,7 +468,7 @@ theorem prefixSockets_of_quiet_pair
       rcases readyLive.cache lastNow (Nat.le_refl _) hLastMax with hLe | ⟨_, hRes, _, hReason⟩
       · exact (hDue hLe).elim
       · obtain ⟨writtenRows, hPrep, hAgree⟩ := tcp_quiet_reason_prepare_none_related
-          Tcp tcpRowsLaw (RowsAgree.refl TcpRows readySocks.tcp.host.rows) hRes hReason
+          Tcp tcpRowsLaw (Machines.Storage.RowsAgree.refl TcpRows readySocks.tcp.host.rows) hRes hReason
         have hIdleEq : idleTcp = { readySocks.tcp.host with rows := writtenRows } :=
           (Prod.mk.inj (Library.ok_inj (tcpIdle.symm.trans hPrep))).2
         rw [hIdleEq]
@@ -552,7 +552,7 @@ theorem PrefixSockets.tcp_step_active
     rcases live.cache _ (Nat.le_refl _) legal with due | ⟨_, reservation, _, quiet⟩
     · exact due
     · obtain ⟨_, idle, _⟩ := tcp_quiet_reason_prepare_none_related _ rows
-        (RowsAgree.refl _ _) reservation quiet
+        (Machines.Storage.RowsAgree.refl _ _) reservation quiet
       have nothing := tcp_step_nothing_eq driver tcp udp isIp before.ifaceState before.sockets
         now before.dev _ idle
       exact (active (congrArg Prod.fst (Library.ok_inj (step.symm.trans nothing)))).elim

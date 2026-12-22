@@ -193,11 +193,11 @@ theorem tcp_send_room_refused_rows_agree
   unfold sockets.tcp_data.TcpSockets.send_room at hRoom
   obtain ⟨r, _, hRoom⟩ := Library.bind_ok_inv hRoom
   cases r with
-  | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, RowsAgree.refl TcpRows ts.host.rows⟩
+  | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, Machines.Storage.RowsAgree.refl TcpRows ts.host.rows⟩
   | Ok at_ =>
     obtain ⟨r1, _, hRoom⟩ := Library.bind_ok_inv hRoom
     cases r1 with
-    | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, RowsAgree.refl TcpRows ts.host.rows⟩
+    | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, Machines.Storage.RowsAgree.refl TcpRows ts.host.rows⟩
     | Ok nm =>
       obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
       split at hRoom
@@ -215,7 +215,7 @@ theorem tcp_send_room_refused_rows_agree
           · obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
             obtain ⟨⟨o1, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
             cases o1 <;> cases (Library.ok_pair_inj hRoom).1
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, RowsAgree.refl TcpRows ts.host.rows⟩
+      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, Machines.Storage.RowsAgree.refl TcpRows ts.host.rows⟩
 
 /-- Every refused `TcpSockets.send_room` (`Err .InvalidHandle`, `Err .InvalidState`,
 or `Err .WouldBlock`) preserves `PollLiveStateByRows` on the actual returned

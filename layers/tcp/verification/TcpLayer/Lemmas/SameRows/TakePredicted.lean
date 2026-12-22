@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.FindFiled
 import TcpLayer.Effect.Tcp.FindInFlows
 import TcpLayer.Effect.Tcp.FlowHolds
@@ -14,15 +14,15 @@ Read-only and flow-table-only helpers (`find_filed`, `flow_holds`, `file`)
 require zero storage laws. The predicted-header fast paths
 (`take_predicted_state_ack` and `take_predicted`) perform at most one
 `row_mut` borrow on the matched slot and never read `rows` again, so they
-require only `RowsLawful rowOps` (via `RowsAgree.borrow`) and zero row
+require only `RowsLawful rowOps` (via `Machines.Storage.RowsAgree.borrow`) and zero row
 extensionality, preserving every non-row field of `Tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open Machines.Storage (RowsLawful)
+open Machines.Storage (RowsAgree RowsLawful)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpLayerSameRows
 
 variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
@@ -181,7 +181,7 @@ theorem tcp_take_predicted_state_ack_rows (law : RowsLawful rowOps)
       Tcp.take_predicted_state_ack tcp { host with rows := other } at_ bytes now =
         ok (ans, { next with rows := written }) ∧
       RowsAgree rowOps next.rows written := by
-  rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at run ⊢
+  unfold Tcp.take_predicted_state_ack at run ⊢
   dsimp only at run ⊢
   refine step_ite_rows run (fun run => ?_) (fun run => ?_)
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
@@ -296,4 +296,4 @@ theorem tcp_take_predicted_rows (law : RowsLawful rowOps)
 #print axioms tcp_take_predicted_state_ack_rows
 #print axioms tcp_take_predicted_rows
 
-end StackGlue.Poll
+end TcpLayerSameRows

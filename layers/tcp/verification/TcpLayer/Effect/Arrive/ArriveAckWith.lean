@@ -461,30 +461,4 @@ theorem isSynReceived_iff (x : conn.Conn B E) :
     isSynReceived x = true ↔ x.incarnation.state = conn.State.SynReceived := by
   unfold isSynReceived; split <;> simp_all
 
-/-- Both cases in one equation. The stack's proofs still read it. -/
-theorem arrive_ack_with_accept_eq (x : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
-    (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
-    (inside : AckInside x ack)
-    (fresh : ¬ (x.incarnation.state = conn.State.SynReceived ∧
-      ack.val ≤ x.incarnation.send.una.val)) :
-    arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
-      (do
-        let opened ←
-          if (isSynReceived x ||
-              decide (x.incarnation.send.una = x.incarnation.send.iss)) &&
-              decide (x.incarnation.send.una < ack)
-          then arrive.Conn.ack_of_syn iR iM eR eM x seg.seq seg.window ack
-          else ok x
-        arrive.Conn.accept_ack iR iM eR eM opened seg sack sack_len ack) := by
-  have cond : ((isSynReceived x || decide (x.incarnation.send.una = x.incarnation.send.iss)) &&
-      decide (x.incarnation.send.una < ack)) = true ↔ AckOfSynDue x ack := by
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, isSynReceived_iff, AckOfSynDue]
-    constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨h1, by scalar_tac⟩
-  by_cases due : AckOfSynDue x ack
-  · rw [ite_yes (cond.mpr due)]
-    exact arrive_ack_with_accept_due iR iM eR eM x seg sack sack_len ack lift inside fresh due
-  · rw [ite_no (fun h => due (cond.mp h)), bind_ok]
-    exact arrive_ack_with_accept_kept iR iM eR eM x seg sack sack_len ack lift inside fresh due
-
 end TcpEffect

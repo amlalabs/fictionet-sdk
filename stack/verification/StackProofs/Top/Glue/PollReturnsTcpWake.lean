@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestDeferredLoop
@@ -17,6 +17,8 @@ open Aeneas Aeneas.Std
 open fictionet_layer_tcp TcpLayerHostWalks
 
 set_option autoImplicit false
+
+open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 

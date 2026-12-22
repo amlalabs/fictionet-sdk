@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.TickRowForTake
@@ -19,9 +19,11 @@ mutating leaves (`tick_row_for_take` and `confirm_cookie`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
+open Machines.Storage (RowsAgree)
+
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpLayerSameRows
 
 variable {M B G C O : Type} {tcp : memory.Memory M B G C O}
 
@@ -457,4 +459,4 @@ theorem tcp_confirm_cookie_rows (law : Machines.Storage.RowsLawful rowOps)
 #print axioms tcp_cookie_overflow_rows
 #print axioms tcp_confirm_cookie_rows
 
-end StackGlue.Poll
+end TcpLayerSameRows

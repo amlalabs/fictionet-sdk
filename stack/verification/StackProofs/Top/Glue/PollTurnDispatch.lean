@@ -20,6 +20,8 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 open StackGlue (tcpLayer udpLayer)

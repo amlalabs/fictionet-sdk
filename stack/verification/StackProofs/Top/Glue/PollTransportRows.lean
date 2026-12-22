@@ -12,6 +12,8 @@ open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkT
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {T U B G C O M P D A : Type}

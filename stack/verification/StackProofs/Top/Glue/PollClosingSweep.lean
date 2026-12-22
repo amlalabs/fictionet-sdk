@@ -13,6 +13,8 @@ open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkT
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -196,7 +198,7 @@ theorem finish_egress_poll_bookkeeping
       obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       cases Library.ok_inj sweep
       obtain ⟨_, _, _, _, _, _, _, _, _, hq2, hC, hN, hT, hCa, hR, _, hwake, _⟩ :=
-        tcp_settle_pending_rows rowsLaw (RowsAgree.refl rowOps _) hsettle
+        tcp_settle_pending_rows rowsLaw (Machines.Storage.RowsAgree.refl rowOps _) hsettle
       refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR), (by simp [ht]), rfl, (fun _ _ => ⟨hq2, ?_⟩)⟩
       intro hpf
       obtain ⟨hany, h0⟩ := hwake hpf

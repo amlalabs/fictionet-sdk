@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 
 /-! # Writing a row back as it was read -/
 
@@ -25,7 +25,7 @@ theorem rowsLawful_row_mut_unchanged {R T : Type} {rows : layer.Rows R T} (law :
   cases val with
   | none =>
     rw [law.2.2.2 t i back hmut]
-    exact RowsAgree.refl rows t
+    exact Machines.Storage.RowsAgree.refl rows t
   | some s =>
     have hrow := rowsLawful_row_of_row_mut law hmut
     obtain ⟨hcnt, hget⟩ := law.2.1 t i s back hmut s

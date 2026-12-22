@@ -25,6 +25,8 @@ open StackDriven.Prepare (ipLayer networkTakes transportsTakes)
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 /-- Unpacked live invariants at a joined state for the standard constructor

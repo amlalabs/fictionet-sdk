@@ -1,5 +1,5 @@
-import TcpLayer.Effect.Tcp.TakePredictedStateAckRun
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTailEq
+import TcpLayer.Effect.Tcp.TakePredictedStateAckRun
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
 import TcpLayer.Lemmas.Data.Take.Predicted.Host
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult

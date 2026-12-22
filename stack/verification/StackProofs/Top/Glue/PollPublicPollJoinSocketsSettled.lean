@@ -8,6 +8,8 @@ open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
+open Machines.Storage (RowsAgree)
+
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -61,7 +63,7 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       refine ⟨rfl, ?_⟩
       obtain ⟨_, _, _, _, _, pulls, settles, agree, _⟩ :=
-        tcp_settle_pending_rows laws.rows (RowsAgree.refl _ _) settle
+        tcp_settle_pending_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) settle
       obtain ⟨_, first⟩ := pulls.hostRan (laws := laws) (mtu := mtu)
       obtain ⟨_, next⟩ := settles.hostRan (laws := laws) (mtu := mtu)
       exact ⟨_, (first.trans next).trans (.rows agree (.nil _))⟩

@@ -344,43 +344,6 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
     fields storage seg seqEq ackEq noStamps
 
 
-/-- Construct the native prediction tail on the reached server following
-checksum acceptance of the final ACK. The result is the row written by the
-prediction branch, including its native readiness update. -/
-theorem bare_ip_loopback_tcp_server_final_ack_tail
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
-    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
-    (seg : arrive.Seg)
-    (seqEq : seg.seq = p2.synAckTx.cliAck32)
-    (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat p2.synAckTx.srvNext64.val)
-    (noStamps : seg.stamps = none) :
-    ∃ (opening advanced finalRow : LoopbackTcpRow) (unsent : U64),
-      seq.lift_seq p2.synAckTx.serverAfter.incarnation.send.una seg.ack =
-        ok p2.synAckTx.srvNext64 ∧
-      TcpEffect.ArriveAckWithOpened bRef bMut eRef eMut p2.synAckTx.serverAfter seg
-        p2.synAckTx.srvNext64 opening ∧
-      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening seg.window)
-        p2.synAckTx.srvNext64 seg.stamps = ok advanced ∧
-      arrive.Conn.take_window bRef bMut eRef eMut advanced advanced.incarnation.recv.next
-        opening.incarnation.send.una p2.synAckTx.srvNext64
-        (core.convert.num.FromU64U16.from seg.window) = ok advanced ∧
-      arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) ∧
-      conn.Conn.unsent bRef bMut eRef eMut (tsAfter advanced seg.stamps) = ok unsent ∧
-      finalRow = owedAfter (tsAfter advanced seg.stamps) unsent ∧
-      finalRow.incarnation.state = .Established ∧
-      finalRow.incarnation.send.una = p2.synAckTx.srvNext64 ∧
-      finalRow.incarnation.send.max = p2.synAckTx.srvNext64 ∧
-      finalRow.incarnation.recv.next = p2.cliNext64 ∧
-      finalRow.reports.pending = false := by
-  obtain ⟨opening, advanced, finalRow, unsent, lifted, nativeOpening, advance, takeWindow, afterAck,
-    unsentRun, finalEq, state, una, max, recv, reports, _⟩ :=
-    bare_ip_loopback_tcp_server_final_ack_tail_quiet p2 fields storage seg seqEq ackEq noStamps
-  exact ⟨opening, advanced, finalRow, unsent, lifted, nativeOpening, advance, takeWindow, afterAck,
-    unsentRun, finalEq, state, una, max, recv, reports⟩
-
 #print axioms bare_ip_loopback_tcp_server_final_ack_tail_quiet
-#print axioms bare_ip_loopback_tcp_server_final_ack_tail
 
 end StackGlue.Poll

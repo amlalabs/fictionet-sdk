@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpWakeRows
-import StackProofs.Top.Glue.PollRowStorage
+import CoreProofs.Lemmas.RowsAgree
 import FictionetStack
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import TcpLayer.Effect.Alive.IdleOn

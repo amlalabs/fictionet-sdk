@@ -40,7 +40,7 @@ private theorem TcpPullSteps.keeps_mtu {now : U64} {host last : Tcp TM B G C O} 
 theorem tcp_pull_reports_ran (law : RowsLawful TcpRows)
     {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, ts')) : TcpTableRan tcp laws mtu ts ts' := by
-  obtain ⟨rows, reports, steps, agree, _⟩ := tcp_pull_reports_rows law (RowsAgree.refl _ ts.host.rows) run
+  obtain ⟨rows, reports, steps, agree, _⟩ := tcp_pull_reports_rows law (Machines.Storage.RowsAgree.refl _ ts.host.rows) run
   obtain ⟨calls, ran⟩ := pull_steps_ran (laws := laws) (mtu := mtu) steps
   exact ⟨⟨calls ++ [], ran.trans (.rows (rows := ts'.host.rows) agree (.nil _))⟩, .inl steps.keeps_mtu⟩
 
@@ -48,7 +48,7 @@ theorem tcp_pull_reports_keeps_mtu (law : RowsLawful TcpRows)
     {ts ts' : TcpSocks} {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp ts now = ok (pulled, ts')) :
     ts'.host.device_mtu = ts.host.device_mtu := by
-  obtain ⟨_, _, steps, _⟩ := tcp_pull_reports_rows law (RowsAgree.refl _ ts.host.rows) run
+  obtain ⟨_, _, steps, _⟩ := tcp_pull_reports_rows law (Machines.Storage.RowsAgree.refl _ ts.host.rows) run
   exact steps.keeps_mtu
 
 end StackGlue.Poll

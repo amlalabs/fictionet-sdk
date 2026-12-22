@@ -170,7 +170,7 @@ theorem UdpLowerStart.skipped_tcp {before : Point} {ready : State}
         { ready.sockets.tcp.host with rows := written } pending := by
   obtain ⟨written, prepared, agrees⟩ :=
     tcp_quiet_reason_prepare_none_related Tcp rows
-      (RowsAgree.refl TcpRows before.concrete.sockets.tcp.host.rows) noReservation quiet
+      (Machines.Storage.RowsAgree.refl TcpRows before.concrete.sockets.tcp.host.rows) noReservation quiet
   refine ⟨written, ?_, start.turn, start.clock, start.device, start.iface, ?_, ?_,
      congrArg (fun set => set.udp.udp) start.sockets, start.lower⟩
   · simpa only [start.sockets] using agrees
