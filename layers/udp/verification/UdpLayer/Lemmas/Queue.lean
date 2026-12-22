@@ -566,6 +566,37 @@ theorem check_source_view
       unfold Socket.check_source
       simp [ha, hca, hq]
 
+/-- The IPv4 source check `Socket::check_source` writes for a local address. -/
+def checked4Of (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) :
+    Option fictionet_core.addresses.Address → SourceCheck
+  | none => UdpEffect.checkOf s4 s6 a (.V4 (Array.repeat 4#usize 0#u8))
+  | some (.V4 o) => UdpEffect.checkOf s4 s6 a (.V4 o)
+  | some (.V6 _) => .Unchecked
+
+/-- The IPv6 source check `Socket::check_source` writes for a local address. -/
+def checked6Of (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) :
+    Option fictionet_core.addresses.Address → SourceCheck
+  | none => UdpEffect.checkOf s4 s6 a (.V6 (Array.repeat 16#usize 0#u8))
+  | some (.V4 _) => .Unchecked
+  | some (.V6 o) => UdpEffect.checkOf s4 s6 a (.V6 o)
+
+/-- With nothing to send, `Socket::check_source` writes the socket's own two
+checks and nothing else. -/
+theorem check_source_empty (s : Socket M P) {met : Slice Meta} (metas : refM.as_ref s.tx.meta = ok met)
+    (empty : s.tx.len = 0#usize) (s4 : U32) (s6 : U128) {ad : AD} {a : UdpEffect.AddressLists}
+    (reads : UdpEffect.ReadsAs inst ad a) :
+    Socket.check_source refM mutM refP mutP inst s s4 s6 ad =
+      ok { s with checked4 := checked4Of s4 s6 a s.address, checked6 := checked6Of s4 s6 a s.address } := by
+  have queue : Queue.check_sources refM mutM refP mutP inst s.tx s4 s6 ad = ok s.tx := by
+    unfold Queue.check_sources
+    rw [metas, bind_ok]
+    unfold Queue.check_sources_loop
+    simp [empty]
+    rw [← empty]
+  have hc4 := UdpEffect.check_eq reads s4 s6
+  unfold Socket.check_source
+  rcases ha : s.address with _ | o | o <;> simp [hc4, queue, checked4Of, checked6Of]
+
 #print axioms QueueRechecked.keeps_named
 #print axioms QueueRechecked.withdrawn
 #print axioms push_view

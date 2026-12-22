@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Bind
 import UdpLayer.Effect.Unblocked
 import UdpLayer.Effect.SocketBind
 import LayerUdpAcceptance.Net
@@ -26,69 +27,74 @@ def emptySl : Slice U8 := sl []
 theorem init_bind53 :
     Udp.call memOne initLayer 0#u64 (.Bind (UdpBuild.bindRequest 53#u16)) emptySl =
       ok (some (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize)), bound53Layer, emptySl) := by
-  have h01 : 0#usize + 1#usize = ok 1#usize := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-    have : z = 1#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rwa [this] at hz
-  have hlt01 : (0#usize : Usize) < 1#usize := by decide
-  have hnlt11 : ¬ ((1#usize : Usize) < 1#usize) := by decide
-  have h53ne0 : (53#u16 : U16) ≠ 0#u16 := by decide
-  have hsb : Socket.bind (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 (UdpBuild.bindRequest 53#u16) =
-      ok (.Bound (UdpBuild.receivePort 53#u16), sock53Bound) := by
-    exact UdpLayerSim.socket_bind_bound _ _ _ _ sock0 (UdpBuild.bindRequest 53#u16) h53ne0
-  have hck : Socket.check_source (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd sock53Bound 167772161#u32
-      0#u128 noAddrs = ok sock53Top := by
-    have hq : Queue.check_sources (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd netQueue8192 167772161#u32
-        0#u128 noAddrs = ok netQueue8192 := by
-      have hnlt : ¬ ((0#usize : Usize) < netQueue8192.len) := by
-        rw [show netQueue8192.len = 0#usize from rfl]; decide
-      unfold Queue.check_sources
-      simp only [refS, bind_ok]
-      rw [Queue.check_sources_loop]
-      simp only [hnlt, ↓reduceIte, bind_ok]
-    have h4 : check listAd 167772161#u32 0#u128 noAddrs (.V4 (Std.Array.repeat 4#usize 0#u8)) =
-        ok SourceCheck.Held := by
+  have some_ : (53#u16 : U16) ≠ 0#u16 := by decide
+  have checked : ∀ s1, Socket.bind (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 (UdpBuild.bindRequest 53#u16) =
+      ok (.Bound (UdpBuild.receivePort 53#u16), s1) →
+      UdpLayerSim.bindCheck memOne initLayer s1 = ok sock53Top := by
+    intro s1 bound
+    rw [UdpLayerSim.socket_bind_bound _ _ _ _ sock0 (UdpBuild.bindRequest 53#u16) some_] at bound
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj bound)
+    have h4 : UdpEffect.checkOf 167772161#u32 0#u128 noAddrs (.V4 (Std.Array.repeat 4#usize 0#u8)) =
+        SourceCheck.Held := by
       have hz : core.num.U32.from_be_bytes (Std.Array.repeat 4#usize 0#u8) = 0#u32 := by
         apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
       have hg : UdpEffect.isGroup4 167772161#u32 = false := by
         have h := UdpEffect.group4_eq 167772161#u32
         rw [init_g4] at h; exact (Library.ok_inj h).symm
-      rw [UdpEffect.check_eq noAddrs_reads]
       simp [UdpEffect.checkOf, UdpEffect.checkHeld, hz, hg]
-    have h6 : check listAd 167772161#u32 0#u128 noAddrs (.V6 (Std.Array.repeat 16#usize 0#u8)) =
-        ok SourceCheck.Unchecked := by
+    have h6 : UdpEffect.checkOf 167772161#u32 0#u128 noAddrs (.V6 (Std.Array.repeat 16#usize 0#u8)) =
+        SourceCheck.Unchecked := by
       have hz : core.num.U128.from_be_bytes (Std.Array.repeat 16#usize 0#u8) = 0#u128 := by
         apply UScalar.eq_of_val_eq; rw [CodecMeaning.u128_from_be_bytes]; decide
-      rw [UdpEffect.check_eq noAddrs_reads]
       simp [UdpEffect.checkOf, UdpEffect.checkHeld, hz]
-    unfold Socket.check_source
-    simp only [sock53Bound, h4, h6, hq, bind_ok]
+    refine (UdpQueue.check_source_empty (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd sock53Bound rfl rfl
+      167772161#u32 0#u128 noAddrs_reads).trans ?_
+    change ok { sock53Bound with
+      checked4 := UdpEffect.checkOf 167772161#u32 0#u128 noAddrs (.V4 (Std.Array.repeat 4#usize 0#u8))
+      checked6 := UdpEffect.checkOf 167772161#u32 0#u128 noAddrs (.V6 (Std.Array.repeat 16#usize 0#u8)) } = _
+    rw [h4, h6]
     rfl
-  have hloop1 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize 0#usize
-      1#usize = ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
-    rw [Udp.bind_loop0]
-    simp only [hnlt11, ↓reduceIte]
-    dsimp only [memOne]
-    rw [show oneRow.row_mut (some sock0) 0#usize = ok (some sock0, fun o => o) from rfl]
-    simp [hsb, hck]
-  have hloop0 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize
-      core.num.Usize.MAX 0#usize =
-      ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
-    rw [Udp.bind_loop0]
-    simp only [hlt01, ↓reduceIte]
-    have hr0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row (some sock0) 0#usize = ok (some sock0) := rfl
-    have hp0 : sock0.port = 0#u16 := rfl
-    rw [hr0]
-    simp only [bind_ok, hp0, ↓reduceIte, h01, hloop1]
   have hbind : Udp.bind memOne initLayer (UdpBuild.bindRequest 53#u16) =
       ok (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize), bound53Layer) := by
-    unfold Udp.bind
-    have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count initLayer.rows = ok 1#usize := rfl
-    simp only [h53ne0, ↓reduceIte, hc0, bind_ok]
-    rw [show initLayer.rows = some sock0 from rfl, show initLayer.source4 = 167772161#u32 from rfl,
-      show initLayer.source6 = 0#u128 from rfl, show initLayer.addresses = noAddrs from rfl, hloop0]
-    simp only [bind_ok]
-    rfl
+    have row0 : ∀ {j : Usize}, j.val < (1#usize : Usize).val → j = 0#usize := fun inside =>
+      UScalar.eq_of_val_eq (Nat.lt_one_iff.1 inside)
+    have run := UdpLayerSim.bind_spec memOne oneRow_ok initLayer (UdpBuild.bindRequest 53#u16) (n := 1#usize) rfl
+      nofun (fun F s0 inside row _ o s1 bound => by
+        obtain rfl := row0 inside
+        obtain rfl := Option.some.inj (Library.ok_inj row)
+        have wrote := bound
+        rw [UdpLayerSim.socket_bind_bound _ _ _ _ sock0 (UdpBuild.bindRequest 53#u16) some_] at wrote
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj wrote)
+        exact ⟨_, checked s1 bound⟩)
+    generalize called : Udp.bind memOne initLayer (UdpBuild.bindRequest 53#u16) = answer at run
+    cases run with
+    | port_zero _ remote => cases remote
+    | not_local _ address => cases address
+    | mismatch _ _ _ address => cases address
+    | ephemeral _ zero => exact absurd zero some_
+    | explicit _ _ scan =>
+      cases scan with
+      | clash j out =>
+        obtain ⟨sock, row, port, _⟩ := out.clash
+        obtain rfl := row0 out.below
+        obtain rfl := Option.some.inj (Library.ok_inj row)
+        exact absurd rfl port
+      | full _ none_ _ => exact absurd ⟨sock0, rfl, rfl⟩ (none_ 0#usize (by decide))
+      | binds _ F w out =>
+        obtain rfl := row0 out.below
+        have row := out.row
+        have bound := out.bind
+        have check := out.check
+        have result := out.result
+        obtain ⟨old, back, new, w1, w2⟩ := w
+        obtain ⟨taken, rfl⟩ := Prod.mk.inj (Library.ok_inj row)
+        obtain rfl := Option.some.inj taken
+        have wrote := bound
+        rw [UdpLayerSim.socket_bind_bound _ _ _ _ sock0 (UdpBuild.bindRequest 53#u16) some_] at wrote
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj wrote)
+        obtain rfl := Library.ok_inj ((checked _ bound).symm.trans check)
+        cases result
+        rfl
   exact UdpEffect.call_bind 0#u64 emptySl hbind
 
 /-- `bound53Layer` has empty send queues and no pending send error, so `prepare`

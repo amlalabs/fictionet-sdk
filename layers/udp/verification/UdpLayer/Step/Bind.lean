@@ -1,4 +1,5 @@
 import UdpLayer.Effect.Call
+import UdpLayer.Effect.Bind
 import UdpLayer.Step.BindRow
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Sim.Answer
@@ -25,264 +26,6 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
   (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-
-/-- The bind loop's refusal at `j`: from `at'` on and below `count`, the
-socket at `j` is bound to a receive port that overlaps `req`'s, and the loop
-refuses with `InUse`. -/
-structure LoopClash (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest)
-    (at' count j : Usize)
-    (r : fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R) : Prop where
-  /-- `j` is at or after where the scan starts. -/
-  scanned : at'.val ≤ j.val
-  /-- `j` is a row. -/
-  below : j.val < count.val
-  /-- The socket at `j` clashes with `req`. -/
-  clash : Clash rowsI t req j
-  /-- The loop refuses with `InUse`. -/
-  refused : r = (.Refused .InUse, none, t)
-
-/-- What binding into one free row goes through: the row's socket `sock` and
-its write-back `back`, `Socket.bind`'s outcome `outcome` and socket `bound`,
-and the socket after the source check `checked`. -/
-structure BindTrace where
-  sock : Socket M P
-  back : Option (Socket M P) → R
-  outcome : fictionet_interface_datagrams_with_ports.BindOutcome
-  bound : Socket M P
-  checked : Socket M P
-
-/-- The bind loop binds `req` into `F`, the first free row, below `count`,
-through `w`: `row_mut` hands `F`'s socket, `Socket.bind` binds it, the
-addresses `A` read, the source check `chk` passes, and the loop returns the
-outcome, `F` and the rows with the checked socket written back. -/
-structure LoopBinds
-    (chk : Socket M P → Result (Socket M P)) (t : R)
-    (req : fictionet_interface_datagrams_with_ports.BindRequest) (count F : Usize)
-    (w : @BindTrace M P R)
-    (r : fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R) : Prop where
-  /-- `F` is a row. -/
-  below : F.val < count.val
-  /-- The socket at `F` is free. -/
-  free : Free rowsI t F
-  /-- No row before `F` is free. -/
-  first : ∀ j : Usize, j.val < F.val → ¬ Free rowsI t j
-  /-- `row_mut` hands `F`'s socket and its write-back. -/
-  row : rowsI.row_mut t F = ok (some w.sock, w.back)
-  /-- `Socket.bind` binds the socket. -/
-  bind : Socket.bind refM mutM refP mutP w.sock req = ok (w.outcome, w.bound)
-  /-- The source check passes. -/
-  check : chk w.bound = ok w.checked
-  /-- The loop returns the outcome, `F`, and the checked socket written back. -/
-  result : r = (w.outcome, some F, w.back (some w.checked))
-
-/-- Where the bind loop's scan stands on free rows before `at'`: none found
-yet (`free` is `usize::MAX`), or `free` is the first free row. -/
-inductive FreeSoFar {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
-    (free at' : Usize) : Prop
-  /-- No row before `at'` is free. -/
-  | none (max : free = core.num.Usize.MAX) (below : ∀ j : Usize, j.val < at'.val → ¬ Free rowsI t j)
-  /-- `free`, before `at'`, is the first free row. -/
-  | first (lt : free.val < at'.val) (is_free : Free rowsI t free)
-      (before : ∀ j : Usize, j.val < free.val → ¬ Free rowsI t j)
-
-/-- What the bind loop returns, scanning from `at'`: a clash at some `j`; or,
-with no clash from `at'` on, `TableFull` when no row is free, or `req` bound
-into the first free row `F` through `w`. -/
-inductive LoopOut {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
-    (chk : Socket M P → Result (Socket M P)) (t : R)
-    (req : fictionet_interface_datagrams_with_ports.BindRequest) (at' count : Usize)
-    (r : fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R) : Prop
-  /-- The socket at `j` clashes, and the loop refuses with `InUse`. -/
-  | clash (j : Usize) (h : LoopClash rowsI t req at' count j r)
-  /-- No clash and no free row: the loop refuses with `TableFull`. -/
-  | full (no_clash : ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ¬ Clash rowsI t req j)
-      (no_free : ∀ j : Usize, j.val < count.val → ¬ Free rowsI t j)
-      (refused : r = (.Refused .TableFull, none, t))
-  /-- No clash: `req` is bound into the first free row `F`. -/
-  | binds (no_clash : ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ¬ Clash rowsI t req j)
-      (F : Usize) (w : @BindTrace M P R) (h : LoopBinds refM mutM refP mutP rowsI chk t req count F w r)
-
-/-- Shared specification for `bind_loop0`, `bind_loop1`, `bind_loop2`, and
-`bind_loop3`: it refuses at the first bound socket that overlaps `req`; with
-none, it binds the first free socket, or refuses with `TableFull` when every
-socket row is already bound. -/
-theorem bind_loop_generic
-    (hRows : RowsOk rowsI)
-    (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest) (count : Usize)
-    (hcnt : rowsI.count t = ok count)
-    (chk : Socket M P → Result (Socket M P))
-    (loop : Usize → Usize →
-      Result (fictionet_interface_datagrams_with_ports.BindOutcome × Option Usize × R))
-    (hunfold : ∀ free at', loop free at' = do
-      if at' < count then
-        let o ← rowsI.row t at'
-        match o with
-        | none =>
-          let at1 ← at' + 1#usize
-          loop free at1
-        | some s =>
-          if s.port = 0#u16 then
-            let free1 ← if free = core.num.Usize.MAX then ok at' else ok free
-            let at1 ← at' + 1#usize
-            loop free1 at1
-          else
-            let rp ← Socket.receive_port refM mutM refP mutP s
-            let b ← overlaps rp req
-            if b then
-              ok (.Refused .InUse, none, t)
-            else
-              let at1 ← at' + 1#usize
-              loop free at1
-      else
-        let (o, back) ← rowsI.row_mut t free
-        match o with
-        | none => ok (.Refused .TableFull, none, back none)
-        | some s =>
-          let (outcome, s1) ← Socket.bind refM mutM refP mutP s req
-          let s2 ← chk s1
-          ok (outcome, some free, back (some s2)))
-    (hchk : ∀ F s0, F.val < count.val → rowsI.row t F = ok (some s0) → s0.port = 0#u16 →
-      ∀ o s1, Socket.bind refM mutM refP mutP s0 req = ok (o, s1) →
-        ∃ s2, chk s1 = ok s2) :
-    ∀ (k : Nat) (at' free : Usize), count.val - at'.val = k → at'.val ≤ count.val →
-      FreeSoFar rowsI t free at' →
-      ∃ r, Returns (loop free at') r (LoopOut refM mutM refP mutP rowsI chk t req at' count r) := by
-  intro k
-  induction k with
-  | zero =>
-    intro at' free hk hle hfree
-    have hat : ¬ at' < count := by scalar_tac
-    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree t free
-    have hro := hrowAt.row
-    have hrm := hrowAt.row_mut
-    cases hfree with
-    | none hmax hnone =>
-      have hno : o = none := by
-        have hle_max : count.val ≤ free.val := by rw [hmax, max_val]; scalar_tac
-        have hnone' := hRows.past t count free hcnt hle_max
-        rw [hro, Result.ok.injEq] at hnone'
-        exact hnone'
-      subst hno
-      have hback := hRows.none_back t free back hrm
-      refine ⟨(.Refused .TableFull, none, t),
-        { returns := ?_, after := .full (fun j h1 h2 => by omega) (fun j hj => hnone j (by omega)) rfl }⟩
-      rw [hunfold]
-      simp [hat, hrm, hback]
-    | first hlt hfr hfirst' =>
-      rcases hfr with ⟨s, hs, hp0⟩
-      rw [hs, Result.ok.injEq] at hro; subst hro
-      obtain ⟨ob, s1, hb⟩ := socket_bind_ok refM mutM refP mutP s req
-      obtain ⟨s2, hck⟩ := hchk free s (by omega) hs hp0 ob s1 hb
-      refine ⟨(ob, some free, back (some s2)),
-        { returns := ?_,
-          after := LoopOut.binds (fun j h1 h2 => by omega) free
-            ({ sock := s, back, outcome := ob, bound := s1, checked := s2 } : @BindTrace M P R)
-            ({ below := (by omega),
-               free := ⟨s, hs, hp0⟩,
-               first := hfirst',
-               row := hrm,
-               bind := hb,
-               check := hck,
-               result := rfl }) }⟩
-      rw [hunfold]
-      simp [hat, hrm, hb, hck]
-  | succ k ih =>
-    intro at' free hk hle hfree
-    have hlt : at' < count := by scalar_tac
-    have hltv : at'.val < count.val := by scalar_tac
-    obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
-    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree t at'
-    have hro := hrowAt.row
-    have step : ∀ (free1 : Usize) (nf : ¬ Clash rowsI t req at') (inv : FreeSoFar rowsI t free1 at1),
-        ∃ r, Returns (loop free1 at1) r (LoopOut refM mutM refP mutP rowsI chk t req at' count r) := by
-      intro free1 nf inv
-      obtain ⟨r, hres⟩ := ih at1 free1 (by omega) (by omega) inv
-      have ext : (∀ j : Usize, at1.val ≤ j.val → j.val < count.val → ¬ Clash rowsI t req j) →
-          ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ¬ Clash rowsI t req j := by
-        intro hnc j hj hj' hc
-        by_cases e : j.val = at'.val
-        · have : j = at' := UScalar.eq_of_val_eq e
-          subst this
-          exact nf hc
-        · exact hnc j (by omega) hj' hc
-      refine ⟨r, { hres with after := ?_ }⟩
-      cases hres.after with
-      | clash j hc => exact .clash j { hc with scanned := by have := hc.scanned; omega }
-      | full hnc hnf heq => exact .full (ext hnc) hnf heq
-      | binds hnc F w hb => exact .binds (ext hnc) F w hb
-    rcases o with _ | s
-    · have nf : ¬ Clash rowsI t req at' := fun ⟨s, hs, _⟩ => by rw [hro] at hs; simp at hs
-      have nfr : ¬ Free rowsI t at' := fun ⟨s, hs, _⟩ => by rw [hro] at hs; simp at hs
-      have inv : FreeSoFar rowsI t free at1 := by
-        cases hfree with
-        | none hmax hnone =>
-          refine .none hmax (fun j hj => ?_)
-          by_cases e : j.val = at'.val
-          · have : j = at' := UScalar.eq_of_val_eq e
-            subst this; exact nfr
-          · exact hnone j (by omega)
-        | first hl hF hfirst =>
-          exact .first (by omega) hF hfirst
-      obtain ⟨r, hres⟩ := step free nf inv
-      refine ⟨r, { hres with returns := ?_ }⟩
-      rw [hunfold]
-      simp only [hlt, ↓reduceIte, hro, bind_ok, hat1, hres.returns]
-    · by_cases hp0 : s.port = 0#u16
-      · have nf : ¬ Clash rowsI t req at' := fun ⟨s', hs, hp, _⟩ => by
-          rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs; exact hp hp0
-        have hfr : Free rowsI t at' := ⟨s, hro, hp0⟩
-        by_cases hmx : free = core.num.Usize.MAX
-        · have inv : FreeSoFar rowsI t at' at1 := by
-            refine .first (by omega) hfr (fun j hj => ?_)
-            cases hfree with
-            | none _ hnone =>
-              exact hnone j hj
-            | first hl _ _ =>
-              have := max_val; rw [hmx] at hl; scalar_tac
-          obtain ⟨r, hres⟩ := step at' nf inv
-          refine ⟨r, { hres with returns := ?_ }⟩
-          rw [hunfold]
-          simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hmx, hat1, hres.returns]
-        · have inv : FreeSoFar rowsI t free at1 := by
-            cases hfree with
-            | none hmax _ =>
-              exact absurd hmax hmx
-            | first hl hF hfirst =>
-              exact .first (by omega) hF hfirst
-          obtain ⟨r, hres⟩ := step free nf inv
-          refine ⟨r, { hres with returns := ?_ }⟩
-          rw [hunfold]
-          simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hmx, hat1, hres.returns]
-      · obtain ⟨b, hb, hbv⟩ := overlaps_spec (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) req
-        have hrp : Socket.receive_port refM mutM refP mutP s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) :=
-          UdpEffect.socket_receive_port_eq refM mutM refP mutP s
-        have nfr : ¬ Free rowsI t at' := fun ⟨s', hs, hp⟩ => by
-          rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs; exact hp0 hp
-        cases b
-        · have nf : ¬ Clash rowsI t req at' := fun ⟨s', hs, _, ho⟩ => by
-            rw [hro, Result.ok.injEq, Option.some.injEq] at hs; subst hs
-            exact absurd (hbv.2 ho) (by simp)
-          have inv : FreeSoFar rowsI t free at1 := by
-            cases hfree with
-            | none hmax hnone =>
-              refine .none hmax (fun j hj => ?_)
-              by_cases e : j.val = at'.val
-              · have : j = at' := UScalar.eq_of_val_eq e
-                subst this; exact nfr
-              · exact hnone j (by omega)
-            | first hl hF hfirst =>
-              exact .first (by omega) hF hfirst
-          obtain ⟨r, hres⟩ := step free nf inv
-          refine ⟨r, { hres with returns := ?_ }⟩
-          rw [hunfold]
-          simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hrp, hb, hat1, hres.returns, Bool.false_eq_true]
-        · refine ⟨_, { returns := ?_,
-                       after := LoopOut.clash at'
-                         { scanned := le_refl _, below := hltv, clash := ⟨s, hro, hp0, hbv.1 rfl⟩, refused := rfl } }⟩
-          rw [hunfold]
-          simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hrp, hb]
 
 /-- Ephemeral bind (`req.port = 0`, RFC 6056 Algorithm 1) after address and
 remote-port checks have passed. -/
@@ -582,169 +325,61 @@ theorem bind_sim_from_rows
         remote := rq.remote
         bootstrap := Bootstrap.Off } (hs.rows.choose_spec.1 F s0 hF hs0).tx mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
     exact ⟨s2, hck⟩
-  rcases req with ⟨addr, port, rem⟩
-  cases rem with
-  | none =>
-    cases addr with
-    | none =>
-      by_cases h0 : port = 0#u16
-      · subst h0
-        obtain ⟨x, s', he⟩ :=
-          bind_ephemeral_sim mem hM hRows hs rowView (UdpBuild.bindRequest 0#u16) out rfl
-            (fun a h => by simp [bindOf] at h) (fun _ _ h => by simp [bindOf, remoteOf] at h)
-        exact ⟨some x, s',
-            { he with
-              returns := hcall _ _ (by unfold Udp.bind; simp [he.returns]) }⟩
-      · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
-          (UdpBuild.bindRequest port) n hs.count
-          (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
-            s.addresses)
-          (fun free at' => Udp.bind_loop0 mem
-            s.rows s.source4 s.source6 s.addresses port n free at')
-          (fun free at' => by rw [Udp.bind_loop0]; rfl)
-          (hchkAll _ h0)
-          n.val 0#usize core.num.Usize.MAX (by simp) (by simp)
-          (.none rfl (fun j hj => by simp at hj))
-        exact finish h0 bo oh rt (by unfold Udp.bind; simp [h0, hs.count, hres.returns])
-          (fun a h => by simp [bindOf] at h)
-          (fun _ _ h => by simp [bindOf, remoteOf] at h) hres.after
-    | some a =>
-      obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
-        hs.config.source4 hs.config.source6 hs.config.addresses a
-      cases bown
-      · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
-          { returns := hcall _ _ (by unfold Udp.bind; simp [hown]),
-            after := ⟨.refused .notLocal, q.host,
-                  { step := ⟨⟨toAddress a, by simp [bindOf], fun h => by
-                      have := hownv.2 h; cases this⟩, hh.symm⟩,
-                    answer := rfl,
-                    sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
-      · have haloc : toAddress a ∈ hostAddressesOf c := hownv.1 rfl
-        by_cases h0 : port = 0#u16
-        · subst h0
-          obtain ⟨x, s', he⟩ :=
-            bind_ephemeral_sim mem hM hRows hs rowView (UdpBuild.bindRequest 0#u16 (address := some a)) out rfl
-              (fun a' h => by simp [bindOf] at h; subst h; exact haloc)
-              (fun _ _ h => by simp [bindOf, remoteOf] at h)
-          exact ⟨some x, s',
-              { he with
-                returns := hcall _ _ (by unfold Udp.bind; simp [hown, he.returns]) }⟩
-        · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
-            (UdpBuild.bindRequest port (address := some a)) n hs.count
-            (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
-              s.addresses)
-            (fun free at' => Udp.bind_loop1 mem
-              s.rows s.source4 s.source6 s.addresses a port n free at')
-            (fun free at' => by rw [Udp.bind_loop1]; rfl)
-            (hchkAll _ h0)
-            n.val 0#usize core.num.Usize.MAX (by simp) (by simp)
-            (.none rfl (fun j hj => by simp at hj))
-          exact finish h0 bo oh rt (by unfold Udp.bind; simp [hown, h0, hs.count, hres.returns])
-            (fun a' h => by simp [bindOf] at h; subst h; exact haloc)
-            (fun _ _ h => by simp [bindOf, remoteOf] at h) hres.after
-  | some p =>
-    rcases p with ⟨ra, rp⟩
-    by_cases hrp0 : rp = 0#u16
-    · subst hrp0
-      refine ⟨some (.Bound (.Refused .PortZero) none), s,
-          { returns := hcall _ _ (by unfold Udp.bind; rfl),
-            after := ⟨.refused .portZero, q.host,
-                    { step := ⟨Or.inr ⟨toAddress ra, by simp [bindOf, remoteOf]⟩, hh.symm⟩,
-                      answer := rfl,
-                      sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
-    · have hrp_pos : 1 ≤ rp.val := by
-        have : rp.val ≠ 0 := fun h => hrp0 (UScalar.eq_of_val_eq h)
-        omega
-      cases addr with
-      | none =>
-        by_cases h0 : port = 0#u16
-        · subst h0
-          obtain ⟨x, s', he⟩ :=
-            bind_ephemeral_sim mem hM hRows hs rowView (UdpBuild.bindRequest 0#u16 (remote := some (ra, rp))) out rfl
-              (fun a h => by simp [bindOf] at h) (fun ra' rp' hrem => by
-                simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
-                obtain ⟨rfl, rfl⟩ := hrem
-                exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla⟩)
-          exact ⟨some x, s',
-              { he with
-                returns := hcall _ _ (by
-                  rw [udp_bind_some_ne_zero _ s none 0#u16 ra rp hrp0]; simp [he.returns]) }⟩
-        · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
-            (UdpBuild.bindRequest port (remote := some (ra, rp))) n hs.count
-            (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
-              s.addresses)
-            (fun free at' => Udp.bind_loop2 mem
-              s.rows s.source4 s.source6 s.addresses port ra rp n free at')
-            (fun free at' => by rw [Udp.bind_loop2]; rfl)
-            (hchkAll _ h0)
-            n.val 0#usize core.num.Usize.MAX (by simp) (by simp)
-            (.none rfl (fun j hj => by simp at hj))
-          refine finish h0 bo oh rt (by
-              rw [udp_bind_some_ne_zero _ s none port ra rp hrp0]
-              simp only [h0, ↓reduceIte, hs.count, bind_ok, hres.returns]; rfl)
-            (fun a h => by simp [bindOf] at h) (fun ra' rp' hrem => ?_) hres.after
-          simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
-          obtain ⟨rfl, rfl⟩ := hrem
-          exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla⟩
-      | some a =>
-        obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
-          hs.config.source4 hs.config.source6 hs.config.addresses a
-        cases bown
-        · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
-            { returns := hcall _ _ (by
-                rw [udp_bind_some_ne_zero _ s (some a) port ra rp hrp0]
-                simp only [hown, bind_ok, Bool.false_eq_true, ↓reduceIte]),
-              after := ⟨.refused .notLocal, q.host,
-                    { step := ⟨⟨toAddress a, by simp [bindOf], fun h => by
-                        have := hownv.2 h; cases this⟩, hh.symm⟩,
-                      answer := rfl,
-                      sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
-        · have haloc : toAddress a ∈ hostAddressesOf c := hownv.1 rfl
-          have hsf := UdpEffect.same_family_spec a ra
-          cases hsfv : (toAddress a).sameFamily (toAddress ra)
-          · rw [hsfv] at hsf
-            refine ⟨some (.Bound (.Refused .FamilyMismatch) none), s,
-                { returns := hcall _ _ (by
-                    rw [udp_bind_some_ne_zero _ s (some a) port ra rp hrp0]
-                    simp only [hown, hsf, bind_ok, Bool.false_eq_true, ↓reduceIte]),
-                  after := ⟨.refused .familyMismatch, q.host,
-                          { step := ⟨UdpClause.bind_familyMismatch_iff.mpr ⟨toAddress a, toAddress ra, rp.val,
-                                { address := by simp [bindOf], remote := by simp [bindOf, remoteOf],
-                                  differ := hsfv }⟩,
-                              hh.symm⟩,
-                            answer := rfl,
-                            sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
-          · rw [hsfv] at hsf
-            by_cases h0 : port = 0#u16
-            · subst h0
-              obtain ⟨x, s', he⟩ :=
-                bind_ephemeral_sim mem hM hRows hs rowView (UdpBuild.bindRequest 0#u16 (address := some a) (remote := some (ra, rp))) out rfl
-                  (fun a' h => by simp [bindOf] at h; subst h; exact haloc) (fun ra' rp' hrem => by
-                    simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
-                    obtain ⟨rfl, rfl⟩ := hrem
-                    exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla; subst hla; exact hsfv⟩)
-              exact ⟨some x, s',
-                  { he with
-                    returns := hcall _ _ (by
-                      rw [udp_bind_some_ne_zero _ s (some a) 0#u16 ra rp hrp0]
-                      simp [hown, hsf, he.returns]) }⟩
-            · obtain ⟨⟨bo, oh, rt⟩, hres⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
-                (UdpBuild.bindRequest port (address := some a) (remote := some (ra, rp))) n hs.count
-                (fun s1 => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst s1 s.source4 s.source6
-                  s.addresses)
-                (fun free at' => Udp.bind_loop3 mem
-                  s.rows s.source4 s.source6 s.addresses a port ra rp n free at')
-                (fun free at' => by rw [Udp.bind_loop3]; rfl)
-                (hchkAll _ h0)
-                n.val 0#usize core.num.Usize.MAX (by simp) (by simp)
-                (.none rfl (fun j hj => by simp at hj))
-              refine finish h0 bo oh rt (by
-                  rw [udp_bind_some_ne_zero _ s (some a) port ra rp hrp0]
-                  simp only [hown, hsf, h0, ↓reduceIte, hs.count, bind_ok, hres.returns]; rfl)
-                (fun a' h => by simp [bindOf] at h; subst h; exact haloc) (fun ra' rp' hrem => ?_) hres.after
-              simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
-              obtain ⟨rfl, rfl⟩ := hrem
-              exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla; subst hla; exact hsfv⟩
+  have owned := fun a => own_spec (X := X) mem hcfg hs.config.source4 hs.config.source6 hs.config.addresses a
+  have run := bind_spec mem hRows s req hs.count (fun a _ => let ⟨b, own, _⟩ := owned a; ⟨b, own⟩)
+    (fun F s0 inside slot free o s1 bound => by
+      by_cases h0 : req.port = 0#u16
+      · obtain ⟨rfl, rfl⟩ := socket_bind_zero h0 bound
+        obtain ⟨s2, check, -⟩ := check_source_row _ _ _ _ hM s1 (hs.rows.choose_spec.1 F s1 inside slot).tx
+          mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
+        exact ⟨s2, check⟩
+      · exact hchkAll req h0 F s0 inside slot free o s1 bound)
+  have held : BindAdmitted mem s req → ∀ a, (bindOf req).address = some a → a ∈ hostAddressesOf c := by
+    intro admitted a address
+    obtain ⟨la, asked, rfl⟩ := Option.map_eq_some_iff.1 address
+    obtain ⟨b, own, iff⟩ := owned la
+    exact iff.1 (Library.ok_inj (own.symm.trans (admitted.held la asked)))
+  have remotes : BindAdmitted mem s req → ∀ ra rp, (bindOf req).remote = some (ra, rp) →
+      1 ≤ rp ∧ rp < 65536 ∧ ∀ la, (bindOf req).address = some la → la.sameFamily ra = true := by
+    intro admitted ra rp remote
+    obtain ⟨⟨a, p⟩, peer, e⟩ := Option.map_eq_some_iff.1 remote
+    cases e
+    have some_ : p.val ≠ 0 := fun h => admitted.remote a p peer (UScalar.eq_of_val_eq h)
+    refine ⟨by change 1 ≤ p.val; omega, by scalar_tac, fun la address => ?_⟩
+    obtain ⟨la, asked, rfl⟩ := Option.map_eq_some_iff.1 address
+    exact admitted.family la a p asked peer
+  generalize called : Udp.bind mem s req = answer at run
+  cases run with
+  | port_zero ra remote =>
+    exact ⟨some (.Bound (.Refused .PortZero) none), s,
+      { returns := hcall _ _ called,
+        after := ⟨.refused .portZero, q.host,
+          { step := ⟨Or.inr ⟨toAddress ra, by simp [bindOf, remoteOf, remote]⟩, hh.symm⟩,
+            answer := rfl,
+            sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
+  | not_local a address other =>
+    obtain ⟨b, own, iff⟩ := owned a
+    obtain rfl := Library.ok_inj (own.symm.trans other)
+    exact ⟨some (.Bound (.Refused .NotLocal) none), s,
+      { returns := hcall _ _ called,
+        after := ⟨.refused .notLocal, q.host,
+          { step := ⟨⟨toAddress a, by simp [bindOf, address], fun h => by cases iff.2 h⟩, hh.symm⟩,
+            answer := rfl,
+            sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
+  | mismatch a ra rp address remote differ =>
+    exact ⟨some (.Bound (.Refused .FamilyMismatch) none), s,
+      { returns := hcall _ _ called,
+        after := ⟨.refused .familyMismatch, q.host,
+          { step := ⟨UdpClause.bind_familyMismatch_iff.mpr ⟨toAddress a, toAddress ra, rp.val,
+              { address := by simp [bindOf, address], remote := by simp [bindOf, remoteOf, remote],
+                differ := differ }⟩, hh.symm⟩,
+            answer := rfl,
+            sim := sim_ups hs (fun hd => by rw [handlePort_append]) }, Or.inl rfl⟩ }⟩
+  | ephemeral admitted zero =>
+    obtain ⟨x, s', out_⟩ := bind_ephemeral_sim mem hM hRows hs rowView req out zero (held admitted) (remotes admitted)
+    exact ⟨some x, s', { out_ with returns := hcall _ _ (called.trans out_.returns) }⟩
+  | explicit admitted some_ scan =>
+    exact finish some_ _ _ _ called (held admitted) (remotes admitted) scan
 
 theorem bind_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
