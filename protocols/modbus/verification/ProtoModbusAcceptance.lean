@@ -35,7 +35,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd (by unfold Modbus.Adu.WellFormed; decide) hm)
-  (pin := 15533801214995963202)
+  (pin := 11554828405271204708)
 
 #rfc_acceptance ModbusRfc.encode_exception_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -46,7 +46,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm (by decide))
-  (pin := 7365372350324433641)
+  (pin := 18060930651644093557)
 
 #rfc_acceptance ModbusRfc.encode_exception_complete_rfc
   (witness := ⟨0#u8, 0#u8, trivial⟩)
@@ -55,7 +55,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     intro h
     obtain ⟨e, he, -⟩ := h 3#u8 2#u8
     simp at he)
-  (pin := 11940582064496173766)
+  (pin := 13589519236730039016)
 
 #rfc_acceptance ModbusRfc.read_request_rfc
   (witness := ⟨.Coils, sl [], trivial⟩)
@@ -208,7 +208,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact hm _ ⟨by unfold Modbus.Adu.WellFormed; decide, rfl⟩)
-  (pin := 13454669866591237719)
+  (pin := 2649504755357494666)
 
 #rfc_acceptance ModbusRfc.frame_encode_adu_rfc
   (witness := by
@@ -246,7 +246,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     intro h
     obtain ⟨e, he, -⟩ := h 1 (by unfold Modbus.RequestFunctionCode; decide) 2#u8
     simp at he)
-  (pin := 2458368411235690838)
+  (pin := 6582746159341573866)
 
 #rfc_acceptance ModbusRfc.encode_exception_response_rfc
   (witness := by
@@ -259,7 +259,7 @@ open fictionet_proto_modbus ModbusRfcCheck
       (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide) .illegalDataAddress
       (by decide)
     simp at he)
-  (pin := 5921246956990601298)
+  (pin := 14291540891131969063)
 
 #rfc_acceptance ModbusRfc.encode_read_valid_rfc
   (witness := ⟨.Coils, ModbusEffect.rangeValue [0#u8, 0#u8, 0#u8, 1#u8], trivial⟩)
@@ -294,7 +294,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm.1 (by decide))
-  (pin := 6308851681617827187)
+  (pin := 13898141207930067345)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_response_rfc
   (witness := ⟨ModbusEffect.maskParsed [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8], trivial⟩)

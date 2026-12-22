@@ -242,7 +242,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     simp [extLabel, List.foldlM, ho'] at hf
     subst hf
     exact hd rfl)
-  (pin := 13329170718832040767)
+  (pin := 11175484442034366590)
 
 #rfc_acceptance DnsName.name_field_literal
   (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, trivial⟩)
@@ -260,7 +260,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     simp [extLabel, List.foldlM, ho'] at hf
     subst hf
     exact hd rfl)
-  (pin := 6578921767004719240)
+  (pin := 17533664684353224868)
 
 /-! ## Name fields through the reader's loop, `NameScan::run` -/
 
@@ -410,7 +410,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr txt_one
     simp [dns_message.DataRule.finish] at this)
-  (pin := 2509975614566867187)
+  (pin := 1414512902245906872)
 
 #rfc_acceptance DnsChars.hinfo_rfc
   (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
@@ -427,7 +427,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr hinfo_two
     simp [dns_message.DataRule.finish] at this)
-  (pin := 995273705454010037)
+  (pin := 16059222662747350739)
 
 /-! ## Character-strings through the reader's loop, `ReadMessage::run` -/
 

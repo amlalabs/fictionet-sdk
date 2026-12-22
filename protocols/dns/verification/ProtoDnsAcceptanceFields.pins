@@ -1,5 +1,5 @@
 theorem DnsChars.hinfo_rfc
-statement 1501302167
+statement 1533999155
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
 spec Dns.Spec.ProtoSpec Dns.Label 18244188210081130758
@@ -150,7 +150,7 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsChars.txt_rfc
-statement 3891708682
+statement 706913724
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
 spec Dns.Spec.ProtoSpec Dns.Label 18244188210081130758
@@ -722,7 +722,7 @@ spec Dns.Spec.ProtoSpec Dns.beBytes._f 11509919438106685209
 spec Dns.Spec.ProtoSpec Dns.beBytes.match_1 9670613349213521216
 
 theorem DnsName.name_field
-statement 2359246023
+statement 461410482
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
 spec Dns.Spec.ProtoSpec Dns.Label 18244188210081130758
@@ -764,7 +764,7 @@ own DnsName DnsName.step.match_1 5118203936617346592
 own DnsName DnsName.table_rep.match_1 4210284443278863575
 
 theorem DnsName.name_field_literal
-statement 3388103798
+statement 750445058
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
 spec Dns.Spec.ProtoSpec Dns.Label 18244188210081130758

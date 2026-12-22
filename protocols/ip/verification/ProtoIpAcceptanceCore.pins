@@ -2163,7 +2163,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_1 1101562692752
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_2 17952411718379555067
 
 theorem Ipv6HeaderRfc.ipv6_header_encode
-statement 1213994067
+statement 1606903465
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346
@@ -2579,7 +2579,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
 own Ipv6Write Ipv6Write.ipv6_fragment_read.match_1 1822936973617727531
 
 theorem Ipv6Write.ipv6_fragment_write
-statement 134078687
+statement 2323757709
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346

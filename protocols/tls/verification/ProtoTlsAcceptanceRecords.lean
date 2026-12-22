@@ -340,7 +340,7 @@ theorem plaintext_encode : ∀ (initialClientHello : Bool) (r : tls.PlaintextRec
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
-  (pin := 4934047569164372266)
+  (pin := 10601075860023463008)
 
 /-- Encoding refused: `header` refuses a record with an undefined type, more
 than 2^14 octets, or an empty handshake fragment. -/
@@ -356,7 +356,7 @@ theorem plaintext_encode_refuses : ∀ (r : tls.PlaintextRecord),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim badRecordT (Or.inl undefined25)
     simp at h)
-  (pin := 3111514210763133907)
+  (pin := 5119936525684942717)
 
 /-- Round trip: for a record a sender may put on the wire unprotected, the
 octets `header` writes, then the fragment, then anything, are read back as
@@ -375,7 +375,7 @@ theorem plaintext_roundtrip : ∀ (initialClientHello : Bool) (r : tls.Plaintext
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
-  (pin := 5004270398225629702)
+  (pin := 9735881876688509768)
 
 /-! ## Handshake messages (RFC 8446 section 4) -/
 

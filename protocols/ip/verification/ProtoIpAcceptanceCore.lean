@@ -75,7 +75,7 @@ def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16
     rw [WP.spec_ok] at h
     have := h.2
     simp at this)
-  (pin := 10735309185861778683)
+  (pin := 1836904297846074995)
 
 /-- An ICMP Echo header: type 8, code 0, identifier 1, sequence number 1. -/
 def echoHeader4 : Slice U8 := sl [8#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
@@ -343,7 +343,7 @@ def frag0 : ipv6.Fragment :=
     have hnh := h.2.1
     revert hnh
     simp [frag0, byteAt])
-  (pin := 8126489031628678940)
+  (pin := 9115835049574971550)
 
 #rfc_acceptance Ipv6Write.ipv6_rejoin
   (witness := ⟨v6Zero, 6#usize, 17#u8, 0#u8, trivial⟩)

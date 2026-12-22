@@ -212,7 +212,7 @@ statement 1320498759
 spec Modbus.Spec.ProtoSpec Modbus.UserDefinedCode 13600307494028142188
 
 theorem ModbusRfc.encode_adu_encodes_rfc
-statement 1157222152
+statement 1135265114
 spec Modbus.Spec.ProtoSpec Modbus.Adu 6750887134985024768
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
 spec Modbus.Spec.ProtoSpec Modbus.Bytes 342721714357134732
@@ -230,12 +230,12 @@ spec Modbus.Spec.ProtoSpec Modbus.Adu.pdu 17122462078569038406
 spec Modbus.Spec.ProtoSpec Modbus.Adu.protocolId 8577476539357630975
 spec Modbus.Spec.ProtoSpec Modbus.Adu.transactionId 16312647863744293536
 spec Modbus.Spec.ProtoSpec Modbus.Adu.unitId 16426047174992411410
-own ModbusProofs.Top.Rfc ModbusRfc.encode_adu_rfc.match_1 3014862488667347718
+own ModbusProofs.Top.Rfc ModbusRfc.encode_adu_rfc.match_1 12980239306545484429
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
 theorem ModbusRfc.encode_adu_rfc
-statement 1299042725
+statement 2280135972
 spec Modbus.Spec.ProtoSpec Modbus.Adu 6750887134985024768
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
 spec Modbus.Spec.ProtoSpec Modbus.Bytes 342721714357134732
@@ -252,19 +252,19 @@ spec Modbus.Spec.ProtoSpec Modbus.Adu.pdu 17122462078569038406
 spec Modbus.Spec.ProtoSpec Modbus.Adu.protocolId 8577476539357630975
 spec Modbus.Spec.ProtoSpec Modbus.Adu.transactionId 16312647863744293536
 spec Modbus.Spec.ProtoSpec Modbus.Adu.unitId 16426047174992411410
-own ModbusProofs.Top.Rfc ModbusRfc.encode_adu_rfc.match_1 3014862488667347718
+own ModbusProofs.Top.Rfc ModbusRfc.encode_adu_rfc.match_1 12980239306545484429
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 
 theorem ModbusRfc.encode_exception_complete_rfc
-statement 1556582974
+statement 939889172
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
 spec Modbus.Spec.ProtoSpec Modbus.exceptionFcByte 486916389620460771
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.byte 9617695392611349491
 
 theorem ModbusRfc.encode_exception_decodes_rfc
-statement 3618892985
+statement 3300541644
 spec Modbus.Spec.ProtoSpec Modbus.Request.match_on_same_ctor._@.Modbus.Spec.ProtoSpec.1817086347._hygCtx._hyg.116 11515872030708913063
 spec Modbus.Spec.ProtoSpec Modbus.Request.match_on_same_ctor.het._@.Modbus.Spec.ProtoSpec.1817086347._hygCtx._hyg.116 15277356918573150671
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
@@ -600,7 +600,7 @@ spec Modbus.Spec.ProtoSpec Modbus.parseWriteSubs.match_3 5827575737659844536
 spec Modbus.Spec.ProtoSpec Modbus.readBitsReq.match_1 1565047269908796492
 spec Modbus.Spec.ProtoSpec Modbus.regsOf._f 15798896747000939862
 spec Modbus.Spec.ProtoSpec Modbus.regsOf.match_1 2746481518592555352
-own ModbusProofs.Top.Rfc ModbusRfc.encode_exception_rfc.match_1 8081907614062811550
+own ModbusProofs.Top.Rfc ModbusRfc.encode_exception_rfc.match_1 5575913920840389117
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec Modbus.Spec.ProtoSpec Modbus.DiagRequest.data._sparseCasesOn_1 3771991485120500067
@@ -770,14 +770,14 @@ spec Modbus.Spec.ProtoSpec Modbus.instReprReadDevIdCode.repr.match_1 16381618905
 spec Modbus.Spec.ProtoSpec Modbus.instReprRequest.repr.match_1 397087646120320577
 
 theorem ModbusRfc.encode_exception_request_code_rfc
-statement 1515223743
+statement 1651951494
 spec Modbus.Spec.ProtoSpec Modbus.RequestFunctionCode 5905015465609981960
 spec Modbus.Spec.ProtoSpec Modbus.exceptionFunctionCode 14680678143206454554
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.byte 9617695392611349491
 
 theorem ModbusRfc.encode_exception_response_rfc
-statement 2426495208
+statement 1037126771
 spec Modbus.Spec.ProtoSpec Modbus.Request.match_on_same_ctor._@.Modbus.Spec.ProtoSpec.1817086347._hygCtx._hyg.116 11515872030708913063
 spec Modbus.Spec.ProtoSpec Modbus.Request.match_on_same_ctor.het._@.Modbus.Spec.ProtoSpec.1817086347._hygCtx._hyg.116 15277356918573150671
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
@@ -1284,12 +1284,12 @@ spec Modbus.Spec.ProtoSpec Modbus.instReprReadDevIdCode.repr.match_1 16381618905
 spec Modbus.Spec.ProtoSpec Modbus.instReprRequest.repr.match_1 397087646120320577
 
 theorem ModbusRfc.encode_exception_rfc
-statement 355391130
+statement 921406540
 spec Modbus.Spec.ProtoSpec Modbus.Byte 5662719942780937306
 spec Modbus.Spec.ProtoSpec Modbus.exceptionFcByte 486916389620460771
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.byte 9617695392611349491
-own ModbusProofs.Top.Rfc ModbusRfc.encode_exception_rfc.match_1 8081907614062811550
+own ModbusProofs.Top.Rfc ModbusRfc.encode_exception_rfc.match_1 5575913920840389117
 
 theorem ModbusRfc.encode_mask_write_encodes_rfc
 statement 97341812

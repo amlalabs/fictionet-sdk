@@ -237,7 +237,7 @@ spec Tls.Spec.RecordStructures Tls.TLSPlaintext.legacyRecordVersion 199902901760
 spec Tls.Spec.RecordStructures Tls.TLSPlaintext.mk 8297461421315418007
 
 theorem TlsAcceptance.plaintext_encode
-statement 2564880146
+statement 1644249588
 spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
 spec Tls.Spec.Presentation Tls.Grammar 16028748988970980274
 spec Tls.Spec.SendingRecords Tls.PlainRecordOk 6269843527269044457
@@ -261,7 +261,7 @@ spec Tls.Spec.VersionAndTypes Tls.Version.tls10 8954297602362918637
 spec Tls.Spec.VersionAndTypes Tls.Version.tls12 6469342996616228294
 
 theorem TlsAcceptance.plaintext_encode_refuses
-statement 771189093
+statement 3883188683
 spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
 spec Tls.Spec.RecordStructures Tls.TLSPlaintext 1488699527451677449
 spec Tls.Spec.VersionAndTypes Tls.ContentType.Defined 7488496968093791755
@@ -347,7 +347,7 @@ spec Tls.Spec.RecordContext Tls.TrafficKey.handshake 10126712394756429512
 spec Tls.Spec.RecordContext Tls.TrafficKey.plaintext 10126712394756429512
 
 theorem TlsAcceptance.plaintext_roundtrip
-statement 3023722334
+statement 1836371244
 spec Tls.Spec.Presentation Tls.Bytes 12941251537485941222
 spec Tls.Spec.SendingRecords Tls.PlainRecordOk 6269843527269044457
 spec Tls.Spec.RecordStructures Tls.TLSPlaintext 1488699527451677449
