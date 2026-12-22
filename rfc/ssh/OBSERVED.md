@@ -1,5 +1,8 @@
 # Observed deviations
 
+The captures, trace checks and capture tools this file names under
+`specs/` and `tools/` are not in this repository.
+
 Real SSH traffic, checked against the SSH protocol spec, shows public servers
 departing from an RFC 4253 requirement. Each entry below states what a real
 peer does next to the RFC rule it breaks. The protocol spec keeps the RFC

@@ -1,9 +1,9 @@
 #![no_std]
-//! Fictionet's Aeneas-translatable fused TCP/IP/UDP/link stack core.
+//! The link, IP, UDP and TCP layers combined into one stack.
 //!
 //! Owns the lower chain (`Link<LinkArrays>` + `Ip<IpArena<R, MB>>`), configuration,
 //! source address selection, secret-key and ephemeral-port helpers, the single
-//! monotonic millisecond clock watermark (`last_now`), fused frame delivery,
+//! monotonic millisecond clock watermark (`last_now`), combined frame delivery,
 //! and right-associated transmit planning and emission in pure safe Rust
 //! without closures or heap allocation.
 
@@ -701,7 +701,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             .set_acquiring4(acquiring & matches!(self.link.medium, LinkMedium::Ethernet));
     }
 
-    /// Learns that the IPv4 neighbour `address` is at the link address
+    /// Learns that the IPv4 neighbor `address` is at the link address
     /// `link` (RFC 826's merge, as for an ARP packet from it), so a
     /// datagram to it goes there with no ARP request: a DHCP server's reply
     /// to the address it gives a client that cannot answer ARP for it yet
@@ -975,7 +975,7 @@ pub trait Upper {
     /// may go now (`Layer::unblocked`, as core's join tells its upper layer).
     fn unblocked(&mut self) {}
 
-    /// Delivers a failed IPv6 neighbour resolution to the waiting transports.
+    /// Delivers a failed IPv6 neighbor resolution to the waiting transports.
     fn failed_v6(&mut self, _now: u64, _hop: u64) {}
 
     /// What a transport took of the ICMP error last handed to it: the path

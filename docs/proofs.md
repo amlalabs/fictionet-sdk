@@ -62,8 +62,7 @@ the clause, a new invariant fact in `Inv/` and the steps that write what it
 reads.
 
 Example: `layers/link/verification/LinkLayer/` has all six folders.
-Not this: an invariant declared in a lemma file
-(`IpLayer/Lemmas/Send/Ipv4BuiltOfWrite.lean:139`, `structure IpInv`).
+Not this: an invariant declared in a lemma file.
 
 ## 2. Small files and a wide import graph
 
@@ -102,9 +101,7 @@ import FictionetLayerTcp
 import RfcRefines
 ```
 
-Not this: a step file that imports another step to reuse one lemma
-(`TcpLayer/Step/Data/OnTime/HostFinishLiveRecords.lean` imports
-`Step/Data/OnTime/HostReadsAppendFinish`).
+Not this: a step file that imports another step to reuse one lemma.
 
 How to measure: the lint's site inventory (`cargo xtask lint sites`)
 lists long files and step imports. The import chain of a file is its
@@ -247,7 +244,7 @@ private theorem unreachable_loop_iff … :
 ```
 
 Not this: a hand-rolled induction on `count - at_` per loop, with the
-loop's body unfolded in each case (`LinkLayer/Effect/NdDefaultRouter.lean:88`),
+loop's body unfolded in each case,
 or a loop lemma in a step file (`UdpLayer/Step/Boot.lean:100`,
 `permit_loop_spec`).
 
@@ -482,7 +479,7 @@ theorem <call>_keeps (inv : Inv c s q) (run : f s x = ok s') : Inv c s' q := by
           case clockLe => exact …)
 ```
 
-Instance: `LinkLayer/Inv/State/NewTick.lean:457` (`StateInv.tick`).
+Instance: `LinkLayer/Inv/State/NewTick/Step.lean:11` (`StateInv.tick`).
 
 ### 9.4 A call meets its RFC clause
 

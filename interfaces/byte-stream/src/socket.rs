@@ -313,7 +313,7 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
         self.apply(g)
     }
 
-    /// One command from a producer bound by the seam contract: a refused
+    /// One command from a producer bound by the interface contract: a refused
     /// write breaks it, which fails the stream with code 3 and is
     /// remembered.
     fn command(&mut self, command: Command<B>) {
@@ -589,7 +589,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.notices.closed
     }
 
-    /// Whether a [`Self::command`] violated the stream's seam contract.
+    /// Whether a [`Self::command`] violated the stream's interface contract.
     pub const fn invalid_input(&self) -> bool {
         self.state.invalid_input
     }
@@ -605,7 +605,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.take(c)
     }
 
-    /// Applies one command from a producer that keeps the seam contract:
+    /// Applies one command from a producer that keeps the interface contract:
     /// called only while [`Self::command_room`]. A write the stream refuses
     /// breaks the contract: the stream fails with code 3 and
     /// [`Self::invalid_input`] says so.

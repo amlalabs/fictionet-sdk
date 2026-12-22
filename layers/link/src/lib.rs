@@ -1,5 +1,5 @@
 #![no_std]
-//! The link as one layer of Fictionet's fused stack: Ethernet (RFC 894 for
+//! The link as one layer of Fictionet's combined stack: Ethernet (RFC 894 for
 //! IPv4, RFC 2464 for IPv6) with ARP (RFC 826, RFC 1122 section 2.3.2) and
 //! a host's IPv6 Neighbor Discovery (RFC 4861) with duplicate address
 //! detection (RFC 4862 section 5.4), or a bare IP link whose frames are IP

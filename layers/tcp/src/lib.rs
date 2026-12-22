@@ -1,5 +1,5 @@
 #![cfg_attr(not(test), no_std)]
-//! TCP as one layer of Fictionet's fused stack (RFC 9293, with RFC 7323's
+//! TCP as one layer of Fictionet's combined stack (RFC 9293, with RFC 7323's
 //! window scaling and timestamps, RFC 6298's retransmission timer, RFC
 //! 5681's congestion control and RFC 5961's checks).
 //!

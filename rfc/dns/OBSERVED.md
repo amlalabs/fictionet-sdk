@@ -1,5 +1,8 @@
 # Observed deviations and the Observed relation
 
+The captures, trace checks and capture tools this file names under
+`specs/` and `tools/` are not in this repository.
+
 Real DNS traffic, trace checked against `DnsProtoSpec.lean`, shows these
 implementations departing from an RFC requirement. Each entry states what a
 real peer does next to the RFC rule it breaks, so that a model of the peer

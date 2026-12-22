@@ -1,7 +1,10 @@
 # Observed QUIC behavior beyond RFC 9000 and RFC 9369
 
-Real QUIC and HTTP/3 traffic, captured 2026-11-19 from AWS server 2
-(us-east-1) to 27 public endpoints with the aioquic 1.2.0 client, decrypted
+The captures, trace checks and capture tools this file names under
+`specs/` and `tools/` are not in this repository.
+
+Real QUIC and HTTP/3 traffic, captured 2026-11-19 from a host in
+us-east-1 to 27 public endpoints with the aioquic 1.2.0 client, decrypted
 with the client's keys and checked by `specs/tracecheck/QuicTrace` and
 `specs/tracecheck/Http3Trace`. Each entry gives the implementation, its
 behavior, the RFC sentence and the captures.

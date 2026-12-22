@@ -4,7 +4,7 @@
     reason = "A derived clone of a type with an Option field calls Option's clone, which Aeneas leaves as an axiom."
 )]
 //! UDP (RFC 768, RFC 1122 section 4.1, RFC 8200 section 8.1) as one layer
-//! of Fictionet's fused stack.
+//! of Fictionet's combined stack.
 //!
 //! The layer is the host's datagram sockets. A datagram from IP is checked
 //! where it lies (`fictionet_proto_udp::datagram`, proved against

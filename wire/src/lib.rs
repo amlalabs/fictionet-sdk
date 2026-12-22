@@ -1,5 +1,5 @@
 #![no_std]
-//! The network between a world's hosts.
+//! A simulated network between hosts.
 //!
 //! Each host is attached at a port, on a link with its own delay and room.
 //! The network takes whole IP packets from a port and reads only their
@@ -8,7 +8,7 @@
 //! could be read, no route, or the far link was full. Nothing else happens
 //! to a packet: every packet taken is delivered, dropped, or held, and
 //! counted once. Loss, extra delay and partitions are not part of the
-//! network: they are the world's own filters and machines on the packets
+//! network: they are the caller's own filters and machines on the packets
 //! where they apply.
 //!
 //! A packet waits in its destination link until the host there pulls it, so
@@ -21,13 +21,13 @@
 //! changes its routes. Each delivery carries the sending port and the
 //! occurrence number assigned when the network took it.
 //!
-//! A world wires host `h` with `net.at(h)`: the network then takes what is
+//! The caller wires host `h` with `net.at(h)`: the network then takes what is
 //! stepped into it as sent by `h`, and gives `h` what is due for it.
 //!
 //! Memory: the caller provides all of it, once, as [`Memory`]'s containers:
 //! the configuration's in a [`Setup`], each link's packets and the wake
 //! order's in [`Tables`]. [`Size`] computes how much a configuration needs.
-//! Packets are moved, never copied: a packet is whatever handle the world's
+//! Packets are moved, never copied: a packet is whatever handle the caller's
 //! packet pool gives, read in place. Nothing allocates.
 //!
 //! The work for a packet grows neither with the packets held nor with the

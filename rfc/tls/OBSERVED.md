@@ -1,5 +1,8 @@
 # Observed deviations from RFC 8446
 
+The captures, trace checks and capture tools this file names under
+`specs/` and `tools/` are not in this repository.
+
 Public TLS 1.3 traffic, captured on 2026-11-19 with OpenSSL 3.0.13
 `s_client` through a relay that keeps record boundaries, and trace checked
 against `TlsProtoSpec.lean` by `specs/tracecheck/TlsTrace`, shows these
@@ -79,5 +82,4 @@ second theorem stating that it is accepted with exactly its relaxation
   meets a fatal error "MUST close the connection without sending or
   receiving any additional data"; the spec states it in `TraceOk`. Trace:
   fastlyBadsuite, rejected by `Aborts` with `[notEndedByFatalAlert]`. No
-  relaxation: a client can ignore the extra alert, and no ruling asked for
-  one.
+  relaxation: a client can ignore the extra alert.

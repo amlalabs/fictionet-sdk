@@ -20,7 +20,7 @@ Kinds:
 
 - **Does:** when a DHCPACK grants a finite IP address lease time (option 51)
   shorter than `ClientConfig::lease_seconds_min` (default 20 s,
-  `LEASE_SECONDS_MIN`, commit `e94e3dfeea`), the client raises the effective
+  `LEASE_SECONDS_MIN`), the client raises the effective
   lease duration to `lease_seconds_min` seconds: expiry is
   `request_at + 1000 * lease_seconds_min` and T1/T2 are computed from that
   raised duration. An infinite lease (`0xffffffff`) stays infinite. Setting

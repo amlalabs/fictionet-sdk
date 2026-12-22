@@ -3,7 +3,7 @@ name = "fictionet-crypto-traits"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
-description = "The crypto traits the TLS engine is generic over, in the shape of RustCrypto's traits."
+description = "Traits for the cryptography TLS 1.3 needs, in the shape of RustCrypto's traits."
 license = "MIT OR Apache-2.0"
 publish = false
 

@@ -1,12 +1,11 @@
-# The one crate clients and demos depend on. It holds no code of its own:
-# it re-exports core at the top level and every other crate under its own
-# name (see src/lib.rs).
+# It holds no code of its own: it re-exports core at the top level and other
+# crates under their own names (see src/lib.rs).
 [package]
 name = "fictionet"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Fictionet: every Fictionet crate behind one name."
+description = "Fictionet's crates behind one name."
 license.workspace = true
 publish.workspace = true
 

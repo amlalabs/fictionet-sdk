@@ -246,7 +246,7 @@ impl<B: AsRef<[u8]>, const N: usize> Ends<B, N> {
     }
 
     /// One command from endpoint `end`, from a producer bound by the joint
-    /// seam contract: a refused write breaks the contract, which fails the
+    /// interface contract: a refused write breaks the contract, which fails the
     /// pipe with code 3 and is remembered, never a silent loss.
     fn command(&mut self, end: bool, command: Command<B>) {
         if let Err(_) = self.take(end, command) {
@@ -325,7 +325,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> Pipe<B, N> {
     }
 
     /// Applies one command from endpoint `end`, from a producer that keeps
-    /// the joint seam contract: called only while `command_room(end)`. A
+    /// the joint interface contract: called only while `command_room(end)`. A
     /// write the pipe refuses breaks the contract: the pipe fails with code
     /// 3 and `invalid_input` says so.
     pub fn command(&mut self, end: bool, c: Command<B>) {

@@ -60,7 +60,7 @@ macro_rules! net_storage {
             pub const LAYOUT: $crate::iface::SocketLayout = match ($max).layout() {
                 ::core::result::Result::Ok(layout) => layout,
                 ::core::result::Result::Err(_) => {
-                    ::core::panic!("net_storage!: the limits have no layout")
+                    ::core::panic!("net_storage!: no memory size can be computed for these limits")
                 }
             };
 

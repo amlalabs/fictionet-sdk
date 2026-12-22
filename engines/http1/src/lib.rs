@@ -467,7 +467,7 @@ impl fictionet_core::Matches<u64> for Is {
     }
 }
 
-/// One HTTP/1.1 connection. `B` is the world's buffer handle and `H` the
+/// One HTTP/1.1 connection. `B` is the caller's buffer handle and `H` the
 /// application's head parts.
 pub struct Http1<
     B,

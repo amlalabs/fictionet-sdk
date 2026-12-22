@@ -3,7 +3,7 @@ name = "fictionet-engine-http2"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "The HTTP/2 connection engine for Fictionet: a client or a server over a byte stream, with no I/O."
+description = "Part of an HTTP/2 connection engine: it sends headers and handles timers and PING. It cannot yet read received frames."
 license.workspace = true
 publish.workspace = true
 

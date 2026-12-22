@@ -1,8 +1,8 @@
 # Porting from smoltcp and lwIP
 
 A program written for smoltcp 0.14 or for lwIP's raw API (`NO_SYS=1`)
-ports to a [`Net`](crate::Net) call for call. This page maps the calls and
-ports one program from each. The [`net`](crate::net) module answers the
+ports to a `Net` call for call. This page maps the calls and
+ports one program from each. The `net` module answers the
 questions every port asks: what an empty receive gives, when a connection
 is open, how a refused connect shows up, whether a listener takes a row,
 what prints with `{}`, and what dropping the network does.
@@ -20,9 +20,9 @@ what prints with `{}`, and what dropping the network does.
 
 ## What differs
 
-- **Typed handles.** [`TcpListener`](crate::TcpListener),
-  [`TcpStream`](crate::TcpStream), [`UdpSocket`](crate::UdpSocket) and
-  [`BootstrapSocket`](crate::BootstrapSocket) are distinct, move-only
+- **Typed handles.** `TcpListener`,
+  `TcpStream`, `UdpSocket` and
+  `BootstrapSocket` are distinct, move-only
   types. A listener hands each connection over as a stream
   (`net.accept`), as `tcp_accept` does, and keeps listening. A handle of a
   closed socket is refused with `InvalidHandle`; it never reaches the row's
@@ -48,19 +48,19 @@ what prints with `{}`, and what dropping the network does.
   settings, ready octets. `net.tcp_mut`, `net.udp_mut` and
   `net.listener_mut` borrow it mutably and make every call, as smoltcp's
   `get` and `get_mut`.
-- **Memory is sized once.** [`Net::builder`](crate::Net::builder) sets
+- **Memory is sized once.** `Net::builder` sets
   how many TCP and UDP rows a network has and their buffer sizes
-  (`.tcp(..)`, `.udp(..)`, or a whole [`Limits`](crate::Limits)); every
+  (`.tcp(..)`, `.udp(..)`, or a whole `Limits`); every
   socket of a protocol has the same buffers. `.build(..)` allocates once;
-  `.build_in(..)` takes memory that [`net_storage!`](crate::net_storage)
+  `.build_in(..)` takes memory that `net_storage!`
   declares. Nothing grows after.
-- **Randomness is yours.** [`Config`](crate::Config) takes one
+- **Randomness is yours.** `Config` takes one
   secret source per use: TCP sequence numbers, TCP ports, neighbor
   discovery, and UDP ports when the network has UDP sockets. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.
-- **One error type.** Every call returns [`Error`](crate::Error), which
+- **One error type.** Every call returns `Error`, which
   prints with `{}`; a refused call that took a handle gives it back in
-  [`SocketError`](crate::SocketError).
+  `SocketError`.
 
 ## smoltcp 0.14
 
@@ -161,8 +161,13 @@ fn main() -> Result<(), Error> {
             let mut socket = net.tcp_mut(c);
             let status = socket.status()?;
             if status.can_recv {
-                let n = socket.recv(&mut buffer)?;
-                socket.send(&buffer[..n])?;
+                // Copy one run of the ready octets, and take only what the
+                // send buffer queued.
+                let data = socket.fill_buf()?;
+                let n = data.len().min(buffer.len());
+                buffer[..n].copy_from_slice(&data[..n]);
+                let queued = socket.send(&buffer[..n])?;
+                socket.consume(queued)?;
             }
             if status.state == State::CloseWait {
                 socket.shutdown()?;
@@ -293,21 +298,22 @@ fn main() -> Result<(), Error> {
         while i < conns.len() {
             let mut tcp = net.tcp_mut(&conns[i]);
             let mut line = [0; 256];
-            let took = tcp.recv_with(|data| {
+            let ready = tcp.fill_buf().map(|data| {
                 let n = data.len().min(line.len());
                 line[..n].copy_from_slice(&data[..n]);
-                (n, n)
+                n
             });
-            match took {
-                // tcp_write; recv took what tcp_recved acknowledges.
+            match ready {
+                // tcp_write, then tcp_recved for what was queued.
                 Ok(n) => {
-                    tcp.send(&line[..n])?;
+                    let queued = tcp.send(&line[..n])?;
+                    tcp.consume(queued)?;
                     i += 1;
                 }
-                // p == NULL: the client closed. tcp_close.
-                Err(Error::Finished) => net.close(conns.swap_remove(i))?,
                 // Nothing yet.
-                Err(_) => i += 1,
+                Err(Error::WouldBlock) => i += 1,
+                // p == NULL (the client closed), or the connection failed.
+                Err(_) => net.close(conns.swap_remove(i))?,
             }
         }
 

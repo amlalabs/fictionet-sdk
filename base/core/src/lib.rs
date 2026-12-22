@@ -57,7 +57,7 @@ pub use queue::{Queue, Ring};
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
-/// A moment on the world's clock.
+/// A moment on the caller's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time(pub u64);
 

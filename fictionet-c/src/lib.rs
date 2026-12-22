@@ -12,8 +12,9 @@
 //! `net.tcp_mut(&s).recv`), with C's types: plain structs, value handles and
 //! one error code. The [`porting`] page maps lwIP's calls to these.
 //!
-//! This is the only crate of the SDK with unsafe code, and every unsafe
-//! block in it reads or writes memory C handed in. It needs no Rust
+//! Apart from one SIMD helper in `fictionet-simd`, this is the only library
+//! crate of the SDK with unsafe code, and every unsafe block in it reads or
+//! writes memory C handed in. It needs no Rust
 //! standard library and allocates nothing: the program hands each network
 //! its memory once.
 //!
@@ -47,8 +48,9 @@
 //!   negative `FNET_ERR_*`, Rust's `Error` variant for variant plus the
 //!   boundary's own (`FNET_ERR_NULL`, `FNET_ERR_ARGUMENT`,
 //!   `FNET_ERR_MEMORY`, `FNET_ERR_BUSY`). Results come back through
-//!   pointers; nothing changes on a refusal. `fnet_error_message` gives
-//!   the sentence.
+//!   pointers. `fnet_error_message` gives the sentence. A refused call
+//!   changes nothing, except where `fictionet.h` says otherwise (the calls
+//!   that copy into a buffer zero it first).
 //! - **In-place buffers.** `fnet_tcp_reserve` / `fnet_tcp_commit`,
 //!   `fnet_tcp_fill_buf` / `fnet_tcp_consume`, `fnet_udp_reserve` /
 //!   `fnet_udp_commit` and `fnet_udp_fill_buf` / `fnet_udp_consume` give a
@@ -91,8 +93,8 @@
 //! `thumbv7em-none-eabihf`). The crate's tests build the library this way
 //! and link the examples in `examples/` against it.
 //!
-//! No call panics on any input; the handler is there because a static
-//! library must name one.
+//! The handler is there because a static library must name one. Should a
+//! call panic, the program stops in it, in a spin loop.
 
 mod args;
 mod convert;
@@ -128,8 +130,8 @@ pub use udp::{
 };
 
 /// A static library for a program without Rust's standard library must
-/// name a panic handler. No call of this crate panics; were one to, the
-/// program stops here.
+/// name a panic handler. Should a call of this crate panic, the program
+/// stops here, in a loop.
 #[cfg(fictionet_c_staticlib)]
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {

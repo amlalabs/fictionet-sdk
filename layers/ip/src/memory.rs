@@ -161,7 +161,7 @@ pub const fn emtu_r(mtu: usize) -> usize {
 /// as 1500 octets" (RFC 8200 section 5).
 pub const REASSEMBLED6: usize = 1500;
 
-/// The data octets a slot needs for an IPv6 packet of [`REASSEMBLED6`]
+/// The data octets a slot needs for an IPv6 packet of `REASSEMBLED6`
 /// octets after the fixed header, on a link of `mtu`: none when IPv6 does
 /// not run on it (an MTU below 1280, RFC 8200 section 5).
 const fn data6(mtu: usize) -> usize {
@@ -175,7 +175,7 @@ const fn data6(mtu: usize) -> usize {
 /// The [`Limits::data_max`] that reassembles on a link of `mtu`.
 ///
 /// The data octets of a datagram of `EMTU_R` octets with the shortest
-/// header, and of an IPv6 packet of [`REASSEMBLED6`] octets where IPv6
+/// header, and of an IPv6 packet of `REASSEMBLED6` octets where IPv6
 /// runs, in whole eight-octet blocks (RFC 791 section 3.2).
 #[must_use]
 pub const fn reassembly_data(mtu: usize) -> usize {
@@ -212,7 +212,7 @@ pub const fn data_in(bytes: usize, slots: usize) -> usize {
 ///
 /// At least one slot, and data room for a datagram of `EMTU_R` octets with
 /// the shortest header (RFC 1122 section 3.3.2) and, where IPv6 runs, for
-/// an IPv6 packet of [`REASSEMBLED6`] octets (RFC 8200 section 5).
+/// an IPv6 packet of `REASSEMBLED6` octets (RFC 8200 section 5).
 /// [`limits_valid`] refuses limits that do not.
 #[must_use]
 pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {

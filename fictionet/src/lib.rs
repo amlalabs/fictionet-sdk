@@ -1,4 +1,4 @@
-//! Fictionet behind one name. Clients and demos depend on this crate only.
+//! Fictionet's crates behind one name.
 //!
 //! Core's names are at the top level (`fictionet::Address`). The rest
 //! follows the repository's layout:

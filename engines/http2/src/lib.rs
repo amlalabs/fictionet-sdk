@@ -614,7 +614,7 @@ pub(crate) struct Sweep {
     pub(crate) failed: bool,
 }
 
-/// One HTTP/2 connection. `B` is the world's buffer handle.
+/// One HTTP/2 connection. `B` is the caller's buffer handle.
 pub struct Http2<B> {
     now: u64,
     send_window: i64,

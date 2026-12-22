@@ -1,6 +1,6 @@
 # The Internet checksum of `fictionet-codec` against the original C of
-# Linux and DPDK (vendored under c/ with their licenses, compiled by
-# build.rs) and against smoltcp's and Fuchsia's Rust. A benchmark only:
+# Linux and DPDK (from the folder FICTIONET_BENCH_CSRC names; the
+# repository does not hold them; compiled by build.rs) and against smoltcp's and Fuchsia's Rust. A benchmark only:
 # nothing here is shipped or published.
 [package]
 name = "fictionet-checksum-bench"

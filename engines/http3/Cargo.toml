@@ -3,7 +3,7 @@ name = "fictionet-engine-http3"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "The HTTP/3 connection engine for Fictionet: one endpoint over a QUIC stream provider, with no I/O."
+description = "Part of an HTTP/3 connection engine: stream setup and closing. It does not yet carry requests or responses."
 license.workspace = true
 publish.workspace = true
 

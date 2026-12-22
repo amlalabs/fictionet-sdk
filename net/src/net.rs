@@ -84,15 +84,17 @@
 //!   datagram waits.
 //! - **The end of a connection.** What was received in order stays readable
 //!   until it is read or the handle is given up, also once `status()?.state`
-//!   is [`State::Closed`]. After it every read gives the end, the same each
-//!   time: `Err(Finished)` when the peer closed its side, else `Err(Reset)`,
-//!   `Err(Refused)` or `Err(TimedOut)`. Linux's `recv` gives such an error
-//!   once and then 0.
+//!   is [`State::Closed`](crate::socket::tcp::State::Closed). After it
+//!   every read gives the end, the same each time: `Err(Finished)` when the
+//!   peer closed its side, else `Err(Reset)`, `Err(Refused)` or
+//!   `Err(TimedOut)`. Linux's `recv` gives such an error once and then 0.
 //! - **When a connection is open.** `status()?.may_send` turns true when
-//!   the handshake is done (`state` is then [`State::Established`]), as in
+//!   the handshake is done (`state` is then
+//!   [`State::Established`](crate::socket::tcp::State::Established)), as in
 //!   smoltcp; `can_send` adds that the send buffer has room.
 //! - **A refused or failed connect.** `connect` only queues the SYN. A
-//!   reset from the peer leaves `status()?.state` at [`State::Closed`]
+//!   reset from the peer leaves `status()?.state` at
+//!   [`State::Closed`](crate::socket::tcp::State::Closed)
 //!   with `may_send` never set, and a read gives `Err(Refused)`; an ICMP
 //!   error is in `take_error()`, and with a user timeout set
 //!   (`options.timeout`) the connection closes when it runs out
@@ -148,7 +150,15 @@
 //!         let mut i = 0;
 //!         while i < conns.len() {
 //!             let mut tcp = net.tcp_mut(&conns[i]);
-//!             let n = tcp.peek_slice(&mut scratch).unwrap_or(0);
+//!             // One run of the ready octets: `consume` takes no more.
+//!             let n = match tcp.fill_buf() {
+//!                 Ok(data) => {
+//!                     let n = data.len().min(scratch.len());
+//!                     scratch[..n].copy_from_slice(&data[..n]);
+//!                     n
+//!                 }
+//!                 Err(_) => 0,
+//!             };
 //!             let sent = tcp.send(&scratch[..n])?;
 //!             tcp.consume(sent)?;
 //!             let status = tcp.status()?;
@@ -611,7 +621,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         self.iface.set_reassembly_timeout(timeout);
     }
 
-    /// Learns that the neighbour `address` is at `link` (RFC 826's merge,
+    /// Learns that the neighbor `address` is at `link` (RFC 826's merge,
     /// as for an ARP packet from it): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1).

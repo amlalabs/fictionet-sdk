@@ -8,7 +8,7 @@ Report security problems privately as described in [SECURITY.md](SECURITY.md).
 Use the Rust toolchain pinned in `rust-toolchain.toml` and the Lean toolchain
 pinned in `lean-toolchain`.
 
-The one check, run before every landing: `CARGO_TARGET_DIR=<dir> cargo xtask
+Before opening a pull request, run `CARGO_TARGET_DIR=<dir> cargo xtask
 verify`. Every check of the workspace runs in it, all at once, every time:
 fmt, clippy, tests and docs of every crate (clippy and tests also with
 every feature on, and each crate with default features also without them),
@@ -19,11 +19,17 @@ and release theorem; the lint plugin every hand-written library loads fails a
 raised limit), Batteries' `#lint` with the environment linters of
 `tools/lean/envlint` (no `axiom` declaration, nothing resting on the
 compiler: `native_decide`, `decide +native`, `bv_decide`) over every
-hand-written library, the Lean source checks and the lint's tests. `cargo xtask verify --help` lists
-them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
+hand-written library, the Lean source checks and the lint's tests, the
+counted translations (`cargo xtask counted --check`) and the design checks
+(`cargo xtask design`). `cargo xtask verify --help` lists them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
 not in verify is not a check: add it there, or delete it. The differential
 tests against Linux and smoltcp (`cargo xtask difftest`, which needs QEMU and
 KVM) are not in verify; run them by hand when a change calls for them.
+
+While working, `lake build <library>`, `lake build +<Module>` and `cargo test
+-p <package>` check one part.
+
+### For maintainers
 
 `cargo xtask land` is the one way a commit lands: it rebases the worktree's
 commits onto `main`, runs verify on the result, and only when
@@ -35,9 +41,6 @@ checkout of the lander's own at the exact commit that lands. When
 requests in queue order, verifies every stacked commit at the same time
 (up to `LAND_VERIFIES`), and lands the longest run that passed from the
 first (`cargo xtask land --help`).
-
-While working, `lake build <library>`, `lake build +<Module>` and `cargo test
--p <package>` check one part.
 
 An RFC acceptance pin that no longer matches names the constants that
 changed. `cargo xtask update-pin <theorem|library>... --reason

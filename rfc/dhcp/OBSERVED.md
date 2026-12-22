@@ -1,5 +1,8 @@
 # Observed deviations
 
+The captures, trace checks and capture tools this file names under
+`specs/` and `tools/` are not in this repository.
+
 Real DHCPv4 traffic, checked against the DHCP protocol spec, shows deployed
 implementations departing from RFC requirements. Each entry below states what
 a real peer does next to the RFC rule it breaks. The protocol spec keeps the

@@ -11,6 +11,11 @@
 //! through it. Underneath are four layers, each its own crate: link, IP, TCP
 //! and UDP (`fictionet_layer_*`), joined by the stack's poll.
 //!
+//! More programs are in the crate's `examples/` folder: a TCP echo, a UDP
+//! request and reply, IPv6, several connections on one port, a network on
+//! declared memory, and a packet capture. Run one with
+//! `cargo run -p fictionet-net --example tcp_echo`.
+//!
 //! # Example
 //!
 //! A TCP server and a client on one network, over a loopback device. You
@@ -22,7 +27,7 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-//! use fictionet_net::{Config, Error, Limits, Net};
+//! use fictionet_net::{Config, Error, Net};
 //!
 //! fn main() -> Result<(), Error> {
 //!     // A device that receives every frame it sends.
@@ -36,8 +41,9 @@
 //!     );
 //!     // Three TCP sockets (the listener, the connection it accepts and the
 //!     // client), each with 4096-octet buffers. Allocated now, never after.
-//!     let limits = Limits::new().tcp(3, 4096, 4096);
-//!     let mut net = Net::builder(config).limits(limits).build(&mut device, Instant::ZERO)?;
+//!     let mut net = Net::builder(config)
+//!         .tcp(3, 4096, 4096)
+//!         .build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
 //!     net.set_ip_addrs(&[address])?;
 //!

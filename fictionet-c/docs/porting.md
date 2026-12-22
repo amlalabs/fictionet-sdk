@@ -46,7 +46,20 @@ that memory is handed in once.
   source per use (TCP sequence numbers, TCP ports, UDP ports, neighbor
   discovery). lwIP calls `LWIP_RAND()`.
 - **One error code.** Every call returns `fnet_err_t`; results come back
-  through pointers, and a refused call changes nothing.
+  through pointers. A refused call changes nothing, with these exceptions:
+  `fnet_tcp_recv`, `fnet_tcp_peek`, `fnet_udp_recv_from` and
+  `fnet_bootstrap_recv_from` zero all `cap` octets of the buffer on every
+  call, refused calls included, and a refused commit or consume still gives
+  an in-place buffer back.
+- **A zeroed options struct is not the defaults.** A `timeout_us` of 0
+  times a connection out. Pass `NULL` for the defaults, or set every field:
+  `timeout_us` -1, `keep_alive_us` -1, `ack_delay_us` 10000, `nagle` 1,
+  `hop_limit` 0, `tos` 0, `congestion` `FNET_RENO`, `timestamps` 0.
+- **A listener takes one pending connection at a time**, not a backlog as
+  with `tcp_listen_with_backlog`. With no cookie key, a client that connects
+  while the listener's row holds a connection not yet accepted gets
+  `FNET_ERR_REFUSED`. To let two clients connect together, call
+  `fnet_listen` twice on the port.
 
 ## Calls
 
@@ -124,32 +137,45 @@ poll, and the receive takes only what it could send.
 ```c
 fnet_endpoint_t local = {.port = 7};
 fnet_tcp_listener_t listener;
+fnet_tcp_stream_t conns[MAX_CONNS];
+int nconns = 0;
 fnet_listen(net, &local, NULL, &listener);
 for (;;) {
     fnet_poll(net, &device, now_us(), NULL);
     fnet_tcp_stream_t conn;
-    if (fnet_accept(net, listener, &conn) == FNET_OK) {
-        conns[nconns++] = conn;                          /* on_accept */
+    if (fnet_accept(net, listener, &conn) == FNET_OK) {  /* on_accept */
+        if (nconns < MAX_CONNS)
+            conns[nconns++] = conn;
+        else
+            fnet_tcp_close(net, &conn);
     }
     for (int i = 0; i < nconns;) {                       /* on_recv */
+        const uint8_t *data;
         uint8_t line[256];
         size_t n = 0, sent = 0;
-        if (fnet_tcp_peek(net, conns[i], line, sizeof line, &n) == FNET_ERR_FINISHED) {
-            fnet_tcp_close(net, &conns[i]);              /* p == NULL */
-            conns[i] = conns[--nconns];
-            continue;
+        fnet_err_t e = fnet_tcp_fill_buf(net, conns[i], &data, &n);
+        if (e == FNET_OK) {
+            if (n > sizeof line) n = sizeof line;
+            memcpy(line, data, n);
+            fnet_cancel(net);                            /* buffer back */
+            e = fnet_tcp_send(net, conns[i], line, n, &sent); /* tcp_write */
+            if (e == FNET_OK)
+                fnet_tcp_consume(net, conns[i], sent);   /* tcp_recved */
         }
-        fnet_tcp_send(net, conns[i], line, n, &sent);    /* tcp_write */
-        fnet_tcp_consume(net, conns[i], sent);           /* tcp_recved */
-        i++;
+        if (e == FNET_OK || e == FNET_ERR_WOULD_BLOCK) {
+            i++;
+        } else {                  /* p == NULL, or the connection failed */
+            fnet_tcp_close(net, &conns[i]);
+            conns[i] = conns[--nconns];
+        }
     }
 }
 ```
 
-`examples/echo_server.c` is this server whole, with a client on the same
-network over a loopback device; `examples/udp_client.c` is a UDP client
-and an echo service on two networks joined by a link. The crate's tests
-build both with the system's C compiler and run them.
+`examples/echo_server.c` is a whole program with a server like this one and
+a client on the same network over a loopback device; `examples/udp_client.c`
+is a UDP client and an echo service on two networks joined by a link. The
+crate's tests build both with the system's C compiler and run them.
 
 ## What lwIP has that this does not
 
@@ -159,9 +185,12 @@ build both with the system's C compiler and run them.
 - **The count acknowledged since the last call** (`tcp_sent`'s `len`):
   the status gives `send_queue`, the octets still unacknowledged, and the
   program takes the difference.
-- **Why a connection failed** (`tcp_err`'s `ERR_RST` or `ERR_ABRT`): the
-  status says `FNET_CLOSED`; the Rust API's `take_error` (an ICMP error
-  for the connection) has no C call yet.
+- **The ICMP error of a connection** (the Rust API's `take_error`): no C
+  call yet. How a connection ended comes from `fnet_tcp_recv`.
+- **Routes other than the default** (`set_routes`), reading back addresses
+  and routes, `source_address`, `has_multicast_group`, `learn_neighbour4`,
+  `udp_max_sizes`, and a listener's status, settings and abort: in the Rust
+  API, no C call yet (`fnet_is_listening` gives part of the status).
 - **`udp_connect` and `udp_disconnect`**: none yet. Pass the remote to
   each send and check the sender of each datagram.
 - **The local address a datagram came to, or goes from**: the Rust API's

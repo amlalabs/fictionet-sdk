@@ -3,7 +3,7 @@
     clippy::inline_always,
     reason = "the fused pass is the design: the datagram path inlines into the stack's one call"
 )]
-//! IP as one layer of Fictionet's fused stack: an IPv4 host (RFC 791, RFC
+//! IP as one layer of Fictionet's combined stack: an IPv4 host (RFC 791, RFC
 //! 1122 section 3) and an IPv6 node (RFC 8200, RFC 4291), with ICMP (RFC
 //! 792, RFC 4443).
 //!

@@ -7,7 +7,7 @@
 //! The engine is the spec `SshSpec` (in `verification/`) written in Rust:
 //! its state is `SshSpec.State`, one `step` takes one `SshSpec.Input`, and
 //! each spec function has one Rust function of the same shape. Cryptography,
-//! the codec's measurements and local policy are the world's (`World`,
+//! the codec's measurements and local policy are the caller's (`World`,
 //! `Accounts`), as they are the spec `Config`'s services.
 //!
 //! Performance: every queue is allocated at setup with the size the spec

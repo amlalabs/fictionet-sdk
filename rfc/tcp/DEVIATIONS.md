@@ -1,9 +1,8 @@
 # Where Fictionet's TCP departs from, or chooses within, the RFCs
 
-The spec in `Tcp/Spec/` states the RFCs. This file lists every place the
+The spec in `TcpProtoSpec/` states the RFCs. This file lists every place the
 implementation in `layers/tcp` knowingly does something the RFC text does not
-require, or picks one reading of text that allows several. Real peers'
-deviations are in `OBSERVED.md`, not here.
+require, or picks one reading of text that allows several.
 
 Each entry: what the implementation does, the RFC text, which kind of entry it
 is, why, and whether it is meant to go away.
@@ -25,7 +24,7 @@ Kinds:
 - **Kind:** Departs (weaker than the text).
 - **Why:** Linux behaves this way; kept so long transfers on slow paths do not
   abort.
-- **Goes away:** yes. To be reverted after the TCP top theorem lands. The
+- **Goes away:** yes. Not yet reverted. The
   R1/R2 counting beside it is a faithful reading and stays.
 
 ## User timeout of a listener's half-open connection
@@ -75,47 +74,40 @@ Kinds:
   gets an empty ACK.
 - **Kind:** Adds a reply.
 - **Why:** a lost SYN,ACK otherwise costs a full RTO.
-- **Timer:** the earlier description said the timer keeps running. On the
-  early resend the deadline becomes `max(current deadline, send time + RTO)`
-  with the current RTO. The resend neither backs off nor takes an RTT sample.
-- **Fair runs.** Previously, a reply at the head of the queue had to be
-  sent or the connection had to end. A valid peer ACK that establishes the
-  connection can now discharge a queued SYN,ACK at the head when the wire
-  history already contains our SYN,ACK. Other replies keep their FIFO order.
-  The first crossing still requires its physical reply or connection
-  termination. The initial window is capped at one SMSS when the repeated
-  SYN,ACK is sent, as specified by RFC 5681 section 3.1.
-- **ECN reduction history.** The earlier scan recorded timer and loss
-  events but omitted the congestion response on an early resend. The scan
-  now records the sent-data offset when a SYN,ACK actually repeats our
-  still-unacknowledged SYN at its original sequence number. A timer-driven
-  repeat records the same offset. A first SYN,ACK, standalone ACK, or
-  blocked send contributes no reduction through this rule. A later ECE in
-  the same window does not cut the window again (RFC 3168 section 6.1.2).
+- **Timer:** on the early resend the deadline becomes
+  `max(current deadline, send time + RTO)` with the current RTO. The resend
+  neither backs off nor takes an RTT sample.
+- **Fair runs.** A valid peer ACK that establishes the connection can
+  discharge a queued SYN,ACK at the head when the wire history already
+  contains our SYN,ACK. Other replies keep their FIFO order. The first
+  crossing still requires its physical reply or connection termination. The
+  initial window is capped at one SMSS when the repeated SYN,ACK is sent, as
+  specified by RFC 5681 section 3.1.
+- **ECN reduction history.** The scan records the sent-data offset when a
+  SYN,ACK actually repeats our still-unacknowledged SYN at its original
+  sequence number. A timer-driven repeat records the same offset. A first
+  SYN,ACK, standalone ACK, or blocked send contributes no reduction through
+  this rule. A later ECE in the same window does not cut the window again
+  (RFC 3168 section 6.1.2).
 - **Owed acknowledgments.** The bare ACK sent while a SYN,ACK resend is
   held is at RCV.NXT, so it answers every owed acknowledgment, as any ACK
-  does; the earlier rule removed only the owed ACK of its own number, and a
-  valid run then ended with the ACK credit spent and an older ACK still
-  owed. The SYN,ACK stays owed.
+  does. The SYN,ACK stays owed.
 - **Held resend.** When the R2 threshold blocks the resend, the row sends
   nothing, is neither ready nor deferred, and still owes the SYN,ACK until
   the next timeout returns it to LISTEN or a valid SYN,ACK goes out. The
   owed-reply invariant names that state: one owed SYN,ACK, SYN-RECEIVED,
   SND.UNA = SND.NXT = ISS < SND.MAX, R2 reached, and the retransmit timer
   armed (or, at the clock limit where `now + RTO` saturates, the same
-  progress clock every other armed row uses). Earlier the invariant said
-  an owed reply always meant ready or deferred, which is false for this
-  state.
+  progress clock every other armed row uses).
 - **Retransmission timing.** The resend is timed by the owed reply, not by
   a timer expiry: `RetransmitTimingOk` accepts a SYN,ACK at the ISS while
-  the log owes one. Earlier only the first SYN,ACK after a crossing SYN was
-  accepted there, so the spec owed the reply and forbade sending it.
+  the log owes one.
 - **Goes away:** no.
 
 ## A port keeps answering SYNs while a connection it accepted is open
 
 - **Does:** with a cookie key (`Tcp::set_cookie_key`, Net's
-  `Config::with_cookie_key`), a SYN that finds no TCB and no record in
+  `Config::cookie_key`), a SYN that finds no TCB and no record in
   LISTEN is answered with a SYN,ACK and no record, when the port and
   address are covered by the passive OPEN of a record whose connection is
   still open. A record keeps its port from its passive OPEN until it is
@@ -427,7 +419,7 @@ Kinds:
   bound on moves at one time grows with the octets in flight rather than
   the segments. Linux applies `tcp_min_snd_mss`, default 48, to limit
   this resource use. Its `__tcp_mtu_to_mss` leaves room for every TCP
-  option and eight bytes of data. Owner's decision 2026-12-11.
+  option and eight bytes of data.
 - **Goes away:** no.
 
 ## A SYN or SYN,ACK with no room to send data is reset
@@ -631,7 +623,7 @@ Kinds:
   For the empty segment past a closed window Linux paces the same answer: it
   drops the segment as out of window and answers through `tcp_oow_rate_limited`
   (6.12, by its source, not run). We still read that segment's ACK field, which
-  Linux does not. Owner's decision 2026-12-16.
+  Linux does not.
 - **Goes away:** no.
 
 ## Octets received in order outlive a reset or a timeout
@@ -699,7 +691,7 @@ Kinds:
 - **Kind:** Adds a limit (the cap), and Departs from section 8: a segment
   refused at the cap is treated as one lost on the way, not as one received
   and then discarded.
-- **Why:** owner ruling 2026-11-28. A segment's cost is bounded by the
+- **Why:** A segment's cost is bounded by the
   cap, not by the receive buffer. Reporting a segment that is not held makes
   the sender take it as received and wait for its retransmission timer;
   the earlier rule (evict the highest run to hold the newest) reneged on
