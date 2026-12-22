@@ -158,10 +158,46 @@ private theorem failureLoop_rows (rows : Machines.Storage.RowsLawful (connRows m
         · rw [ite_eq_left present, ite_eq_left (within.mp present)]
         · rw [ite_eq_right present, ite_eq_right (fun bound => present (within.mpr bound))]
 
-/-- The callback returns on a lawful TCP table and changes exactly the
-connection rows whose native waiter equals the notice's token. -/
+/-- Token 0 names no resolution: a row that waits for none holds it, and the
+callback leaves the host as it was. -/
+theorem failed_v6_zero (s : Tcp M B E R O) (now : U64) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now 0#u64 = ok s := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  rw [ite_eq_left rfl]
+
+/-- A callback with a token that names a resolution reads the row count. -/
+theorem failed_v6_count {s next : Tcp M B E R O} {now token : U64} (names : token ≠ 0#u64)
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
+    ∃ count, (connRows mem).count s.rows = ok count := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run
+  rw [ite_eq_right names] at run
+  obtain ⟨count, read, _⟩ := Library.bind_ok_inv run
+  exact ⟨count, read⟩
+
+/-- The callback reads and writes the rows and the report flag of the host, and
+nothing else of it: a host that shares those two gets the same ones back. -/
+theorem failed_v6_reads {s host next : Tcp M B E R O} {now token : U64}
+    (rows : host.rows = s.rows) (owed : host.reports_owed = s.reports_owed)
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token =
+      ok { host with rows := next.rows, reports_owed := next.reports_owed } := by
+  by_cases zero : token = 0#u64
+  · subst zero
+    cases Library.ok_inj ((failed_v6_zero mem s now).symm.trans run)
+    rw [failed_v6_zero, ← rows, ← owed]
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run ⊢
+    rw [ite_eq_right zero] at run ⊢
+    obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨after, reports⟩, loop, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rw [rows, owed, counted, Std.bind_ok, loop, Std.bind_ok]
+    rfl
+
+/-- The callback returns on a lawful TCP table and, for a token that names a
+resolution (`failed_v6_zero` is the other one), changes exactly the connection
+rows whose native waiter equals it. -/
 theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
-    (s : Tcp M B E R O) (now token : U64) {count : Usize}
+    (s : Tcp M B E R O) (now : U64) {token : U64} (names : token ≠ 0#u64) {count : Usize}
     (countRead : (connRows mem).count s.rows = ok count) :
     ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok s' ∧
       s' = { s with rows := s'.rows, reports_owed := s'.reports_owed } ∧
@@ -178,7 +214,7 @@ theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
   refine ⟨{ s with rows := after, reports_owed := reports }, ?_, rfl, sameCount.trans countRead, ?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
     unfold failureLoop at result
-    rw [countRead, Std.bind_ok, result, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [ite_eq_right names, countRead, Std.bind_ok, result, Std.bind_ok, Std.uncurry_apply_pair]
   · simpa using owed
   · intro i
     by_cases inside : i.val < count.val
@@ -201,8 +237,11 @@ theorem failed_v6_no_waiter (rows : Machines.Storage.RowsLawful (connRows mem))
       next = { s with rows := next.rows } ∧
       (connRows mem).count next.rows = ok count ∧
       ∀ i, (connRows mem).row next.rows i = (connRows mem).row s.rows i := by
+  by_cases zero : token = 0#u64
+  · subst zero
+    exact ⟨s, failed_v6_zero mem s now, rfl, countRead, fun _ => rfl⟩
   obtain ⟨next, failed, frame, nextCount, owes, read⟩ :=
-    failed_v6_effect mem rows s now token countRead
+    failed_v6_effect mem rows s now zero countRead
   have owesIff : next.reports_owed = true ↔ s.reports_owed = true := owes.trans ⟨by
     rintro (prior | ⟨i, _, row, present, waited, _⟩)
     · exact prior

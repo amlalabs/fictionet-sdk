@@ -3978,6 +3978,10 @@ impl<M: Memory> Layer for Tcp<M> {
 
     #[cold]
     fn failed_v6(&mut self, _now: u64, hop: u64) {
+        // 0 is what a row waiting for no resolution holds: it names none.
+        if hop == 0 {
+            return;
+        }
         let count = self.rows.count();
         let mut at = 0;
         while at < count {

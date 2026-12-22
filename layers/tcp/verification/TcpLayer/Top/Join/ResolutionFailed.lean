@@ -21,49 +21,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private abbrev connRows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- A callback raises the report flag only if it was already set or a row
-matching the delivered token has reports enabled. Every such row has its
-native waiter cleared and its report replaced in the same callback. -/
-theorem failed_with_waiters
-    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
-    (now token : U64) (queue : HostQueueInv mem laws s log)
-    {count : Usize} (countRead : (connRows (mem := mem)).count s.rows = ok count) :
-    ∃ next, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      next = { s with rows := next.rows, reports_owed := next.reports_owed } ∧
-      (next.reports_owed = true ↔ s.reports_owed = true ∨
-        ∃ i row, SlotSome mem s i row ∧ row.incarnation.wait_v6 = token ∧
-          row.settings.reports = .On) ∧
-      ∀ i row, SlotSome mem s i row →
-        SlotSome mem next i (if row.incarnation.wait_v6 = token
-          then TcpEffect.failedResolutionRow row else row) := by
-  obtain ⟨next, run, frame, nextCount, owed, reads⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows s now token countRead
-  refine ⟨next, run, frame, owed.trans ⟨?_, ?_⟩, ?_⟩
-  · rintro (prior | ⟨i, inside, row, present, waiting, marked⟩)
-    · exact Or.inl prior
-    · have slot : SlotSome mem s i row := ⟨count, countRead, inside, present⟩
-      cases flag : s.reports_owed with
-      | true => exact Or.inl rfl
-      | false =>
-        cases setting : row.settings.reports with
-        | Off =>
-          have empty := queue.reports_owed_sound flag i row slot
-          simp [TcpEffect.failedResolutionRow, setting, empty] at marked
-        | On => exact Or.inr ⟨i, row, slot, waiting, setting⟩
-  · rintro (prior | ⟨i, row, ⟨n, counted, inside, present⟩, waiting, setting⟩)
-    · exact Or.inl prior
-    · have size := Library.ok_inj (countRead.symm.trans counted)
-      subst n
-      exact Or.inr ⟨i, inside, row, present, waiting, by
-        simp [TcpEffect.failedResolutionRow, setting]⟩
-  · rintro i row ⟨n, counted, inside, present⟩
-    have size := Library.ok_inj (countRead.symm.trans counted)
-    subst n
-    refine ⟨count, nextCount, inside, ?_⟩
-    rw [reads, present, bind_ok, Option.map_some]
-
-#print axioms failed_with_waiters
-
 /-- The finite list of report recipients is exactly the set of present
 records whose marker matches the delivered token and whose reports are on. -/
 theorem failed_report_names {s : Tcp M Bf Rn Rw Ow} {count : Usize}
@@ -657,7 +614,8 @@ theorem failed_host_queue
 The name list comes from the retained token on each affected native row. -/
 theorem failed_v6_report_callback
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {count : Usize}
-    (now token : U64) (countRead : (connRows (mem := mem)).count s.rows = ok count)
+    (now token : U64) (nonzero : token ≠ 0#u64)
+    (countRead : (connRows (mem := mem)).count s.rows = ok count)
     (queue : HostQueueInv mem laws s log) :
     ∃ next pending names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
       (∀ i row, SlotSome mem next i row ↔
@@ -675,7 +633,7 @@ theorem failed_v6_report_callback
         (∀ t nm, CallsEv.deferred t nm ∈ log → CallsEv.deferred t nm ∈ afterLog) →
         pendingReports afterLog = some reports → HostQueueInv mem laws next afterLog := by
   obtain ⟨next, run, frame, nextCount, owed, reads⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows s now token countRead
+    TcpEffect.failed_v6_effect mem laws.rows s now nonzero countRead
   have slots := failed_slots laws.rows (nextCount.trans countRead.symm) reads
   obtain ⟨pending, names, old, distinct, matched, noDup, after⟩ := failed_report_queue countRead queue slots
   refine ⟨next, pending, names, run, slots, old, distinct, matched, noDup, failed_report_slots queue slots,

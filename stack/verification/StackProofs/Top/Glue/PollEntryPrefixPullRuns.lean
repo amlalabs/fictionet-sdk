@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.SocketUdpDrains
 import CoreProofs.Lemmas.Loop.Admissible
+import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Lemmas.Close.Pull
 import UdpLayer.Effect.Unsendable
 import StackProofs.Effect.Stack.DrainLinkUpLoop
@@ -151,10 +152,7 @@ theorem tcp_failed_v6_keeps_too_big
     (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem s now hop = ok next) :
     next.too_big = s.too_big := by
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-  rw [← Library.ok_inj h]
+  rw [(TcpLayerTop.failed_v6_frame h).1]
 
 private theorem udp_refuse_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)

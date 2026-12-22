@@ -23,8 +23,11 @@ theorem RowsKept.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now toke
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : (tcpTakes mem).LayerInst.failed_v6 before now token = ok after) :
     RowsKept mem origin after := by
+  by_cases zero : token = 0#u64
+  · subst zero
+    exact Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run) ▸ held
   obtain ⟨next, native, _, counted, _, reads⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows before now token countRead
+    TcpEffect.failed_v6_effect mem laws.rows before now zero countRead
   obtain rfl := Library.ok_inj (native.symm.trans run)
   have slots := failed_slots (token := token) laws.rows (counted.trans countRead.symm) reads
   have same : ∀ row : conn.Conn Bf Rn, SameHolder row (TcpEffect.failIfWaiting token row) := by

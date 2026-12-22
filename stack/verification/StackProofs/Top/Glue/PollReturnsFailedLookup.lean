@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
 import StackProofs.Top.Glue.SocketUdpDrains
+import TcpLayer.Top.Calls.FailedV6
 
 /-! # A failed IPv6 lookup is told to both transports
 
@@ -30,12 +31,8 @@ theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now hop : U64) (so
     exact ⟨host, own, _, _, after⟩
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
     p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu one.host m.base.mtu) now hop = ok next at run
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run ⊢
-  dsimp only [tcpAtMtu] at run
-  obtain ⟨count, counts, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨rows, owed⟩, loop, run⟩ := Library.bind_ok_inv run
-  rw [counts, Std.bind_ok, loop, Std.bind_ok]
-  exact ⟨_, rfl, Library.ok_inj run⟩
+  obtain ⟨frame, reads⟩ := TcpLayerTop.failed_v6_frame run
+  exact ⟨_, reads one.host rfl rfl, frame.symm⟩
 
 section Udp
 

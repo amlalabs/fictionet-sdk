@@ -73,12 +73,15 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
   (_now : Std.U64) (hop : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let count ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self.rows
-  let (t, b) ←
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop
-      memoryMemoryInst self.rows self.reports_owed hop count 0#usize
-  ok { self with rows := t, reports_owed := b }
+  if hop = 0#u64
+  then ok self
+  else
+    let count ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        self.rows
+    let (t, b) ←
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop
+        memoryMemoryInst self.rows self.reports_owed hop count 0#usize
+    ok { self with rows := t, reports_owed := b }
 
 end fictionet_layer_tcp

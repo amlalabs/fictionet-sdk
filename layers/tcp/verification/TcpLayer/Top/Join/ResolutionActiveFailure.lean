@@ -144,7 +144,7 @@ theorem failed_v6_extends_resolution_trace
       ∀ nm report, (nm, report) ∈ reports ↔
         ∃ i row, SlotSome mem next i row ∧ slotRecordId i row = nm ∧ report ∈ rowPendingReports row := by
   obtain ⟨next, pending, names, run, slots, old, distinct, matched, noDup, flags, members, keepQueue⟩ :=
-    failed_v6_report_callback now token countRead queue
+    failed_v6_report_callback now token nonzero countRead queue
   have nonzeroVal : token.val ≠ 0 := fun zero => nonzero (UScalar.eq_of_val_eq zero)
   have valid : (ResolutionEvent.failed token.val names).valid waits := by
     refine ⟨nonzeroVal, distinct, fun nm listed => ?_⟩
@@ -193,7 +193,7 @@ theorem failed_v6_keeps_open
   obtain ⟨next, _, names, run, _, queue, traceAfter, agreesAfter, stillAccounted, _⟩ :=
     failed_v6_extends_resolution_trace now token nonzero countRead related.host_queue trace agrees accounted
   obtain ⟨native, result, shaped, countAfter, _, reported⟩ :=
-    TcpEffect.failed_v6_effect mem laws.rows s now token countRead
+    TcpEffect.failed_v6_effect mem laws.rows s now nonzero countRead
   have sameResult : next = native := Library.ok_inj (run.symm.trans result)
   subst native
   have sameCount := countAfter.trans countRead.symm

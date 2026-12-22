@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsConn
+import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Top.Join.ResolutionHost.Calls
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Effect.Tcp.PullReport
@@ -364,15 +365,8 @@ theorem tcpPull_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Hos
 theorem tcpFailedV6_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now token : U64}
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
     TcpRowSendKept mem slot host next := by
-  have counted : ∃ count, (RowsOps).count host.rows = ok count := by
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run
-    obtain ⟨count, read, _⟩ := Library.bind_ok_inv run
-    exact ⟨count, read⟩
-  obtain ⟨count, counted⟩ := counted
-  obtain ⟨_, ran, _, _, _, rows⟩ := TcpEffect.failed_v6_effect mem laws.rows host now token counted
-  obtain rfl := Library.ok_inj (ran.symm.trans run)
   intro row read
-  have after := rows slot
+  have after := (TcpLayerTop.failed_v6_rows laws.rows run).2 slot
   erw [read, Std.bind_ok] at after
   refine ⟨_, after, .of_view ?_⟩
   dsimp only

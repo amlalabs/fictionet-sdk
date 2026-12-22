@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRest
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
-import TcpLayer.Effect.Tcp.ResolutionFailure
+import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
@@ -183,12 +183,10 @@ theorem TcpHostIdle.failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G 
     (idle : TcpHostIdle mem host)
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
     TcpHostIdle mem next := by
-  obtain ⟨count, countRead⟩ := idle.sound.counted
-  obtain ⟨after, ran, frame, countEq, _, read⟩ := TcpEffect.failed_v6_effect mem law host now token countRead
-  obtain rfl := Library.ok_inj (ran.symm.trans run)
-  rw [frame]
-  refine idle.of_rows mem ⟨countEq.trans countRead.symm, fun i row readRow => ?_⟩ rfl rfl id id idle.sound.clock
-  change (rowOps).row after.rows i = _ at readRow
+  obtain ⟨counts, read⟩ := TcpLayerTop.failed_v6_rows law run
+  rw [(TcpLayerTop.failed_v6_frame run).1]
+  refine idle.of_rows mem ⟨counts, fun i row readRow => ?_⟩ rfl rfl id id idle.sound.clock
+  change (rowOps).row next.rows i = _ at readRow
   rw [read i] at readRow
   obtain ⟨old, oldRead, readRow⟩ := Library.bind_ok_inv readRow
   cases old with
