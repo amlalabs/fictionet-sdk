@@ -33,6 +33,7 @@ fictionet-proto-dhcp = { version = "0.1.0", path = "../../protocols/dhcp" }
 dhcproto = "0.15"
 divan = "0.1"
 fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-net = { path = "../../net" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
 
 [[bench]]

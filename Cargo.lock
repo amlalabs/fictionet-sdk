@@ -1006,6 +1006,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
+ "fictionet-net",
  "fictionet-proto-dhcp",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
@@ -1018,6 +1019,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-net",
  "fictionet-proto-dns",
  "fictionet-proto-domain-names",
  "hickory-proto",

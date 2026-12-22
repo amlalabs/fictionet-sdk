@@ -33,6 +33,27 @@ alloc = []
 # every connection are gone.
 socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]
 
+# These use `Builder::build` and the heap loopback device.
+[[example]]
+name = "tcp_echo"
+required-features = ["alloc"]
+
+[[example]]
+name = "udp_request_reply"
+required-features = ["alloc"]
+
+[[example]]
+name = "ipv6"
+required-features = ["alloc"]
+
+[[example]]
+name = "many_connections"
+required-features = ["alloc"]
+
+[[example]]
+name = "frames"
+required-features = ["alloc"]
+
 [dependencies]
 fictionet-codec = { version = "0.1.0", path = "../base/codec" }
 fictionet-core = { version = "0.1.0", path = "../base/core" }

@@ -34,6 +34,7 @@ fictionet-proto-domain-names = { version = "0.1.0", path = "../../protocols/doma
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-net = { path = "../../net" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 rand = "0.10"
 
