@@ -114,10 +114,7 @@ theorem loopback_native_pure_ack_write_exact
           (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by
   let plan := TcpEffect.ackPlan row
   let built : output.Built := { plan, header := 20#usize, window }
-  have place : plan.seq = row.incarnation.send.max := by
-    show ite _ _ _ = _; split
-    · exact allAcked.symm
-    · rfl
+  have place : plan.seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle allAcked
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
     rw [TcpEffect.needs_full_header_val, coldClear]
     change ok (((arrive.ACK &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false

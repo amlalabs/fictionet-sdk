@@ -67,10 +67,9 @@ private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : Loopba
   have plan := loopback_native_pure_ack_plan row fields.state fields.ackOwed fields.past fields.drained
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
-  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max :=
-    by show ¬ ite _ _ _ < _; split
-       · rw [fields.allAcked]; exact lt_irrefl _
-       · exact lt_irrefl _
+  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := by
+    have place : (ackPlan row).seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle fields.allAcked
+    rw [place]; exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
   rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]

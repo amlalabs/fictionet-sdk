@@ -48,9 +48,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     output.Conn.sent bRef bMut eRef eMut row built now = ok (loopbackPureAckSentRow row) := by
   let pos := row.incarnation.send.max
   have seqEq : built.plan.seq = pos := by
-    rw [planEq]; show ite _ _ _ = _; split
-    · exact allAcked.symm
-    · rfl
+    rw [planEq]; exact TcpEffect.emptySeqOf_idle allAcked
   have textZero : built.plan.text = 0#u64 := by rw [planEq]
   have flags : built.plan.flags = arrive.ACK := by rw [planEq]
   have ackBit : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 := by

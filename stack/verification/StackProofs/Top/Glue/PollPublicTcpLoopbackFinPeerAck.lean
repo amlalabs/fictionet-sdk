@@ -121,10 +121,9 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (peerFinAckBuilt row window))) :
     plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row window) := by
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
-  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max :=
-    by show ¬ ite _ _ _ < _; split
-       · rw [allAcked]; exact lt_irrefl _
-       · exact lt_irrefl _
+  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := by
+    have place : (ackPlan row).seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle allAcked
+    rw [place]; exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
   rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
