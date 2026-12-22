@@ -9,6 +9,8 @@ open LinkLayerState LinkLayerDisabledV6Eth
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The relation of the same Link at a later clock, for the whole range of the facade's clock. -/

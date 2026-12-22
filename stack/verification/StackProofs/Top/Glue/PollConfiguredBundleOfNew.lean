@@ -25,6 +25,7 @@ open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackIpTold StackIpLessons
 open StackEffect.Tx (linkMem ipMem)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes)
+open LinkLayerForm
 
 set_option autoImplicit false
 

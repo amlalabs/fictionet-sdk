@@ -24,6 +24,8 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerDisabledV6Eth LinkDriven 
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-! ## Section 1: Evolving relation, lift, normal extension, readback, and separation -/

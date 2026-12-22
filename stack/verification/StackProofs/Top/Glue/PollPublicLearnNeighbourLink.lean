@@ -9,6 +9,7 @@ Link's clock and does not read it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerTop LinkLayerArp
+open LinkLayerForm
 
 set_option autoImplicit false
 

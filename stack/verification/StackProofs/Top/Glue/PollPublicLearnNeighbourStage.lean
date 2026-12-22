@@ -10,6 +10,7 @@ The Link's relation may stand at an earlier clock than the stack's. The call rea
 time passes first, with no call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open LinkLayerForm
 
 set_option autoImplicit false
 

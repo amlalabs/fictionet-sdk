@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollConfiguredNativeHooks
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines Machines.Calls Machines.Storage
+open LinkLayerForm
 
 set_option autoImplicit false
 

@@ -29,6 +29,7 @@ open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
+open LinkLayerForm
 
 set_option autoImplicit false
 

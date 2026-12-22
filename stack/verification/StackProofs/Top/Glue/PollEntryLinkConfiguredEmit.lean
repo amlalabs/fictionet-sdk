@@ -17,6 +17,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- `deferred` on `LinkConfigRel c₀`: marks the link at its current clock and

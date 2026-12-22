@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
 
 open Aeneas Std
 open fictionet_layer_link
+open LinkLayerForm
 
 set_option autoImplicit false
 

@@ -10,6 +10,7 @@ open FictionetSpec.Ip.Host
 open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim UdpLayerRfc
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
+open LinkLayerForm
 
 set_option autoImplicit false
 

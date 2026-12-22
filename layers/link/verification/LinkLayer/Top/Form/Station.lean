@@ -1,4 +1,4 @@
-import LinkLayer.Inv.State.Ring
+import LinkLayer.Inv.State.Memory
 import RfcFormLinkCalls.Step
 
 /-! # What the Link rule knows of the station's address, and what a setter changes
@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace LinkLayerForm
 
 /-- The station's address as RFC 826 (`hw`) and IEEE 802.3 (`mac`) have it. -/
 structure LinkStationAddress where
@@ -62,4 +62,4 @@ def taughtState (q : _root_.Link.Calls.State) (address : U32) (mac : Std.Array U
     _root_.Link.Calls.State :=
   { q with arp := { q.arp with table := taughtTable q.arp.table address mac clock } }
 
-end StackGlue.Poll
+end LinkLayerForm

@@ -12,6 +12,7 @@ open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim UdpLayerRfc
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
 open IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

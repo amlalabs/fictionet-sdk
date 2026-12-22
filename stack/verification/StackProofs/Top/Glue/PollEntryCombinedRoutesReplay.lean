@@ -14,6 +14,7 @@ open LinkLayerState LinkLayerTop LinkLayerNdCore LinkLayerNdBridge LinkDriven
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls Machines.Storage
 open IpLayerSix (installedSix)
+open LinkLayerForm
 
 set_option autoImplicit false
 

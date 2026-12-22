@@ -13,6 +13,7 @@ and `LinkRelShape` without re-listing hook fields. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackEffect.Tx (ipMem)
+open LinkLayerForm
 
 set_option autoImplicit false
 

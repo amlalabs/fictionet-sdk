@@ -7,6 +7,7 @@ The invariant of such a Link is the IPv6 one of a Link with a larger MTU, and `l
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerTop LinkLayerArp LinkLayerDisabledV6Eth
+open LinkLayerForm
 
 set_option autoImplicit false
 

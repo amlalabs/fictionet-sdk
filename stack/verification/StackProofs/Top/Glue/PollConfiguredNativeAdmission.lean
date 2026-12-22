@@ -35,6 +35,7 @@ open UdpLayerTop (RunWithConfig UdpConfiguredEvent UdpPullHistoryItem cfgWithLiv
 open UdpLayerSim (Cfg CfgOk sendFactsOf)
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
+open LinkLayerForm
 
 set_option autoImplicit false
 

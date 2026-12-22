@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollConfiguredUdpBundle
 
 open Aeneas Aeneas.Std Result fictionet_stack UdpLayerTop
 open Machines Machines.Calls StackEffect.StorageSliceVec
+open LinkLayerForm
 
 set_option autoImplicit false
 

@@ -15,6 +15,8 @@ open Machines Machines.Calls Machines.Storage
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock target : U64}

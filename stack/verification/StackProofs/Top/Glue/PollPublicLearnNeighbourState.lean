@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceLinkStationModel
+import LinkLayer.Top.Form.Station
 import StackProofs.Top.Glue.PollPublicLearnNeighbourInsert
 import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbour
 
@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbour
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerReceive LinkLayerArp
+open LinkLayerForm
 
 set_option autoImplicit false
 

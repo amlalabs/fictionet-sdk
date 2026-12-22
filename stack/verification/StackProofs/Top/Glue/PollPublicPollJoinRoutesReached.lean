@@ -15,6 +15,7 @@ by this very call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls FictionetSpec.Ip.Host IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

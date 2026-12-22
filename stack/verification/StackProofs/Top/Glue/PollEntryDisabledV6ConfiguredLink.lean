@@ -21,6 +21,7 @@ Public facade for IPv6-disabled Ethernet Link configuration (`PollEntryDisabledV
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open Machines Machines.Calls
 open LinkLayerState LinkLayerArp LinkLayerTop LinkLayerDisabledV6Eth
+open LinkLayerForm
 
 set_option autoImplicit false
 

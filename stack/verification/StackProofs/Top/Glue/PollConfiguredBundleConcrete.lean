@@ -15,6 +15,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackEffect.StorageSliceVec
 open StackEffect.Tx (linkMem)
+open LinkLayerForm
 
 set_option autoImplicit false
 

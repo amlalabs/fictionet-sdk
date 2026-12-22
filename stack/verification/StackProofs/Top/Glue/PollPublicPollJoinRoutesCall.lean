@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceReplay
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

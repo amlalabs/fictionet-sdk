@@ -1,4 +1,10 @@
-import StackProofs.Top.Glue.PollEntryLinkConfigRfc
+import StackProofs.Top.Glue.PollEntryLinkConfigNative
+import LinkLayer.Top.Form.Station
+import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Form.Broadcasts
+import LinkLayer.Top.Form.Rule
+import LinkLayer.Top.Form.Normal
+import LinkLayer.Top.Form.Runs
 
 /-! # Exact static constructor conflicts for direct Link configuration (Lane 10a part 2)
 
@@ -17,6 +23,7 @@ Proves the four exact impossibility theorems against the frozen static
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

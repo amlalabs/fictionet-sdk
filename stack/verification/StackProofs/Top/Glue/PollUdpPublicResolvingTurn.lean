@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingNotice
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip.Host IpLayerTop Machines Machines.Calls
 open UdpLayerSim UdpLayerTop UdpLayerRfc StackEffect.StorageSliceVec
+open LinkLayerForm
 
 set_option autoImplicit false
 

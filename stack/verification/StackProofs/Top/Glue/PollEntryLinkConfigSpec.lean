@@ -10,7 +10,7 @@ import LinkLayer.Lemmas.Progress.OverdueNext
 /-! # Evolving Link configuration relation and direct-step transitions (Lane 10a part 4)
 
 Imports `PollEntryLinkBroadcastInv` (transitively re-exporting
-`PollEntryLinkConfigRfc`, `PollEntryLinkConfigConflicts`,
+the layer's form, `PollEntryLinkConfigConflicts`,
 `PollEntryLinkConfigNative`, and `PollEntryLinkBroadcastNative`) and proves:
 1. `LinkConfigRelBody` / `LinkConfigRel`: evolving Link relation over
    `linkConfigRfc` lifting `LinkLayerTop.TopRel` (`LinkConfigRel.of_topRel`)
@@ -35,6 +35,8 @@ open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkDriven LinkEffect
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

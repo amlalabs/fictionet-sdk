@@ -4,7 +4,7 @@ import LinkLayer.Effect.New
 
 /-! # Evolving bare-IP Link relation, readbacks, obstruction, and `LinkRoutesStep`
 
-Defines `BareIpConfigRel` over `linkConfigRfc c₀` (`PollEntryLinkConfigRfc`),
+Defines `BareIpConfigRel` over `linkConfigRfc c₀` (`LinkLayer.Top.Form.Rule`),
 carrying `BareIpInv`. The ARP table may hold what the user taught; no call reads it.
 
 Exports:
@@ -23,6 +23,8 @@ open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

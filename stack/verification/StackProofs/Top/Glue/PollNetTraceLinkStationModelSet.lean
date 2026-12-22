@@ -10,6 +10,7 @@ address tests and the clocks stay, and so does everything in the history. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerTop LinkLayerDisabledV6Eth
+open LinkLayerForm
 
 set_option autoImplicit false
 

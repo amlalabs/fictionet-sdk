@@ -28,6 +28,7 @@ open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls Machines.Storage
 open IpLayerSix (installedSix)
+open LinkLayerForm
 
 set_option autoImplicit false
 

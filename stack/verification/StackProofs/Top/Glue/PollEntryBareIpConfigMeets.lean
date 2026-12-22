@@ -19,6 +19,7 @@ across every Link operation. -/
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
+open LinkLayerForm
 
 set_option autoImplicit false
 

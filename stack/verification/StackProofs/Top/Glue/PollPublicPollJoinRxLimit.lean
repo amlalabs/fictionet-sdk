@@ -13,6 +13,7 @@ call, and the layers above are told that they may send. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
 open StackDriven.Prepare (ipTakes ipLayer)
+open LinkLayerForm
 
 set_option autoImplicit false
 

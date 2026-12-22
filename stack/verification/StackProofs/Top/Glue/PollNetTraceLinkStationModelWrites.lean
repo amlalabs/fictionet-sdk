@@ -10,6 +10,7 @@ later call reaches them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkLayerState
+open LinkLayerForm
 
 set_option autoImplicit false
 

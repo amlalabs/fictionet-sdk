@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBuilderFirstPoll
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
+open LinkLayerForm
 
 set_option autoImplicit false
 

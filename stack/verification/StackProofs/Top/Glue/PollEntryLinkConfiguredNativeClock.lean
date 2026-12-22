@@ -38,6 +38,8 @@ open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdBridge LinkDriven LinkE
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 section MixedClockOuter

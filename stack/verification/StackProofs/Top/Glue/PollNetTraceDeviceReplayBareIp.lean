@@ -15,6 +15,7 @@ frames written are IP's units, the same octets in the same order.
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 

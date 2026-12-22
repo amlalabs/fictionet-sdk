@@ -1,5 +1,11 @@
 import StackProofs.Top.Glue.PollConfigureLinkCalls
-import StackProofs.Top.Glue.PollEntryLinkConfigRfc
+import StackProofs.Top.Glue.PollEntryLinkConfigNative
+import LinkLayer.Top.Form.Station
+import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Form.Broadcasts
+import LinkLayer.Top.Form.Rule
+import LinkLayer.Top.Form.Normal
+import LinkLayer.Top.Form.Runs
 
 /-! # Replaying the IPv6 Link calls of `Stack.configure` into a Link history
 
@@ -13,6 +19,8 @@ open StackEffect.Tx (linkMem)
 open LinkLayerState
 
 set_option autoImplicit false
+
+open LinkLayerForm
 
 namespace StackGlue.Poll
 

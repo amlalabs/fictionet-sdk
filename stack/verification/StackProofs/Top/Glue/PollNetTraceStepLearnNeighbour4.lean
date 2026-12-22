@@ -7,6 +7,7 @@ The model moves by Link events alone, the ones `LearnShown` names. On bare IP th
 Link is crossed, so IP, TCP and UDP stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkLayerForm
 
 set_option autoImplicit false
 

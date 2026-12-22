@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpConfigure6StaticOwed
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
 open LinkLayerNdBridge LinkDriven IpLayerQueue FictionetSpec.Ip.Host
+open LinkLayerForm
 
 set_option autoImplicit false
 

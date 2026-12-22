@@ -11,6 +11,8 @@ open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
+open LinkLayerForm
+
 namespace StackGlue.Poll
 
 /-- The evolving bare-IP Link bundle starts at the native constructor and

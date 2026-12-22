@@ -16,6 +16,7 @@ Completes the per-medium `ToIp` link-notice classification across `68..65535`:
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
 open Machines Machines.Calls
+open LinkLayerForm
 
 set_option autoImplicit false
 

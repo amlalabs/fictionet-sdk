@@ -10,6 +10,7 @@ station address extends each, and moves no clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
+open LinkLayerForm
 
 set_option autoImplicit false
 

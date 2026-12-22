@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open FictionetSpec.Ip.Host IpLayerTop
+open LinkLayerForm
 
 set_option autoImplicit false
 
