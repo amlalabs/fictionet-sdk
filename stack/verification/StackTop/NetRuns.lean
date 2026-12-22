@@ -16,20 +16,21 @@ layer's form says, and the forms leave this open today (22 December 2026):
   router changing in the log with no call by the user; a send through the default router though a
   static route matches; every destination read as on-link; a Redirect in force not seen. A refused
   configure and `Stack::set_loopback` have no event.
-* Link (`linkConfigRfc`, in the link layer but not its pinned form). Its rules allow: a second ARP
-  request 1 ms after a change of the IPv4 broadcasts (against RFC 1122 2.3.2.1; the native code
-  does it); a taught pair with a broadcast or group address (RFC 1122 3.3.6); sending and
-  receiving hardware addresses that differ. The relation is of the link with no receive limit: a
-  frame past the limit is an observation of the device only and no event of Link's log.
+* Link (`StackGlue.Poll.linkConfigRfc`, a form written beside the stack proofs, not Link's pinned
+  one). Its rules allow: a second ARP request 1 ms after a change of the IPv4 broadcasts (against
+  RFC 1122 2.3.2.1; the native code does it); a taught pair with a broadcast or group address
+  (RFC 1122 3.3.6); sending and receiving hardware addresses that differ. The relation is of the
+  link with no receive limit: a frame past the limit is an observation of the device only and no
+  event of Link's log.
 * UDP (`retainedUdpForm`, beside the stack proofs, not UDP's pinned form): no event has a time.
 * TCP: `openResolutionFormWithSettle`, in the TCP layer.
 * Settings: no clause says which setting events a call logs. Setting events cross no side of a
   layer, so `Kept` does not see them: the text does not exclude a poll that logs "the address
-  changed". (`Settings.lean` states the clause; see there for what is proved.)
+  changed".
 * The first model's Link, TCP and UDP logs and its layer configurations are tied to the
   constructor's arguments by nothing.
-* Time: no layer is shown on time. Reads: a read call's answer is tied to no log (`poll_at`: see
-  `PollAt.lean`). The socket tables have no form.
+* Time: no layer is shown on time. Reads: a read call's answer is tied to no log. `poll_at`'s
+  answer is tied to no log. The socket tables have no form.
 
 This file imports `StackProofs` modules that open the layers. -/
 
