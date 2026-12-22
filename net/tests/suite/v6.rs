@@ -12,7 +12,7 @@ use std::rc::Rc;
 use fictionet_net::iface::{
     OwnedTcp, OwnedUdp, PollIngressSingleResult, PollResult, message_arena, reassembly_arena,
 };
-use fictionet_net::{Limits, Net, TcpListener, TcpStream};
+use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream};
 
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.
@@ -875,10 +875,12 @@ fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
         };
         let handle = w.a.bind_udp(local).unwrap();
         let mut socket = w.a.udp_mut(&handle);
-        socket
-            .send_to(b"small", IpEndpoint::new(v6(B), 5001))
-            .unwrap();
-        assert!(!socket.status().unwrap().can_send);
+        assert_eq!(
+            socket.send_to(b"small", IpEndpoint::new(v6(B), 5001)),
+            Err(Error::Unaddressable)
+        );
+        assert!(socket.status().unwrap().can_send);
+        assert_eq!(socket.status().unwrap().send_queue, 0);
 
         w.settle();
         assert!(w.a.udp(&handle).status().unwrap().can_send);

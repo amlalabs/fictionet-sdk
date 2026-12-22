@@ -331,50 +331,53 @@ fn bootstrap_ends() {
     }
 }
 
-/// A length of -1 is the longest `size_t`. On a link too small for IPv6 no
-/// datagram size to an IPv6 address refuses it, so the queue does.
+/// A length of -1 is the longest `size_t`. On a link too small for IPv6 an
+/// IPv6 reserve is refused as unaddressable; on a link that carries IPv6 the
+/// datagram size refuses it as too large.
 #[test]
 fn a_length_of_minus_one_is_refused() {
-    let mut queue = Box::<Queue>::default();
-    let ends = ptr::from_mut(queue.as_mut());
-    let mut wire = Box::new(Wire::new(ends, ends));
-    wire.mtu = 1279;
-    let mut host = Host::new(wire, 1, &limits());
-    let mut u = UdpSocket::default();
     let six = Ip {
         family: FAMILY_IPV6,
         bytes: [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
     };
-    unsafe {
-        assert_eq!(fnet_bind_udp(host.net, &any(7), &raw mut u), OK);
-        assert_eq!(host.poll(0), OK);
-        let here = endpoint(ipv4(10, 0, 0, 1), 7);
-        assert_eq!(
-            fnet_udp_send_to(host.net, u, b"one".as_ptr(), 3, &raw const here),
-            OK
-        );
-        for len in [-1_isize, -2, -4] {
-            let mut room = ptr::null_mut();
-            let refused = fnet_udp_reserve(
-                host.net,
-                u,
-                len.cast_unsigned(),
-                &endpoint(six, 80),
-                &raw mut room,
-            );
-            assert_eq!(refused, c(Code::WouldBlock));
-            assert!(room.is_null());
+    for (mtu, expected) in [(1279, Code::Unaddressable), (1280, Code::TooLarge)] {
+        let mut queue = Box::<Queue>::default();
+        let ends = ptr::from_mut(queue.as_mut());
+        let mut wire = Box::new(Wire::new(ends, ends));
+        wire.mtu = mtu;
+        let mut host = Host::new(wire, 1, &limits());
+        let mut u = UdpSocket::default();
+        unsafe {
+            assert_eq!(fnet_bind_udp(host.net, &any(7), &raw mut u), OK);
+            assert_eq!(host.poll(0), OK);
+            let here = endpoint(ipv4(10, 0, 0, 1), 7);
             assert_eq!(
-                fnet_udp_commit(host.net, u),
-                c(Code::InvalidCount),
-                "no room out"
+                fnet_udp_send_to(host.net, u, b"one".as_ptr(), 3, &raw const here),
+                OK
             );
+            for len in [-1_isize, -2, -4] {
+                let mut room = ptr::null_mut();
+                let refused = fnet_udp_reserve(
+                    host.net,
+                    u,
+                    len.cast_unsigned(),
+                    &endpoint(six, 80),
+                    &raw mut room,
+                );
+                assert_eq!(refused, c(expected));
+                assert!(room.is_null());
+                assert_eq!(
+                    fnet_udp_commit(host.net, u),
+                    c(Code::InvalidCount),
+                    "no room out"
+                );
+            }
         }
+        for ms in 1..4 {
+            assert_eq!(host.poll(ms), OK);
+        }
+        assert!(waiting(&host, u), "the datagram queued before still goes");
     }
-    for ms in 1..4 {
-        assert_eq!(host.poll(ms), OK);
-    }
-    assert!(waiting(&host, u), "the datagram queued before still goes");
 }
 
 #[test]

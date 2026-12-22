@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdSetup
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
+import StackProofs.Top.Glue.PollUdpSendLimits
 
 /-! # Cold borrowed bare-IP loopback socket sync and placeholder correspondence
 
@@ -46,24 +47,12 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
   rw [first, Std.bind_ok, rest]
 
 private theorem cold_payload_max_1480 :
-    sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize := by
-  unfold sockets.udp.payload_max fictionet_layer_udp.LENGTH4_MAX fictionet_layer_udp.HEADER
-  have hNe : ¬ (1480#usize : Usize) = 0#usize := by decide
-  have hLt : (1480#usize : Usize) < 65515#usize := by decide
-  simp only [hNe, hLt, ↓reduceIte, Std.bind_ok]
-  congr 1; apply UScalar.eq_of_val_eq
-  change (max 0 ((1480#usize : Usize).val - (8#usize : Usize).val)) % 2 ^ UScalarTy.Usize.numBits = _
-  rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := (1480#usize : Usize).hmax; omega)]; rfl
+    sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize :=
+  payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH4_MAX; decide)
 
 private theorem cold_payload_max_1460 :
-    sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize := by
-  unfold sockets.udp.payload_max fictionet_layer_udp.LENGTH6_MAX fictionet_layer_udp.HEADER
-  have hNe : ¬ (1460#usize : Usize) = 0#usize := by decide
-  have hLt : (1460#usize : Usize) < 65535#usize := by decide
-  simp only [hNe, hLt, ↓reduceIte, Std.bind_ok]
-  congr 1; apply UScalar.eq_of_val_eq
-  change (max 0 ((1460#usize : Usize).val - (8#usize : Usize).val)) % 2 ^ UScalarTy.Usize.numBits = _
-  rw [Nat.zero_max, Nat.mod_eq_of_lt (by have := (1460#usize : Usize).hmax; omega)]; rfl
+    sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize :=
+  payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH6_MAX; decide)
 
 private theorem check_sources_single_outbound_unchecked
     (q : Queue (Slice Meta) (Slice U8)) (mPre : Meta) (met : Slice Meta) (pay : Slice U8)

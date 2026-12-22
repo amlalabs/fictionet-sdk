@@ -81,7 +81,7 @@ theorem udpSockets_ends_of_symbolic_audit
             | V6 _ => cases Library.ok_inj hOk
     | V6 r =>
       rw [hRem] at hOk
-      simp only [lift, bind_ok] at hOk
+      simp only [lift, bind_ok, uncurry_apply_pair] at hOk
       split at hOk
       · cases Library.ok_inj hOk
       · change (if size > lim6 then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hOk

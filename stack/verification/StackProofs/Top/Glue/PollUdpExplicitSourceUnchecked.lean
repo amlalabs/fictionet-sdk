@@ -183,7 +183,7 @@ theorem ends_of_explicit_unchecked
   · simp only [hP, Bool.false_eq_true, ↓reduceIte] at hEnds
     have hPorts : row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 := by simpa using hP
     cases hRem : to_.remote.address <;> cases source <;>
-      simp only [hRem, named, lift, Std.bind_ok, hSrc] at hEnds <;>
+      simp only [hRem, named, lift, Std.bind_ok, hSrc, uncurry_apply_pair] at hEnds <;>
       (split at hEnds; · cases Library.ok_inj hEnds) <;>
       (first
         | change (if size > lim4 then _ else _) = _ at hEnds

@@ -24,12 +24,9 @@ namespace fictionet_stack
     Visibility: public -/
 def sockets.udp.payload_max
   (size : Std.Usize) (length_max : Std.Usize) : Result Std.Usize := do
-  if size = 0#usize
-  then ok core.num.Usize.MAX
-  else
-    let most ← if size < length_max
-                 then ok size
-                 else ok length_max
-    ok (core.num.Usize.saturating_sub most fictionet_layer_udp.HEADER)
+  let most ← if size < length_max
+               then ok size
+               else ok length_max
+  ok (core.num.Usize.saturating_sub most fictionet_layer_udp.HEADER)
 
 end fictionet_stack

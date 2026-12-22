@@ -33,6 +33,7 @@ mod udp_send_length;
 mod udp_services;
 mod udp_silent_drops;
 mod udp_smoltcp;
+mod udp_v6_small_link;
 mod v6;
 mod v6_small_link;
 

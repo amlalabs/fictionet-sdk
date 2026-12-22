@@ -342,6 +342,7 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
         rw [hRem] at hEnds
         dsimp only at hEnds
         obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
+        simp only [uncurry_apply_pair] at hEnds
         split at hEnds
         · cases Library.ok_inj hEnds
         · change (if data.len > core.num.Usize.MAX then _ else _) = _ at hEnds

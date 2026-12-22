@@ -80,10 +80,10 @@ def sockets.udp_calls.ends_of
                 sockets.udp.UdpSendError.Unaddressable)
     | fictionet_core.addresses.Address.V6 r =>
       let i ← lift (core.num.U128.from_be_bytes r)
-      if i = 0#u128
+      let (_, i1) := limits
+      if (i = 0#u128) || (i1 = 0#usize)
       then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
       else
-        let (_, i1) := limits
         if size > i1
         then ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
         else

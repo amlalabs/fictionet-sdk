@@ -226,7 +226,8 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     ///
     /// # Errors
     ///
-    /// `Unaddressable` for an unbound socket or an unspecified remote,
+    /// `Unaddressable` for an unbound socket, an unspecified remote, or an
+    /// IPv6 remote on a link whose MTU is under 1280 (RFC 8200 section 5),
     /// `TooLarge` for a datagram the interface does not send whole, or,
     /// under `Do`, one the path to `to` is known not to take whole,
     /// `WouldBlock` when the send queue has no room for it.
@@ -541,7 +542,7 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
             }
         }
         Address::V6(r) => {
-            if u128::from_be_bytes(r) == 0 {
+            if (u128::from_be_bytes(r) == 0) | (limits.1 == 0) {
                 return Err(UdpSendError::Unaddressable);
             }
             if size > limits.1 {

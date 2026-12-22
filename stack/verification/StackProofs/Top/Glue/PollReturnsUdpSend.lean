@@ -68,10 +68,9 @@ private theorem ends_of_returns (row : Socket M P) (to_ : sockets.udp.UdpTo) (si
   · exact ⟨_, rfl⟩
   cases to_.remote.address with
   | V4 r | V6 r =>
-    simp only [lift, Std.bind_ok]
+    simp only [lift, Std.bind_ok, uncurry_apply_pair]
     split
     · exact ⟨_, rfl⟩
-    simp only [uncurry_apply_pair]
     split
     · exact ⟨_, rfl⟩
     cases to_.local with

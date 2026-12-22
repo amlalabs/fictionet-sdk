@@ -101,11 +101,13 @@ theorem udpSplitEnds_made {table : UdpSocks} {row : Socket U P} {to_ : sockets.u
   · unfold udpSplitEnds sockets.udp_calls.ends_of at found
     split at found
     · cases Library.ok_inj found
-    cases remote : to_.remote.address <;> simp only [remote, lift, Std.bind_ok] at found <;> split at found
+    cases remote : to_.remote.address <;> simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at found <;> split at found
     · cases Library.ok_inj found
     · rename_i nonzero; simpa [udpNonzero] using nonzero
     · cases Library.ok_inj found
-    · rename_i nonzero; simpa [udpNonzero] using nonzero
+    · rename_i nonzero
+      have nz : core.num.U128.from_be_bytes _ ≠ 0#u128 := (by simpa using nonzero : _ ∧ _).1
+      simpa [udpNonzero] using nz
   · have two : check = .Unchecked ∨ (∃ a, check = udpKeptCheck row a) → check = .Unchecked ∨ check = .Held ∨
         check = .Unspecified ∧ UdpUnspecified4 loc := by
       rintro (h | ⟨a, is_⟩)

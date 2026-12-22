@@ -1,7 +1,7 @@
 //! A datagram length that no send queue holds is refused, whatever it is:
 //! also one whose sum with the queue's tail is past `usize::MAX`. On a link
-//! too small for IPv6 (RFC 8200 section 5) no datagram size to an IPv6
-//! address refuses it first. On owned and on borrowed memory.
+//! too small for IPv6 (RFC 8200 section 5) an IPv6 send is refused as
+//! `Unaddressable` before the queue. On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -105,14 +105,14 @@ fn on_each_memory(mtu: usize, len: usize, refusal: Error) {
 #[test]
 fn the_longest_length_is_refused() {
     for mtu in [68, 576, 1279] {
-        on_each_memory(mtu, usize::MAX, Error::WouldBlock);
+        on_each_memory(mtu, usize::MAX, Error::Unaddressable);
     }
 }
 
 #[test]
 fn the_longest_length_but_one_is_refused() {
     for mtu in [68, 576, 1279] {
-        on_each_memory(mtu, usize::MAX - 1, Error::WouldBlock);
+        on_each_memory(mtu, usize::MAX - 1, Error::Unaddressable);
     }
 }
 
@@ -121,7 +121,7 @@ fn the_longest_length_but_one_is_refused() {
 #[test]
 fn lengths_around_the_first_whose_sum_fits_are_refused() {
     for len in usize::MAX - 8..=usize::MAX - 2 {
-        on_each_memory(1279, len, Error::WouldBlock);
+        on_each_memory(1279, len, Error::Unaddressable);
     }
 }
 

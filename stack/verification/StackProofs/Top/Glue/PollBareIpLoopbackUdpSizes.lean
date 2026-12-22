@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSource
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Top.Glue.PollUdpSendLimits
 import UdpLayer.Lemmas.Send
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -89,19 +90,8 @@ private theorem drop_unfit_keeps_both_rows (u : AppVecUdpState) (rowA rowB : Row
 private theorem payload_limits :
     sockets.udp.payload_max 1480#usize LENGTH4_MAX = ok 1472#usize ∧
     sockets.udp.payload_max 1460#usize LENGTH6_MAX = ok 1452#usize := by
-  constructor
-  · have nonzero : (1480#usize : Usize) ≠ 0#usize := by decide
-    have within : (1480#usize : Usize) < LENGTH4_MAX := by unfold LENGTH4_MAX; decide
-    simp only [sockets.udp.payload_max, nonzero, within, ↓reduceIte, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]
-    rfl
-  · have nonzero : (1460#usize : Usize) ≠ 0#usize := by decide
-    have within : (1460#usize : Usize) < LENGTH6_MAX := by unfold LENGTH6_MAX; decide
-    simp only [sockets.udp.payload_max, nonzero, within, ↓reduceIte, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]
-    rfl
+  exact ⟨payload_max_eq_of_val (by unfold LENGTH4_MAX; decide),
+    payload_max_eq_of_val (by unfold LENGTH6_MAX; decide)⟩
 
 /-- The actual owned UDP socket size update preserves a fitting queued IPv4
 datagram and both receive queues. It publishes the matching facade limits. -/

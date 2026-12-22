@@ -86,8 +86,9 @@ pub enum BindError {
 pub enum UdpSendError {
     /// The handle names no live socket of this set.
     InvalidHandle,
-    /// The socket is unbound, or an address or port is unspecified, or the
-    /// local address is of the other family.
+    /// The socket is unbound, an address or port is unspecified, the local
+    /// address is of the other family, or the remote is IPv6 on a link whose
+    /// MTU is under 1280 (RFC 8200 section 5).
     Unaddressable,
     /// The send queue has no room for the datagram now.
     WouldBlock,
@@ -154,12 +155,8 @@ impl Pending {
 
 /// The most data octets a UDP datagram carries under IP's `MMS_S`
 /// `size` and the Length field's limit `length_max` (RFC 768; RFC 1122
-/// section 3.3.3); `usize::MAX` while `size` is zero, before the set meets
-/// an interface.
+/// section 3.3.3); `0` when `size` is zero (the family is off).
 pub const fn payload_max(size: usize, length_max: usize) -> usize {
-    if size == 0 {
-        return usize::MAX;
-    }
     let most = if size < length_max { size } else { length_max };
     most.saturating_sub(fictionet_layer_udp::HEADER)
 }

@@ -61,10 +61,11 @@ private theorem ends_of_wildcard_held {udp : sockets.UdpMemory UM UE U P Rows Ad
     obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj ends))
     exact ⟨.v4, ⟨r, rfl, nonzero⟩, rfl, checked.1 r remote⟩
   | V6 r =>
-    simp only [remote, noSource, everyAddress, lift, Std.bind_ok] at ends
+    simp only [remote, noSource, everyAddress, lift, Std.bind_ok, uncurry_apply_pair] at ends
     split at ends
     · cases Library.ok_inj ends
     rename_i nonzero
+    have nonzero : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using nonzero : _ ∧ _).1
     change (if size > limit6 then _ else _) = _ at ends
     split at ends
     · cases Library.ok_inj ends

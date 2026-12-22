@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollSync
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSource
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.LowerDrain
 import IpLayer.Effect.Host.HeaderFor
 import Ipv4Write
@@ -179,20 +180,10 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
       simp only [hNone, ↓reduceIte]
       exact hDropUnfit
     refine thenOk hUdpSizes ?_
-    have hP4 : sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize := by
-      have hNz : (1480#usize : Usize) ≠ 0#usize := by decide
-      have hLt : (1480#usize : Usize) < fictionet_layer_udp.LENGTH4_MAX := by
-        unfold fictionet_layer_udp.LENGTH4_MAX; decide
-      simp only [sockets.udp.payload_max, hNz, hLt, ↓reduceIte, Std.bind_ok, ok.injEq]
-      apply UScalar.eq_of_val_eq
-      rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]; rfl
-    have hP6 : sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize := by
-      have hNz : (1460#usize : Usize) ≠ 0#usize := by decide
-      have hLt : (1460#usize : Usize) < fictionet_layer_udp.LENGTH6_MAX := by
-        unfold fictionet_layer_udp.LENGTH6_MAX; decide
-      simp only [sockets.udp.payload_max, hNz, hLt, ↓reduceIte, Std.bind_ok, ok.injEq]
-      apply UScalar.eq_of_val_eq
-      rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]; rfl
+    have hP4 : sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize :=
+      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH4_MAX; decide)
+    have hP6 : sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize :=
+      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH6_MAX; decide)
     refine thenOk hP4 (thenOk hP6 ?_)
     exact thenOk (set_sizes_loop1_none udpSockMem
       { ss.udp with udp := uSized, payload4_max := 1472#usize, payload6_max := 1452#usize } 0#u64 hUdpErr) rfl

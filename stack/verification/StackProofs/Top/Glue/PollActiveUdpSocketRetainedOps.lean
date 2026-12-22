@@ -367,7 +367,7 @@ theorem ends_of_classify
               .bootstrapAcquiring hBound hB (by rw [hLoc, hEq]) hEq (by rw [hEq]; exact hZeroV4) rfl⟩
           · exact ⟨hBound, hRemP, rfl, .explicitSource hBound hLoc hNot hSc⟩
     | V6 r =>
-      simp only [hRem, lift, Std.bind_ok] at hEnds
+      simp only [hRem, lift, Std.bind_ok, uncurry_apply_pair] at hEnds
       split at hEnds; · cases Library.ok_inj hEnds
       change (if sz > lim6 then _ else _) = _ at hEnds
       split at hEnds; · cases Library.ok_inj hEnds

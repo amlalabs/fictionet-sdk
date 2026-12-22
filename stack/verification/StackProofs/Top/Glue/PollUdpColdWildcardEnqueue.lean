@@ -137,10 +137,11 @@ private theorem ends_of_wildcard_extract
           exact ⟨hPortNz, hDstNz, rfl, Or.inl ⟨r, rfl, hR0, rfl, rfl⟩⟩
     | V6 r =>
       rw [hRem] at hEnds
-      simp only [lift, Std.bind_ok] at hEnds
-      by_cases hR0 : core.num.U128.from_be_bytes r = 0#u128
-      · simp only [hR0, ↓reduceIte] at hEnds; cases Library.ok_inj hEnds
-      · simp only [hR0, ↓reduceIte] at hEnds
+      simp only [lift, Std.bind_ok, uncurry_apply_pair] at hEnds
+      by_cases hR0 : (decide (core.num.U128.from_be_bytes r = 0#u128) || decide (lim6 = 0#usize)) = true
+      · rw [ite_eq_left hR0] at hEnds; cases Library.ok_inj hEnds
+      · rw [ite_eq_right hR0] at hEnds
+        have hAddrNz : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using hR0 : _ ∧ _).1
         simp only [hLocNone, hAddrNone] at hEnds
         change (if sz > lim6 then ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge) else
           ok (core.result.Result.Ok (addresses.Address.V6 (Array.repeat 16#usize 0#u8),
@@ -150,7 +151,7 @@ private theorem ends_of_wildcard_extract
           cases Library.ok_inj hEnds
         · rw [ite_eq_right hBig] at hEnds
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
-          exact ⟨hPortNz, hDstNz, rfl, Or.inr ⟨r, rfl, hR0, rfl, rfl⟩⟩
+          exact ⟨hPortNz, hDstNz, rfl, Or.inr ⟨r, rfl, hAddrNz, rfl, rfl⟩⟩
 
 /-- Exact constructor for `ColdWildcardAdmissionRel` from an actual native
 public `UdpSockets.send_slice` call (`= ok (.Ok (), us')`) on an unbound-address

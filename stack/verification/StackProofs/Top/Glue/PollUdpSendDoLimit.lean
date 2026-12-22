@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
+import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Lemmas.StackMemory
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.HeaderTo
@@ -27,6 +28,13 @@ def familyPart (remote : addresses.Address) (limits : Usize × Usize) : Usize :=
   | .V4 _ => limits.1
   | .V6 _ => limits.2
 
+/-- Whether `remote`'s family is enabled under `limits`: IPv4 always is; IPv6 is while its limit is
+not zero (a link MTU under 1280 sets it to zero, RFC 8200 section 5). -/
+def familyEnabled (remote : addresses.Address) (limits : Usize × Usize) : Prop :=
+  match remote with
+  | .V4 _ => True
+  | .V6 _ => limits.2 ≠ 0#usize
+
 /-- `remote` is not the unspecified address of its family: the check `ends_of` makes before the size. -/
 def remoteGiven (remote : addresses.Address) : Prop :=
   match remote with
@@ -38,21 +46,22 @@ section Ends
 variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
   {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
 
-/-- With both ports and the remote given, `ends_of` answers `TooLarge` exactly when the size is over the
-remote family's part of the limits. -/
+/-- With both ports and the remote given, `ends_of` answers `TooLarge` exactly when the remote
+family is enabled and the size is over its part of the limits. -/
 theorem ends_of_too_large {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize} {limits : Usize × Usize}
     (port : row.port ≠ 0#u16) (remotePort : to_.remote.port ≠ 0#u16) (given : remoteGiven to_.remote.address)
     {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
     (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok answer) :
-    answer = .Err .TooLarge ↔ size.val > (familyPart to_.remote.address limits).val := by
+    answer = .Err .TooLarge ↔
+      familyEnabled to_.remote.address limits ∧ size.val > (familyPart to_.remote.address limits).val := by
   obtain ⟨l4, l6⟩ := limits
   unfold sockets.udp_calls.ends_of at run
   have ports : ¬ ((row.port = 0#u16 || to_.remote.port = 0#u16) = true) := by simp [port, remotePort]
   rw [ite_eq_right ports] at run
   unfold remoteGiven at given
-  unfold familyPart
+  unfold familyEnabled familyPart
   cases remote : to_.remote.address with
-  | V4 r | V6 r =>
+  | V4 r =>
     simp only [remote] at run given ⊢
     simp only [lift, Std.bind_ok] at run
     rw [ite_eq_right given] at run
@@ -60,14 +69,35 @@ theorem ends_of_too_large {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : U
     split at run
     · rename_i over
       cases Library.ok_inj run
-      exact iff_of_true rfl over
+      exact iff_of_true rfl ⟨trivial, over⟩
     · rename_i within
-      refine iff_of_false ?_ within
+      refine iff_of_false ?_ (fun h => within h.2)
       rintro rfl
       repeat' (first
         | (simp only [ok.injEq, reduceCtorEq, core.result.Result.Err.injEq] at run)
         | (rw [Library.bind_eq_ok] at run; obtain ⟨_, _, run⟩ := run)
         | split at run)
+  | V6 r =>
+    simp only [remote] at run given ⊢
+    simp only [lift, Std.bind_ok, uncurry_apply_pair] at run
+    by_cases off : l6 = 0#usize
+    · simp only [off, decide_true, Bool.or_true, ↓reduceIte] at run
+      cases Library.ok_inj run
+      exact iff_of_false (by intro h; cases h) (fun h => h.1 off)
+    · have active : ¬ ((decide (core.num.U128.from_be_bytes r = 0#u128) || decide (l6 = 0#usize)) = true) := by
+        simp [given, off]
+      rw [ite_eq_right active] at run
+      split at run
+      · rename_i over
+        cases Library.ok_inj run
+        exact iff_of_true rfl ⟨off, over⟩
+      · rename_i within
+        refine iff_of_false ?_ (fun h => within h.2)
+        rintro rfl
+        repeat' (first
+          | (simp only [ok.injEq, reduceCtorEq, core.result.Result.Err.injEq] at run)
+          | (rw [Library.bind_eq_ok] at run; obtain ⟨_, _, run⟩ := run)
+          | split at run)
 
 end Ends
 
@@ -91,7 +121,8 @@ theorem udpSockets_send_slice_too_large {udp : sockets.UdpMemory UM UE U P Rows 
     (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
     {data : Slice U8} {answer : core.result.Result Unit sockets.udp.UdpSendError} {us' : UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
-    answer = .Err .TooLarge ↔ data.length > (familyPart to_.remote.address limits).val := by
+    answer = .Err .TooLarge ↔
+      familyEnabled to_.remote.address limits ∧ data.length > (familyPart to_.remote.address limits).val := by
   unfold sockets.udp_calls.UdpSockets.send_slice at ran
   rw [selected.selected, Std.bind_ok] at ran
   dsimp only at ran
@@ -142,7 +173,8 @@ theorem udpSockets_send_room_too_large {udp : sockets.UdpMemory UM UE U P Rows A
     {len : Usize} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :
-    answer = .Err .TooLarge ↔ len.val > (familyPart to_.remote.address limits).val := by
+    answer = .Err .TooLarge ↔
+      familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
   unfold sockets.udp_calls.UdpSockets.send_room at ran
   rw [selected.selected, Std.bind_ok] at ran
   dsimp only at ran
@@ -189,6 +221,76 @@ theorem udpSockets_send_written_not_too_large {udp : sockets.UdpMemory UM UE U P
     | (simp only [uncurry_apply_pair] at ran)
     | split at ran)
 
+/-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_slice` to any IPv6 destination
+answers `Err Unaddressable` regardless of DF mode or payload length (RFC 8200 section 5). -/
+theorem udpSockets_send_slice_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us : UdpSocks}
+    {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
+    {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
+    {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
+    (disabled : us.payload6_max = 0#usize)
+    {RS MS : Usize} {st : Stack RS MS} {data : Slice U8}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {us' : UdpSocks}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
+    answer = .Err .Unaddressable := by
+  unfold sockets.udp_calls.UdpSockets.send_slice at ran
+  rw [selected.selected, Std.bind_ok] at ran
+  dsimp only at ran
+  obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw us.entries
+  obtain ⟨_, readEs', at_⟩ := selected.read
+  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
+  have here : es[slot]? = some entry := at_
+  simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
+  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
+  have hLe := limits_to_le lim
+  have hZero6 : limits'.2 = 0#usize := by
+    have : limits'.2.val ≤ us.payload6_max.val := hLe.2
+    rw [disabled] at this
+    exact UScalar.eq_of_val_eq (by scalar_tac)
+  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
+  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
+  rw [mutRow, Std.bind_ok] at ran
+  simp only [uncurry_apply_pair] at ran
+  rw [ends_of_v6_disabled v6 hZero6, Std.bind_ok] at ran
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+    Std.bind_tc_ok] at ran
+  exact (Prod.mk.inj (Library.ok_inj ran)).1.symm
+
+/-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_room` to any IPv6 destination
+answers `Err Unaddressable` regardless of DF mode or requested length (RFC 8200 section 5). -/
+theorem udpSockets_send_room_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us : UdpSocks}
+    {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
+    {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
+    {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
+    (disabled : us.payload6_max = 0#usize)
+    {RS MS : Usize} {st : Stack RS MS} {len : Usize}
+    {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
+    {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :
+    answer = .Err .Unaddressable := by
+  unfold sockets.udp_calls.UdpSockets.send_room at ran
+  rw [selected.selected, Std.bind_ok] at ran
+  dsimp only at ran
+  obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw us.entries
+  obtain ⟨_, readEs', at_⟩ := selected.read
+  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
+  have here : es[slot]? = some entry := at_
+  simp only [readEs, Std.bind_ok, core.slice.Slice.get, here] at ran
+  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
+  have hLe := limits_to_le lim
+  have hZero6 : limits'.2 = 0#usize := by
+    have : limits'.2.val ≤ us.payload6_max.val := hLe.2
+    rw [disabled] at this
+    exact UScalar.eq_of_val_eq (by scalar_tac)
+  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
+  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
+  rw [mutRow, Std.bind_ok] at ran
+  simp only [uncurry_apply_pair] at ran
+  rw [ends_of_v6_disabled v6 hZero6, Std.bind_ok] at ran
+  exact (Prod.mk.inj (Library.ok_inj ran)).1.symm
+
 end Sockets
 
 section Ip
@@ -211,16 +313,10 @@ inductive IpRouted (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host :
       (destination : send.destination = .V6 d)
       (route : Host.route6_for mem host send (core.num.U128.from_be_bytes d) = ok (.Ok (some hop)))
 
-/-- `payload_max` of a size that is not zero is the least of it and the length limit, less the UDP header. -/
-theorem payload_max_val {size most r : Usize} (positive : 0 < size.val)
-    (run : sockets.udp.payload_max size most = ok r) : r.val = min size.val most.val - 8 := by
-  unfold sockets.udp.payload_max at run
-  rw [ite_eq_right (by intro e; rw [e] at positive; exact absurd positive (by decide))] at run
-  obtain ⟨least, picked, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  have header : fictionet_layer_udp.HEADER.val = 8 := by unfold fictionet_layer_udp.HEADER; rfl
-  rw [Library.usize_saturating_sub_val, header]
-  split at picked <;> obtain rfl := Library.ok_inj picked <;> scalar_tac
+/-- `payload_max` is the least of the size and the length limit, less the UDP header. -/
+private theorem payload_max_val_of_pos {size most r : Usize} (_positive : 0 < size.val)
+    (run : sockets.udp.payload_max size most = ok r) : r.val = min size.val most.val - 8 :=
+  StackGlue.Poll.payload_max_val run
 
 /-- The octets IP's IPv4 header gives a request: 20, as a `U32`. -/
 private theorem header4_length :
@@ -428,7 +524,7 @@ private theorem path_part4 {R MB : Usize} {st : Stack R MB} {d : Std.Array U8 4#
   have ip : (core.num.Usize.saturating_sub (UScalar.cast .Usize sum) v4.HEADER).val = pm.val := by
     rw [Library.usize_saturating_sub_val, mtuCast, sumVal, header32, headerSize]
     omega
-  have value := payload_max_val (by rw [ip]; omega) pmax
+  have value := payload_max_val_of_pos (by rw [ip]; omega) pmax
   have lengthMax : LENGTH4_MAX.val = 65515 := by unfold LENGTH4_MAX; rfl
   rw [ip, lengthMax] at value
   dsimp only
@@ -457,7 +553,7 @@ private theorem path_part6 {R MB : Usize} {st : Stack R MB} {d : Std.Array U8 16
   have ip : (core.num.Usize.saturating_sub (UScalar.cast .Usize sum) v6.HEADER).val = pm.val := by
     rw [Library.usize_saturating_sub_val, mtuCast, sumVal, header32, headerSize]
     omega
-  have value := payload_max_val (by rw [ip]; omega) pmax
+  have value := payload_max_val_of_pos (by rw [ip]; omega) pmax
   have lengthMax : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
   rw [ip, lengthMax] at value
   dsimp only

@@ -36,11 +36,41 @@ theorem path_limits_eq {R MB : Usize} (stack : Stack R MB) (remote : addresses.A
   cases remote <;> dsimp only <;> refine congrArg (Bind.bind (sockets.udp.payload_max _ _)) (funext fun most => ?_) <;>
     (simp only [uncurry_apply_pair]; split <;> rfl)
 
-private theorem payload_max_returns (size most : Usize) : ∃ r, sockets.udp.payload_max size most = ok r := by
+theorem payload_max_spec (size most : Usize) :
+    ∃ r, sockets.udp.payload_max size most = ok r ∧ r.val = min size.val most.val - 8 := by
   unfold sockets.udp.payload_max
-  by_cases zero : size = 0#usize
-  · simp [zero]
-  · by_cases less : size < most <;> simp [zero, less]
+  have header : fictionet_layer_udp.HEADER.val = 8 := by unfold fictionet_layer_udp.HEADER; rfl
+  by_cases less : size < most
+  · simp only [less, ↓reduceIte, Std.bind_ok]
+    refine ⟨_, rfl, ?_⟩
+    rw [Library.usize_saturating_sub_val, header]
+    have : size.val < most.val := less
+    omega
+  · simp only [less, ↓reduceIte, Std.bind_ok]
+    refine ⟨_, rfl, ?_⟩
+    rw [Library.usize_saturating_sub_val, header]
+    have : ¬ size.val < most.val := less
+    omega
+
+theorem payload_max_val {size most r : Usize}
+    (run : sockets.udp.payload_max size most = ok r) : r.val = min size.val most.val - 8 := by
+  obtain ⟨r', run', hv⟩ := payload_max_spec size most
+  obtain rfl := Library.ok_inj (run.symm.trans run')
+  exact hv
+
+theorem payload_max_eq_of_val {size most r : Usize}
+    (hv : r.val = min size.val most.val - 8) :
+    sockets.udp.payload_max size most = ok r := by
+  obtain ⟨r', run', hv'⟩ := payload_max_spec size most
+  have eq : r' = r := UScalar.eq_of_val_eq (hv'.trans hv.symm)
+  exact eq ▸ run'
+
+theorem payload_max_zero (most : Usize) :
+    sockets.udp.payload_max 0#usize most = ok 0#usize :=
+  payload_max_eq_of_val (by simp)
+
+theorem payload_max_returns (size most : Usize) : ∃ r, sockets.udp.payload_max size most = ok r :=
+  let ⟨r, hr, _⟩ := payload_max_spec size most; ⟨r, hr⟩
 
 theorem path_limits_le {R MB : Usize} {stack : Stack R MB} {remote : addresses.Address} {limits found : Usize × Usize}
     (run : sockets.udp_calls.path_limits stack remote limits = ok found) :
@@ -120,7 +150,7 @@ theorem ends_of_mono {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
     cases Library.ok_inj run
   rw [ite_eq_right ports] at run ⊢
   cases remote : to_.remote.address with
-  | V4 r | V6 r =>
+  | V4 r =>
     simp only [remote, lift, Std.bind_ok] at run ⊢
     split at run
     · cases Library.ok_inj run
@@ -132,6 +162,86 @@ theorem ends_of_mono {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
     rename_i fits
     rw [ite_eq_right (by scalar_tac)]
     exact run
+  | V6 r =>
+    simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at run ⊢
+    split at run
+    · cases Library.ok_inj run
+    rename_i nonzero
+    have ⟨nzAddr, nzLim⟩ : core.num.U128.from_be_bytes r ≠ 0#u128 ∧ s6 ≠ 0#usize := by simpa using nonzero
+    have nonzero' : ¬ ((decide (core.num.U128.from_be_bytes r = 0#u128) || decide (l6 = 0#usize)) = true) := by
+      simp [nzAddr, show l6 ≠ 0#usize by scalar_tac]
+    rw [ite_eq_right nonzero']
+    split at run
+    · cases Library.ok_inj run
+    rename_i fits
+    rw [ite_eq_right (by scalar_tac)]
+    exact run
+
+/-- An IPv6 send when IPv6 is disabled (`limits.2 = 0#usize`) is refused as `Unaddressable`. -/
+theorem ends_of_v6_disabled {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
+    {limits : Usize × Usize} {r : Std.Array U8 16#usize}
+    (v6 : to_.remote.address = .V6 r) (disabled : limits.2 = 0#usize) :
+    sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Err .Unaddressable) := by
+  obtain ⟨l4, l6⟩ := limits
+  dsimp only at disabled
+  subst disabled
+  unfold sockets.udp_calls.ends_of
+  split
+  · rfl
+  · simp [v6, lift, Std.bind_ok, uncurry_apply_pair]
+
+/-- Every error `ends_of` returns is either `Unaddressable` or `TooLarge`. -/
+theorem ends_of_err_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
+    {limits : Usize × Usize} {e : sockets.udp.UdpSendError}
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Err e)) :
+    e = .Unaddressable ∨ e = .TooLarge := by
+  obtain ⟨l4, l6⟩ := limits
+  unfold sockets.udp_calls.ends_of at run
+  split at run
+  · exact Or.inl (core.result.Result.Err.inj (Library.ok_inj run)).symm
+  cases remote : to_.remote.address with
+  | V4 r | V6 r =>
+    simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at run
+    split at run
+    · exact Or.inl (core.result.Result.Err.inj (Library.ok_inj run)).symm
+    split at run
+    · exact Or.inr (core.result.Result.Err.inj (Library.ok_inj run)).symm
+    cases loc : to_.local with
+    | none =>
+      rw [loc] at run; dsimp only at run
+      cases addr : row.address with
+      | none => rw [addr] at run; dsimp only at run; cases Library.ok_inj run
+      | some a =>
+        rw [addr] at run; dsimp only at run
+        cases a <;> dsimp only at run <;> first
+          | exact Or.inl (core.result.Result.Err.inj (Library.ok_inj run)).symm
+          | cases Library.ok_inj run
+    | some a =>
+      rw [loc] at run; dsimp only at run
+      cases a <;> dsimp only at run <;> first
+        | exact Or.inl (core.result.Result.Err.inj (Library.ok_inj run)).symm
+        | (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run)
+
+/-- An accepted IPv6 `ends_of` has a nonzero remote address and a nonzero IPv6 limit. -/
+theorem ends_of_v6_ok_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
+    {limits : Usize × Usize} {r : Std.Array U8 16#usize}
+    {ends : addresses.Address × addresses.Address × SourceCheck}
+    (v6 : to_.remote.address = .V6 r)
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits = ok (.Ok ends)) :
+    core.num.U128.from_be_bytes r ≠ 0#u128 ∧ limits.2 ≠ 0#usize ∧ ¬ size > limits.2 := by
+  obtain ⟨l4, l6⟩ := limits
+  unfold sockets.udp_calls.ends_of at run
+  split at run
+  · cases Library.ok_inj run
+  simp only [v6, lift, Std.bind_ok, uncurry_apply_pair] at run
+  split at run
+  · cases Library.ok_inj run
+  rename_i nonzero
+  have ⟨nzAddr, nzLim⟩ : core.num.U128.from_be_bytes r ≠ 0#u128 ∧ l6 ≠ 0#usize := by simpa using nonzero
+  split at run
+  · cases Library.ok_inj run
+  rename_i fits
+  exact ⟨nzAddr, nzLim, fits⟩
 
 /-- The addresses and the source check native code finds for a datagram of `len` octets to `to_` from
 `row`, whose entry has the DF mode `mode`, under the limits it finds for that remote. -/

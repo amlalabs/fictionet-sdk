@@ -202,73 +202,7 @@ theorem coldWildcardAdmission_send_slice_refused
             split_ifs at hj with heq
             · subst heq; exact hj.trans hReadR.symm
             · exact hj
-          have hNotInv : eEnds = .Unaddressable ∨ eEnds = .TooLarge := by
-            unfold sockets.udp_calls.ends_of at hEnds
-            by_cases h0 : ((row.port = 0#u16) || (to_.remote.port = 0#u16)) = true
-            · simp only [h0, ↓reduceIte] at hEnds
-              exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-            · simp only [h0, Bool.false_eq_true, ↓reduceIte] at hEnds
-              cases hR : to_.remote.address with
-              | V4 r =>
-                rw [hR] at hEnds; simp only [lift, Std.bind_ok] at hEnds
-                by_cases hR0 : core.num.U32.from_be_bytes r = 0#u32
-                · simp only [hR0, ↓reduceIte] at hEnds
-                  exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                · simp only [hR0, ↓reduceIte] at hEnds
-                  change (if data.len > limits.1 then
-                    ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
-                    else _) = _ at hEnds
-                  by_cases hBig : data.len > limits.1
-                  · rw [ite_eq_left hBig] at hEnds
-                    exact Or.inr (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                  · rw [ite_eq_right hBig] at hEnds
-                    cases hLoc : to_.local with
-                    | none =>
-                      rw [hLoc] at hEnds
-                      cases hA : row.address with
-                      | none => rw [hA] at hEnds; cases Library.ok_inj hEnds
-                      | some a =>
-                        rw [hA] at hEnds
-                        cases a with
-                        | V4 _ => cases Library.ok_inj hEnds
-                        | V6 _ => exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                    | some a =>
-                      rw [hLoc] at hEnds
-                      cases a with
-                      | V4 _ =>
-                        obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-                        cases Library.ok_inj hEnds
-                      | V6 _ => exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-              | V6 r =>
-                rw [hR] at hEnds; simp only [lift, Std.bind_ok] at hEnds
-                by_cases hR0 : core.num.U128.from_be_bytes r = 0#u128
-                · simp only [hR0, ↓reduceIte] at hEnds
-                  exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                · simp only [hR0, ↓reduceIte] at hEnds
-                  change (if data.len > limits.2 then
-                    ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
-                    else _) = _ at hEnds
-                  by_cases hBig : data.len > limits.2
-                  · rw [ite_eq_left hBig] at hEnds
-                    exact Or.inr (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                  · rw [ite_eq_right hBig] at hEnds
-                    cases hLoc : to_.local with
-                    | none =>
-                      rw [hLoc] at hEnds
-                      cases hA : row.address with
-                      | none => rw [hA] at hEnds; cases Library.ok_inj hEnds
-                      | some a =>
-                        rw [hA] at hEnds
-                        cases a with
-                        | V4 _ => exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                        | V6 _ => cases Library.ok_inj hEnds
-                    | some a =>
-                      rw [hLoc] at hEnds
-                      cases a with
-                      | V4 _ => exact Or.inl (core.result.Result.Err.inj (Library.ok_inj hEnds)).symm
-                      | V6 _ =>
-                        obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
-                        cases Library.ok_inj hEnds
+          have hNotInv : eEnds = .Unaddressable ∨ eEnds = .TooLarge := ends_of_err_inv hEnds
           rcases hNotInv with rfl | rfl
           · exact ⟨hAllRows, hW.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
               .unaddressable hRowOf hReadR hEntryAt (udpSendEnds_of (table := us) limitsAt hEnds) hPendClr⟩

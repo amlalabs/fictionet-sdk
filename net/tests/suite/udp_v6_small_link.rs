@@ -1,0 +1,227 @@
+//! A UDP send to an IPv6 peer on a link too small for IPv6 is refused at
+//! the call, as a TCP connect there is (`v6_small_link.rs`): "IPv6
+//! requires that every link in the Internet have an MTU of 1280 octets or
+//! greater" (RFC 8200 section 5), so IPv6 does not run on such a link and
+//! the datagram has no way out. Linux turns IPv6 off on a device below
+//! 1280 (`addrconf_ifdown` on `NETDEV_CHANGEMTU`), and `sendmsg` to an
+//! IPv6 peer fails at the call (`EADDRNOTAVAIL` with no source named,
+//! `EINVAL` with `IPV6_PKTINFO`).
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{DfMode, UdpOptions};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Limits, Net, UdpMetadata, net_storage};
+use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+const LIMITS: Limits = Limits::new().tcp(1, 512, 512).udp(1, 4, 70_000);
+net_storage!(ram, LIMITS);
+
+/// A link of IP MTU `mtu` that keeps the frames sent and brings none.
+struct Link {
+    medium: Medium,
+    mtu: usize,
+    frame: Vec<u8>,
+    sent: Vec<Vec<u8>>,
+}
+
+impl Device for Link {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        None
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.sent.push(core::mem::take(&mut self.frame));
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        let header = match self.medium {
+            Medium::Ethernet => 14,
+            Medium::Ip => 0,
+        };
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: self.mtu + header,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
+    net: &mut Net<TM, UM>,
+    link: &mut Link,
+    held: bool,
+    polled: bool,
+    named_source: bool,
+    df_mode: DfMode,
+) {
+    let ours4 = IpAddress::v4(10, 0, 0, 1);
+    let ours6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let peer4 = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5000);
+    let peer6 = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 5000);
+
+    let mut cidrs = vec![IpCidr::new(ours4, 24).unwrap()];
+    if held {
+        cidrs.push(IpCidr::new(ours6, 64).unwrap());
+    }
+    net.set_ip_addrs(&cidrs).unwrap();
+    if polled {
+        for ms in 0..30 {
+            net.poll(Instant::from_millis(ms * 100), link);
+        }
+    }
+
+    let socket = net
+        .bind_udp_with(4000, |opts: &mut UdpOptions| {
+            opts.df_mode = df_mode;
+        })
+        .unwrap();
+
+    let to6 = if named_source {
+        UdpMetadata::new(peer6, Some(ours6))
+    } else {
+        UdpMetadata::from(peer6)
+    };
+
+    for len in [0usize, 100, 3000, 60_000] {
+        let data = vec![7u8; len];
+        assert_eq!(
+            net.udp_mut(&socket).send_to(&data, to6),
+            Err(Error::Unaddressable),
+            "send_to({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
+            link.medium,
+            link.mtu
+        );
+        assert_eq!(net.udp(&socket).status().unwrap().send_queue, 0);
+
+        let with_res = net
+            .udp_mut(&socket)
+            .send_to_with(len, to6, |room| {
+                room.fill(7);
+                Some(())
+            })
+            .map(|_| ());
+        assert_eq!(
+            with_res,
+            Err(Error::Unaddressable),
+            "send_to_with({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
+            link.medium,
+            link.mtu
+        );
+        assert_eq!(net.udp(&socket).status().unwrap().send_queue, 0);
+
+        assert_eq!(
+            net.udp_mut(&socket).reserve(len, to6).err(),
+            Some(Error::Unaddressable),
+            "reserve({len}) medium={:?} mtu={} held={held} polled={polled} named={named_source} df={df_mode:?}",
+            link.medium,
+            link.mtu
+        );
+    }
+
+    // Even usize::MAX is refused as Unaddressable on a link without IPv6.
+    assert_eq!(
+        net.udp_mut(&socket).reserve(usize::MAX, to6).err(),
+        Some(Error::Unaddressable)
+    );
+
+    // IPv4 still works on the same link.
+    let small4 = [7u8; 32];
+    assert_eq!(net.udp_mut(&socket).send_to(&small4, peer4), Ok(()));
+}
+
+/// On links of IP MTU 68, 576, 1000 and 1279, bare IP and Ethernet, owned and
+/// borrowed memory, IPv6 address configured or not, source named or not,
+/// before and after the first poll, under Want and Do DF modes: every UDP
+/// send to an IPv6 peer is refused at the call with `Unaddressable`, and
+/// nothing is queued.
+#[test]
+fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
+    for mtu in [68usize, 576, 1000, 1279] {
+        for medium in [Medium::Ip, Medium::Ethernet] {
+            let hardware = match medium {
+                Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+                Medium::Ip => HardwareAddress::Ip,
+            };
+            for held in [false, true] {
+                for polled in [false, true] {
+                    for named_source in [false, true] {
+                        for df_mode in [DfMode::Want, DfMode::Do] {
+                            let mut link = Link {
+                                medium,
+                                mtu,
+                                frame: Vec::new(),
+                                sent: Vec::new(),
+                            };
+                            let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+                                .limits(LIMITS)
+                                .build(&mut link, Instant::ZERO)
+                                .unwrap();
+                            check_small_link(
+                                &mut net,
+                                &mut link,
+                                held,
+                                polled,
+                                named_source,
+                                df_mode,
+                            );
+
+                            let mut link = Link {
+                                medium,
+                                mtu,
+                                frame: Vec::new(),
+                                sent: Vec::new(),
+                            };
+                            let mut buffers = ram::Buffers::new();
+                            let mut rows = ram::Rows::new();
+                            let mut net = Net::builder(super::net_config_of(hardware, 1, 1))
+                                .limits(LIMITS)
+                                .build_in(rows.storage(&mut buffers), &mut link, Instant::ZERO)
+                                .unwrap();
+                            check_small_link(
+                                &mut net,
+                                &mut link,
+                                held,
+                                polled,
+                                named_source,
+                                df_mode,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// At IP MTU 1280, IPv6 runs: a datagram that fits is accepted and sent,
+/// and one past the IPv6 payload limit is refused with `TooLarge`.
+#[test]
+fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
+    let ours6 = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let peer6 = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 5000);
+    let mut link = Link {
+        medium: Medium::Ip,
+        mtu: 1280,
+        frame: Vec::new(),
+        sent: Vec::new(),
+    };
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .build(&mut link, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[IpCidr::new(ours6, 64).unwrap()])
+        .unwrap();
+    let socket = net.bind_udp(4000).unwrap();
+    assert_eq!(net.udp_mut(&socket).send_to(&[7u8; 1232], peer6), Ok(()));
+    assert_eq!(
+        net.udp_mut(&socket).send_to(&[7u8; 1233], peer6),
+        Err(Error::TooLarge)
+    );
+    net.poll(Instant::ZERO, &mut link);
+    assert_eq!(link.sent.len(), 1);
+}

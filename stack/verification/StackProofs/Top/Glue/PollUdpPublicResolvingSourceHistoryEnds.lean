@@ -202,10 +202,11 @@ theorem udpSendEnds_of_run
         · exact .inl ⟨boot, acquiring, named, zero⟩
         · exact .inr true_
   | V6 r =>
-    simp only [remote, lift, Std.bind_ok] at ends
+    simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at ends
     split at ends
     · cases Library.ok_inj ends
     rename_i nonzero
+    have nonzero : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using nonzero : _ ∧ _).1
     change (if size > limit6 then _ else _) = _ at ends
     split at ends
     · cases Library.ok_inj ends

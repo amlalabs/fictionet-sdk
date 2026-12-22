@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
+import StackProofs.Top.Glue.PollUdpSendLimits
 
 /-! # `sync_sockets` returns
 
@@ -148,12 +149,6 @@ private theorem check_sources_returns {u : fictionet_layer_udp.Udp p.UM p.U p.P 
   simp only [UdpEffect.source4_of_eq reads, show fictionet_core.layer.Rows.count _ u.rows = ok n from table.count, run,
     Std.bind_ok]
 
-private theorem payload_max_returns (size most : Usize) : ∃ max, sockets.udp.payload_max size most = ok max := by
-  unfold sockets.udp.payload_max
-  split
-  · exact ⟨_, rfl⟩
-  · split <;> simp
-
 private theorem set_sizes_returns {us : p.UdpTable} {n : Usize} (table : UdpTableReads UdpMem n us.udp)
     (size4 size6 : Usize) (now : U64) :
     ∃ next, sockets.udp.UdpSockets.set_sizes p.udp us size4 size6 now = ok next ∧ UdpTableReads UdpMem n next.udp := by
@@ -168,8 +163,8 @@ private theorem set_sizes_returns {us : p.UdpTable} {n : Usize} (table : UdpTabl
     exact ⟨sized, run, scanned.table⟩
   obtain ⟨mid, out0, _, after1, loop0, set0, _⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls1 us rfl
   obtain ⟨_, last, pulls2, table3, _⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table2
-  obtain ⟨max4, limits4⟩ := payload_max_returns size4 fictionet_layer_udp.LENGTH4_MAX
-  obtain ⟨max6, limits6⟩ := payload_max_returns size6 fictionet_layer_udp.LENGTH6_MAX
+  obtain ⟨max4, limits4⟩ := StackGlue.Poll.payload_max_returns size4 fictionet_layer_udp.LENGTH4_MAX
+  obtain ⟨max6, limits6⟩ := StackGlue.Poll.payload_max_returns size6 fictionet_layer_udp.LENGTH6_MAX
   obtain ⟨next, _, out1, after2, _, _, loop1, set1⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls2
     { mid with udp := sized, payload4_max := max4, payload6_max := max6 } rfl
   refine ⟨next, ?_, by rw [after2.udp_eq]; exact table3⟩

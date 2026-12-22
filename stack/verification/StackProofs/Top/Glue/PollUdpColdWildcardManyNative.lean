@@ -189,10 +189,11 @@ private theorem ends_of_wildcard_family {udp : sockets.UdpMemory UM UE U P Rows 
     obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj hEnds))
     exact ⟨hSrc, hDst, rfl, hUnchecked.1 r hRem, .v4, ⟨r, rfl, hNz⟩, rfl⟩
   | V6 r =>
-    simp only [hRem, hLocNone, hAddrNone, lift, Std.bind_ok] at hEnds
+    simp only [hRem, hLocNone, hAddrNone, lift, Std.bind_ok, uncurry_apply_pair] at hEnds
     split at hEnds
     · cases Library.ok_inj hEnds
     rename_i hNz
+    have hNz : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using hNz : _ ∧ _).1
     change (if sz > lim6 then _ else _) = _ at hEnds
     split at hEnds
     · cases Library.ok_inj hEnds

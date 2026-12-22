@@ -93,7 +93,7 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
   refine ⟨ports'.1, ports'.2, ?_⟩
   cases remote : to_.remote.address with
   | V4 r | V6 r =>
-    simp only [remote, lift, Std.bind_ok] at found
+    simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at found
     split at found
     · cases Library.ok_inj found
     change (if len > _ then _ else _) = _ at found
@@ -123,9 +123,10 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
         | cases Library.ok_inj found
 
 /-- What native code finds for the same request later, at a row with the same port and
-address: the same addresses, with the check the row gives then, or `TooLarge` when the
-sizes shrank. The check is the same one while the row's checks and its bootstrap
-permission are. A datagram is queued with the check found at `send_room`. -/
+address: the same addresses, with the check the row gives then, `TooLarge` when the
+sizes shrank, or `Unaddressable` when IPv6 is disabled (`payload6_max = 0`). The check
+is the same one while the row's checks and its bootstrap permission are. A datagram is
+queued with the check found at `send_room`. -/
 theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table now : UdpSocks}
     {row later : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address}
     {check : SourceCheck} (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check)))
@@ -133,7 +134,9 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
     (∃ check', udpSplitEnds udp now later to_ len = ok (.Ok (loc, rem, check')) ∧
       (later.checked4 = row.checked4 → later.checked6 = row.checked6 → later.bootstrap = row.bootstrap →
         check' = check)) ∨
-      udpSplitEnds udp now later to_ len = ok (.Err .TooLarge) := by
+      udpSplitEnds udp now later to_ len = ok (.Err .TooLarge) ∨
+      (∃ r, to_.remote.address = .V6 r ∧ now.payload6_max = 0#usize ∧
+        udpSplitEnds udp now later to_ len = ok (.Err .Unaddressable)) := by
   obtain ⟨p1, p2, rfl, family, _, source⟩ := udpSplitEnds_source found
   have ports : ¬ ((decide (later.port = 0#u16) || decide (to_.remote.port = 0#u16)) = true) := by
     rw [port]; simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]; exact ⟨p1, p2⟩
@@ -149,7 +152,7 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
     rename_i notZero
     rw [ite_eq_right notZero]
     by_cases big : len > now.payload4_max
-    · right
+    · right; left
       change (if len > _ then _ else _) = _
       rw [ite_eq_left big]
     left
@@ -182,14 +185,20 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
         rw [ite_eq_right big, asked, address, at_, zero, remote]; rfl
       · rw [checked]; cases loc <;> assumption
   | V6 r =>
-    simp only [remote, lift, Std.bind_ok] at nonzero ⊢
+    simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at nonzero ⊢
     split at nonzero
     · cases Library.ok_inj nonzero
     rename_i notZero
-    rw [ite_eq_right notZero]
+    have notZeroAddr : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using notZero : _ ∧ _).1
+    by_cases off : now.payload6_max = 0#usize
+    · right; right
+      refine ⟨r, rfl, off, ?_⟩
+      simp [off]
+    have notZeroNow : ¬ ((decide (core.num.U128.from_be_bytes r = 0#u128) || decide (now.payload6_max = 0#usize)) = true) := by
+      simp [notZeroAddr, off]
+    rw [ite_eq_right notZeroNow]
     by_cases big : len > now.payload6_max
-    · right
-      change (if len > _ then _ else _) = _
+    · right; left
       rw [ite_eq_left big]
     left
     rw [remote] at family
@@ -199,8 +208,7 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
         (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst later loc
       refine ⟨sc, ?_, fun c4 c6 boot => ?_⟩
-      · change (if len > _ then _ else _) = _
-        rw [ite_eq_right big, asked]
+      · rw [ite_eq_right big, asked]
         cases loc with
         | V4 _ => exact family.elim
         | V6 _ => dsimp only; rw [hsc, Std.bind_ok]
@@ -209,16 +217,14 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
         exact (Library.ok_inj hsc).symm
     | bound asked at_ checked =>
       refine ⟨udpKeptCheck later loc, ?_, fun c4 c6 _ => ?_⟩
-      · change (if len > _ then _ else _) = _
-        rw [ite_eq_right big, asked, address, at_]
+      · rw [ite_eq_right big, asked, address, at_]
         cases loc with
         | V4 _ => exact family.elim
         | V6 _ => rfl
       · rw [checked]; cases loc <;> assumption
     | wildcard asked at_ zero checked =>
       refine ⟨udpKeptCheck later loc, ?_, fun c4 c6 _ => ?_⟩
-      · change (if len > _ then _ else _) = _
-        rw [ite_eq_right big, asked, address, at_, zero, remote]; rfl
+      · rw [ite_eq_right big, asked, address, at_, zero, remote]; rfl
       · rw [checked]; cases loc <;> assumption
 
 end StackGlue.Poll

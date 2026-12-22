@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Top.Glue.PollInitialSockets
+import StackProofs.Top.Glue.PollUdpSendLimits
 
 /-! # Routed bare-IP loopback: socket synchronization and frame cycle
 
@@ -147,20 +148,10 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
       simp only [hNone, ↓reduceIte]
       exact hDropUnfit
     refine thenOk hUdpSizes ?_
-    have hP4 : sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize := by
-      have hNz : (1480#usize : Usize) ≠ 0#usize := by decide
-      have hLt : (1480#usize : Usize) < fictionet_layer_udp.LENGTH4_MAX := by
-        unfold fictionet_layer_udp.LENGTH4_MAX; decide
-      simp only [sockets.udp.payload_max, hNz, hLt, ↓reduceIte, Std.bind_ok, ok.injEq]
-      apply UScalar.eq_of_val_eq
-      rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]; rfl
-    have hP6 : sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize := by
-      have hNz : (1460#usize : Usize) ≠ 0#usize := by decide
-      have hLt : (1460#usize : Usize) < fictionet_layer_udp.LENGTH6_MAX := by
-        unfold fictionet_layer_udp.LENGTH6_MAX; decide
-      simp only [sockets.udp.payload_max, hNz, hLt, ↓reduceIte, Std.bind_ok, ok.injEq]
-      apply UScalar.eq_of_val_eq
-      rw [CodecMeaning.usize_sat_sub_val, UdpLayerSend.header_val]; rfl
+    have hP4 : sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize :=
+      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH4_MAX; decide)
+    have hP6 : sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize :=
+      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH6_MAX; decide)
     refine thenOk hP4 (thenOk hP6 ?_)
     exact thenOk (set_sizes_loop1_none udpSockMem
       { ss.udp with udp := uSized, payload4_max := 1472#usize, payload6_max := 1452#usize } ifc.stack.last_now hUdpErr) rfl

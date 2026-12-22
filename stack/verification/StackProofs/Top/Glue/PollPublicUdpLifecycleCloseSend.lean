@@ -279,7 +279,7 @@ theorem udpSockets_send_slice_source_audit
                           exact hSc'
                         | V6 _ => cases Library.ok_inj hEnds
                   | V6 _ =>
-                    rw [hRemA] at hEnds; simp only [lift, Std.bind_ok] at hEnds
+                    rw [hRemA] at hEnds; simp only [lift, Std.bind_ok, uncurry_apply_pair] at hEnds
                     split at hEnds
                     · cases Library.ok_inj hEnds
                     · change (if _ then _ else _) = ok (core.result.Result.Ok (loc, rem, sc)) at hEnds
