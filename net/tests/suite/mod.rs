@@ -1,5 +1,6 @@
 mod any_ip;
 mod arp_wait_deferred;
+mod built_sockets;
 mod configure;
 mod entropy;
 mod ethernet_jumbo;

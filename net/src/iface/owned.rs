@@ -3,16 +3,14 @@
 
 use alloc::vec::Vec;
 
-use fictionet_core::CookieKey;
-use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, Tcp, flight_runs_for};
-use fictionet_layer_udp::{Addresses as UdpAddresses, Bootstrap, HostConfig, Meta, Queue, Udp};
+use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
+use fictionet_layer_udp::{Addresses as UdpAddresses, Bootstrap, Meta, Queue};
 use fictionet_stack::sockets::{
-    Capacities, SocketConfig, TcpEntry, TcpMemory, UdpEntry, UdpMemory, socket_layout,
+    SocketConfig, SocketLayout, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory, socket_layout,
 };
 
-use super::InterfaceOf;
-use super::arenas::{InitError, unbound};
-use crate::iface::UdpPortSource;
+use super::arenas::InitError;
+use super::build::{SetKeys, SetMemory, set_of, unbound};
 
 /// A TCP row on owned buffers and tables.
 pub type OwnedTcpRow = Conn<Vec<u8>, Vec<Run>>;
@@ -56,11 +54,6 @@ impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
     }
 }
 
-/// A socket set on memory it owns, whose UDP sockets may acquire the
-/// interface's IPv4 address when `ACQUIRE`.
-pub type OwnedSetOn<const ACQUIRE: bool> =
-    fictionet_stack::sockets::SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>;
-
 /// `n` places of `value`, or `None` when the allocator gives no room for
 /// them.
 fn places<T: Clone>(n: usize, value: T) -> Option<Vec<T>> {
@@ -70,102 +63,86 @@ fn places<T: Clone>(n: usize, value: T) -> Option<Vec<T>> {
     Some(v)
 }
 
-/// `n` items made by `make`, or `None` when the allocator gives no room for
-/// them or `make` answers `None`.
-fn made<T>(n: usize, mut make: impl FnMut() -> Option<T>) -> Option<Vec<T>> {
-    let mut v = Vec::new();
-    v.try_reserve_exact(n).ok()?;
-    for _ in 0..n {
-        v.push(make()?);
-    }
-    Some(v)
-}
-
-/// The TCP layer for `cfg` on memory it owns.
-fn tcp_layer(
-    cfg: &fictionet_layer_tcp::Config,
-    keys: ([u8; 32], Option<[u8; 32]>),
-) -> Option<Tcp<OwnedTcp>> {
-    let rows: Vec<OwnedTcpRow> = made(cfg.connections, || {
-        Some(Conn::closed_with_flight(
+/// `cfg.connections` closed rows, each on its own buffers and run tables, or
+/// `None` when the allocator gives no room for them.
+#[allow(clippy::arithmetic_side_effects, reason = "`at` is below the count")]
+fn tcp_rows(cfg: &fictionet_layer_tcp::Config) -> Option<Vec<OwnedTcpRow>> {
+    let flights = flight_runs_for(cfg.send_bytes);
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(cfg.connections).ok()?;
+    let mut at = 0;
+    while at < cfg.connections {
+        rows.push(Conn::closed_with_flight(
             places(cfg.receive_bytes, 0)?,
             places(cfg.send_bytes, 0)?,
             places(cfg.early_runs, Run::EMPTY)?,
             places(cfg.runs, Run::EMPTY)?,
-            places(flight_runs_for(cfg.send_bytes), Run::EMPTY)?,
-        ))
-    })?;
-    let arenas = fictionet_layer_tcp::Arenas {
-        rows,
-        owed: places(cfg.resets, NO_RESET)?,
-    };
-    let mut tcp = Tcp::new(cfg, arenas, keys.0)?;
-    if let Some(k) = keys.1 {
-        tcp.set_cookie_key(CookieKey::new(k));
+            places(flights, Run::EMPTY)?,
+        ));
+        at += 1;
     }
-    Some(tcp)
+    Some(rows)
 }
 
-/// The UDP layer for `cfg` on memory it owns.
-fn udp_layer<const ACQUIRE: bool>(
-    cfg: &fictionet_layer_udp::Config,
-    ports: UdpPortSource,
-) -> Option<Udp<OwnedUdp<ACQUIRE>>> {
-    let queue = || {
-        Some(Queue::new(
-            places(cfg.entries, Meta::EMPTY)?,
-            places(cfg.payload_bytes, 0)?,
-        ))
-    };
-    let rows: Vec<OwnedUdpRow> = made(cfg.sockets, || Some(unbound(queue()?, queue()?)))?;
-    let host = HostConfig {
-        ephemeral_key: ports.into_key(),
-        ..HostConfig::ZERO
-    };
-    let arenas = fictionet_layer_udp::Arenas {
-        rows,
-        addresses: UdpAddresses::NONE,
-    };
-    Udp::new(cfg, &host, arenas)
+/// An empty queue on its own entries and octets, or `None` when the
+/// allocator gives no room for them.
+fn queue(cfg: &fictionet_layer_udp::Config) -> Option<Queue<Vec<Meta>, Vec<u8>>> {
+    Some(Queue::new(
+        places(cfg.entries, Meta::EMPTY)?,
+        places(cfg.payload_bytes, 0)?,
+    ))
 }
 
-/// A socket set for `cfg` on memory it allocates now, for sockets on
-/// `iface`, its UDP ephemeral ports from `ports`; its UDP sockets may
-/// acquire the interface's IPv4 address when `ACQUIRE`.
+/// `cfg.sockets` unbound rows, each on its own two queues, or `None` when the
+/// allocator gives no room for them.
+#[allow(clippy::arithmetic_side_effects, reason = "`at` is below the count")]
+fn udp_rows(cfg: &fictionet_layer_udp::Config) -> Option<Vec<OwnedUdpRow>> {
+    let mut rows = Vec::new();
+    rows.try_reserve_exact(cfg.sockets).ok()?;
+    let mut at = 0;
+    while at < cfg.sockets {
+        rows.push(unbound(queue(cfg)?, queue(cfg)?));
+        at += 1;
+    }
+    Some(rows)
+}
+
+/// Everything a socket set for `cfg` holds, `need` its layout, or `None` when
+/// the allocator gives no room for it.
+fn set_memory<const ACQUIRE: bool>(
+    cfg: &SocketConfig,
+    need: &SocketLayout,
+) -> Option<SetMemory<OwnedTcp, OwnedUdp<ACQUIRE>>> {
+    Some(SetMemory {
+        tcp_rows: tcp_rows(&cfg.tcp)?,
+        tcp_owed: places(cfg.tcp.resets, NO_RESET)?,
+        tcp_entries: places(need.tcp_entries, TcpEntry::EMPTY)?,
+        udp_rows: udp_rows(&cfg.udp)?,
+        udp_addresses: UdpAddresses::NONE,
+        udp_entries: places(need.udp_entries, UdpEntry::EMPTY)?,
+    })
+}
+
+/// A socket set for `cfg` on memory it owns; its UDP sockets may acquire the
+/// interface's IPv4 address when `ACQUIRE`.
 ///
 /// # Errors
 ///
 /// `Layout` for a configuration with none, `Refused` when the allocator
 /// gives no room for the arenas or a layer refuses them.
-pub fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
+pub fn owned_on<const ACQUIRE: bool>(
     cfg: &SocketConfig,
-    iface: &InterfaceOf<R, MB>,
-    ports: UdpPortSource,
-) -> Result<OwnedSetOn<ACQUIRE>, InitError> {
+    keys: SetKeys,
+) -> Result<SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>, InitError> {
     let need = match socket_layout(cfg) {
         Ok(need) => need,
         Err(e) => return Err(InitError::Layout(e)),
     };
-    let Some(tcp) = tcp_layer(&cfg.tcp, (iface.tcp_key, iface.cookie_key)) else {
-        return Err(InitError::Refused);
-    };
-    let Some(udp) = udp_layer(&cfg.udp, ports) else {
-        return Err(InitError::Refused);
-    };
-    let capacities = Capacities {
-        tcp_receive: cfg.tcp.receive_bytes,
-        tcp_send: cfg.tcp.send_bytes,
-        udp_entries: cfg.udp.entries,
-        udp_payload: cfg.udp.payload_bytes,
-    };
-    let (Some(tcp_entries), Some(udp_entries)) = (
-        places(need.tcp_entries, TcpEntry::EMPTY),
-        places(need.udp_entries, UdpEntry::EMPTY),
-    ) else {
-        return Err(InitError::Refused);
-    };
-    match OwnedSetOn::<ACQUIRE>::new(cfg.id, (tcp, tcp_entries), (udp, udp_entries), capacities) {
-        Ok(set) => Ok(set),
-        Err(_) => Err(InitError::Refused),
+    match set_memory(cfg, &need) {
+        Some(memory) => match set_of(cfg, memory, keys) {
+            Some(set) => Ok(set),
+            None => Err(InitError::Refused),
+        },
+        None => Err(InitError::Refused),
     }
 }

@@ -150,7 +150,7 @@
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
-#[cfg(feature = "std")]
+#[cfg(all(test, feature = "std"))]
 extern crate std;
 
 #[cfg(doctest)]
