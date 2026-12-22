@@ -268,6 +268,11 @@ impl Board {
     fn runs_above(&self, x: u64) -> usize {
         self.sacked.iter().filter(|&&(l, _)| l > x).count()
     }
+
+    /// RFC 6675 section 4, `IsLost` with `DupThresh` 3, for `x` not SACKed.
+    fn is_lost(&self, x: u64, mss: u64) -> bool {
+        self.sacked_above(x) > 2 * mss || self.runs_above(x) >= 3
+    }
 }
 
 /// Data segments the link carries from A to B per millisecond.
@@ -298,6 +303,9 @@ struct Sim<'c> {
     wire_max: u64,
     /// The open episode: its cap and the times of its transmissions.
     episode: Option<(u64, Vec<u64>)>,
+    /// The highest end sent when the open episode began: an ACK that reaches
+    /// it ends the episode (RFC 6675 section 5, step A).
+    recovery_point: u64,
     /// NewReno: the recovery point of the episode the wire shows.
     recover_wire: Option<u64>,
     /// Since when a segment marked lost has not been sent again while
@@ -350,6 +358,7 @@ impl<'c> Sim<'c> {
             },
             wire_max: 0,
             episode: None,
+            recovery_point: 0,
             recover_wire: None,
             owed_since: None,
             timed_out: false,
@@ -430,13 +439,13 @@ impl<'c> Sim<'c> {
     }
 
     /// An ACK arrives at A: the wire's scoreboard and episode follow it.
-    fn ack_to_a(&mut self, p: &[u8], now: u64) {
+    fn ack_to_a(&mut self, p: &[u8], now: u64) -> Result<(), String> {
         let iss1 = self.a.rows[0].incarnation.send.iss + 1;
         let una = self.a.rows[0].incarnation.send.una;
         let was_fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
         self.a.take(&BA, p, Syns::Taken, now);
         if !self.opened {
-            return;
+            return Ok(());
         }
         let board = &mut self.board;
         let ack = lift_seq(una, ack_of(p)).saturating_sub(iss1);
@@ -460,14 +469,31 @@ impl<'c> Sim<'c> {
             board.add(l.max(board.una), r);
         }
         let fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
-        if fast && !was_fast {
+        // RFC 5681 section 4.3 limits the sender "until all lost segments in
+        // the window of data in question are repaired", to "half the number
+        // of outstanding segments when the loss was detected". The ACK of the
+        // recovery point ends that window. A sender still in recovery after
+        // it is in a second one, for a loss in the next window, with a limit
+        // of its own; the segment at SND.UNA must be lost by what the ACKs say
+        // (RFC 6675 section 5, step 2). From that ACK on only the second limit
+        // is checked: nothing of the first recovery is sent after it.
+        let again = fast && was_fast && ack >= self.recovery_point;
+        if again && !board.is_lost(board.una, self.mss) {
+            return Err(format!(
+                "t={now}: still in recovery after the ACK of the recovery point, {ack}, \
+                 with no segment lost at SND.UNA"
+            ));
+        }
+        if (fast && !was_fast) || again {
             // Outstanding segments when the loss was detected.
             let segments = (self.wire_max - board.una).div_ceil(self.mss);
             self.episode = Some(((segments / 2).max(1), Vec::new()));
+            self.recovery_point = self.wire_max;
         }
         if !fast {
             self.episode = None;
         }
+        Ok(())
     }
 
     /// RFC 6675 section 4, `SetPipe`, from the wire's scoreboard: each
@@ -481,7 +507,7 @@ impl<'c> Sim<'c> {
         while seg * mss < self.wire_max {
             let start = seg * mss;
             if !board.is_sacked(start) {
-                let lost = board.sacked_above(start) > 2 * mss || board.runs_above(start) >= 3;
+                let lost = board.is_lost(start, mss);
                 if !lost {
                     pipe += mss;
                 }
@@ -560,7 +586,7 @@ impl<'c> Sim<'c> {
         while i < self.ba.len() {
             if self.ba[i].at <= now {
                 let p = self.ba.remove(i);
-                self.ack_to_a(&p.bytes, now);
+                self.ack_to_a(&p.bytes, now)?;
                 let sent_now = self.pull_a(now)?;
                 sent |= sent_now;
                 if !self.opened {
@@ -673,10 +699,7 @@ fn lost_unsent(
         while x < wire_max {
             let seg = x / mss;
             let start = seg * mss;
-            if !board.is_sacked(start)
-                && sends[seg as usize] == 1
-                && (board.sacked_above(start) > 2 * mss || board.runs_above(start) >= 3)
-            {
+            if !board.is_sacked(start) && sends[seg as usize] == 1 && board.is_lost(start, mss) {
                 return Some(seg);
             }
             x = start + mss;
@@ -941,5 +964,13 @@ fn holes_equal_budget() {
                 loss: Loss::Exact(v),
             });
         }
+    }
+}
+
+/// Generated cases where the ACK that ends one recovery starts the next.
+#[test]
+fn a_second_recovery_has_its_own_limit() {
+    for seed in [7799, 13817, 16107, 44713] {
+        check(&generated(seed));
     }
 }
