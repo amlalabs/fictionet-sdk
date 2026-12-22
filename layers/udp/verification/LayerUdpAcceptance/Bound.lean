@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Unblocked
 import UdpLayer.Effect.SocketBind
 import LayerUdpAcceptance.Net
 import UdpLayer.Top.Rfc.Send
@@ -136,9 +137,8 @@ theorem bound53_not_heldBack :
         ok (some hd, s') := by
   rintro ⟨s₁, hu, hd, s', hp⟩
   have hsame : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked memOne
-      bound53Layer = ok bound53Layer := by
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-    simp [bound53Layer, UdpBuild.udp]
+      bound53Layer = ok bound53Layer :=
+    UdpEffect.unblocked_quiet memOne rfl
   rw [hsame, Result.ok.injEq] at hu
   subst hu
   exact bound53_not_owes ⟨hd, s', hp⟩

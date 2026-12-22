@@ -466,7 +466,8 @@ theorem send_rfc_core
           · exact ⟨false, hfb false normal, localAddress⟩
           · exact ⟨true, hfb true bootstrap, congrArg ok localAddress.symm⟩
         cases remote : m.remote <;> cases localAddr : src <;>
-          simp only [remote, localAddr, udp_addresses, Result.ok.injEq, Option.some.injEq]
+          simp only [remote, localAddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
+        UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, Result.ok.injEq, Option.some.injEq]
             at hx <;> try contradiction
         all_goals simp [lift, firstBoots, localAddress, hrm, hfront, hi, hlenout, hent, hx, hbegin,
           hd, hs2, hcopy, hseal, UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hq', ht1', remote, localAddr, wait]

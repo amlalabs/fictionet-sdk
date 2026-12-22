@@ -1,3 +1,5 @@
+import UdpLayer.Effect.Unblocked
+import UdpLayer.Effect.Deferred
 import UdpLayer.Inv.CallRel
 import UdpLayer.Step.Deferred
 import LayerDeferred
@@ -55,11 +57,10 @@ theorem ResolutionCallRel.unblocked {X M P R AD : Type}
     ∃ next,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next ∧
       ResolutionCallRel mem c facts n next l h q tagged := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
   by_cases quiet : s.deferred_at = core.num.U64.MAX
-  · exact ⟨s, by simp [quiet], related⟩
+  · exact ⟨s, UdpEffect.unblocked_quiet mem quiet, related⟩
   · obtain ⟨next, cleared⟩ := clear_deferred_spec mem rows related.sim
-    refine ⟨next, by simp [quiet, cleared.clear],
+    refine ⟨next, (UdpEffect.unblocked_held mem quiet).trans cleared.clear,
       related.with_deferral_flags rows cleared.sim (fun _ _ => false) ?_⟩
     intro i inside
     obtain ⟨slot, _, access⟩ := rows.law.agree s.rows i
@@ -108,20 +109,17 @@ theorem ResolutionCallRel.deferred {X M P R AD : Type}
         simpa only [Option.map_some, ↓reduceIte] using selected sock access.row
       | none =>
         have unchanged := rows.none_back s.rows s.chosen write access.row_mut
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen at run
-        rw [related.sim.count, bind_ok, ite_eq_left active, access.row_mut, bind_ok,
-          uncurry_apply_pair, unchanged] at run
-        obtain ⟨actualRows, readRows, result⟩ := Library.bind_eq_ok.mp run
-        obtain rfl := Library.ok_inj readRows
-        obtain ⟨turn, _, result⟩ := Library.bind_eq_ok.mp result
-        split at result <;> obtain rfl := Library.ok_inj result <;> exact access.row
+        obtain ⟨turn, succ, -⟩ := usize_succ s.chosen n activeFacts.1
+        rw [UdpEffect.deferred_active mem related.sim.count activeFacts.1 activeFacts.2
+          access.row_mut succ, Option.map_none, unchanged] at run
+        obtain rfl := Library.ok_inj run
+        exact access.row
     · rw [others i chosen]
       obtain ⟨slot, _, access⟩ := rows.law.agree s.rows i
       rw [access.row, bind_ok]
       cases slot <;> simp [chosen]
   · refine ⟨next, run, lifted.with_deferral_flags rows after (fun _ sock => sock.deferred) ?_⟩
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen at run
-    rw [related.sim.count, bind_ok, ite_eq_right active] at run
+    rw [UdpEffect.deferred_idle mem related.sim.count (by simpa using active)] at run
     obtain rfl := (Library.ok_inj run).symm
     intro i _
     obtain ⟨slot, _, access⟩ := rows.law.agree s.rows i

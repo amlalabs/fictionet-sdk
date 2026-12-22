@@ -187,7 +187,8 @@ theorem emit_sim_from_rows
     have hlenout : Slice.len out = hd.len := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
     rw [hch]
     cases hremote : m.remote <;> cases haddr : addrR <;>
-      simp only [hremote, haddr, udp_addresses, bind_ok, Result.ok.injEq, Option.some.injEq] at hx <;>
+      simp only [hremote, haddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
+        UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, bind_ok, Result.ok.injEq, Option.some.injEq] at hx <;>
       try contradiction
     all_goals simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
       UdpQueue.pop_front_eq_pop _ _ _ _ _ hne, hpop, ht1, hremote, haddr, wait]

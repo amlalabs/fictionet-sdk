@@ -221,8 +221,8 @@ theorem ResolutionCallRel.failed {X M P R AD : Type}
   obtain ⟨marked, afterMark, tags, run, mark⟩ := related.mark_failure rows now token
   cases slot : marked.send_error with
   | some reason =>
-    have scanned : Udp.queue_failed_v6 mem marked = ok marked := by
-      simp [Udp.queue_failed_v6, slot, core.option.Option.is_some]
+    have scanned : Udp.queue_failed_v6 mem marked = ok marked :=
+      queue_failed_v6_full mem slot
     refine ⟨marked, afterMark, tags, [], run.trans scanned, mark, Or.inl rfl, ?_⟩
     intro empty
     rw [slot] at empty

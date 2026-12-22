@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Sim.Quoted
@@ -392,7 +393,8 @@ theorem report_sim
         · rw [hdstOct]
           exact hb1v.1 rfl
       have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s' =
-          ok (UdpBuild.receivePort s'.port (address := s'.address) (remote := s'.remote)) := rfl
+          ok (UdpBuild.receivePort s'.port (address := s'.address) (remote := s'.remote)) :=
+        UdpEffect.socket_receive_port_eq _ _ _ _ s'
       obtain ⟨aSrc, haSrc, haSrcV6, haSrcOct⟩ := errored_source_total e
       obtain ⟨aDst, haDst, haDstOct⟩ := errored_destination_total e
       obtain ⟨oSd, hoSd, hoSdOct⟩ := errored_specific_destination_total e

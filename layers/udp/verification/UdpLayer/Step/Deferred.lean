@@ -1,3 +1,5 @@
+import UdpLayer.Effect.Unblocked
+import UdpLayer.Effect.Deferred
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
@@ -41,10 +43,8 @@ theorem deferred_sim
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         mem s now = ok s' ∧
       Sim mem c s' q ups n ∧ DeferredMarks mem s now n s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
-  simp only [hs.count, bind_ok]
   by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
-  · simp only [hcond, ↓reduceIte]
+  · have hactive : s.chosen < n ∧ now < core.num.U64.MAX := by simpa using hcond
     have hlt : s.chosen.val < n.val := by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       exact hcond.1
@@ -54,19 +54,13 @@ theorem deferred_sim
     have hrm := hrowAt.row_mut
     rcases o with _ | sock
     · have hback := hRows.none_back s.rows s.chosen back hrm
-      by_cases hnl : next < n
-      · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
-          (by
-            refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
-            sim_rest),
-          fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
-        simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
-      · refine ⟨{ s with turn := 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
-          (by
-            refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
-            sim_rest),
-          fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
-        simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
+      refine ⟨{ s with turn := if next < n then next else 0#usize, chosen := core.num.Usize.MAX,
+                       deferred_at := now }, ?_,
+        (by
+          refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+          sim_rest),
+        fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
+      rw [UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm hnext, Option.map_none, hback]
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
       have hwrit := hRows.law.write s.rows s.chosen sock back hrm sock1
       have hcnt1 := hwrit.count
@@ -145,12 +139,10 @@ theorem deferred_sim
             rw [hro, Result.ok.injEq, Option.some.injEq] at h; subst h
             show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) s.chosen = _
             rw [hrow1]; simp [hsock1]⟩
-      refine ⟨s_next, ?_, hsim_rows, hmarks⟩
-      by_cases hnl : next < n
-      · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
-      · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
-  · simp only [hcond, ↓reduceIte]
-    refine ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
+      exact ⟨s_next, UdpEffect.deferred_active mem hs.count hactive.1 hactive.2 hrm hnext,
+        hsim_rows, hmarks⟩
+  · refine ⟨{ s with chosen := core.num.Usize.MAX },
+      UdpEffect.deferred_idle mem hs.count (by simpa using hcond),
       (by
         refine sim_frame hs [.chosen] [] (by sim_same) (by sim_kept) ?_
         sim_rest), fun h1 h2 => ?_⟩
@@ -171,12 +163,11 @@ theorem unblocked_sim
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
         mem s = ok s' ∧
       Sim mem c s' q ups n := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
   by_cases hdef : s.deferred_at = core.num.U64.MAX
-  · exact ⟨s, by simp [hdef], hs⟩
+  · exact ⟨s, UdpEffect.unblocked_quiet mem hdef, hs⟩
   · obtain ⟨s', hcd⟩ := clear_deferred_spec mem hRows hs
     have hclr := hcd.clear
     have hsim' := hcd.sim
-    exact ⟨s', by simp [hdef, hclr], hsim'⟩
+    exact ⟨s', (UdpEffect.unblocked_held mem hdef).trans hclr, hsim'⟩
 
 end UdpLayerSim

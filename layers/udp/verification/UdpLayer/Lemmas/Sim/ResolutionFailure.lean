@@ -221,6 +221,13 @@ theorem queue_failed_resolution_returns {c : Cfg} {s : Udp X M P R AD}
     rw [sim.count, Std.bind_ok, run, Std.bind_ok]
     exact ⟨_, rfl⟩
 
+/-- With a report waiting in the slot, `queue_failed_v6` changes nothing. -/
+theorem queue_failed_v6_full {s : Udp X M P R AD}
+    {reason : fictionet_interface_datagrams.SendRefusal} (slot : s.send_error = some reason) :
+    Udp.queue_failed_v6 mem s = ok s := by
+  unfold Udp.queue_failed_v6
+  simp [slot, core.option.Option.is_some]
+
 /-- Read the callback's effect on the simulation. Marking waiters is silent.
 A refill removes one waiting send and records the corresponding error. -/
 theorem failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
