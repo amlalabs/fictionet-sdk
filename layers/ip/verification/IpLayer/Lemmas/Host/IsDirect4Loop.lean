@@ -579,6 +579,11 @@ theorem host_has_group4_spec
     h.groups4_len.val 0#usize false (by simp)
   simpa using this
 
+theorem has_group4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (groups : a.groups4 = b.groups4)
+    (len : a.groups4_len = b.groups4_len) (x : U32) : Host.has_group4 mem a x = Host.has_group4 mem b x := by
+  unfold Host.has_group4; rw [groups, len]
+
 theorem has_group6_loop_spec (groups : Slice U128) (len : Usize) (group : U128)
     (hle : len.val ≤ groups.length) :
     ∀ (n : Nat) (k : Usize) (found : Bool), len.val - k.val ≤ n →

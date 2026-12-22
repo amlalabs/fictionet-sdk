@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.HostParts
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Effect.Host.AnyIp
 import FictionetLayerIp.Groups.v4_report
 import FictionetLayerIp.Groups.v4_taken
 import FictionetLayerIp.Groups.v6_refused
@@ -42,17 +43,28 @@ theorem addressed4_loop_paths {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
         v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
           i11 b i12 i13 i14 a a1 t5' p2 b1' b2' i15 i16 i17 c1 a2 t6' p3 p4 source destination
           link cast addresses k := by
+  have last : ∀ (k : Usize) (cast : v4.Cast4), ¬ k < i →
+      v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+          i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 source destination link
+          cast addresses k =
+        v4.Host.addressed4_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10
+          i11 b i12 i13 i14 a a1 t5' p2 b1' b2' i15 i16 i17 c1 a2 t6' p3 p4 source destination
+          link cast addresses k := by
+    intro k cast done
+    unfold v4.Host.addressed4_loop
+    simp only [done, ↓reduceIte]
+    repeat (first
+      | with_reducible rfl
+      | (refine congrArg₂ Std.bind (IpLayerHost.has_group4_reads mem rfl rfl destination) (funext fun _ => ?_))
+      | (refine congrArg₂ Std.bind (IpLayerHost.any_ip_ours4_reads mem (by constructor <;> rfl) destination)
+          (funext fun _ => ?_))
+      | (apply IpLayerTop.bind_congr_fun; intro _)
+      | split)
   intro n
   induction n with
-  | zero =>
-    intro k hk cast
-    unfold v4.Host.addressed4_loop
-    have hge : ¬ k < i := by scalar_tac
-    simp only [hge, ↓reduceIte]
-    rfl
+  | zero => exact fun k hk cast => last k cast (by scalar_tac)
   | succ n ih =>
     intro k hk cast
-    unfold v4.Host.addressed4_loop
     by_cases hlt : k < i
     · obtain ⟨k1, hk1, hv⟩ := Library.usize_add_ok k 1#usize (by scalar_tac)
       have hfuel : Usize.max - k1.val ≤ n := by
@@ -60,9 +72,9 @@ theorem addressed4_loop_paths {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
         have : i.val ≤ Usize.max := by scalar_tac
         have : k1.val = k.val + 1 := by simpa using hv
         omega
+      unfold v4.Host.addressed4_loop
       simp only [hlt, ↓reduceIte, hk1, bind_ok, ih k1 hfuel]
-    · simp only [hlt, ↓reduceIte]
-      rfl
+    · exact last k cast hlt
 
 theorem addressed4_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (s d : U32)
@@ -118,7 +130,8 @@ theorem v6_report_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     v6.report mem (withPaths h q) now cast invoking report =
       Std.bind (v6.report mem h now cast invoking report) (fun r => ok (withPaths r q)) := by
   unfold v6.report
-  frame_steps [← v6_send_paths]
+  frame_steps [IpLayerHost.own6_reads mem (withPaths_routing h q),
+    IpLayerHost.next_hop6_reads mem (withPaths_routing h q), ← v6_send_paths]
 
 theorem v6_refused_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (now : U64)
