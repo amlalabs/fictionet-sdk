@@ -26,21 +26,6 @@ def nativeRechecked (mem : Mem) (host : HostState) (family : reasm.Version) (clo
   frames.filterMap fun packet => (nativeObservedHop mem host family clock packet).map
     fun hop => { packet with nextHop := addrOf hop }
 
-private theorem sends_from6_answers (mem : Mem) (host : HostState)
-    (addresses : Slice Cidr6) (table : Slice routes.Route6)
-    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
-    (addressFits : host.v6_len.val ≤ addresses.length)
-    (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
-    (source : U128) : ∃ answer, Host.sends_from6 mem host source = ok answer := by
-  unfold Host.sends_from6
-  obtain ⟨held, run, _⟩ := ok_of_spec (holds6_spec mem host addresses addressRead addressFits source)
-  obtain ⟨taken, accepts, _⟩ :=
-    IpLayerRoutes.any_ip_ours6_rfc mem host addresses table addressRead tableRead addressFits source
-  rw [run, bind_ok]
-  cases held
-  · exact ⟨taken, accepts⟩
-  · exact ⟨true, rfl⟩
-
 /-- The decision for the IPv6 message in one slot is made. -/
 theorem native_owed_hop6_answers (mem : Mem) (host : HostState)
     (addresses : Slice Cidr6) (table : Slice routes.Route6)

@@ -1,3 +1,4 @@
+import IpLayer.Effect.Host.SameRouting
 import RfcFormIpReading
 import CallTime
 import IpLayer.Lemmas.Wire
@@ -398,6 +399,11 @@ theorem holds4_spec
   have := holds4_loop_spec h.v4_len addr s4 hle h.v4_len.val 0#usize (by simp)
   simpa using this
 
+theorem holds4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    Host.holds4 mem a x = Host.holds4 mem b x := by
+  unfold Host.holds4; rw [same.v4, same.v4_len]
+
 theorem holds6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
       Host.holds6_loop len addr s k ⦃ b =>
@@ -450,6 +456,11 @@ theorem holds6_spec
   have := holds6_loop_spec h.v6_len addr s6 hle h.v6_len.val 0#usize (by simp)
   simpa using this
 
+theorem holds6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U128) :
+    Host.holds6 mem a x = Host.holds6 mem b x := by
+  unfold Host.holds6; rw [same.v6, same.v6_len]
+
 theorem own6_loop_spec (len : Usize) (addr : U128) (s : Slice Cidr6) (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), len.val - k.val ≤ n →
       v6.Host.own6_loop len addr s k ⦃ b =>
@@ -501,6 +512,11 @@ theorem own6_spec
   rw [href]; simp only [bind_ok]
   have := own6_loop_spec h.v6_len addr s6 hle h.v6_len.val 0#usize (by simp)
   simpa using this
+
+theorem own6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U128) :
+    v6.Host.own6 mem a x = v6.Host.own6 mem b x := by
+  unfold v6.Host.own6; rw [same.v6, same.v6_len]
 
 theorem has_group4_loop_spec (groups : Slice U32) (len : Usize) (group : U32)
     (hle : len.val ≤ groups.length) :

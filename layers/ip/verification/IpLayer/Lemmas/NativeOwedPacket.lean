@@ -1,3 +1,6 @@
+import IpLayer.Lemmas.Host.SendsFrom4
+import IpLayer.Effect.Host.SendsFrom6
+import IpLayer.Effect.Host.NextHopReads
 import IpLayer.Lemmas.Queue.PhysicalMessage
 import FictionetLayerIp.Groups.Host_holds4_loop
 
@@ -82,13 +85,17 @@ theorem nativeOwedPacketHop4_ring (mem : Mem) (host : HostState)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (packet : Slice U8) (now : U64) :
     nativeOwedPacketHop4 mem { host with icmp := ring } packet now =
       nativeOwedPacketHop4 mem host packet now := by
-  rfl
+  have same := IpLayerHost.SameRouting.queue host ring
+  unfold nativeOwedPacketHop4
+  simp only [IpLayerHost.sends_from4_reads mem same, IpLayerHost.next_hop4_for_at_reads mem same]
 
 theorem nativeOwedPacketHop6_ring (mem : Mem) (host : HostState)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (packet : Slice U8) (now : U64) :
     nativeOwedPacketHop6 mem { host with icmp := ring } packet now =
       nativeOwedPacketHop6 mem host packet now := by
-  rfl
+  have same := IpLayerHost.SameRouting.queue host ring
+  unfold nativeOwedPacketHop6
+  simp only [IpLayerHost.sends_from6_reads mem same, IpLayerHost.next_hop6_at_reads mem same]
 
 /-- A family pass reads the same saved packet bytes as the physical FIFO witness.
 The other family keeps its original hop without decoding or routing. -/

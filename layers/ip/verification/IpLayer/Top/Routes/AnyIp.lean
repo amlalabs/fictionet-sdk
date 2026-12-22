@@ -254,3 +254,21 @@ theorem any_ip_ours6_noRoutes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
   split <;> first | rfl | (split <;> rfl)
 
 end IpLayerNoRoutes
+
+namespace IpLayerHost
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+theorem any_ip_ours4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    v4.Host.any_ip_ours4 mem a x = v4.Host.any_ip_ours4 mem b x := by
+  unfold v4.Host.any_ip_ours4
+  simp only [same.config, same.routes4, same.routes4_len, same.now, holds4_reads mem same]
+
+theorem any_ip_ours6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U128) :
+    v6.Host.any_ip_ours6 mem a x = v6.Host.any_ip_ours6 mem b x := by
+  unfold v6.Host.any_ip_ours6
+  simp only [same.config, same.routes6, same.routes6_len, same.now, own6_reads mem same]
+
+end IpLayerHost

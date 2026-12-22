@@ -1,3 +1,4 @@
+import Library
 import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Top.Routes.AnyIp
 import IpLayer.Lemmas.Host.BroadcastHop4
@@ -77,3 +78,54 @@ theorem sends_from4_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     cases taken <;> simp
 
 end IpLayerSendsFrom
+
+namespace IpLayerHost
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+theorem sends_from4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    Host.sends_from4 mem a x = Host.sends_from4 mem b x := by
+  unfold Host.sends_from4
+  simp only [holds4_reads mem same, any_ip_ours4_reads mem same, broadcast_hop4_reads mem same]
+
+end IpLayerHost
+
+namespace IpLayerDropTo
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
+local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
+
+/-- The literal any-IP admission refuses a broadcast address of the host, and
+uses the source as invoking destination, unicast classification, the stored
+host clock, and an owned gateway. -/
+theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
+    (admitted : Host.sends_from4 mem host source = ok true) :
+    Host.holds4 mem host source = ok true ∨
+      (Host.holds4 mem host source = ok false ∧
+        v4.broadcast_hop4 mem host source = ok false ∧ host.config.any_ip = true ∧
+        routes.is_unicast4 source = ok true ∧
+        ∃ table gateway,
+          mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table ∧
+          routes.lookup4 table host.routes4_len source host.now = ok (some gateway) ∧
+          Host.holds4 mem host gateway = ok true) := by
+  unfold Host.sends_from4 at admitted
+  obtain ⟨held, holds, accepted⟩ := Library.bind_ok_inv admitted
+  cases held
+  · right
+    simp only [Bool.false_eq_true, ↓reduceIte] at accepted
+    obtain ⟨taken, ours, accepted⟩ := Library.bind_ok_inv accepted
+    cases taken with
+    | false => simp at accepted
+    | true =>
+    obtain ⟨broadcast, sourceBroadcast, accepted⟩ := Library.bind_ok_inv accepted
+    cases broadcast with
+    | true => simp at accepted
+    | false =>
+    refine ⟨holds, sourceBroadcast, ?_⟩
+    exact IpLayerRoutes.any_ip_ours4_taken mem ours
+  · exact .inl holds
+
+end IpLayerDropTo

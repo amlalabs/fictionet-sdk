@@ -199,4 +199,14 @@ theorem bcastHop4_false_of_legal {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     bcastHop4 e4 g = false :=
   not_bcastHop4_of_legal c e4 e6 g4 g6 k hk hremote g legal
 
+theorem broadcast_hop4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    v4.broadcast_hop4 mem a x = v4.broadcast_hop4 mem b x := by
+  unfold v4.broadcast_hop4; rw [same.v4, same.v4_len]
+
+theorem gateway4_hop_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    Host.gateway4_hop mem a x = Host.gateway4_hop mem b x := by
+  unfold Host.gateway4_hop; rw [broadcast_hop4_reads mem same]
+
 end IpLayerHost

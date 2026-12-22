@@ -101,4 +101,9 @@ theorem on_arrival_net_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   have loop := on_arrival_net_loop_spec host.v4_len address s4 fits host.v4_len.val 0#usize false (by simp)
   simpa using loop
 
+theorem on_arrival_net_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
+    v4.on_arrival_net mem a x = v4.on_arrival_net mem b x := by
+  unfold v4.on_arrival_net; rw [same.v4, same.v4_len]
+
 end IpLayerHost

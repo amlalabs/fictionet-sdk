@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Queue.PhysicalMessage
 import IpLayer.Lemmas.Host.NoRoutes
+import IpLayer.Effect.Host.SendsFrom6
 import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes
@@ -327,8 +328,7 @@ theorem revalidated_owed_hop_spec
         simp only [Bool.false_eq_true, ↓reduceIte, unspecified, false_or]
         obtain ⟨held, heldRun, heldExact⟩ :=
           ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
-        simp only [Host.sends_from6, heldRun, bind_ok,
-          IpLayerNoRoutes.any_ip_ours6_noRoutes laws noStatic header.source]
+        rw [IpLayerHost.sends_from6_noRoutes laws noStatic heldRun]
         rw [← heldExact]
         cases held with
         | false => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
