@@ -415,7 +415,9 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
             return false;
         }
         let done = self.send.ended & (self.recv.sealed | self.notices.closing);
-        if !done & tcp.is_closed() {
+        // A CLOSED socket with octets still to read closed cleanly or not:
+        // they are read first, and the end probe then says which.
+        if !done & tcp.is_closed() & (tcp.recv_ready() == 0) {
             let already_both = self.send.failed & self.recv.failed;
             self.fail(Failure { code: 1 });
             return !already_both;
