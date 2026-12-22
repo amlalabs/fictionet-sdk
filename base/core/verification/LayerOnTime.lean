@@ -1,8 +1,6 @@
 module
 public import FictionetCore
 public import LayerJoin
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 @[expose] public section
 
 /-! # No deadline missed when polled
@@ -356,12 +354,10 @@ theorem chain_wait (w₁ : Waits lo I₁) (w₂ : Waits up I₂)
   rintro T T' s H w ⟨h₁, h₂, i₁, i₂, rest⟩ ew le before
   obtain ⟨v₁, e₁⟩ := k₁ i₁
   obtain ⟨v₂, e₂⟩ := k₂ i₂
-  have hw : T' ≤ v₁.val ∧ T' ≤ v₂.val := by
-    by_cases c : v₁.val < v₂.val
-    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c] at ew
-      subst ew; omega
-    · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c] at ew
-      subst ew; omega
+  obtain ⟨_, _, first, second, least⟩ := (chain_wake_effect (tells := tells) (learns := learns)).1 ew
+  cases Result.ok_injective (e₁.symm.trans first)
+  cases Result.ok_injective (e₂.symm.trans second)
+  have hw : T' ≤ v₁.val ∧ T' ≤ v₂.val := by omega
   exact ⟨h₁, h₂, w₁ i₁ e₁ le hw.1, w₂ i₂ e₂ le hw.2, rest⟩
 
 /-- A chain's wake returns when its parts' do. -/
@@ -375,8 +371,8 @@ theorem chain_wake_of
   obtain ⟨v₁, e₁⟩ := k₁ i₁
   obtain ⟨v₂, e₂⟩ := k₂ i₂
   by_cases c : v₁.val < v₂.val
-  · exact ⟨v₁, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
-  · exact ⟨v₂, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
+  · exact ⟨v₁, (chain_wake_effect (tells := tells) (learns := learns)).2 ⟨v₁, v₂, e₁, e₂, by omega⟩⟩
+  · exact ⟨v₂, (chain_wake_effect (tells := tells) (learns := learns)).2 ⟨v₁, v₂, e₁, e₂, by omega⟩⟩
 
 end Joins
 
@@ -397,14 +393,10 @@ theorem pair_wait (wA : Waits la IA) (wB : Waits lb IB)
   rintro T T' s H w ⟨h₁, h₂, i₁, i₂, mg⟩ ew le before
   obtain ⟨v₁, e₁⟩ := kA i₁
   obtain ⟨v₂, e₂⟩ := kB i₂
-  have hw : T' ≤ v₁.val ∧ T' ≤ v₂.val := by
-    by_cases c : v₁.val < v₂.val
-    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c] at ew
-      subst ew; omega
-    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c] at ew
-      subst ew; omega
+  obtain ⟨_, _, first, second, least⟩ := (pair_wake_effect (num := num)).1 ew
+  cases Result.ok_injective (e₁.symm.trans first)
+  cases Result.ok_injective (e₂.symm.trans second)
+  have hw : T' ≤ v₁.val ∧ T' ≤ v₂.val := by omega
   exact ⟨h₁, h₂, wA i₁ e₁ le hw.1, wB i₂ e₂ le hw.2, mg⟩
 
 /-- A pair's wake returns when its layers' do. -/
@@ -419,12 +411,8 @@ theorem pair_wake_of
   obtain ⟨v₁, e₁⟩ := kA i₁
   obtain ⟨v₂, e₂⟩ := kB i₂
   by_cases c : v₁.val < v₂.val
-  · exact ⟨v₁, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c]⟩
-  · exact ⟨v₂, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c]⟩
+  · exact ⟨v₁, (pair_wake_effect (num := num)).2 ⟨v₁, v₂, e₁, e₂, by omega⟩⟩
+  · exact ⟨v₂, (pair_wake_effect (num := num)).2 ⟨v₁, v₂, e₁, e₂, by omega⟩⟩
 
 end PairJoin
 

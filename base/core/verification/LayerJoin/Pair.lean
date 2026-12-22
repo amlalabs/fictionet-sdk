@@ -1,20 +1,18 @@
 module
 public import LayerJoin.Pair.Merge
+public import LayerJoin.Effect.PairDeferred
+public import LayerJoin.Effect.PairPrepare
+public import LayerJoin.Effect.PairPull
+public import LayerJoin.Effect.PairWake
 import all FictionetCore.Groups.layer_Header
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_deferred
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_emit
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_failed_v6
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_header
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_prepare
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_unblocked
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_unsent
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_waiting_for_v6
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_want
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wrap
 import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_arrive
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_pull
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_refused
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -158,24 +156,24 @@ theorem pair_pull (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
   obtain ⟨p₁, t₁, e₁, j₁⟩ := hA.pull now ht i₁
   cases p₁ with
   | Up a =>
-    refine ⟨.Up (.First a), { s with first := t₁ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁], _, h₂, j₁, i₂, ?_⟩
+    refine ⟨.Up (.First a), { s with first := t₁ }, (pair_pull_effect (num := num)).2 (.first_up e₁), _, h₂, j₁, i₂, ?_⟩
     simpa [pulled, Ev.lift, Told.lift] using Merge.first [.up (.record a)] mg (by simp)
   | Taken =>
-    refine ⟨.Taken, { s with first := t₁ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁], h₁, h₂,
+    refine ⟨.Taken, { s with first := t₁ }, (pair_pull_effect (num := num)).2 (.first_taken e₁), h₁, h₂,
       by simpa [pulled] using j₁, i₂, by simpa [pulled] using mg⟩
   | Nothing =>
     simp only [pulled, List.append_nil] at j₁
     obtain ⟨p₂, t₂, e₂, j₂⟩ := hB.pull now ht i₂
     cases p₂ with
     | Up b =>
-      refine ⟨.Up (.Second b), { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂],
+      refine ⟨.Up (.Second b), { s with first := t₁, second := t₂ }, (pair_pull_effect (num := num)).2 (.second_up e₁ e₂),
         h₁, _, j₁, j₂, ?_⟩
       simpa [pulled, Ev.lift, Told.lift] using Merge.second [.up (.record b)] mg (by simp)
     | Taken =>
-      refine ⟨.Taken, { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂], h₁, h₂,
+      refine ⟨.Taken, { s with first := t₁, second := t₂ }, (pair_pull_effect (num := num)).2 (.second_taken e₁ e₂), h₁, h₂,
         j₁, by simpa [pulled] using j₂, by simpa [pulled] using mg⟩
     | Nothing =>
-      refine ⟨.Nothing, { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂], h₁, h₂,
+      refine ⟨.Nothing, { s with first := t₁, second := t₂ }, (pair_pull_effect (num := num)).2 (.nothing e₁ e₂), h₁, h₂,
         j₁, by simpa [pulled] using j₂, by simpa [pulled] using mg⟩
 
 theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
@@ -253,18 +251,14 @@ theorem pair_waiting_for_v6
     have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
         (h₁ ++ [.waiting t.val]) h₂ := by
       simpa [Ev.lift] using Merge.first [.waiting t.val] mg (by simp)
-    exact ⟨{ s with first := a' }, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
-        e, ea],
+    exact ⟨{ s with first := a' }, (pair_waiting_for_v6_first (num := num) e).2 ⟨a', ea, rfl⟩,
       ⟨_, _, ja, i₂, mg'⟩, fun _ => ⟨h₁, h₂, _, ja, i₂, mg', by simp, mg⟩, (fun h => by cases h)⟩
   | Second =>
     obtain ⟨b', eb, jb⟩ := wB t i₂
     have mg' : Merge num s.first_number s.second_number (H ++ [.waiting t.val])
         h₁ (h₂ ++ [.waiting t.val]) := by
       simpa [Ev.lift] using Merge.second [.waiting t.val] mg (by simp)
-    exact ⟨{ s with second := b' }, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
-        e, eb],
+    exact ⟨{ s with second := b' }, (pair_waiting_for_v6_second (num := num) e).2 ⟨b', eb, rfl⟩,
       ⟨_, _, i₁, jb, mg'⟩, (fun h => by cases h), fun _ => ⟨h₁, h₂, _, i₁, jb, mg', by simp, mg⟩⟩
 
 /-- `Pair::forward_refusal` is the default, which hands a refusal on as it
@@ -379,12 +373,8 @@ theorem pair_wake (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
   obtain ⟨w₁, e₁⟩ := hA.wake i₁
   obtain ⟨w₂, e₂⟩ := hB.wake i₂
   by_cases c : w₁.val < w₂.val
-  · exact ⟨w₁, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c]⟩
-  · exact ⟨w₂, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c]⟩
+  · exact ⟨w₁, (pair_wake_effect (num := num)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩⟩
+  · exact ⟨w₂, (pair_wake_effect (num := num)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩⟩
 
 theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
@@ -443,7 +433,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
           Merge.first [.down (.request hd.requested), .unsent f] mg (by simp)
     · obtain ⟨t', ed, j'⟩ := kd
       refine ⟨{ s₀ with first := t', turn := .Second }, ?_, _, g₂, j', i₂', ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred, tu, ed]
+      · exact (pair_deferred_first (num := num) tu).2 ⟨t', ed, rfl⟩
       · simpa [n1, n2, Ev.lift] using Merge.first [.deferred (callTime now)] mg (by simp)
   have viaSecond : ∀ (s₀ : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
       (hd : layer.Header Rd) (g₁ : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N))
@@ -482,7 +472,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
           Merge.second [.down (.request hd.requested), .unsent f] mg (by simp)
     · obtain ⟨t', ed, j'⟩ := kd
       refine ⟨{ s₀ with second := t', turn := .First }, ?_, g₁, _, i₁', j', ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred, tu, ed]
+      · exact (pair_deferred_second (num := num) tu).2 ⟨t', ed, rfl⟩
       · simpa [n1, n2, Ev.lift] using Merge.second [.deferred (callTime now)] mg (by simp)
   cases ht' : s.turn with
   | First =>
@@ -492,7 +482,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     cases o₁ with
     | some hd₁ =>
       refine ⟨some hd₁, { s with first := s₁, turn := .First }, H₁, ?_, gH₁, ⟨_, h₂, j₁, i₂, mg₁⟩, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₁]
+      · exact (pair_prepare_effect (num := num)).2 (.first ht' ep₁)
       · rintro hd ⟨⟩
         obtain ⟨bd, sd, ke, ku, kd⟩ := k₁ hd₁ rfl
         exact ⟨le_max_of_le_left bd, sd, viaFirst _ hd₁ _ _ _ i₂ mg₁ rfl rfl rfl ke ku kd⟩
@@ -503,13 +493,13 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         Or.inl ⟨ht', Or.inr ⟨s₁, ep₁, p⟩⟩
       cases o₂ with
       | none =>
-        refine ⟨none, { s with first := s₁, second := s₂, turn := .First }, H₂, ?_,
+        refine ⟨none, { s with first := s₁, second := s₂ }, H₂, ?_,
           gH₁.trans gH₂, ⟨_, _, j₁, j₂, mg₂⟩, fun hd h => by cases h⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₁, ep₂]
+        exact (pair_prepare_effect (num := num)).2 (.nothing ep₁ ep₂)
       | some hd₂ =>
         refine ⟨some hd₂, { s with first := s₁, second := s₂, turn := .Second }, H₂, ?_,
           gH₁.trans gH₂, ⟨_, _, j₁, j₂, mg₂⟩, ?_⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₁, ep₂]
+        · exact (pair_prepare_effect (num := num)).2 (.second_instead ht' ep₁ ep₂)
         · rintro hd ⟨⟩
           obtain ⟨bd, sd, ke, ku, kd⟩ := k₂ hd₂ rfl
           exact ⟨le_max_of_le_right bd, sd, viaSecond _ hd₂ _ _ _ j₁ mg₂ rfl rfl rfl ke ku kd⟩
@@ -520,7 +510,7 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     cases o₂ with
     | some hd₂ =>
       refine ⟨some hd₂, { s with second := s₂, turn := .Second }, H₂, ?_, gH₂, ⟨h₁, _, i₁, j₂, mg₂⟩, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₂]
+      · exact (pair_prepare_effect (num := num)).2 (.second ht' ep₂)
       · rintro hd ⟨⟩
         obtain ⟨bd, sd, ke, ku, kd⟩ := k₂ hd₂ rfl
         exact ⟨le_max_of_le_right bd, sd, viaSecond _ hd₂ _ _ _ i₁ mg₂ rfl rfl rfl ke ku kd⟩
@@ -531,13 +521,13 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         Or.inr ⟨ht', Or.inr ⟨s₂, ep₂, p⟩⟩
       cases o₁ with
       | none =>
-        refine ⟨none, { s with first := s₁, second := s₂, turn := .Second }, H₁, ?_,
+        refine ⟨none, { s with first := s₁, second := s₂ }, H₁, ?_,
           gH₂.trans gH₁, ⟨_, _, j₁, j₂, mg₁⟩, fun hd h => by cases h⟩
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₁, ep₂]
+        exact (pair_prepare_effect (num := num)).2 (.nothing ep₁ ep₂)
       | some hd₁ =>
         refine ⟨some hd₁, { s with first := s₁, second := s₂, turn := .First }, H₁, ?_,
           gH₂.trans gH₁, ⟨_, _, j₁, j₂, mg₁⟩, ?_⟩
-        · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare, ht', ep₁, ep₂]
+        · exact (pair_prepare_effect (num := num)).2 (.first_instead ht' ep₂ ep₁)
         · rintro hd ⟨⟩
           obtain ⟨bd, sd, ke, ku, kd⟩ := k₁ hd₁ rfl
           exact ⟨le_max_of_le_left bd, sd, viaFirst _ hd₁ _ _ _ j₂ mg₁ rfl rfl rfl ke ku kd⟩
@@ -600,10 +590,8 @@ theorem pair_answers
         cases why with
         | First w =>
           obtain ⟨s₂, er, j₂⟩ := aA.refused now ht b y w okb.1 i₁ e₁ hb
-          refine ⟨{ s with first := s₂ }, ?_, _, h₂, j₂, i₂, ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
-              er]
-          · simpa [Ev.lift, Told.lift, Asked.lift] using Merge.first
+          refine ⟨{ s with first := s₂ }, (pair_refused_first (lb := lb) (num := num)).2 ⟨s₂, er, rfl⟩, _, h₂, j₂, i₂, ?_⟩
+          simpa [Ev.lift, Told.lift, Asked.lift] using Merge.first
               [.below b, .up (.record y), .above (.refusal w)]
               mg (fun b' hm => by simp at hm; rw [hm, en, c1])
         | Second w => exact absurd hb (by simp [pairBackUp])
@@ -627,10 +615,8 @@ theorem pair_answers
         cases why with
         | Second w =>
           obtain ⟨s₃, er, j₃⟩ := aB.refused now ht b y w okb.2 i₂ e₂ hb
-          refine ⟨{ s with second := s₃ }, ?_, h₁, _, i₁, j₃, ?_⟩
-          · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
-              er]
-          · simpa [Ev.lift, Told.lift, Asked.lift] using Merge.second
+          refine ⟨{ s with second := s₃ }, (pair_refused_second (la := la) (num := num)).2 ⟨s₃, er, rfl⟩, h₁, _, i₁, j₃, ?_⟩
+          simpa [Ev.lift, Told.lift, Asked.lift] using Merge.second
               [.below b, .up (.record y), .above (.refusal w)]
               mg (fun b' hm => by simp at hm; rw [hm, en, c2]; exact ⟨rfl, c1'⟩)
         | First w => exact absurd hb (by simp [pairBackUp])
@@ -642,33 +628,31 @@ theorem pair_answers
     obtain ⟨p₁, t₁, e₁, j₁⟩ := hA.pull now ht i₁
     cases p₁ with
     | Up a =>
-      simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁] at ep
-      obtain ⟨rfl, rfl⟩ := ep
+      cases Result.ok_injective (((pair_pull_effect (num := num)).2 (.first_up e₁)).symm.trans ep)
       cases why with
       | First w =>
         obtain ⟨t₂, er, j₂⟩ := aA.pulled now ht a w i₁ e₁ hb
-        refine ⟨{ s with first := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, er], _, h₂, j₂, i₂, ?_⟩
+        refine ⟨{ s with first := t₂ }, (pair_refused_first (lb := lb) (num := num)).2 ⟨t₂, er, rfl⟩, _, h₂, j₂, i₂, ?_⟩
         simpa [Ev.lift, Told.lift, Asked.lift] using
           Merge.first [.up (.record a), .above (.refusal w)] mg (by simp)
       | Second w => exact absurd hb (by simp [pairBackUp])
-    | Taken => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁] at ep
+    | Taken => cases Result.ok_injective (((pair_pull_effect (num := num)).2 (.first_taken e₁)).symm.trans ep)
     | Nothing =>
       simp only [pulled, List.append_nil] at j₁
       obtain ⟨p₂, t₂, e₂, j₂⟩ := hB.pull now ht i₂
       cases p₂ with
       | Up b =>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
-        obtain ⟨rfl, rfl⟩ := ep
+        cases Result.ok_injective (((pair_pull_effect (num := num)).2 (.second_up e₁ e₂)).symm.trans ep)
         cases why with
         | Second w =>
           obtain ⟨t₃, er, j₃⟩ := aB.pulled now ht b w i₂ e₂ hb
-          refine ⟨{ s with first := t₁, second := t₃ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, er], h₁, _, j₁,
+          refine ⟨{ s with first := t₁, second := t₃ }, (pair_refused_second (la := la) (num := num)).2 ⟨t₃, er, rfl⟩, h₁, _, j₁,
             j₃, ?_⟩
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.second [.up (.record b), .above (.refusal w)] mg (by simp)
         | First w => exact absurd hb (by simp [pairBackUp])
-      | Taken => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
-      | Nothing => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂] at ep
+      | Taken => cases Result.ok_injective (((pair_pull_effect (num := num)).2 (.second_taken e₁ e₂)).symm.trans ep)
+      | Nothing => cases Result.ok_injective (((pair_pull_effect (num := num)).2 (.nothing e₁ e₂)).symm.trans ep)
 
 /-- A pair pads nothing behind its header when neither of its layers
 does. -/

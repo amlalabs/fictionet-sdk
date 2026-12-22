@@ -1,10 +1,6 @@
 module
 public import LayerJoin.Pair
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerHoldsEither_release
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLearns_learned
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held_refused
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_refused
+public import LayerJoin.Effect.PairLearned
 @[expose] public section
 
 /-! # The lessons of a join with a pair above
@@ -133,9 +129,11 @@ theorem LearnsQuiet.pair (qA : LearnsQuiet la learnsA IA valid lessonA gA)
     LearnsQuiet (pairT num lb la) (pairLearns num lb la learnsB learnsA) (PairInv num IA IB) valid
       (pairLesson lessonA lessonB) (pairMove lessonA gA gB) where
   learned s := by
-    simp only [layer.Pair.Insts.Fictionet_coreLayerLearns.learned, qA.learned, qB.learned, bind_ok,
-      pairLesson, pairMove]
-    cases lessonA s.first <;> rfl
+    refine (pair_learned_effect (la := la) (lb := lb) (num := num)).2 ?_
+    unfold pairLesson pairMove
+    cases e : lessonA s.first with
+    | none => exact .second (e ▸ qA.learned s.first) (qB.learned s.second)
+    | some x => exact .first (e ▸ qA.learned s.first)
   keeps := by
     intro s H ⟨h₁, h₂, i₁, i₂, mg⟩
     unfold pairMove
@@ -150,58 +148,49 @@ theorem LearnsQuiet.pair (qA : LearnsQuiet la learnsA IA valid lessonA gA)
     | some y => rw [e] at hx; cases hx; exact qA.valid_of i₁ e
   held s := by
     unfold pairMove
-    cases lessonA s.first <;> cases ht : s.holder <;>
-      simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held,
-        ht, qA.held, qB.held]
+    cases lessonA s.first with
+    | none => exact pair_held_congr (num := num) rfl (qA.held _) (qB.held _)
+    | some _ => exact pair_held_congr (num := num) rfl (qA.held _) rfl
   held_refused s w := by
     unfold pairMove
-    cases lessonA s.first <;> cases w <;>
-      simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held_refused,
-        qA.held_refused, qB.held_refused]
+    cases lessonA s.first with
+    | none => exact pair_held_refused_congr (num := num) (qA.held_refused _) (qB.held_refused _) w
+    | some _ =>
+      exact pair_held_refused_congr (la := la) (lb := lb) (num := num) (s := s)
+        (s' := { s with first := gA s.first }) (qA.held_refused s.first) (fun _ => rfl) w
   release := by
     intro s now k r rel
     cases ht : s.holder with
     | First =>
-      simp only [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht] at rel
-      obtain ⟨kept, ek, rel⟩ := Library.bind_ok_inv rel
-      obtain ⟨t, et, hr⟩ := Library.bind_ok_inv rel
-      obtain rfl := Library.ok_inj hr
+      obtain ⟨t, et, rfl⟩ := (pair_release_first (num := num) ht).1 rel
       obtain ⟨et', same⟩ := qA.release et
       unfold pairMove pairLesson
       simp only [same]
       cases lessonA s.first <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, ek, et']
+        exact ⟨by refine (pair_release_first (num := num) (refused := k) ?_).2 ⟨_, et', rfl⟩; exact ht, trivial⟩
     | Second =>
-      simp only [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht] at rel
-      obtain ⟨kept, ek, rel⟩ := Library.bind_ok_inv rel
-      obtain ⟨t, et, hr⟩ := Library.bind_ok_inv rel
-      obtain rfl := Library.ok_inj hr
+      obtain ⟨t, et, rfl⟩ := (pair_release_second (num := num) ht).1 rel
       obtain ⟨et', same⟩ := qB.release et
       unfold pairMove pairLesson
       cases lessonA s.first with
-      | none => simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, ek, et', same]
-      | some _ => simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, ek, et]
+      | none => exact ⟨by refine (pair_release_second (num := num) (refused := k) ?_).2 ⟨_, et', rfl⟩; exact ht, same⟩
+      | some _ => exact ⟨by refine (pair_release_second (num := num) (refused := k) ?_).2 ⟨_, et, rfl⟩; exact ht, rfl⟩
   refused := by
     intro s now why r ans
     cases why with
     | First w =>
-      simp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused] at ans
-      obtain ⟨t, et, hr⟩ := Library.bind_ok_inv ans
-      obtain rfl := Library.ok_inj hr
+      obtain ⟨t, et, rfl⟩ := (pair_refused_first (lb := lb) (num := num)).1 ans
       obtain ⟨et', same⟩ := qA.refused et
       unfold pairMove pairLesson
       simp only [same]
-      cases lessonA s.first <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, et']
+      cases lessonA s.first <;> exact ⟨(pair_refused_first (lb := lb) (num := num)).2 ⟨_, et', rfl⟩, trivial⟩
     | Second w =>
-      simp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused] at ans
-      obtain ⟨t, et, hr⟩ := Library.bind_ok_inv ans
-      obtain rfl := Library.ok_inj hr
+      obtain ⟨t, et, rfl⟩ := (pair_refused_second (la := la) (num := num)).1 ans
       obtain ⟨et', same⟩ := qB.refused et
       unfold pairMove pairLesson
       cases lessonA s.first with
-      | none => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, et', same]
-      | some _ => simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused, et]
+      | none => exact ⟨(pair_refused_second (la := la) (num := num)).2 ⟨_, et', rfl⟩, same⟩
+      | some _ => exact ⟨(pair_refused_second (la := la) (num := num)).2 ⟨_, et, rfl⟩, rfl⟩
 
 end PairQuiet
 

@@ -1,9 +1,6 @@
 module
 public import LayerJoin.ChainResolution
 public import LayerJoin.Pair
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_deferred
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_prepare
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_waiting_for_v6
 @[expose] public section
 
 /-! # `JoinResolution` with a chain or a pair as the upper part
@@ -99,61 +96,11 @@ theorem pair_prepare_turn
     (ep : (pairT num lb la).LayerInst.prepare u₀ now = ok (some hd, u)) :
     (u.turn = .First ∧ la.LayerInst.prepare u₀.first now = ok (some hd, u.first)) ∨
       (u.turn = .Second ∧ lb.LayerInst.prepare u₀.second now = ok (some hd, u.second)) := by
-  cases e₁ : la.LayerInst.prepare u₀.first now with
-  | ret r₁ =>
-    obtain ⟨o₁, t₁⟩ := r₁
-    cases e₂ : lb.LayerInst.prepare u₀.second now with
-    | ret r₂ =>
-      obtain ⟨o₂, t₂⟩ := r₂
-      cases ht : u₀.turn <;> cases o₁ <;> cases o₂ <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep <;> obtain ⟨rfl, rfl⟩ := ep <;> simp_all
-    | vis _ _ =>
-      cases ht : u₀.turn <;> cases o₁ <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-      obtain ⟨rfl, rfl⟩ := ep
-      simp_all
-    | div =>
-      cases ht : u₀.turn <;> cases o₁ <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-      obtain ⟨rfl, rfl⟩ := ep
-      simp_all
-  | vis _ _ =>
-    cases e₂ : lb.LayerInst.prepare u₀.second now with
-    | ret r₂ =>
-      obtain ⟨o₂, t₂⟩ := r₂
-      cases ht : u₀.turn <;> cases o₂ <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-      obtain ⟨rfl, rfl⟩ := ep
-      simp_all
-    | vis _ _ =>
-      cases ht : u₀.turn <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-    | div =>
-      cases ht : u₀.turn <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-  | div =>
-    cases e₂ : lb.LayerInst.prepare u₀.second now with
-    | ret r₂ =>
-      obtain ⟨o₂, t₂⟩ := r₂
-      cases ht : u₀.turn <;> cases o₂ <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-      obtain ⟨rfl, rfl⟩ := ep
-      simp_all
-    | vis _ _ =>
-      cases ht : u₀.turn <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
-    | div =>
-      cases ht : u₀.turn <;>
-        simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-          ht, e₁, e₂] at ep
+  cases (pair_prepare_effect (num := num)).1 ep with
+  | first _ offer => exact .inl ⟨rfl, offer⟩
+  | first_instead _ _ offer => exact .inl ⟨rfl, offer⟩
+  | second _ offer => exact .inr ⟨rfl, offer⟩
+  | second_instead _ _ offer => exact .inr ⟨rfl, offer⟩
 
 /-- A join whose upper part is `Pair la lb` over a lower part that may
 answer a resolution: `Pair::waiting_for_v6` and `Pair::deferred` both go to
@@ -198,32 +145,20 @@ theorem JoinResolution.pairUpperResolving
     obtain ⟨h₁, h₂, ia, ib, mg⟩ := i
     obtain ⟨g₁, g₂, ia₀, ib₀, -⟩ := i₀
     rcases pair_prepare_turn ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
-    · obtain ⟨a', ea, -⟩ : ∃ a', la.LayerInst.deferred u.first now = ok a' ∧ True := by
-        revert ed
-        cases e : la.LayerInst.deferred u.first now <;>
-          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
-            ht, e]
+    · obtain ⟨a', ea, -⟩ := (pair_deferred_first (num := num) ht).1 ed
       obtain ⟨w, d, ew, ed', id⟩ := wA t i₁ er ia₀ ep' ia ea
       refine ⟨{ u with first := w }, { u with first := d, turn := .Second }, ?_, ?_,
         _, h₂, id, ib, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
-          ht, ew]
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
-          ht, ed']
+      · exact (pair_waiting_for_v6_first (num := num) ht).2 ⟨w, ew, rfl⟩
+      · exact (pair_deferred_first (num := num) (s := { u with first := w }) ht).2 ⟨d, ed', rfl⟩
       · simpa [Ev.lift] using
           Merge.first [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
-    · obtain ⟨b', eb, -⟩ : ∃ b', lb.LayerInst.deferred u.second now = ok b' ∧ True := by
-        revert ed
-        cases e : lb.LayerInst.deferred u.second now <;>
-          simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
-            ht, e]
+    · obtain ⟨b', eb, -⟩ := (pair_deferred_second (num := num) ht).1 ed
       obtain ⟨w, d, ew, ed', id⟩ := wB t i₁ er ib₀ ep' ib eb
       refine ⟨{ u with second := w }, { u with second := d, turn := .First }, ?_, ?_,
         h₁, _, ia, id, ?_⟩
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6,
-          ht, ew]
-      · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred,
-          ht, ed']
+      · exact (pair_waiting_for_v6_second (num := num) ht).2 ⟨w, ew, rfl⟩
+      · exact (pair_deferred_second (num := num) (s := { u with second := w }) ht).2 ⟨d, ed', rfl⟩
       · simpa [Ev.lift] using
           Merge.second [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
 

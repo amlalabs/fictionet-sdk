@@ -4,12 +4,12 @@ public import FictionetCoreExamples
 public import CoreExamples.Top.DiscardExample
 public import StackForm
 public import LayerJoin.JoinResolutionParts
+public import LayerJoin.Effect.PairLearned
 import all FictionetCore.Groups.layer_Chain
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLearns_learned
 import all FictionetCore.Groups.layer_Layer_failed_v6_default
 import all FictionetCore.Groups.layer_Layer_unblocked_default
 import all FictionetCore.Groups.layer_Pair
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLearns_learned
 import all FictionetCoreExamples.Groups.discard_Discard_new
 import all FictionetCoreExamples.Groups.discard_Rfc6335_Insts_Fictionet_core_examplesDiscardPorts_reserved
 import all FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_header
@@ -414,8 +414,9 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     apply JoinLessons.of_stutter
     · intro s
       cases s
-      simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
-        quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+      exact (pair_learned_effect (la := topOf) (lb := topOf) (num := num)).2 (.second
+        (by simp [quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned])
+        (by simp [quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]))
   · intro g T
     apply JoinLessons.of_stutter
     · intro s

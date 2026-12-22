@@ -1,9 +1,5 @@
 module
 public import LayerJoin.Reach
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_prepare
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable_wake
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_pull
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -46,11 +42,11 @@ theorem chain_wake_deadlines {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
   have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
   by_cases c : w₁.val < w₂.val
-  · refine ⟨w₁, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c], hw₁, ?_⟩
+  · refine ⟨w₁, (chain_wake_effect (tells := t) (learns := rx)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩, hw₁, ?_⟩
     intro hr t hnr
     obtain ⟨hne, hlt⟩ := hw₂ hr t hnr
     exact ⟨by omega, by omega⟩
-  · refine ⟨w₂, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c], ?_, hw₂⟩
+  · refine ⟨w₂, (chain_wake_effect (tells := t) (learns := rx)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩, ?_, hw₂⟩
     intro hr t hnr
     obtain ⟨hne, hlt⟩ := hw₁ hr t hnr
     exact ⟨by omega, by omega⟩
@@ -81,15 +77,11 @@ theorem pair_wake_deadlines
   have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
   have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
   by_cases c : w₁.val < w₂.val
-  · refine ⟨w₁, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c], hw₁, ?_⟩
+  · refine ⟨w₁, (pair_wake_effect (num := num)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩, hw₁, ?_⟩
     intro hr t hnr
     obtain ⟨hne, hlt⟩ := hw₂ hr t hnr
     exact ⟨by omega, by omega⟩
-  · refine ⟨w₂, by
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-        e₁, e₂, c], ?_, hw₂⟩
+  · refine ⟨w₂, (pair_wake_effect (num := num)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩, ?_, hw₂⟩
     intro hr t hnr
     obtain ⟨hne, hlt⟩ := hw₁ hr t hnr
     exact ⟨by omega, by omega⟩
@@ -121,46 +113,29 @@ theorem pair_quiet_finished
   obtain ⟨o₃, s₃', es₃, ep₃, r₃', -, -, hn₃⟩ := m₃.prepare now rel₃
   obtain ⟨o₄, s₄', es₄, ep₄, r₄', -, -, hn₄⟩ := m₄.prepare now rel₄
   have hparts : o₃ = none ∧ o₄ = none ∧ s'.first = s₃' ∧ s'.second = s₄' := by
-    cases ht : s.turn <;>
-      simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare,
-        ht, ep₃, ep₄] at hprep
-    · cases o₃ with
-      | some _ => simp at hprep
-      | none =>
-        cases o₄ with
-        | some _ => simp at hprep
-        | none => simp at hprep; obtain ⟨rfl⟩ := hprep; exact ⟨rfl, rfl, rfl, rfl⟩
-    · cases o₄ with
-      | some _ => simp at hprep
-      | none =>
-        cases o₃ with
-        | some _ => simp at hprep
-        | none => simp at hprep; obtain ⟨rfl⟩ := hprep; exact ⟨rfl, rfl, rfl, rfl⟩
+    cases (pair_prepare_effect (num := num)).1 hprep with
+    | nothing first second =>
+      cases Result.ok_injective (ep₃.symm.trans first)
+      cases Result.ok_injective (ep₄.symm.trans second)
+      exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨rfl, rfl, hf, hs⟩ := hparts
   obtain ⟨w₃, ew₃, -⟩ := m₃.wake r₃'
   obtain ⟨w₄, ew₄, -⟩ := m₄.wake r₄'
   have hwboth : w₃.val = U64.max ∧ w₄.val = U64.max := by
     have hb₃ : w₃.val ≤ U64.max := by have := w₃.hmax; simp [U64.max, U64.numBits] at *; omega
     have hb₄ : w₄.val ≤ U64.max := by have := w₄.hmax; simp [U64.max, U64.numBits] at *; omega
-    simp only [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
-      hf, hs, ew₃, ew₄] at hwake
-    by_cases c : w₃.val < w₄.val
-    · simp [c] at hwake; subst hwake; omega
-    · simp [c] at hwake; subst hwake; omega
+    obtain ⟨_, _, first, second, least⟩ := (pair_wake_effect (num := num)).1 hwake
+    cases Result.ok_injective (ew₃.symm.trans (hf ▸ first))
+    cases Result.ok_injective (ew₄.symm.trans (hs ▸ second))
+    omega
   obtain ⟨p₃, t₃, -, epu₃, -⟩ := m₃.pull now r₃'
   obtain ⟨p₄, t₄, -, epu₄, -⟩ := m₄.pull now r₄'
   have hpboth : p₃ = .Nothing ∧ p₄ = .Nothing := by
-    simp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull,
-      hf, hs, epu₃] at hpull
-    cases p₃ with
-    | Up _ => simp at hpull
-    | Taken => simp at hpull
-    | Nothing =>
-      simp only [epu₄] at hpull
-      cases p₄ with
-      | Up _ => simp at hpull
-      | Taken => simp at hpull
-      | Nothing => exact ⟨rfl, rfl⟩
+    cases (pair_pull_effect (num := num)).1 hpull with
+    | nothing first second =>
+      cases Result.ok_injective (epu₃.symm.trans (hf ▸ first))
+      cases Result.ok_injective (epu₄.symm.trans (hs ▸ second))
+      exact ⟨rfl, rfl⟩
   obtain ⟨rfl, rfl⟩ := hpboth
   refine ⟨es₃, es₄, hf ▸ r₃', hs ▸ r₄', ?_, ?_⟩
   · exact ((hn₃ rfl).2 ⟨t₃, epu₃⟩).2 w₃ ew₃ hwboth.1
@@ -188,26 +163,14 @@ theorem pair_pull_progress
   obtain ⟨rk₃, -, hrk₃_t, hrk₃_n, -, -, -, -⟩ := m₃.progress
   obtain ⟨rk₄, -, hrk₄_t, -, -, -, -, -⟩ := m₄.progress
   refine ⟨fun s => rk₃ s.first + rk₄ s.second, fun {s s'} now {l₃ h₃ l₄ h₄} rel₃ rel₄ ep => ?_⟩
-  obtain ⟨p₃, t₃, -, ep₃, -⟩ := m₃.pull now rel₃
-  simp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull,
-    ep₃] at ep
-  cases p₃ with
-  | Up _ => simp at ep
-  | Taken =>
-    simp at ep; subst ep
-    have hlt := hrk₃_t now t₃ rel₃ ep₃
+  cases (pair_pull_effect (num := num)).1 ep with
+  | first_taken pull =>
+    have hlt := hrk₃_t now _ rel₃ pull
     dsimp only; omega
-  | Nothing =>
-    obtain ⟨p₄, t₄, -, ep₄, -⟩ := m₄.pull now rel₄
-    simp only [ep₄] at ep
-    cases p₄ with
-    | Up _ => simp at ep
-    | Taken =>
-      simp at ep; subst ep
-      have hle := hrk₃_n now t₃ rel₃ ep₃
-      have hlt := hrk₄_t now t₄ rel₄ ep₄
-      dsimp only; omega
-    | Nothing => simp at ep
+  | second_taken idle pull =>
+    have hle := hrk₃_n now _ rel₃ idle
+    have hlt := hrk₄_t now _ rel₄ pull
+    dsimp only; omega
 
 /-- A quiescent chain whose combined `prepare` returns `none`, whose combined
 `wake` is `U64.max`, and whose combined `pull` returns `.Nothing` finishes
@@ -304,10 +267,10 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         obtain ⟨w₂, ew₂, -⟩ := m₂.wake j
         have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
         have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
-        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, ew₁, ew₂] at hwake
-        by_cases c : w₁.val < w₂.val
-        · simp [c] at hwake; subst hwake; exact absurd hmax hne
-        · simp [c] at hwake; subst hwake; omega
+        obtain ⟨_, _, lower, upper, least⟩ := (chain_wake_effect (tells := t) (learns := rx)).1 hwake
+        cases Result.ok_injective (ew₁.symm.trans lower)
+        cases Result.ok_injective (ew₂.symm.trans upper)
+        omega
     | none =>
       cases Result.ok_injective (hprep.symm.trans (chain_prepare_effect.2 (.nothing ep₁ ep₂) :
         _ = ok (_, ⟨t₁, t₂, .Nothing⟩)))
@@ -316,10 +279,10 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       have hwboth : w₁.val = U64.max ∧ w₂.val = U64.max := by
         have hb₁ : w₁.val ≤ U64.max := by have := w₁.hmax; simp [U64.max, U64.numBits] at *; omega
         have hb₂ : w₂.val ≤ U64.max := by have := w₂.hmax; simp [U64.max, U64.numBits] at *; omega
-        simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, ew₁, ew₂] at hwake
-        by_cases c : w₁.val < w₂.val
-        · simp [c] at hwake; subst hwake; omega
-        · simp [c] at hwake; subst hwake; omega
+        obtain ⟨_, _, lower, upper, least⟩ := (chain_wake_effect (tells := t) (learns := rx)).1 hwake
+        cases Result.ok_injective (ew₁.symm.trans lower)
+        cases Result.ok_injective (ew₂.symm.trans upper)
+        omega
       obtain ⟨epu₁, epu₂⟩ := chain_pull_nothing hpull
       exact ⟨es₁, es₂, r₁', r₂', ((hn₁ rfl).2 ⟨_, epu₁⟩).2 w₁ ew₁ hwboth.1,
         ((hn₂ rfl).2 ⟨_, epu₂⟩).2 w₂ ew₂ hwboth.2⟩

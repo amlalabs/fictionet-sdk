@@ -1,9 +1,7 @@
 module
 public import LayerJoin.ChainOutput
+public import LayerJoin.Effect.PairHeld
 public import Library
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerHoldsEither_release
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held
-import all FictionetCore.Groups.layer_Pair_Insts_Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither_held_refused
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -350,26 +348,29 @@ theorem pair_heldOn_first
     HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s H now where
   drop := by
     obtain ⟨t, er, j⟩ := k₁.drop
-    refine ⟨{ s with first := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], _, h₂, j, i₂, ?_⟩
+    refine ⟨{ s with first := t }, (pair_release_first (la := la) (lb := lb) (num := num)
+        (refused := none) ht).2 ⟨t, er, rfl⟩, _, h₂, j, i₂, ?_⟩
     simpa [Ev.lift] using Merge.first [.released] mg (by simp)
   held := by
     obtain ⟨o, eo, ko⟩ := k₁.held
-    refine ⟨o.map .First, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
+    refine ⟨o.map .First, (pair_held_first (la := la) (lb := lb) (num := num) ht).2 ⟨o, eo, rfl⟩, fun x hx => ?_⟩
     cases o with
     | none => cases hx
     | some x₁ =>
       simp only [Option.map_some, Option.some.injEq] at hx
       subst hx
       obtain ⟨⟨t, er, j⟩, kr⟩ := ko x₁ rfl
-      refine ⟨⟨{ s with first := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], _, h₂, j, i₂, ?_⟩,
+      refine ⟨⟨{ s with first := t }, (pair_release_first (la := la) (lb := lb) (num := num)
+        (refused := none) ht).2 ⟨t, er, rfl⟩, _, h₂, j, i₂, ?_⟩,
         fun why hw => ?_⟩
       · simpa [Ev.lift, Told.lift] using Merge.first [.up (.record x₁)] mg (by simp)
       · cases why with
         | Second w => exact absurd hw (by simp [pairBackUp])
         | First w =>
           obtain ⟨k, ek, t', er', j'⟩ := kr w hw
-          refine ⟨.First k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held_refused, ek], { s with first := t' },
-            by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er'], _, h₂, j', i₂, ?_⟩
+          refine ⟨.First k, (pair_held_refused_first (la := la) (lb := lb) (num := num)).2 ⟨k, ek, rfl⟩, { s with first := t' },
+            (pair_release_first (la := la) (lb := lb) (num := num) (refused := some (.First k)) ht).2
+              ⟨t', er', rfl⟩, _, h₂, j', i₂, ?_⟩
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.first [.up (.record x₁), .above (.refusal w)] mg (by simp)
 
@@ -385,26 +386,29 @@ theorem pair_heldOn_second
     HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s H now where
   drop := by
     obtain ⟨t, er, j⟩ := k₂.drop
-    refine ⟨{ s with second := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], h₁, _, i₁, j, ?_⟩
+    refine ⟨{ s with second := t }, (pair_release_second (la := la) (lb := lb) (num := num)
+        (refused := none) ht).2 ⟨t, er, rfl⟩, h₁, _, i₁, j, ?_⟩
     simpa [Ev.lift] using Merge.second [.released] mg (by simp)
   held := by
     obtain ⟨o, eo, ko⟩ := k₂.held
-    refine ⟨o.map .Second, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
+    refine ⟨o.map .Second, (pair_held_second (la := la) (lb := lb) (num := num) ht).2 ⟨o, eo, rfl⟩, fun x hx => ?_⟩
     cases o with
     | none => cases hx
     | some x₂ =>
       simp only [Option.map_some, Option.some.injEq] at hx
       subst hx
       obtain ⟨⟨t, er, j⟩, kr⟩ := ko x₂ rfl
-      refine ⟨⟨{ s with second := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], h₁, _, i₁, j, ?_⟩,
+      refine ⟨⟨{ s with second := t }, (pair_release_second (la := la) (lb := lb) (num := num)
+        (refused := none) ht).2 ⟨t, er, rfl⟩, h₁, _, i₁, j, ?_⟩,
         fun why hw => ?_⟩
       · simpa [Ev.lift, Told.lift] using Merge.second [.up (.record x₂)] mg (by simp)
       · cases why with
         | First w => exact absurd hw (by simp [pairBackUp])
         | Second w =>
           obtain ⟨k, ek, t', er', j'⟩ := kr w hw
-          refine ⟨.Second k, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held_refused, ek], { s with second := t' },
-            by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er'], h₁, _, i₁, j', ?_⟩
+          refine ⟨.Second k, (pair_held_refused_second (la := la) (lb := lb) (num := num)).2 ⟨k, ek, rfl⟩, { s with second := t' },
+            (pair_release_second (la := la) (lb := lb) (num := num) (refused := some (.Second k)) ht).2
+              ⟨t', er', rfl⟩, h₁, _, i₁, j', ?_⟩
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.second [.up (.record x₂), .above (.refusal w)] mg (by simp)
 

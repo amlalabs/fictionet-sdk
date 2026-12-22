@@ -2,11 +2,11 @@ module
 public import LayerJoin.ChainIngress
 public import LayerJoin.Effect.ChainPrepare
 public import LayerJoin.Effect.ChainEmit
+public import LayerJoin.Effect.ChainWake
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_deferred
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_header
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unblocked
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
-import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
 import all FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_refused
@@ -218,8 +218,8 @@ theorem chain_wake {headerLo : Option (L → Prop)} {headerUp : Option (U → Pr
   obtain ⟨w₁, e₁⟩ := hl.wake i₁
   obtain ⟨w₂, e₂⟩ := hu.wake i₂
   by_cases c : w₁.val < w₂.val
-  · exact ⟨w₁, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
-  · exact ⟨w₂, by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wake, e₁, e₂, c]⟩
+  · exact ⟨w₁, (chain_wake_effect (tells := tells) (learns := learns)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩⟩
+  · exact ⟨w₂, (chain_wake_effect (tells := tells) (learns := learns)).2 ⟨w₁, w₂, e₁, e₂, by omega⟩⟩
 
 /-- **The frame of `ChainInv` for deferrals.** When the chain's parts log
 deferrals at `now`, each only when it deferred inside (`GrownOnly`), the
