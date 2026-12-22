@@ -424,6 +424,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
   let ss3 : AppVecSockets :=
     { ssRx with
       udp_quiet := true
+      arrived_changed := false
       tcp := { ssRx.tcp with
         host := ackTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }

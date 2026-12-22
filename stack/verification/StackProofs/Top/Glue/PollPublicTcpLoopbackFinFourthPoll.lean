@@ -48,8 +48,10 @@ private theorem finish_time_wait_ack (ss : AppVecSockets) (server client : Loopb
     (noReports : ss.tcp.host.reports_owed = false)
     (pending : ss.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving ss extra)) :
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-      ok (ss.tcp.called || ss.tcp.reported,
-        { ss with tcp := { ss.tcp with touched := false, called := false, reported := false } }) := by
+      ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
+        { ss with
+          tcp := { ss.tcp with touched := false, called := false, reported := false }
+          arrived_changed := false }) := by
   rcases pending with clear | hasLeaving
   · exact finish_egress_poll_no_pending ss touched room clear
   obtain ⟨leaving⟩ := hasLeaving
@@ -208,8 +210,10 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets := { beforeFinish with tcp := { beforeFinish.tcp with
-    touched := false, called := false, reported := false } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have reports : hostRx.reports_owed = false := by
     unfold hostRx loopbackReverseFinHost
     rw [reportsBefore, clientReports, receivedReports]

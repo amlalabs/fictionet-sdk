@@ -133,7 +133,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     { ssCliSendPull with
       tcp := { ssCliSendPull.tcp with
         host := w.host1After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin1Poll := finish_egress_poll_no_pending
     { ssCliSendPull with tcp := { ssCliSendPull.tcp with host := w.host1After, now := 0#u64, input := false, touched := true } }
     rfl (by rw [show ssCliSendPull.tcp = tsCliSend from rfl, hTsCliSendEq])
@@ -170,7 +171,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     { ss2Pull with
       tcp := { ss2Pull.tcp with
         host := w.host2After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin2Poll := finish_egress_poll_no_pending
     { ss2Pull with tcp := { ss2Pull.tcp with host := w.host2After, now := 0#u64, input := false, touched := true } }
     rfl (by show tsCliSend.room_given = false; rw [hTsCliSendEq])
@@ -342,7 +344,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     { ss3Pull with
       tcp := { ss3Pull.tcp with
         host := w.host3After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin3Poll := finish_egress_poll_no_pending
     { ss3Pull with tcp := { ss3Pull.tcp with host := w.host3After, now := 0#u64, input := false, touched := true } }
     rfl hConsFields.2.2.2.2.1
@@ -376,7 +379,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     { ss4Pull with
       tcp := { ss4Pull.tcp with
         host := w.host4After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin4Poll := finish_egress_poll_no_pending
     { ss4Pull with tcp := { ss4Pull.tcp with host := w.host4After, now := 0#u64, input := false, touched := true } }
     rfl hConsFields.2.2.2.2.1
@@ -438,7 +442,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
     { ss5Pull with
       tcp := { ss5Pull.tcp with
         now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hCliReadPendRoom : tsCliRead.pending = false ∧ tsCliRead.room_given = false := by
     refine ⟨?_, ?_⟩
     · rw [hCliReadPend]; show tsSrvConsumed.pending = false

@@ -111,9 +111,10 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
     { pulledSockets with tcp := { pulledSockets.tcp with now := 0#u64, input := false, touched := true } }
   let finalSockets : AppVecSockets :=
     { waitingSweep with
-      tcp := { waitingSweep.tcp with touched := false, called := false, reported := false } }
+      tcp := { waitingSweep.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have swept : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem waitingSweep =
-      ok (waitingSweep.tcp.called || waitingSweep.tcp.reported, finalSockets) := by
+      ok (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported), finalSockets) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     have touched : waitingSweep.tcp.touched = true := rfl
     have noRoom : waitingSweep.tcp.room_given = false := p3.ss3TcpRoomGiven
@@ -121,7 +122,8 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
     rw [touched, ite_eq_left rfl]
     simp [noRoom, noPending, finalSockets]
   have finished := bare_ip_loopback_egress_quiet_multi p3.iface3 pulledSockets finalSockets
-    (waitingSweep.tcp.called || waitingSweep.tcp.reported) p3.quiet3 rfl rfl quietPrepare swept
+    (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported)) p3.quiet3 rfl rfl
+    quietPrepare swept
   have poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=

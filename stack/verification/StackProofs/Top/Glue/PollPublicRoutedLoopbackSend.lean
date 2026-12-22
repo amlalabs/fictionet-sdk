@@ -210,12 +210,14 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
   have complete := bare_ip_loopback_finish_sent configured afterSend { synced with udp_quiet := false }
     sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
     (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress
-  let final : AppVecSockets := { sent with tcp := { synced.tcp with
-    now := configured.stack.last_now
-    input := false
-    touched := false
-    called := false
-    reported := false } }
+  let final : AppVecSockets := { sent with
+    tcp := { synced.tcp with
+      now := configured.stack.last_now
+      input := false
+      touched := false
+      called := false
+      reported := false }
+    arrived_changed := false }
   have pollRun := bare_ip_loopback_first_poll configured queued synced stamp now unchanged ready.medium
     idle.generation ready.generation sync
   simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun

@@ -30,7 +30,7 @@ structure IngressSingleDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : socket
     (b : State) : Prop where
   lower : ∃ linkCrossed ipCrossed, IngressLowerGained call.delivered before.1 after.1 linkCrossed ipCrossed ∧
     ∀ frame, call = .deliver frame → LinkFrameCrossed (socketUpper tcp udp) a.ifaceState.stack
-      { a.sockets with arrived_changed := false } frame linkCrossed ipCrossed
+      a.sockets frame linkCrossed ipCrossed
   sockets : if call.takesSockets then SocketDid call before.2 a after.2 b
     else after.2 = before.2 ∧ b.sockets = a.sockets
 
@@ -74,7 +74,7 @@ theorem ingress_single_laws
   obtain ⟨log', linkCrossed, ipCrossed, gained, crossed, live'⟩ : ∃ log' linkCrossed ipCrossed,
       IngressLowerGained call.delivered log log' linkCrossed ipCrossed ∧
       (∀ frame, call = .deliver frame → LinkFrameCrossed (socketUpper tcp udp) a.ifaceState.stack
-        { a.sockets with arrived_changed := false } frame linkCrossed ipCrossed) ∧
+        a.sockets frame linkCrossed ipCrossed) ∧
       IngressLowerLive pack laws ipCfg e4 g4 g6 six ctor log' b.ifaceState.stack := by
     cases ran with
     | configure => exact (plain rfl).elim

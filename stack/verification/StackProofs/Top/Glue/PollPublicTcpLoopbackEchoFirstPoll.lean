@@ -259,13 +259,16 @@ theorem bare_ip_loopback_tcp_echo_send_poll
   let beforeFinish : AppVecSockets :=
     { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
-    { beforeFinish with tcp := { beforeFinish.tcp with touched := false, called := false, reported := false } }
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have pull := bare_ip_loopback_pull_phase_quiet ifc queued quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter server sent extra
-      loopbackData26IpSend 26#usize 46#usize segBytes false (beforeFinish.tcp.called || beforeFinish.tcp.reported)
+      loopbackData26IpSend 26#usize 46#usize segBytes false
+      (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }

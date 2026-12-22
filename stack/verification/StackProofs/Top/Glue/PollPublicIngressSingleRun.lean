@@ -58,8 +58,7 @@ inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemo
       (total : sockets.udp.UdpSockets.rx_total udp ready.sockets.udp = ok rxBefore)
       (enter : (if acquiring then Stack.set_acquiring4 ready.ifaceState.stack active
         else ok ready.ifaceState.stack) = ok entered)
-      (deliver : Stack.deliver_frame (socketUpper tcp udp) entered
-        { ready.sockets with arrived_changed := false } frame = ok (delivered, arrived))
+      (deliver : Stack.deliver_frame (socketUpper tcp udp) entered ready.sockets frame = ok (delivered, arrived))
       (leave : (if acquiring then Stack.set_acquiring4 delivered false else ok delivered) = ok cleared)
       (release : driver.release dev = ok released)
       (pull : iface.InterfaceOf.pull_phase tcp udp { ready.ifaceState with stack := cleared } arrived =
@@ -67,7 +66,7 @@ inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemo
       (finish : sockets.upper.SocketSet.finish_poll tcp udp pulled final.stack.last_now = ok (swept, last))
       (totalAfter : sockets.udp.UdpSockets.rx_total udp last.udp = ok rxAfter) :
       IngressSingleReceive driver tcp udp acquiring active eff ready (some frame)
-        (if pulled.arrived_changed || swept || rxAfter != rxBefore then .SocketStateChanged else .PacketProcessed)
+        (if swept || rxAfter != rxBefore then .SocketStateChanged else .PacketProcessed)
         ⟨final, released, last⟩
 
 /-- One successful native `poll_ingress_single` from `start` to `out`. The device
@@ -123,7 +122,7 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       obtain ⟨after, totalAfter, run⟩ := Library.bind_ok_inv run
       obtain ⟨entered, delivered, enter, deliver, leave⟩ : ∃ entered delivered,
           (if acquiring then Stack.set_acquiring4 s.stack active else ok s.stack) = ok entered ∧
-          Stack.deliver_frame (socketUpper tcp udp) entered { waiting with arrived_changed := false } frame =
+          Stack.deliver_frame (socketUpper tcp udp) entered waiting frame =
             ok (delivered, arrived) ∧
           (if acquiring then Stack.set_acquiring4 delivered false else ok delivered) = ok cleared := by
         cases acquiring with

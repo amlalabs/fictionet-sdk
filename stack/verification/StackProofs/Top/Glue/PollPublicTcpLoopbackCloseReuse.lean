@@ -311,7 +311,8 @@ private theorem close_first_polls {serverPort clientPort : U16}
     { ss1Pull with
       tcp := { ss1Pull.tcp with
         host := w.host1After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin1Poll := finish_egress_poll_no_pending
     { ss1Pull with tcp := { ss1Pull.tcp with host := w.host1After, now := 0#u64, input := false, touched := true } }
     rfl hCliClosePendRoom.2.1 hCliClosePendRoom.1
@@ -346,7 +347,8 @@ private theorem close_first_polls {serverPort clientPort : U16}
     { ss2Pull with
       tcp := { ss2Pull.tcp with
         host := w.host2After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false } }
+        touched := false, called := false, reported := false }
+      arrived_changed := false }
   have hFin2Poll := finish_egress_poll_no_pending
     { ss2Pull with tcp := { ss2Pull.tcp with host := w.host2After, now := 0#u64, input := false, touched := true } }
     rfl hCliClosePendRoom.2.1 hCliClosePendRoom.1
@@ -558,7 +560,8 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     { ss3Pull with
       tcp := { ss3Pull.tcp with
         host := w.host3After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false, pending := true } }
+        touched := false, called := false, reported := false, pending := true }
+      arrived_changed := false }
   have hCliNotLeav : cliEnt1.state ≠ .Leaving := by show a.clientEntry0.state ≠ .Leaving; rw [a.clientEntryNamed]; intro h; cases h
   have hSettle3 : Tcp.settle vecTcpMemory w.host3After 0#usize = ok (false, w.host3After) :=
     tcp_settle_not_closed (by rw [w.host3Rows]; exact loopbackTcpRowsOf_row0 _ _ _) (by rw [w.poll3NotClosed]; intro h; cases h)
@@ -598,7 +601,8 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     { ss4Pull with
       tcp := { ss4Pull.tcp with
         host := w.host4After, now := 0#u64, input := false,
-        touched := false, called := false, reported := false, pending := true } }
+        touched := false, called := false, reported := false, pending := true }
+      arrived_changed := false }
   have hSettle4 : Tcp.settle vecTcpMemory w.host4After 0#usize = ok (false, w.host4After) :=
     tcp_settle_not_closed (by rw [w.host4Rows]; exact loopbackTcpRowsOf_row0 _ _ _) (by rw [w.poll3NotClosed]; intro h; cases h)
   have hFin4Poll := finish_egress_poll_leaving_slot0_open
@@ -650,7 +654,8 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     { ss5Pull with
       tcp := { ss5Pull.tcp with
         host := hostReset, entries := entries5,
-        now := 0#u64, input := false, touched := false, called := false, reported := false, pending := false } }
+        now := 0#u64, input := false, touched := false, called := false, reported := false, pending := false }
+      arrived_changed := false }
   have hFin5 := bare_ip_loopback_egress_quiet_multi iface4 ss5Pull ss5 _ hQ4 rfl rfl w.poll5Quiet hFin5Poll
   have hPoll5 := bare_ip_loopback_poll_synced iface4 iface4 iface4 iface4
     ⟨[f4], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss4 ss5Rx ss5Pull ss5 true true .SocketStateChanged

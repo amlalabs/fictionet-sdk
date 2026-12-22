@@ -172,9 +172,10 @@ def sockets.upper.SocketSet.finish_egress_poll
               epoch := i,
               room_given := b
           }
-      ok (self.tcp.called || self.tcp.reported, { self with tcp := ts })
+      ok (self.arrived_changed || (self.tcp.called || self.tcp.reported),
+        { self with tcp := ts, arrived_changed := false })
     else
-      ok (self.tcp.called || self.tcp.reported,
+      ok (self.arrived_changed || (self.tcp.called || self.tcp.reported),
         {
           self
             with
@@ -187,8 +188,9 @@ def sockets.upper.SocketSet.finish_egress_poll
                   reported := false,
                   epoch := i,
                   room_given := b
-              }
+              },
+            arrived_changed := false
         })
-  else ok (false, self)
+  else ok (self.arrived_changed, { self with arrived_changed := false })
 
 end fictionet_stack

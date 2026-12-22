@@ -141,8 +141,10 @@ theorem bare_ip_loopback_tcp_third_close_poll_with_prepare
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets := { beforeFinish with tcp := { beforeFinish.tcp with
-    touched := false, called := false, reported := false } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have pull := bare_ip_loopback_pull_phase_quiet second.ifcAfter received second.quiet reports udpErr udpCount
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf server.incarnation.ends.network)

@@ -136,9 +136,11 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     { ssEgress with
       tcp := { ssEgress.tcp with host := ackTx.hostAfter, now := 0#u64, input := false, touched := true } }
   let ss3 : AppVecSockets :=
-    { ssSent with tcp := { ssSent.tcp with touched := false, called := false, reported := false } }
+    { ssSent with
+      tcp := { ssSent.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
-      ok (false, ss3) := by
+      ok (true, ss3) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
     apply thenOk2 (a := ssSent.tcp.epoch) (b := false)
@@ -159,7 +161,7 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     loopbackAckIpSend 20#usize 40#usize
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-      (loopbackAckSpec serverPort clientPort p2.synAckTx.cliAck32 ackTx.srvAck32)) true false p2.quiet2 rfl
+      (loopbackAckSpec serverPort clientPort p2.synAckTx.cliAck32 ackTx.srvAck32)) true true p2.quiet2 rfl
     rfl rfl (by unfold loopbackAckIpSend loopbackSynIpSend PROTOCOL; rfl)
     rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)

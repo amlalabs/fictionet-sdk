@@ -31,7 +31,7 @@ inductive IngressSingleCall where
   | receive (eff : time.Instant) (frame : Option (Slice U8))
   /-- `set_acquiring4`. -/
   | acquiring (active : Bool)
-  /-- `deliver_frame`, after the arrival mark was cleared. -/
+  /-- `deliver_frame`. -/
   | deliver (frame : Slice U8)
   /-- `Device.release`. -/
   | release
@@ -87,7 +87,7 @@ inductive IngressSingleCall.Ran (driver : device.Device D) (tcp : sockets.TcpMem
       Ran driver tcp udp (.acquiring active) s { s with ifaceState := { s.ifaceState with stack } }
   | deliver {s : State} {frame : Slice U8} {stack : Stack R MB} {next : Socks}
       (run : Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s.ifaceState.stack
-        { s.sockets with arrived_changed := false } frame = ok (stack, next)) :
+        s.sockets frame = ok (stack, next)) :
       Ran driver tcp udp (.deliver frame) s { s with ifaceState := { s.ifaceState with stack }, sockets := next }
   | release {s : State} {next : D} (run : driver.release s.dev = ok next) :
       Ran driver tcp udp .release s { s with dev := next }

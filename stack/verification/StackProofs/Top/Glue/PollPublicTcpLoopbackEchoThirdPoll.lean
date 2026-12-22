@@ -198,7 +198,9 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   let beforeFinish : AppVecSockets :=
     { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
-    { beforeFinish with tcp := { beforeFinish.tcp with touched := false, called := false, reported := false } }
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have count : apps.consumed.tcp.count ≠ 0#usize := by
     rw [apps.consumedState]
     exact fun h => tcpCount (prev.readback.tcpCount ▸ h)
@@ -215,7 +217,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, _, _, mf,
       offset, _, proto, source, dest, _, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi prev.ifcAfter pulled socketsAfter hostPrep hostAfter sent clientAcked extra
-      loopbackData26IpSend 26#usize 46#usize segBytes true (beforeFinish.tcp.called || beforeFinish.tcp.reported)
+      loopbackData26IpSend 26#usize 46#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       prev.quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred postQuiet finish
   let ifcAfter : iface.InterfaceOf R0 MB0 := { prev.ifcAfter with stack := { prev.ifcAfter.stack with ip := ip, turn := .Second } }

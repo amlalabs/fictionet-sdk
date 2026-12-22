@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinEgress
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
+import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 
 /-! # The five calls that poll, from the laws of their native steps -/
 
@@ -23,12 +24,6 @@ theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p befor
   obtain ⟨rows, next, seen, made, saw, _, steps⟩ := ran
   exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
     fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩, saw.there⟩
-
-/-- What the sockets heard of arrivals is read by no layer. -/
-theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
-    PublicPollAt p (state.withSockets { state.sockets with arrived_changed := mark }) m :=
-  ⟨at_.lower, at_.tcp, ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
-    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩, at_.crossed, at_.synced⟩
 
 theorem public_is_ip_medium {state : p.State} {isIp : Bool}
     (run : Stack.is_ip_medium state.ifaceState.stack = ok isIp) :

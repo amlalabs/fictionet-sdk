@@ -75,7 +75,7 @@ inductive IngressSingleResolvingDid (tcp : sockets.TcpMemory TM TE B G C O)
   | deliver {history final : ColdWildcardResolvingHistory} {a b : State} {frame : Slice U8}
       {tagged : List (Usize × Udp.Host.PendingSend)} {events : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
       (ingress : ColdWildcardResolvingIngress udp c₀ facts₀ n history tagged
-        { a.sockets with arrived_changed := false } b.sockets events pulls)
+        a.sockets b.sockets events pulls)
       (after : final =
         history.next ⟨events, pulls, []⟩ history.base.tracked history.base.refusal history.lookups []) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n (.deliver frame) history a final b
@@ -133,7 +133,7 @@ theorem ingress_single_resolving_socket_laws
     obtain ⟨tagged, queued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp at_
     obtain ⟨_, aligned, atClock, _⟩ := live.lower.deliver_at_clock run
     obtain ⟨_, _, _, _, _, _, _, ingress⟩ := coldWildcardResolving_deliver_configured_frame tcp udp
-      (before := { a.sockets with arrived_changed := false }) (tagged := tagged) storage entries
+      (before := a.sockets) (tagged := tagged) storage entries
       layerFacts pack hands ipMtu aligned.link aligned.ip aligned.clock queued atClock
     exact ⟨_, .deliver ingress rfl, ColdWildcardResolvingHistory.at_iff_queued.mpr ⟨tagged, ingress.at_⟩⟩
   | finish run =>

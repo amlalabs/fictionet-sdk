@@ -89,9 +89,9 @@ inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready
       (receive : p.driver.receive ready.dev eff = ok (some frame, lent))
       (enter : (if acquiring then Stack.set_acquiring4 ready.ifaceState.stack active
         else ok ready.ifaceState.stack) = ok entered)
-      (made : frameCalls (socketUpper p.tcp p.udp) entered { ready.sockets with arrived_changed := false } frame =
+      (made : frameCalls (socketUpper p.tcp p.udp) entered ready.sockets frame =
         ok calls)
-      (deliver : Stack.deliver_frame (socketUpper p.tcp p.udp) entered { ready.sockets with arrived_changed := false }
+      (deliver : Stack.deliver_frame (socketUpper p.tcp p.udp) entered ready.sockets
         frame = ok (delivered, arrived))
       (leave : (if acquiring then Stack.set_acquiring4 delivered false else ok delivered) = ok cleared)
       (pulled : PullSteps p cleared arrived pull) :

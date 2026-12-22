@@ -46,6 +46,7 @@ structure RoutedSettledSockets (ss : AppVecSockets) : Prop where
   called : ss.tcp.called = false
   reported : ss.tcp.reported = false
   mtu : ss.tcp.host.device_mtu = 1500#u32
+  arrival : ss.arrived_changed = false
 
 /-- What the slow synchronization of the routed loopback installs in the
 socket set and the poll leaves there: the IPv4 source, both sizes, the IPv4
@@ -144,6 +145,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     ⟨settled.idle.row, settled.idle.count, settled.idle.owed, settled.idle.deferred, settled.idle.prepared⟩
   have finish := routed_finish reconfigured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle
     rfl rfl settled.pending settled.room settled.called settled.reported
+  have quiet : ({ synced with udp_quiet := true } : AppVecSockets).arrived_changed = false := settled.arrival
   let out : AppVecSockets := { synced with
     udp_quiet := true
     tcp := { synced.tcp with
@@ -151,7 +153,8 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
       input := false
       touched := false
       called := false
-      reported := false } }
+      reported := false }
+    arrived_changed := false }
   have sameMtu : reconfigured.cx.device_ip_mtu = ss.tcp.host.device_mtu := mtu.trans settled.mtu.symm
   have hostSame : out.tcp.host = ss.tcp.host := by
     change ({ ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu } : AppVecTcpHost) = _
@@ -173,7 +176,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
     apply thenOk syncRun
     apply thenOk (empty_receive reconfigured synced stamp)
     simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair]
-    exact finish
+    rw [finish, quiet]; rfl
   · exact {
       tcpDeferred := settled.tcpDeferred
       clear := routed_aux_gen_clear _ _ genCall
@@ -186,7 +189,8 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
       room := settled.room
       called := rfl
       reported := rfl
-      mtu := by rw [hostSame]; exact settled.mtu }
+      mtu := by rw [hostSame]; exact settled.mtu
+      arrival := rfl }
 
 /-- The actual poll of a changed routed loopback interface at its clock, on a
 settled socket set whose generation the new configuration changes. -/

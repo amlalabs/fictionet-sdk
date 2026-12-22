@@ -125,7 +125,7 @@ theorem PublicReached.poll_ingress_single_ready (reached : PublicReached p befor
       · unfold Stack.set_acquiring4 at run
         split at run <;> (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; rfl)
       · cases Library.ok_inj run; rfl
-    have arrived := deliver_frame_tcp_polled (ss := { asked.sockets with arrived_changed := false }) rows deliver
+    have arrived := deliver_frame_tcp_polled (ss := asked.sockets) rows deliver
     have still := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) deliver).1
     obtain ⟨pulled, _⟩ := pull_phase_tcp_polled rows p.storage.tcpEntries (by
       dsimp only; rw [acquired leave, still, acquired enter, clock]; exact bound) pull

@@ -65,12 +65,14 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets := { beforeFinish with tcp := { beforeFinish.tcp with
-    touched := false, called := false, reported := false } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have pull := bare_ip_loopback_pull_phase_quiet ifc received quiet reports udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
-    (beforeFinish.tcp.called || beforeFinish.tcp.reported) quiet rfl rfl scan finish
+    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan finish
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced receive pull egress
   exact ⟨⟨socketsAfter, poll, quiet,

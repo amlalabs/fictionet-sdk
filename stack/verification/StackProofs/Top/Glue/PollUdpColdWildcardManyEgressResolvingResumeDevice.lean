@@ -96,7 +96,7 @@ theorem coldWildcardResolving_finish_frame_cycle_link_device_calls
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
       EgressPollSwept tcp mid.sockets swept out.sockets ∧
       answer = (if changed || swept then .SocketStateChanged else .None) ∧
-      out = { mid with sockets := { mid.sockets with tcp := out.sockets.tcp } } ∧
+      out = { mid with sockets := { mid.sockets with tcp := out.sockets.tcp, arrived_changed := false } } ∧
       live out (links ++ added) ∧
       LinkDeviceTransmitTrace driver now start.dev out.dev added frames ∧
       final.At udp c₀ facts₀ n out.sockets ∧ history.Reaches udp c₀ facts₀ n out.sockets := by

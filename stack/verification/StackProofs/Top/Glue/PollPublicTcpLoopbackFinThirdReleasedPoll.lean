@@ -160,8 +160,10 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
   let pulled : AppVecSockets := { received with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets := { beforeFinish with tcp := { beforeFinish.tcp with
-    touched := false, called := false, reported := false, pending := true } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false, pending := true }
+      arrived_changed := false }
   have rowCount : tcpRows.count beforeFinish.tcp.host.rows = ok (loopbackEntriesCount extraEntry) := by
     change tcpRows.count (loopbackTcpRowsOf sent clientAfter extra) = _
     rw [loopbackTcpRowsOf_count]

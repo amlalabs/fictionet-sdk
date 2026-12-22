@@ -34,19 +34,22 @@ def tcpSweepCleared (t : sockets.tcp.TcpSockets TM TE B G C O) : sockets.tcp.Tcp
   { t with touched := false, called := false, reported := false
            epoch := if t.room_given then core.num.U64.wrapping_add t.epoch 1#u64 else t.epoch, room_given := false }
 
-/-- One native `finish_egress_poll`, with the bit it returned. It writes TCP only. -/
+/-- One native `finish_egress_poll`, with the bit it returned. It writes TCP and
+clears the arrival bit, which the returned bit reads. -/
 inductive EgressPollSwept (tcp : sockets.TcpMemory TM TE B G C O) (before : Sockets) : Bool → Sockets → Prop where
-  /-- No TCP row was touched: `false`, and the same sockets. -/
-  | untouched (quiet : before.tcp.touched = false) : EgressPollSwept tcp before false before
+  /-- No TCP row was touched: the arrival bit, and the same sockets with it cleared. -/
+  | untouched (quiet : before.tcp.touched = false) :
+      EgressPollSwept tcp before before.arrived_changed { before with arrived_changed := false }
   /-- A row was touched and none is left to settle. -/
   | cleared (touched : before.tcp.touched = true) (settled : before.tcp.pending = false) :
-      EgressPollSwept tcp before (before.tcp.called || before.tcp.reported)
-        { before with tcp := tcpSweepCleared before.tcp }
+      EgressPollSwept tcp before (before.arrived_changed || (before.tcp.called || before.tcp.reported))
+        { before with tcp := tcpSweepCleared before.tcp, arrived_changed := false }
   /-- A row was touched and the pending ones were settled. -/
   | settled {after : sockets.tcp.TcpSockets TM TE B G C O} (touched : before.tcp.touched = true)
       (pending : before.tcp.pending = true)
       (run : sockets.tcp.TcpSockets.settle_pending tcp (tcpSweepCleared before.tcp) = ok after) :
-      EgressPollSwept tcp before (before.tcp.called || before.tcp.reported) { before with tcp := after }
+      EgressPollSwept tcp before (before.arrived_changed || (before.tcp.called || before.tcp.reported))
+        { before with tcp := after, arrived_changed := false }
 
 theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) :
@@ -85,9 +88,9 @@ theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
       cases Library.ok_inj run
       exact .settled touched pending settle
 
-/-- The sweep leaves every socket field but TCP as it was. -/
+/-- The sweep leaves every socket field but TCP and the arrival bit as it was. -/
 theorem EgressPollSwept.frame {before after : Sockets} {swept : Bool} (sweep : EgressPollSwept tcp before swept after) :
-    after = { before with tcp := after.tcp } := by
+    after = { before with tcp := after.tcp, arrived_changed := false } := by
   cases sweep <;> rfl
 
 /-- The native return of the egress part of a frame cycle. `mid` is the state the
@@ -109,7 +112,7 @@ theorem coldWildcardResolving_finish_frame_cycle
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, out.sockets) ∧
       EgressPollSwept tcp mid.sockets swept out.sockets ∧
       answer = (if changed || swept then .SocketStateChanged else .None) ∧
-      out = { mid with sockets := { mid.sockets with tcp := out.sockets.tcp } } ∧
+      out = { mid with sockets := { mid.sockets with tcp := out.sockets.tcp, arrived_changed := false } } ∧
       ready out ∧ final.At udp c₀ facts₀ n out.sockets ∧ history.Reaches udp c₀ facts₀ n out.sockets := by
   obtain ⟨mid, changed, swept, run, finish, result, ifaceEq, devEq⟩ := finish_frame_cycle_iff.mp returned
   obtain ⟨tcpIdle, calls, final, chosen, list, midReady, atMid⟩ :=

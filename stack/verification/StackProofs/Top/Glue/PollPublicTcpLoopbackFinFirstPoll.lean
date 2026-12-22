@@ -165,8 +165,10 @@ theorem bare_ip_loopback_tcp_client_close_poll
   let pulled : AppVecSockets := { closed with udp_quiet := true }
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets := { beforeFinish with tcp := { beforeFinish.tcp with
-    touched := false, called := false, reported := false } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have room : beforeFinish.tcp.room_given = false := noRoom
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have pull := bare_ip_loopback_pull_phase_quiet ifc closed stackQuiet reports udpErr udpCount

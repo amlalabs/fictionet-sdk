@@ -301,34 +301,37 @@ theorem standalone_egress_loop_of_run {start mid : State} {changed : Bool}
     | retry step => exact quiet step (.inr rfl) turns
     | sent step more => rw [until_marked turns (lower_drain_marked more rfl)]; exact .lowerSent step
 
-/-- The sweep's bit: a TCP row was touched, and TCP called a socket or a report
-was handed up since the last sweep. -/
+/-- The sweep's bit: an arrival or a failed neighbour lookup changed a socket
+since the last poll's end, or a TCP row was touched and TCP called a socket or a
+report was handed up since the last sweep. The sweep clears the arrival bit. -/
 theorem finish_egress_poll_answer {before after : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) :
-    swept = (before.tcp.touched && (before.tcp.called || before.tcp.reported)) := by
+    swept = (before.arrived_changed || before.tcp.touched && (before.tcp.called || before.tcp.reported)) ∧
+    after.arrived_changed = false := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   cases touched : before.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run; rfl
+    cases Library.ok_inj run; simp
   | true =>
     simp only [touched, ↓reduceIte] at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; rfl
-    · cases Library.ok_inj run; rfl
+      cases Library.ok_inj run; simp
+    · cases Library.ok_inj run; simp
 
 /-- The public answer, from the loop's bit and the sweep's. -/
 theorem StandaloneEgressRun.answer_eq {timestamp : time.Instant} {start entry mid out : State} {eff : time.Instant}
     {timed cfg : iface.InterfaceOf R MB} {synced : Socks} {changed swept : Bool} {answer : iface.PollResult}
     (run : StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept
       answer out) :
-    answer = if changed || mid.sockets.tcp.touched && (mid.sockets.tcp.called || mid.sockets.tcp.reported)
+    answer = if changed || (mid.sockets.arrived_changed ||
+        mid.sockets.tcp.touched && (mid.sockets.tcp.called || mid.sockets.tcp.reported))
       then .SocketStateChanged else .None := by
   have read := run.answer
-  rw [finish_egress_poll_answer run.sweep] at read
+  rw [(finish_egress_poll_answer run.sweep).1] at read
   unfold iface.poll_result_of at read
   split at read <;> rename_i h <;> rw [← Library.ok_inj read]
   · rw [ite_eq_left h]

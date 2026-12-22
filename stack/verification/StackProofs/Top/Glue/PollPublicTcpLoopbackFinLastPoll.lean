@@ -26,7 +26,7 @@ def loopbackLastAckPolledSockets (ss : AppVecSockets) (closed receiver : Loopbac
   { ss with
     tcp := { ss.tcp with
       host, due_at := 0#u64, now := 0#u64, input := false, touched := false, called := false, reported := false }
-    arrived_changed := true
+    arrived_changed := false
     udp_quiet := true }
 
 theorem bare_ip_loopback_tcp_last_ack_poll

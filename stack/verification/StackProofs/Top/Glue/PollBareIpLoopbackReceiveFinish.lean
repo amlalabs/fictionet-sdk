@@ -84,7 +84,7 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
           input := false
           touched := false
           called := false
-          reported := false } }) := by
+          reported := false }, arrived_changed := false }) := by
   let clocked : AppVecSockets := { ss with tcp := { ss.tcp with now := s.stack.last_now } }
   let tcpAfter := { clocked.tcp with due_at := fictionet_layer_tcp.seq.FAR, input := false, touched := true }
   have dueAtClock : sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory clocked.tcp s.stack.last_now = ok true := by

@@ -77,26 +77,22 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
       exact device _ rfl
   | @frame taken dev released opened delivered cleared final arrived pulled last quiet swept _ _ receive _ enter deliver
       leave release pull finish _ =>
-    let marked := ready.withSockets { ready.sockets with arrived_changed := false }
     obtain ⟨calls, made, chain⟩ := deliver_frame_calls deliver
     have enters {m : PublicModel p} (at_ : PublicPollAt p ready m) (synced : PublicSynced p ready m) :
-        PublicQuiet p ready (marked.withStack opened) m
+        PublicQuiet p ready (ready.withStack opened) m
           (· = if acquiring then [acquiringStep p active ready.ifaceState.stack opened] else [])
-          (PublicSynced p (marked.withStack opened)) :=
-      PublicQuiet.noneThen (b := marked) (e₁ := PublicSynced p marked) (PublicPollRan.madeNone at_
-        ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
-          (fun _ here => nomatch here), rfl, at_.arrivalMark false, synced, rfl, rfl⟩)
-        fun _ _ at_ synced => acquiring_if laws (state := marked) enter at_ synced
-    have delivers {m : PublicModel p} (at_ : PublicPollAt p (marked.withStack opened) m)
-        (synced : PublicSynced p (marked.withStack opened) m) :
-        PublicPollMade p (marked.withStack opened) ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m
+          (PublicSynced p (ready.withStack opened)) :=
+      acquiring_if laws (state := ready) enter at_ synced
+    have delivers {m : PublicModel p} (at_ : PublicPollAt p (ready.withStack opened) m)
+        (synced : PublicSynced p (ready.withStack opened) m) :
+        PublicPollMade p (ready.withStack opened) ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m
           (fun events => events = [.received taken]) (· = [⟨.frame taken, calls⟩])
           (PublicSynced p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) := by
       have named : ReasmNamed6 opened.ip := by
         rcases at_.lower.lower with staged | aligned
         · exact staged.ip.reasmNamed6
         · exact aligned.ip.reasmNamed6
-      exact PublicPollRan.still_ (steps := [⟨.frame taken, calls⟩]) at_ (laws.frame (before := marked.withStack opened)
+      exact PublicPollRan.still_ (steps := [⟨.frame taken, calls⟩]) at_ (laws.frame (before := ready.withStack opened)
         receive deliver release _ at_ synced) (by rw [ipCallsOf_one]; exact chain)
         (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl fun _ _ h => h
     have later {m : PublicModel p} (at_ : PublicPollAt p ⟨{ ready.ifaceState with stack := delivered }, released,

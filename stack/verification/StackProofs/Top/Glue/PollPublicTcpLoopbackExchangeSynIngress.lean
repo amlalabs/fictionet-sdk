@@ -313,6 +313,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
   let ss2 : AppVecSockets :=
     { ssRx with
       udp_quiet := true
+      arrived_changed := false
       tcp := { ssRx.tcp with
         host := synAckTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }

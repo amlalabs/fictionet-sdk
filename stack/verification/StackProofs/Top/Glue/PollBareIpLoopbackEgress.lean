@@ -132,7 +132,7 @@ theorem bare_ip_loopback_finish_sent {R MB : Usize} (s next : iface.InterfaceOf 
           input := false
           touched := false
           called := false
-          reported := false } }) := by
+          reported := false }, arrived_changed := false }) := by
   simp [iface.InterfaceOf.finish_frame_cycle, egress, sockets.upper.SocketSet.finish_egress_poll,
     pending, room, iface.poll_result_of]
 

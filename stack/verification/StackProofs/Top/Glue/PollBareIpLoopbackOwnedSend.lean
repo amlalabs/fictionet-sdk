@@ -259,12 +259,14 @@ theorem bare_ip_loopback_owned_send_and_sync
   have complete := bare_ip_loopback_finish_sent s afterSend { synced with udp_quiet := false }
     sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
     (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress
-  let final : AppVecSockets := { sent with tcp := { synced.tcp with
-    now := s.stack.last_now
-    input := false
-    touched := false
-    called := false
-    reported := false } }
+  let final : AppVecSockets := { sent with
+    tcp := { synced.tcp with
+      now := s.stack.last_now
+      input := false
+      touched := false
+      called := false
+      reported := false }
+    arrived_changed := false }
   have finalMtu : final.tcp.host.device_mtu = s.cx.device_ip_mtu := by
     change synced.tcp.host.device_mtu = s.cx.device_ip_mtu
     rw [syncedTcp]
@@ -356,13 +358,16 @@ theorem bare_ip_loopback_owned_send_and_sync
     change synced.tcp.room_given = false
     rw [syncedTcp]
     exact idle.tcpFacade.2
-  let readied : AppVecSockets := { delivered with udp_quiet := true, tcp := { delivered.tcp with
-    now := afterSend.stack.last_now
-    due_at := fictionet_layer_tcp.seq.FAR
-    input := false
-    touched := false
-    called := false
-    reported := false } }
+  let readied : AppVecSockets := { delivered with
+    udp_quiet := true
+    tcp := { delivered.tcp with
+      now := afterSend.stack.last_now
+      due_at := fictionet_layer_tcp.seq.FAR
+      input := false
+      touched := false
+      called := false
+      reported := false }
+    arrived_changed := false }
   have secondComplete : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       afterSend stamp ⟨[frame], none⟩ final = ok (.SocketStateChanged, afterSend, ⟨[], none⟩, readied) := by
     rw [nextPoll]

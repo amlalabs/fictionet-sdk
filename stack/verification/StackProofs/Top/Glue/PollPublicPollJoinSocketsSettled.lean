@@ -39,7 +39,7 @@ local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 /-- The sweep at the end of a poll: host calls alone, and nothing outside the TCP table. -/
 theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu : U32) {ss out : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, out)) :
-    out = { ss with tcp := out.tcp } ∧ ∃ calls, TcpHostRan Mem laws mtu ss.tcp.host calls out.tcp.host := by
+    out = { ss with tcp := out.tcp, arrived_changed := false } ∧ ∃ calls, TcpHostRan Mem laws mtu ss.tcp.host calls out.tcp.host := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   cases touched : ss.tcp.touched with
   | false =>

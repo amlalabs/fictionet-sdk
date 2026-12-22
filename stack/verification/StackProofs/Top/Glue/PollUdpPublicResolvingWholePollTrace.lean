@@ -185,7 +185,7 @@ structure PublicResolvingPollSent (driver : device.Device D) (tcp : sockets.TcpM
   sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp t.mid.sockets = ok (t.swept, finish.sockets)
   sweptTcp : EgressPollSwept tcp t.mid.sockets t.swept finish.sockets
   answered : answer = (if t.changed || t.swept then .SocketStateChanged else .None)
-  returned : finish = { t.mid with sockets := { t.mid.sockets with tcp := finish.sockets.tcp } }
+  returned : finish = { t.mid with sockets := { t.mid.sockets with tcp := finish.sockets.tcp, arrived_changed := false } }
   device : LinkDeviceTransmitTrace driver t.input.now t.input.state.dev finish.dev t.sentLinkEvents t.sent
   /-- The next public poll can start here. -/
   stage : PublicResolvingStage udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts₀ n t.last t.endTarget

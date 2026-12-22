@@ -253,20 +253,24 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
   exact unblock_cold_owned _ hTcpDef hUdpDef
 
 /-- The frame cycle of the routed loopback's first poll: the drain moves the
-IP clock, the TCP turn finds nothing, and the poll reports no change. -/
+IP clock, the TCP turn finds nothing, and the poll reports a change only if an
+arrival or a failed lookup marked the sockets before it. -/
 theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     (ss : AppVecSockets) (stamp : time.Instant) (ready : RoutedLoopbackReady r0 r1 s.stack)
     (idle : OwnedTcpIdle ss.tcp.host) (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = true)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (called : ss.tcp.called = false) (reported : ss.tcp.reported = false) :
     iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-      s stamp ⟨[], none⟩ ss false true = ok (.None, routedPolled s, ⟨[], none⟩,
-        { ss with tcp := { ss.tcp with
-          now := s.stack.last_now
-          input := false
-          touched := false
-          called := false
-          reported := false } }) := by
+      s stamp ⟨[], none⟩ ss false true =
+        ok (if ss.arrived_changed then .SocketStateChanged else .None, routedPolled s, ⟨[], none⟩,
+          { ss with
+            tcp := { ss.tcp with
+              now := s.stack.last_now
+              input := false
+              touched := false
+              called := false
+              reported := false }
+            arrived_changed := false }) := by
   let polled := routedPolled s
   let clocked : AppVecSockets := { ss with tcp := { ss.tcp with now := polled.stack.last_now } }
   let tcpAfter := { clocked.tcp with input := false, touched := true }
@@ -306,5 +310,6 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
     drain, scheduled, tcpAfter, clocked, sockets.upper.SocketSet.finish_egress_poll,
     pending, room, called, reported, iface.poll_result_of, polled]
+  split <;> simp_all
 
 end StackGlue.Poll

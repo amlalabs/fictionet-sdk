@@ -88,13 +88,15 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
       next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent)) :
     iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (.SocketStateChanged, next, ⟨[frame], none⟩,
-        { sent with tcp := { ss.tcp with
-          now := s.stack.last_now
-          due_at := fictionet_layer_tcp.seq.FAR
-          input := false
-          touched := false
-          called := false
-          reported := false } }) := by
+        { sent with
+          tcp := { ss.tcp with
+            now := s.stack.last_now
+            due_at := fictionet_layer_tcp.seq.FAR
+            input := false
+            touched := false
+            called := false
+            reported := false }
+          arrived_changed := false }) := by
   let polled := routedPolled s
   let clocked : AppVecSockets := { ss with tcp := { ss.tcp with now := polled.stack.last_now } }
   let tcpAfter := { clocked.tcp with due_at := fictionet_layer_tcp.seq.FAR, input := false, touched := true }
@@ -250,13 +252,15 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
     simp [clock, time.Instant.total_micros]
-  let final : AppVecSockets := { sent with tcp := { queued.tcp with
-    now := s.stack.last_now
-    due_at := fictionet_layer_tcp.seq.FAR
-    input := false
-    touched := false
-    called := false
-    reported := false } }
+  let final : AppVecSockets := { sent with
+    tcp := { queued.tcp with
+      now := s.stack.last_now
+      due_at := fictionet_layer_tcp.seq.FAR
+      input := false
+      touched := false
+      called := false
+      reported := false }
+    arrived_changed := false }
   have equal : (queued.config_gen != s.stack.config_gen) = false := by rw [genSame]; simp
   have pollRun : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp
       ⟨[], none⟩ queued = ok (.SocketStateChanged, s, ⟨[frame], none⟩, final) := by

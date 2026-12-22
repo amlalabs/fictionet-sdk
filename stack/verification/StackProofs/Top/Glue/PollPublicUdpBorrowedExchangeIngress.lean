@@ -169,10 +169,12 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     (start := ⟨iface2, ⟨[], none⟩, sPull⟩) (before := true)
     (.ready hLowerDrain (.stop hRound))
   let s₇ : AppBorrowSockets :=
-    { sAfterTcp with tcp := { sAfterTcp.tcp with
-        touched := false, called := false, reported := false, room_given := false } }
+    { sAfterTcp with
+      tcp := { sAfterTcp.tcp with
+        touched := false, called := false, reported := false, room_given := false }
+      arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
-      borrowUdpSockMem sAfterTcp = ok (false, s₇) := by
+      borrowUdpSockMem sAfterTcp = ok (sAfterTcp.arrived_changed, s₇) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     have hT : sAfterTcp.tcp.touched = true := rfl
     have hRG : sAfterTcp.tcp.room_given = false := hTcpRG
@@ -182,6 +184,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     rw [hT, ite_eq_left rfl]
     apply thenOk (a := (sAfterTcp.tcp.epoch, false)) (by rw [hRG, ite_eq_right (by decide)])
     rw [hP, hC, hR]
+    simp only [Bool.or_self, Bool.or_false]
     rfl
   have hEgressLoop : iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice
       borrowTcpSocketsMemory borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
@@ -200,7 +203,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
   unfold iface.InterfaceOf.finish_frame_cycle iface.poll_result_of
   apply thenOk4 hEgressLoop
   apply thenOk2 hFinishEgress
-  rw [ite_eq_left (by decide), Std.bind_ok]
+  rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
 
 /-- Exact `Stack.deliver_frame_ip` on the emitted loopback frame: delivers the
 datagram to row 1's receive queue and leaves `st` unchanged. -/

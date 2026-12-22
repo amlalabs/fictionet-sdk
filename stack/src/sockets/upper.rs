@@ -74,23 +74,25 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         self.finish_egress_poll()
     }
 
-    /// The end of a poll: whether a host call changed a connection since
-    /// the last poll or a report came. The room `send_room` gave before
-    /// now is given up: the poll may have moved it.
+    /// The end of a poll: whether an arrival or a failed neighbour lookup
+    /// changed a socket since the last poll's end, or a host call changed
+    /// a connection since the last poll or a report came. The room
+    /// `send_room` gave before now is given up: the poll may have moved it.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn finish_egress_poll(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.arrived_changed;
+        self.arrived_changed = false;
         if self.tcp.touched {
             self.tcp.touched = false;
             if self.tcp.room_given {
                 self.tcp.room_given = false;
                 self.tcp.epoch = self.tcp.epoch.wrapping_add(1);
             }
-            changed = self.tcp.called | self.tcp.reported;
+            changed |= self.tcp.called | self.tcp.reported;
             self.tcp.called = false;
             self.tcp.reported = false;
             if self.tcp.pending {

@@ -9,7 +9,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
+use fictionet_net::iface::{
+    OwnedTcp, OwnedUdp, PollIngressSingleResult, PollResult, message_arena, reassembly_arena,
+};
 use fictionet_net::{Limits, Net, TcpListener, TcpStream};
 
 /// A network whose interface is configured for a 9000-octet link: it uses
@@ -1145,4 +1147,81 @@ fn routers_not_known_reachable_are_selected_round_robin() {
         to_first > 0 && to_second > 0,
         "both routers are tried: {to_first} solicitations for the first, {to_second} for the second"
     );
+}
+
+/// Which of the three polls a test runs.
+#[derive(Clone, Copy, Debug)]
+enum OnePoll {
+    Poll,
+    Egress,
+    IngressSingle,
+}
+
+/// Runs `which` poll on A at `now`; whether it said a socket changed. The
+/// single-frame poll is offered a frame for another host, which changes no
+/// socket.
+fn said_changed(w: &mut World, which: OnePoll, now: Instant) -> bool {
+    match which {
+        OnePoll::Poll => w.a.poll(now, &mut w.da) == PollResult::SocketStateChanged,
+        OnePoll::Egress => w.a.poll_egress(now, &mut w.da) == PollResult::SocketStateChanged,
+        OnePoll::IngressSingle => {
+            offer_frame_for_another_host(w);
+            match w.a.poll_ingress_single(now, &mut w.da) {
+                PollIngressSingleResult::SocketStateChanged => true,
+                PollIngressSingleResult::PacketProcessed => false,
+                PollIngressSingleResult::None => panic!("the offered frame was not taken"),
+            }
+        }
+    }
+}
+
+/// An IPv6 packet from B with next header 59 (no next header) to an
+/// address that is not A's, in a frame to A's MAC address.
+fn offer_frame_for_another_host(w: &mut World) {
+    let mut f = vec![2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x86, 0xdd];
+    f.extend_from_slice(&[0x60, 0, 0, 0, 0, 0, 59, 64]);
+    f.extend_from_slice(&B.to_be_bytes());
+    f.extend_from_slice(&(A + 77).to_be_bytes());
+    w.da.rx.borrow_mut().push_back(f);
+}
+
+/// A neighbour lookup that fails is the waiting UDP socket's error. The
+/// poll that writes it says a socket changed, for each of the three polls,
+/// and the polls after it, with nothing new, do not.
+#[test]
+fn the_poll_that_fails_a_lookup_says_its_socket_changed() {
+    for which in [OnePoll::Poll, OnePoll::Egress, OnePoll::IngressSingle] {
+        let mut w = World::new(Medium::Ethernet);
+        w.run(2000, 100);
+        let s = w.a.bind_udp(5001).unwrap();
+        w.a.udp_mut(&s)
+            .send_to(&[7; 8], IpEndpoint::new(v6(B + 9), 9))
+            .unwrap();
+        let mut said = None;
+        for _ in 0..100 {
+            w.now += 100;
+            let now = Instant::from_millis(w.now);
+            let changed = said_changed(&mut w, which, now);
+            if w.a.udp_mut(&s).take_error().unwrap().is_some() {
+                said = Some(changed);
+                break;
+            }
+            if let OnePoll::IngressSingle = which {
+                // The datagram's solicitations go out in an egress poll,
+                // which must not be the one that writes the error.
+                let _ = w.a.poll_egress(now, &mut w.da);
+                assert!(w.a.udp_mut(&s).take_error().unwrap().is_none());
+            }
+        }
+        assert_eq!(said, Some(true), "{which:?}: the poll that wrote the error");
+        for _ in 0..5 {
+            w.now += 100;
+            let now = Instant::from_millis(w.now);
+            assert!(
+                !said_changed(&mut w, which, now),
+                "{which:?}: a later poll with nothing new"
+            );
+            assert!(w.a.udp_mut(&s).take_error().unwrap().is_none());
+        }
+    }
 }

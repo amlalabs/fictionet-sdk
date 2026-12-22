@@ -79,7 +79,7 @@ inductive PublicSourceIngressDid (tcp : sockets.TcpMemory TM TE B G C O) (udp : 
   | deliver {history : PublicSourceHistory} {a b : State} {frame : Slice U8}
       {events : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
       {gained : List UdpRxGain}
-      (ingress : PublicSourceIngress udp c₀ facts₀ n history { a.sockets with arrived_changed := false }
+      (ingress : PublicSourceIngress udp c₀ facts₀ n history a.sockets
         b.sockets events pulls gained) :
       PublicSourceIngressDid tcp udp c₀ facts₀ n receipts (.deliver frame) history a (history.ingress events pulls) b
   | finish {history : PublicSourceHistory} {a b : State} {changed : Bool}
@@ -144,7 +144,7 @@ theorem public_source_ingress_socket_laws
   | deliver run =>
     obtain ⟨_, aligned, atClock, _⟩ := live.lower.deliver_at_clock run
     obtain ⟨_, _, _, _, events, pulls, _, _, ingress⟩ := publicSource_deliver_configured_frame tcp udp
-      (before := { a.sockets with arrived_changed := false }) storage entries layerFacts pack hands ipMtu
+      (before := a.sockets) storage entries layerFacts pack hands ipMtu
       aligned.link aligned.ip aligned.clock (on_rows_of_udp rfl at_) atClock
     exact ⟨_, ⟨.deliver ingress, events, _, rfl, rfl⟩, ingress.at_⟩
   | finish run =>

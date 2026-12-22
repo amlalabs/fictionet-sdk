@@ -39,8 +39,10 @@ theorem finish_egress_poll_no_pending (ss : AppVecSockets)
     (hTouched : ss.tcp.touched = true) (hRoom : ss.tcp.room_given = false)
     (hPend : ss.tcp.pending = false) :
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-      ok (ss.tcp.called || ss.tcp.reported,
-        { ss with tcp := { ss.tcp with touched := false, called := false, reported := false } }) := by
+      ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
+        { ss with
+          tcp := { ss.tcp with touched := false, called := false, reported := false }
+          arrived_changed := false }) := by
   unfold sockets.upper.SocketSet.finish_egress_poll
   rw [hTouched, ite_eq_left rfl]
   apply thenOk2 (a := ss.tcp.epoch) (b := false)
@@ -107,10 +109,11 @@ theorem finish_egress_poll_leaving_slot0_open (ss : AppVecSockets)
     (hE2 : ∀ e2, e2Opt = some e2 → e2.state ≠ .Leaving)
     (hSettle0 : Tcp.settle vecTcpMemory ss.tcp.host 0#usize = ok (false, ss.tcp.host)) :
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-      ok (ss.tcp.called || ss.tcp.reported,
+      ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
         { ss with
           tcp := { ss.tcp with
-            touched := false, called := false, reported := false, pending := true } }) := by
+            touched := false, called := false, reported := false, pending := true }
+          arrived_changed := false }) := by
   let ts0 := { ss.tcp with touched := false, called := false, reported := false }
   have hAt0 : ss.tcp.entries.val[0]? = some e0 := by rw [hEntries]; cases e2Opt <;> rfl
   have hAt1 : ss.tcp.entries.val[1]? = some e1 := by rw [hEntries]; cases e2Opt <;> rfl
@@ -202,11 +205,12 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
     let entries' : alloc.vec.Vec sockets.TcpEntry :=
       alloc.vec.Vec.mk (ss.tcp.entries.slice.set_opt 0#usize (some e0Free))
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-      ok (ss.tcp.called || ss.tcp.reported,
+      ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
         { ss with
           tcp := { ss.tcp with
             host := hostReset, entries := entries',
-            touched := false, called := false, reported := false, pending := false } }) ∧
+            touched := false, called := false, reported := false, pending := false }
+          arrived_changed := false }) ∧
     entries'.val = loopbackEntriesList e0Free e1 e2Opt := by
   intro e0Free entries'
   have hEntries'Val : entries'.val = loopbackEntriesList e0Free e1 e2Opt := by

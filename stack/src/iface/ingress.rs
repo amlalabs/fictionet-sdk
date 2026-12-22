@@ -53,7 +53,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             return PollIngressSingleResult::None;
         };
         let udp_before = socket_set.udp.rx_total();
-        socket_set.arrived_changed = false;
         if ACQUIRING {
             self.stack.set_acquiring4(acquiring);
             self.stack.deliver_frame(socket_set, frame);
@@ -63,8 +62,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
         device.release();
         let _ = self.pull_phase(socket_set);
-        let changed = socket_set.arrived_changed
-            | socket_set.finish_poll(self.stack.last_now())
+        let changed = socket_set.finish_poll(self.stack.last_now())
             | (socket_set.udp.rx_total() != udp_before);
         if changed {
             PollIngressSingleResult::SocketStateChanged

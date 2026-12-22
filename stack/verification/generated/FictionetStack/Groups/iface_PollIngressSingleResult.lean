@@ -92,14 +92,13 @@ def iface.ingress.InterfaceOf.socket_ingress
         let s1 ← Stack.set_acquiring4 self.stack acquiring
         let (s2, socket_set3) ←
           Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
-            socketsTcpMemoryInst socketsUdpMemoryInst) s1
-            { socket_set1 with arrived_changed := false } frame
+            socketsTcpMemoryInst socketsUdpMemoryInst) s1 socket_set1 frame
         let s3 ← Stack.set_acquiring4 s2 false
         ok (s3, socket_set3)
       else
         Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper
-          socketsTcpMemoryInst socketsUdpMemoryInst) self.stack
-          { socket_set1 with arrived_changed := false } frame
+          socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set1
+          frame
     let device2 ← deviceDeviceInst.release device1
     let (_, self1, socket_set3) ←
       iface.InterfaceOf.pull_phase socketsTcpMemoryInst socketsUdpMemoryInst
@@ -110,7 +109,7 @@ def iface.ingress.InterfaceOf.socket_ingress
         socketsUdpMemoryInst socket_set3 i
     let i1 ←
       sockets.udp.UdpSockets.rx_total socketsUdpMemoryInst socket_set4.udp
-    if (socket_set3.arrived_changed || b) || (i1 != udp_before)
+    if b || (i1 != udp_before)
     then
       ok (iface.PollIngressSingleResult.SocketStateChanged, self1, device2,
         socket_set4)

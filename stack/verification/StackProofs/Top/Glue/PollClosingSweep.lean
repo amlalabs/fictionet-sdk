@@ -42,7 +42,8 @@ structure ClosingSweepBookkeeping
   touchedFalse : after.tcp.touched = false
   calledCleared : before.tcp.touched = true → after.tcp.called = false
   reportedCleared : before.tcp.touched = true → after.tcp.reported = false
-  sweptEq : swept = (before.tcp.touched && (before.tcp.called || before.tcp.reported))
+  sweptEq : swept = (before.arrived_changed || before.tcp.touched && (before.tcp.called || before.tcp.reported))
+  arrivedCleared : after.arrived_changed = false
   pendingWake :
     before.tcp.touched = true → before.tcp.pending = true →
     after.tcp.host.reports_owed = false ∧
@@ -178,7 +179,7 @@ theorem finish_egress_poll_bookkeeping
     exact ⟨rfl, rfl, rfl, ht,
       (fun hc => by rw [ht] at hc; cases hc),
       (fun hc => by rw [ht] at hc; cases hc),
-      (by simp [ht]),
+      (by simp [ht]), rfl,
       (fun hc => by rw [ht] at hc; cases hc)⟩
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
@@ -188,7 +189,7 @@ theorem finish_egress_poll_bookkeeping
     | false =>
       rw [hp, ite_eq_right Bool.false_ne_true] at sweep
       cases Library.ok_inj sweep
-      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), (by simp [ht]),
+      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), (by simp [ht]), rfl,
         (fun _ hc => by rw [hp] at hc; cases hc)⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
@@ -196,7 +197,7 @@ theorem finish_egress_poll_bookkeeping
       cases Library.ok_inj sweep
       obtain ⟨_, _, _, _, _, _, _, _, _, hq2, hC, hN, hT, hCa, hR, _, hwake, _⟩ :=
         tcp_settle_pending_rows rowsLaw (RowsAgree.refl rowOps _) hsettle
-      refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR), (by simp [ht]), (fun _ _ => ⟨hq2, ?_⟩)⟩
+      refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR), (by simp [ht]), rfl, (fun _ _ => ⟨hq2, ?_⟩)⟩
       intro hpf
       obtain ⟨hany, h0⟩ := hwake hpf
       exact ⟨hany, fun hc0 => (h0 hc0).1⟩

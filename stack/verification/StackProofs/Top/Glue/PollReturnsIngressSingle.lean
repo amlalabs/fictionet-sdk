@@ -34,20 +34,19 @@ theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (
   | some frame =>
     obtain ⟨released, release, _⟩ := more (by exact nofun)
     obtain ⟨total, counts⟩ := live.rx_total
-    have marked := live.arrivalMark false
     obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
           let s1 ← Stack.set_acquiring4 s.ifaceState.stack active
           let (s2, set) ← Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
-            { ready with arrived_changed := false } frame
+            ready frame
           let s3 ← Stack.set_acquiring4 s2 false
           ok (s3, set)
         else Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
-          { ready with arrived_changed := false } frame) = ok (stack, set) ∧
+          ready frame) = ok (stack, set) ∧
         PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
       cases acquiring with
-      | false => exact marked.frame premises receive release
+      | false => exact live.frame premises receive release
       | true =>
-        obtain ⟨opened, opens, live⟩ := marked.acquiring active
+        obtain ⟨opened, opens, live⟩ := live.acquiring active
         obtain ⟨mid, set, deliver, live⟩ := live.frame premises receive release
         obtain ⟨closed, closes, live⟩ := live.acquiring false
         refine ⟨closed, set, ?_, live⟩

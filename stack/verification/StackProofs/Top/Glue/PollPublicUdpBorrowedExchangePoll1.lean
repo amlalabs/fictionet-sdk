@@ -426,10 +426,12 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     (.ready hLowerDrain (.stop hRound1))
   let ep6 : U64 := if sAfterUdp.tcp.room_given
     then core.num.U64.wrapping_add sAfterUdp.tcp.epoch 1#u64 else sAfterUdp.tcp.epoch
-  let s₆ : AppBorrowSockets := { sAfterUdp with tcp := { sAfterUdp.tcp with
-    touched := false, called := false, reported := false, epoch := ep6, room_given := false } }
+  let s₆ : AppBorrowSockets := { sAfterUdp with
+    tcp := { sAfterUdp.tcp with
+      touched := false, called := false, reported := false, epoch := ep6, room_given := false }
+    arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
-      borrowUdpSockMem sAfterUdp = ok (false, s₆) := by
+      borrowUdpSockMem sAfterUdp = ok (sAfterUdp.arrived_changed, s₆) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     have hT : sAfterUdp.tcp.touched = true := rfl
     have hP : sAfterUdp.tcp.pending = false := hTcpPend
@@ -442,6 +444,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       cases hRg : sAfterUdp.tcp.room_given <;> simp [ep6, hRg, lift]
     apply thenOk hPair
     rw [hP, hC, hR]
+    simp only [Bool.or_self, Bool.or_false]
     rfl
   have hEgressLoop : iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice
       borrowTcpSocketsMemory borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ sPull false false =
@@ -465,7 +468,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     unfold iface.InterfaceOf.finish_frame_cycle iface.poll_result_of
     apply thenOk4 hEgressLoop
     apply thenOk2 hFinishEgress
-    rw [ite_eq_left (by decide), Std.bind_ok]
+    rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
   exact ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
     rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, rfl, rfl, rfl, rfl,
     hUdpSE, hUdpDef, rfl, hQEmptyLen, rfl,

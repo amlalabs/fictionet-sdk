@@ -99,6 +99,7 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
     ⟨idle.tcpIdle.row, idle.tcpIdle.count, idle.tcpIdle.owed, idle.tcpIdle.deferred, idle.tcpIdle.prepared⟩
   have finish := routed_finish configured r0 r1 { synced with udp_quiet := true } stamp ready syncedIdle
     rfl rfl idle.tcpFacade.1 idle.tcpFacade.2 fields.tcpCalled fields.tcpReported
+  have quiet : ({ synced with udp_quiet := true } : AppVecSockets).arrived_changed = false := fields.arrivedChanged
   let out : AppVecSockets := { synced with
     udp_quiet := true
     tcp := { synced.tcp with
@@ -106,14 +107,15 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
       input := false
       touched := false
       called := false
-      reported := false } }
+      reported := false }
+    arrived_changed := false }
   refine ⟨fresh, configured, ss, out, ⟨make, configure, start, addressing, mtu, now, unchanged, ready.medium,
     ready.v4Len, ready.v4Head, ready.routes4Len, ready.routes4, by rw [ready.config], ready.noRedirect,
     ready.last4, ready.last4Until, ready.sources, ready.sizes, ready.generation, ?_, genCall, mtu,
     tcpCount, udpCount, rfl, rfl, rfl⟩, ready, restack, ?_⟩
   · rw [pollRun]
     simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair]
-    exact finish
+    rw [finish, quiet]; rfl
   · have hostMtu : out.tcp.host.device_mtu = 1500#u32 := mtu
     exact {
       tcpDeferred := idle.tcpDeferred
@@ -127,7 +129,8 @@ theorem routed_first_poll_ready (r0 r1 : routes.Route4)
       room := idle.tcpFacade.2
       called := rfl
       reported := rfl
-      mtu := hostMtu }
+      mtu := hostMtu
+      arrival := rfl }
 
 #print axioms routed_first_poll_ready
 

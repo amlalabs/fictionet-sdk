@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSettled
+import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 
 /-! # The laws of the sweep and of the end of `poll_ingress_single` -/
 
@@ -35,16 +36,16 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
 theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   intro before swept next run m at_ synced
   obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran p.storage.tcpLayer m.base.mtu run
-  have done := at_.tcpRan (next := next.tcp) synced ran
-  rwa [show before.withTcp next.tcp = before.withSockets next from by rw [frame]] at done
+  rw [frame]
+  exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 
 /-- The clock the TCP table keeps is no part of the layer. -/
 theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by
   intro before tick swept next run m at_ synced
   unfold sockets.upper.SocketSet.finish_poll at run
   obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran p.storage.tcpLayer m.base.mtu run
-  have done := at_.tcpRan (next := next.tcp) synced ran
-  rwa [show before.withTcp next.tcp = before.withSockets next from by rw [frame]] at done
+  rw [frame]
+  exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 
 #print axioms public_sweep_law
 #print axioms public_finish_poll_law

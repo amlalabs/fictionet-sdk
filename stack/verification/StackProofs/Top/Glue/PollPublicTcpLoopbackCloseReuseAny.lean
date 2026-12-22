@@ -59,7 +59,7 @@ structure LoopbackAnyListenerSweepReuse (serverPort : U16) (fresh : sockets.TcpH
   reused : AppVecSockets
   newHandle : sockets.TcpHandle
   sweepCall : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-    ok (ss.tcp.called || ss.tcp.reported, swept)
+    ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported), swept)
   pendingCleared : swept.tcp.pending = false
   sweptEntries : swept.tcp.entries.val =
     [{ start.leaving with state := .Free }, start.clientEntry,
@@ -159,10 +159,12 @@ theorem bare_ip_loopback_any_listener_sweep_reuse
     start.leaving start.clientEntry (some e2) start.touched start.room start.pending start.reports
     nonzero threeRows resetCount start.entries start.leavingState clientKept listenerKept settle
   let free := { start.leaving with state := sockets.Use.Free }
-  let swept : AppVecSockets := { ss with tcp := { ss.tcp with
-    host := resetHost
-    entries := alloc.vec.Vec.mk (ss.tcp.entries.slice.set_opt 0#usize (some free))
-    touched := false, called := false, reported := false, pending := false } }
+  let swept : AppVecSockets := { ss with
+    tcp := { ss.tcp with
+      host := resetHost
+      entries := alloc.vec.Vec.mk (ss.tcp.entries.slice.set_opt 0#usize (some free))
+      touched := false, called := false, reported := false, pending := false }
+    arrived_changed := false }
   have fits : swept.tcp.count.val < Usize.max := by
     change ss.tcp.count.val < Usize.max
     rw [start.count]

@@ -214,7 +214,8 @@ theorem bare_ip_loopback_egress_one_tcp_frame
         { ss with
           tcp := { ss.tcp with
             host := hostAfter, now := 0#u64, input := false,
-            touched := false, called := false, reported := false } }
+            touched := false, called := false, reported := false },
+          arrived_changed := false }
       iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ss received true =
         ok (.SocketStateChanged, ifc', ⟨[frame], none⟩, ss') ∧
@@ -399,9 +400,10 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   apply thenOk4 hEgressLoop
   have hFinPoll : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
       { ssSent with tcp := tsDone } =
-      ok (tsDone.called || tsDone.reported,
+      ok (ssSent.arrived_changed || (tsDone.called || tsDone.reported),
         { ssSent with
-          tcp := { tsDone with touched := false, called := false, reported := false } }) := by
+          tcp := { tsDone with touched := false, called := false, reported := false },
+          arrived_changed := false }) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
     have hTouched : tsDone.touched = true := rfl
     have hRoom' : tsDone.room_given = false := hRoom
@@ -520,6 +522,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
   let ss1 : AppVecSockets :=
     { ssSynced with
       udp_quiet := true
+      arrived_changed := false
       tcp := { ssSynced.tcp with
         host := synTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }

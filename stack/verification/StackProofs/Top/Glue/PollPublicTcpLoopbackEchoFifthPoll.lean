@@ -75,7 +75,9 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   let beforeFinish : AppVecSockets :=
     { pulled with tcp := { pulled.tcp with now := 0#u64, input := false, touched := true } }
   let socketsAfter : AppVecSockets :=
-    { beforeFinish with tcp := { beforeFinish.tcp with touched := false, called := false, reported := false } }
+    { beforeFinish with
+      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter ss ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
@@ -84,7 +86,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     udpErr udpCount
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
-    (beforeFinish.tcp.called || beforeFinish.tcp.reported) ack.quiet rfl rfl postQuiet finish
+    (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
     ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss received pulled socketsAfter true true
     .SocketStateChanged ack.quiet now unchanged

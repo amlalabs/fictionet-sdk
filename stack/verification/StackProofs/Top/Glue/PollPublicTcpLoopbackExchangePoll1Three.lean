@@ -151,7 +151,9 @@ theorem bare_ip_loopback_three_tcp_poll1
     { ssEgress with
       tcp := { ssEgress.tcp with host := synTx.hostAfter, now := 0#u64, input := false, touched := true } }
   let ss1 : AppVecSockets :=
-    { ssSent with tcp := { ssSent.tcp with touched := false, called := false, reported := false } }
+    { ssSent with
+      tcp := { ssSent.tcp with touched := false, called := false, reported := false }
+      arrived_changed := false }
   have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
       ok (true, ss1) := by
     unfold sockets.upper.SocketSet.finish_egress_poll
