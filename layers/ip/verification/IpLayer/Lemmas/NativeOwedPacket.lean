@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.Host.SendsFrom4
 import IpLayer.Effect.Host.SendsFrom6
-import IpLayer.Effect.Host.NextHopReads
+import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Queue.PhysicalMessage
 import FictionetLayerIp.Groups.Host_holds4_loop
 

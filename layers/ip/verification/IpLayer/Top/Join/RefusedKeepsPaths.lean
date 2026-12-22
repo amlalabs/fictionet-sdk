@@ -1,4 +1,5 @@
 import IpLayer.Top.Join.HostParts
+import IpLayer.Lemmas.Host.StaticRouteSelection
 import FictionetLayerIp.Groups.v4_report
 import FictionetLayerIp.Groups.v4_taken
 import FictionetLayerIp.Groups.v6_refused
@@ -74,12 +75,16 @@ theorem addressed4_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | split
     | (apply addressed4_loop_paths (n := Usize.max); scalar_tac))
 
+private theorem withPaths_routing (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) :
+    IpLayerHost.SameRouting (withPaths h q) h := by
+  constructor <;> rfl
+
 theorem v4_send_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (e : U32 × U32)
     (m : fictionet_proto_ip.icmp.Message) (d : Slice U8) :
     v4.send mem (withPaths h q) e m d = Std.bind (v4.send mem h e m d) (fun r => ok (withPaths r q)) := by
   unfold v4.send
-  frame_steps
+  frame_steps [IpLayerHost.next_hop4_for_reads mem (withPaths_routing h q)]
 
 theorem v4_report_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (now : U64)
@@ -104,7 +109,7 @@ theorem v6_send_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     v6.send mem (withPaths h q) e m d room =
       Std.bind (v6.send mem h e m d room) (fun r => ok (withPaths r q)) := by
   unfold v6.send
-  frame_steps
+  frame_steps [IpLayerHost.next_hop6_reads mem (withPaths_routing h q)]
 
 theorem v6_report_paths (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : P4 × Bool × P6 × Bool) (now : U64)

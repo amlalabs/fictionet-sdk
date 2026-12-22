@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Host.StaticRouteSelection
 import FictionetLayerIp.Groups.Host_keep_redirect4
 import FictionetLayerIp.Groups.Host_take_redirect4
 import IpLayer.Lemmas.V4.Base.SpecDestChoice
