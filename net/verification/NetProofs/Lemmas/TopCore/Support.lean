@@ -91,14 +91,9 @@ theorem ip_build_of_ip_new_and_configured {R MB : Usize} (mtu : Usize)
 
   have hvalid : fictionet_layer_ip.Ip.addrs_valid (IpMem R MB)
       (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6) = ok true := by
-    unfold fictionet_layer_ip.Ip.addrs_valid
-    have hl0 : fictionet_layer_ip.Ip.addrs_valid_loop0 (emptySlice fictionet_layer_ip.Cidr4) true 0#usize = ok true := by
-      rw [fictionet_layer_ip.Ip.addrs_valid_loop0]
-      simp [emptySlice, Slice.len]
-    have hl1 : fictionet_layer_ip.Ip.addrs_valid_loop1 (emptySlice fictionet_layer_ip.Cidr6) true 0#usize = ok true := by
-      rw [fictionet_layer_ip.Ip.addrs_valid_loop1]
-      simp [emptySlice, Slice.len]
-    rw [hl0, Std.bind_ok, hl1]
+    obtain ⟨valid, run, iff⟩ := ok_of_spec (IpLayerHost.addrs_valid_spec (IpMem R MB)
+      (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6))
+    rw [run, iff.2 (by simp [emptySlice])]
   obtain ⟨layout, halfUsize, dataPlusHdr, hchecks⟩ :=
     IpEffect.buildChecks_of_limits_valid (config := stackIpConfig mtu loopback)
       (limits := limits) (addrs6 := emptySlice fictionet_layer_ip.Cidr6)
