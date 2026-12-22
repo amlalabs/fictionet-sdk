@@ -1,5 +1,6 @@
-import TcpLayer.Effect.Memory.Layout
 import CoreProofs.Lemmas.StorageSliceVec
+import FictionetLayerTcp
+import RfcFormTcpReading
 import StorageLaws
 
 /-! # What `Tcp::new` asks of what it is given
@@ -9,12 +10,32 @@ check of `Tcp::new` (`layers/tcp/src/lib.rs`) that reads it. `Counts` is what it
 table beside the storage laws. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (tcpShiftFor)
 
 set_option autoImplicit false
 
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type}
+
+/-- What `Tcp::new` asks of a row it is given, which `memory::row_fits` checks: the lengths of its
+buffers and run tables. -/
+structure RowFits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
+    (row : conn.Conn Bf Rn) : Prop where
+  /-- The receive buffer holds the configured octets and at most half of `usize`. `Tcp::new` gives
+  no host when the window scale (RFC 7323 2.2) of the buffer differs from the configured size's. -/
+  receive : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok b →
+    config.receive_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2 ∧
+      tcpShiftFor b.length = tcpShiftFor config.receive_bytes.val
+  /-- The send buffer holds the configured octets and at most half of `usize`. -/
+  send : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok b →
+    config.send_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2
+  /-- The table of the data received early holds the configured runs. -/
+  early : ∀ r, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.early.rows = ok r →
+    config.early_runs.val ≤ r.length
+  /-- The table of the data the peer says it holds (SACK) holds the configured runs. -/
+  sacked : ∀ r, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.sacked.rows = ok r →
+    config.runs.val ≤ r.length
 
 /-- The configuration and arenas `Tcp::new` takes. -/
 structure Fits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
@@ -29,14 +50,11 @@ structure Fits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
   /-- `owed < need.owed`, `owed == 0` and `owed > MAX_HALF` refuse. -/
   owed : ∀ o, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref arenas.owed = ok o →
     config.resets.val ≤ o.length ∧ 0 < o.length ∧ o.length ≤ Usize.max / 2
-  /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every row present has buffers and run
-  tables of at least the configured sizes, and the window scale of the configured buffer. -/
+  /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every row present fits. -/
   rows : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
     ∀ i : Usize, i.val < n.val → ∀ row,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row) →
-      memory.row_fits mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpEffect.layoutOf config) = ok true
+      RowFits mem config row
 
 /-- **The row table can say how many places it has**: `count` returns for every table. The storage
 laws do not say it. `Tcp::new` counts the rows it is given before anything else reads them. -/

@@ -179,6 +179,40 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
     assert_eq!(r.send_buffer.capacity(), 256);
 }
 
+/// `Tcp::new` gives a host only when the row's buffers and run tables hold
+/// the configured sizes and its receive buffer has their window scale.
+#[test]
+fn tcp_new_refuses_a_row_below_the_configured_sizes() {
+    let config = Config {
+        connections: 1,
+        receive_bytes: 65_535,
+        send_bytes: 2048,
+        early_runs: 3,
+        runs: 5,
+        resets: 1,
+    };
+    let gives_host = |receive: usize, send: usize, early: usize, sacked: usize| {
+        let row = Conn::closed(
+            vec![0; receive],
+            vec![0; send],
+            vec![Run::EMPTY; early],
+            vec![Run::EMPTY; sacked],
+        );
+        let arenas = Arenas {
+            rows: vec![row],
+            owed: vec![NO_RESET; 1],
+        };
+        Tcp::<Heap>::new(&config, arenas, [0; 32]).is_some()
+    };
+    assert!(gives_host(65_535, 2048, 3, 5), "the configured sizes");
+    assert!(!gives_host(65_534, 2048, 3, 5), "receive buffer");
+    assert!(!gives_host(65_535, 2047, 3, 5), "send buffer");
+    assert!(!gives_host(65_535, 2048, 2, 5), "early runs");
+    assert!(!gives_host(65_535, 2048, 3, 4), "sacked runs");
+    // The first size whose window scale is 1 (RFC 7323 section 2.2).
+    assert!(!gives_host(65_536, 2048, 3, 5), "window scale");
+}
+
 #[test]
 fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     let mut a = make_host(1, 1);

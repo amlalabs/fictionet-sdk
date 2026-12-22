@@ -98,9 +98,7 @@ theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
           c.deviceMtu.property)
         (untagged.on_device placed)
 
-/-- The constructor gives a host exactly when the configuration and the arenas fit (`Fits`). For
-the rows, `Fits` is the code's own check: its field `rows` says `memory::row_fits` answers `true`
-for each. A wrong `row_fits`, one that took buffers too small, would still meet this theorem. -/
+/-- The constructor gives a host exactly when the configuration and the arenas fit (`Fits`). -/
 theorem startTcp_some_iff (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (counts : Counts mem) (c : TcpInit M Bf Rn Rw Ow) :
     ∃ o, startTcp mem c = ok o ∧ (o.isSome = true ↔ Fits mem c.config c.arenas) := by

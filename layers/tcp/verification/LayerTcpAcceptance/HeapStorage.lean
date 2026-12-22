@@ -65,36 +65,27 @@ def heapInit : TcpTop.TcpInit Unit (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Ru
   { config := borrowConfig, arenas := heapArenas, key := borrowKey
     cookieKey := none, deviceMtu := ⟨1500#u32, .inr ⟨by decide, by decide⟩⟩ }
 
-theorem heapRuns_capacity :
-    assemble.Runs.capacity heapMem.coreconvertAsRefSelf_RunsSliceRunInst
-      heapMem.coreconvertAsMutSelf_RunsSliceRunInst heapRuns = ok 4#usize := by
-  have len : Slice.len noRuns.rows = 4#usize := by
-    apply UScalar.eq_of_val_eq
-    rw [Slice.len_val, Slice.length, noRuns, runRows, Slice.from_val, List.length_replicate]
-    rfl
-  rw [TcpEffect.runs_capacity_eq,
-    show heapMem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref heapRuns.rows = ok noRuns.rows from rfl,
-    bind_ok, len]
-
-theorem heapRow_fits :
-    memory.row_fits heapMem.coreconvertAsRefSelf_BufferSliceU8Inst
-      heapMem.coreconvertAsMutSelf_BufferSliceU8Inst heapMem.coreconvertAsRefSelf_RunsSliceRunInst
-      heapMem.coreconvertAsMutSelf_RunsSliceRunInst heapRow (TcpEffect.layoutOf borrowConfig) =
-        ok true := by
-  have cap : ∀ r : ring.Ring (alloc.vec.Vec U8), r.storage = { slice := buffer4096 } →
-      ring.Ring.capacity heapMem.coreconvertAsRefSelf_BufferSliceU8Inst
-        heapMem.coreconvertAsMutSelf_BufferSliceU8Inst r = ok 4096#usize := by
-    intro r hr
-    rw [TcpEffect.capacity_eq (s := buffer4096) (by rw [hr]; rfl), buffer4096_len]
-  refine (TcpEffect.row_fits_effect _ _ _ _ _ _ _).mpr
-    (.runs (rx := 4096#usize) (tx := 4096#usize) (scale := TcpEffect.shiftForValue 4096#usize)
-      (early := 4#usize) (sacked := 4#usize)
-      (capacities := { recv_read := cap _ rfl, send_read := cap _ rfl })
-      (bounds := ?_)
-      (shifts := { actual_read := TcpEffect.shift_for_eq _, requested_read := TcpEffect.shift_for_eq _ })
-      (early_read := heapRuns_capacity) (sacked_read := heapRuns_capacity) (result := by decide))
-  have most : 4096 ≤ TcpEffect.maxHalf.val := by rw [TcpEffect.maxHalf_val]; scalar_tac
-  exact { recv_min := le_refl _, recv_max := most, send_min := le_refl _, send_max := most }
+theorem heapRow_fits : TcpTop.RowFits heapMem borrowConfig heapRow := by
+  have octets : buffer4096.length = 4096 := by
+    rw [Slice.length, buffer4096, Slice.from_val, List.length_replicate]
+  have places : noRuns.rows.length = 4 := by
+    rw [Slice.length, noRuns, runRows, Slice.from_val, List.length_replicate]
+  have half : 4096 ≤ Usize.max / 2 := by scalar_tac
+  refine
+    { receive := fun b read => ?_, send := fun b read => ?_
+      early := fun r read => ?_, sacked := fun r read => ?_ }
+  · obtain rfl : buffer4096 = b := Library.ok_inj read
+    rw [octets]
+    exact ⟨le_rfl, half, rfl⟩
+  · obtain rfl : buffer4096 = b := Library.ok_inj read
+    rw [octets]
+    exact ⟨le_rfl, half⟩
+  · obtain rfl : noRuns.rows = r := Library.ok_inj read
+    rw [places]
+    exact le_rfl
+  · obtain rfl : noRuns.rows = r := Library.ok_inj read
+    rw [places]
+    exact le_rfl
 
 theorem heap_fits : TcpTop.Fits heapMem heapInit.config heapInit.arenas := by
   have counted : heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count heapArenas.rows =
