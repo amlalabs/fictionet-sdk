@@ -3,7 +3,7 @@ import Ipv6Walk.Constants
 
 /-! # IP layer proofs: V6 Field
 
-This file: `decode_field_unrecognized`, `decode_walk_ok`, `firstHeaderEnd_isSome_eq_chainComplete`, `ah_never_next`, `esp_never_next`, and more. -/
+This file: `decode_field_unrecognized`, `decode_walk_ok`, `firstHeaderEnd_isSome_eq_chainComplete`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -543,101 +543,32 @@ theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (l
         · rw [v6_if_t (by omega : pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_t hle_u]; rfl
         · rw [v6_if_f (by omega : ¬ pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_f hle_u]
 
-theorem ah_never_next (p : Slice U8) (e a : Usize) (hE : e.val ≤ p.length) (hle : a.val ≤ e.val)
-    (u : U8) (a' f' : Usize) (h : ipv6.ah p e a = ok (.Next u a' f')) : False := by
-  unfold ipv6.ah at h
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := e) (y := a) hle)
-  rw [hi, bind_ok] at h
-  by_cases h12 : i < 12#usize
-  · rw [v6_if_t h12] at h; simp at h
-  rw [v6_if_f h12] at h
-  have ha12 : a.val + 12 ≤ e.val := by
-    have : ¬ i.val < 12 := by scalar_tac
-    omega
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 1#usize) (by scalar_tac))
-  have hi1_eq : i1.val = a.val + 1 := hi1v
-  obtain ⟨i2, hi2, _⟩ := ok_of_spec (Slice.index_usize_spec p i1 (by omega))
-  obtain ⟨sz, hsz, _⟩ := ok_of_spec (Ipv6Walk.extsize_spec ipv6.AH i2)
-  obtain ⟨bm, hbm, _⟩ := ok_of_spec (Ipv6Walk.ahmis_eq ipv6.AH sz)
-  rw [hi1, bind_ok, hi2, bind_ok, hsz, bind_ok, hbm, bind_ok] at h
-  by_cases hbm_t : bm = true
-  · rw [v6_if_t hbm_t] at h; simp at h
-  rw [v6_if_f hbm_t] at h
-  by_cases hgt : sz > i
-  · rw [v6_if_t hgt] at h; simp at h
-  rw [v6_if_f hgt] at h
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.add_spec (x := a) (y := 4#usize) (by scalar_tac))
-  obtain ⟨i4, hi4, _⟩ := ok_of_spec (Ipv6Walk.be32_spec p i3 (by scalar_tac))
-  rw [hi3, bind_ok, hi4, bind_ok] at h
-  by_cases h0 : i4 = 0#u32 <;> simp [h0] at h
-
-theorem esp_never_next (p : Slice U8) (e a : Usize) (hle : a.val ≤ e.val)
-    (u : U8) (a' f' : Usize) (h : ipv6.esp p e a = ok (.Next u a' f')) : False := by
-  unfold ipv6.esp at h
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := e) (y := a) hle)
-  rw [hi, bind_ok] at h
-  by_cases h8 : i < 8#usize
-  · rw [v6_if_t h8] at h; simp at h
-  rw [v6_if_f h8] at h
-  have ha8 : a.val + 8 ≤ e.val := by
-    have : ¬ i.val < 8 := by scalar_tac
-    omega
-  obtain ⟨i1, hi1, _⟩ := ok_of_spec (Ipv6Walk.be32_spec p a (by scalar_tac))
-  rw [hi1, bind_ok] at h
-  by_cases h0 : i1 = 0#u32 <;> simp [h0] at h
-
+/-- Past an atomic Fragment header the walk records its entry, and the upper-layer search goes on. -/
 theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
-    (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val)
-    (hend : bd.end.val = 40 + bd.payload.val) (n' : U8) (a' f' : Usize)
-    (hlt : a.val < a'.val) (hle' : a'.val ≤ bd.end.val)
-    (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
-    f' = a ∧ a.val < a'.val ∧ a'.val ≤ bd.end.val ∧
-    ((44#u8 : U8).val = nhHopByHop ∨ (44#u8 : U8).val = nhDestination ∨ (44#u8 : U8).val = nhRouting ∨ (44#u8 : U8).val = nhFragment) ∧
-    (∃ e_hd, (walkChain Ipv6Walk.C bd.payload.val (44#u8 : U8).val f.val fst a.val
+    (hE : bd.end.val ≤ p.length) (n' : U8) (a' : Usize) (atom : Ipv6Walk.FragAtomProps p bd n' a a') :
+    (∃ e_hd, (walkChain Ipv6Walk.C bd.payload.val nhFragment f.val fst a.val
         (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.base.val).exts =
-      e_hd :: (walkChain Ipv6Walk.C bd.payload.val n'.val f'.val false a'.val
+      e_hd :: (walkChain Ipv6Walk.C bd.payload.val n'.val a.val false a'.val
         (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) bd.base.val).exts) ∧
-    chainUpperBy true (44#u8 : U8).val a.val (Ipv6Walk.seg (wire p.val) a.val bd.end.val) =
+    chainUpperBy true nhFragment a.val (Ipv6Walk.seg (wire p.val) a.val bd.end.val) =
       chainUpperBy true n'.val a'.val (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) := by
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [wire_length]; exact hE
   have hseglen : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length = bd.end.val - a.val :=
     Ipv6Walk.seg_length _ _ _ hE'
-  have hseg_b : ∀ k, a.val + k < bd.end.val → byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) k = byteAt (wire p.val) (a.val + k) :=
-    fun k hk => by rw [Ipv6Walk.byteAt_seg _ _ _ _]; simp [hk]
-  obtain ⟨hf'eq, _⟩ := frag_next_field p bd a f fst hE hle Ipv6Walk.C n' a' f' hg
-  have hf'_u : f' = a := UScalar.eq_of_val_eq hf'eq
-  subst f'
-  have hatom_vals : bd.payload.val ≤ 65535 ∧ a.val + 8 ≤ bd.end.val ∧ a'.val = a.val + 8 ∧
-      n'.val = byteAt (wire p.val) a.val ∧
-      be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1 ∧
-      byteAt (wire p.val) a.val ≠ nhHopByHop := by
-    obtain ⟨-, atom⟩ := Ipv6Walk.fragment_shows Ipv6Walk.receiver_represents p bd a hE hle hg
-    exact ⟨atom.payload_le, atom.header_fits, atom.next_at, atom.next_eq, atom.offset_zero,
-      fun more => absurd (atom.more_clear.symm.trans more) (by decide), atom.next_nonzero⟩
-  obtain ⟨hpl65, ha8, ha'eq, hn'eq, ho0, hnm, hnh0⟩ := hatom_vals
-  have hbe2_s : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 = be16 (wire p.val) (a.val + 2) := by
-    rw [Ipv6Walk.be16_eq, Ipv6Walk.be16_eq, hseg_b 2 (by omega), hseg_b 3 (by omega)]
-  have hb0_s : byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 0 = n'.val := by
-    rw [hseg_b 0 (by omega), Nat.add_zero, hn'eq]
+  have ha8 := atom.header_fits
+  have ha'eq := atom.next_at
+  have hbe2_s := Ipv6Walk.be16_segk (wire p.val) a.val bd.end.val 2 (by omega)
+  have hb0_s : byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 0 = n'.val :=
+    (Ipv6Walk.byteAt_segk (wire p.val) a.val bd.end.val 0 (by omega)).trans atom.next_eq.symm
   have hdrop8 : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).drop 8 = Ipv6Walk.seg (wire p.val) a'.val bd.end.val := by
     rw [Ipv6Walk.seg_drop, ha'eq]
-  refine ⟨rfl, hlt, hle', Or.inr (Or.inr (Or.inr rfl)), ?_, ?_⟩
-  · refine ⟨⟨a.val, .fragment 0 false (BitVec.ofNat 32 (be32 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 4)), n'.val⟩, ?_⟩
-    rw [walkChain.eq_def]
-    have h1 : (44#u8 : U8).val = nhFragment := rfl
-    rw [h1, v6_if_f (by decide : ¬ nhFragment = nhNoNext),
-      v6_if_f (fun h : nhFragment = nhHopByHop ∧ ¬ fst = true => by cases h.1),
-      v6_if_f (by decide : ¬ (nhFragment = nhHopByHop ∨ nhFragment = nhDestination ∨ nhFragment = nhRouting)),
-      v6_if_t rfl, v6_if_f (by omega : ¬ bd.payload.val > 65535),
-      v6_dif_f (by omega : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 8),
-      hbe2_s, hb0_s, v6_if_f (fun h : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ n'.val = nhHopByHop => hnh0 (hn'eq ▸ h.2)),
-      v6_if_t ⟨ho0, hnm⟩, hdrop8, ← ha'eq]
-    simp only [ho0, hnm, decide_false]
+  constructor
+  · obtain ⟨e, _, exts⟩ := (Ipv6Walk.walk_past_atomic (cfg := Ipv6Walk.C) hE atom f.val fst).2
+    exact ⟨e, exts⟩
   · rw [chainUpperBy.eq_def]
-    have h1 : (44#u8 : U8).val = nhFragment := rfl
     have hsz8 : extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) = 8 := rfl
-    have hbe2_0 : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 := by rw [hbe2_s]; exact ho0
-    rw [h1, v6_if_f (by decide : ¬ (nhFragment = nhNoNext ∨ nhFragment = 50)),
+    have hbe2_0 : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 := by rw [hbe2_s]; exact atom.offset_zero
+    rw [v6_if_f (by decide : ¬ (nhFragment = nhNoNext ∨ nhFragment = 50)),
       v6_if_t (by simp : nhFragment = nhHopByHop ∨ nhFragment = nhRouting ∨ nhFragment = nhDestination ∨ nhFragment = nhFragment ∨ nhFragment = nhAuth),
       v6_if_f (by omega : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 2),
       v6_if_f (fun h : nhFragment = nhFragment ∧ be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 ≠ 0 => h.2 hbe2_0),
