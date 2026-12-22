@@ -50,6 +50,25 @@ Kinds:
   (`layers/tcp/tests/suite/connection_setup.rs`).
 - **Goes away:** no.
 
+## An R2 below R1 takes effect after R1
+
+- **Does:** R1 is three retransmission timeouts and R2 is a time the
+  application can set. When R2 has passed before R1 is reached, the connection
+  closes at the first timeout after R1, the fourth (`r2AboveR1`).
+- **RFC 9293 3.8.3:** "When the number of transmissions of the same segment
+  reaches a threshold R2 greater than R1, close the connection." and "An
+  application MUST (MUST-21) be able to set the value for R2 for a particular
+  connection."
+- **Kind:** Reads (the text does not say what an R2 below R1 does).
+- **Why:** (c) has R2 greater than R1, and the negative advice and the report
+  owed at R1 come before the close. The user timeout does not wait for R1, so
+  an application that gives up sooner sets that. Linux `tcp_write_timeout`
+  does not compare the two: a short `TCP_USER_TIMEOUT` closes before
+  `tcp_retries1` is reached (6.12, by its source, not run). Shown by
+  `r2_set_below_r1_closes_after_r1_plus_one_timeouts`
+  (`layers/tcp/tests/suite/user_calls_and_settings.rs`).
+- **Goes away:** no.
+
 ## Retransmit timer re-armed on every resend of SND.UNA
 
 - **Does:** every resend of the first unacknowledged octet, including a fast
@@ -560,6 +579,24 @@ Kinds:
   receive window is processed rather than dropped.
 - **Goes away:** no.
 
+## An ACK one past a closed window has its ACK field read
+
+- **Does:** while RCV.WND is 0, a segment without SYN or RST that carries an
+  ACK at SEG.SEQ = RCV.NXT + 1 is not acceptable, but its ACK field is
+  processed, as at RCV.NXT (`zeroWindowAllowed`). Its text and FIN are not
+  taken, and an ACK answers it.
+- **RFC 9293 3.10.7.4:** "If the RCV.WND is zero, no segments will be
+  acceptable, but special allowance should be made to accept valid ACKs, URGs,
+  and RSTs."
+- **Kind:** Reads (the text does not say at which SEG.SEQ an ACK is valid).
+- **Why:** a peer whose window probe of one octet we refused has SND.NXT =
+  RCV.NXT + 1 and sends its ACKs there. Without them we would send again text
+  the peer has. Linux does not read them: `tcp_sequence` drops the segment and
+  an ACK answers it (6.12, by its source, not run). Shown by
+  `zero_length_ack_outside_a_zero_window_owes_ack`
+  (`layers/tcp/tests/suite/cold_path_regressions.rs`).
+- **Goes away:** no.
+
 ## An empty segment into a closed window goes at SND.UNA
 
 - **Does:** while the peer's window is 0, an acknowledgment alone and the
@@ -653,6 +690,67 @@ Kinds:
   normally or was aborted, and 3.6 has it read "until the TCP implementation
   indicates there is no more data". Linux calls a reset in SYN-SENT
   `ECONNREFUSED`.
+- **Goes away:** no.
+
+## A failed IPv6 address resolution is reported as an ICMPv6 error
+
+- **Does:** when the link gives up resolving the IPv6 address of the next hop,
+  each connection with a segment waiting for it is given the error of an
+  ICMPv6 Destination Unreachable, code 3, though no message arrived
+  (`recordResolutionReports`). The connection goes on.
+- **RFC 4861 7.2.2:** "The sender MUST return ICMP destination unreachable
+  indications with code 3 (Address Unreachable) for each packet queued
+  awaiting address resolution."
+- **Kind:** Chooses (the sender is this host, so the error goes to the
+  connection without a message being built).
+- **Why:** Linux builds the message for its own packet (`ndisc_error_report`,
+  `ip6_link_failure`) and TCP reads it as any other; it ends a connection in
+  SYN-SENT, where we go on as RFC 9293 3.9.2.2 (MUST-56) asks (6.12, by its
+  source, not run). Shown by
+  `failed_ipv6_resolution_is_reported_as_address_unreachable`
+  (`layers/tcp/tests/suite/unread_reports.rs`).
+- **Goes away:** no.
+
+## An unread report is replaced by the next of its kind
+
+- **Does:** a connection holds one report of each kind that the application
+  has not read: urgent data, an ICMP error, R1 reached, and octets dropped on
+  a return to LISTEN. The next of the same kind takes its place
+  (`upsertReport`), so of several ICMP errors the application reads the last;
+  the one of dropped octets then counts them all.
+  A report of the connection's end is not replaced.
+- **RFC 9293 3.9.1.8:** "the conditions that are reported asynchronously to
+  the application MUST include:" and "ICMP error message arrived".
+- **Kind:** Departs: an ICMP error that another follows before the application
+  reads is never told, and the text says each MUST be. (The RFC assumes a
+  routine TCP calls at once; here the application reads the reports when it
+  wants.)
+- **Why:** the peer and the network decide how many come, so a list of them
+  would have no bound. Linux keeps one too: `tcp_v6_err` writes over
+  `sk_err_soft` (6.12, by its source, not run). Shown by
+  `an_unread_icmp_report_is_replaced_by_the_next_and_by_no_other_kind`
+  (`layers/tcp/tests/suite/unread_reports.rs`).
+- **Goes away:** no.
+
+## A connection given up in FIN-WAIT-2 is dropped after a timer
+
+- **Does:** once the application has given the connection up (`release`) and
+  the peer has acknowledged our FIN, the peer has 60 s to send its FIN, or the
+  time the application set (at most 120 s), and never less than 3.5 times the
+  RTO. Then the connection is CLOSED with no reset, no report and no TIME-WAIT
+  (`OrphanCloseOk`). Text that arrives does not restart the timer. While the
+  application still holds the connection there is no timer.
+- **RFC 9293 3.3.2:** "represents waiting for a connection termination request
+  from the remote TCP peer."
+- **Kind:** Departs (the RFC gives this wait no end).
+- **Why:** a peer that never sends its FIN would hold the connection's memory
+  for good. Linux does the same (`tcp_fin_time`, `tcp_fin_timeout`,
+  `TCP_LINGER2`). Shown by
+  `fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout`,
+  `fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout`,
+  `fin_timeout_far_is_clamped_to_tcp_fin_timeout_max` and
+  `fin_wait_2_socket_with_a_reader_stays_open`
+  (`layers/tcp/tests/suite/timers_liveness.rs`).
 - **Goes away:** no.
 
 ## Challenge ACKs share the per-connection 500 ms pace
