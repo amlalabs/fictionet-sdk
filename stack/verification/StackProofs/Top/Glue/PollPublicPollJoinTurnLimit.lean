@@ -3,6 +3,10 @@ import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressResolving
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWant
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressWrapCalls
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # A transport turn reads neither the receive limit nor the generation
 
@@ -132,8 +136,9 @@ theorem prepare_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictione
 theorem prepare_tcp_ip_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_ip mem (limited d s) tcp =
       (tx.Stack.prepare_tcp_ip mem s tcp >>= fun r => ok (putSnd d r)) := by
-  unfold tx.Stack.prepare_tcp_ip
-  turn_free [tx.Stack.tx_ip_header, fictionet_layer_link.Link.supports_family]
+  refine StackEffect.Tx.prepare_tcp_ip_link (withLimit d.1) d.2 fun request => ?_
+  unfold tx.Stack.tx_ip_header
+  turn_free [fictionet_layer_link.Link.supports_family]
 
 theorem emit_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (plan : tx.EthPlan) (out : Slice U8) :
     tx.Stack.emit_tcp_eth mem (limited d s) tcp plan out =
@@ -193,8 +198,9 @@ theorem prepare_udp_eth_free (s : Stack R MB) (d : Usize × U64) (udp : fictione
 theorem prepare_udp_ip_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_ip mem (limited d s) udp =
       (tx.Stack.prepare_udp_ip mem s udp >>= fun r => ok (putSnd d r)) := by
-  unfold tx.Stack.prepare_udp_ip
-  turn_free [tx.Stack.tx_ip_header, fictionet_layer_link.Link.supports_family]
+  refine StackEffect.Tx.prepare_udp_ip_link (withLimit d.1) d.2 fun request => ?_
+  unfold tx.Stack.tx_ip_header
+  turn_free [fictionet_layer_link.Link.supports_family]
 
 theorem emit_udp_eth_free (s : Stack R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (plan : tx.EthPlan) (out : Slice U8) :
     tx.Stack.emit_udp_eth mem (limited d s) udp plan out =
@@ -236,8 +242,7 @@ theorem send_tcp_eth_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (p
 theorem send_tcp_ip_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_ip driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_ip driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  unfold iface.egress.InterfaceOf.send_tcp_ip
-  turn_passes [emit_tcp_ip_free]
+  exact StackEffect.Tx.send_tcp_ip_change (limited d) fun _ => emit_tcp_ip_free ..
 
 theorem send_udp_eth_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_udp_eth driver tcp udp (limited d s) set plan now dev =
@@ -248,8 +253,7 @@ theorem send_udp_eth_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (p
 theorem send_udp_ip_free (s : Stack R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
     iface.egress.InterfaceOf.send_udp_ip driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_ip driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
-  unfold iface.egress.InterfaceOf.send_udp_ip
-  turn_passes [emit_udp_ip_free]
+  exact StackEffect.Tx.send_udp_ip_change (limited d) fun _ => emit_udp_ip_free ..
 
 /-- One TCP step with other settings. -/
 theorem tcp_step_free (isIp : Bool) (s : iface.InterfaceOf R MB) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :

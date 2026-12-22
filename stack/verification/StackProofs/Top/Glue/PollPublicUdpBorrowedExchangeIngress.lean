@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.SocketUdpArrival
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # Poll 2: Borrowed bare-IP loopback UDP ingress and idle egress
 
@@ -100,11 +101,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
         hTcpRows hTcpOwed hTcpDef hTcpPrep
     have hPrepTcpIp : tx.Stack.prepare_tcp_ip borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
         iface3.stack sReady.tcp.host = ok (.None, iface3.stack, sReady.tcp.host) := by
-      unfold tx.Stack.prepare_tcp_ip
-      have hP' : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst sReady.tcp.host iface3.stack.last_now =
-          ok (none, sReady.tcp.host) := hPrep
-      exact thenOk hP' rfl
+      exact (StackEffect.Tx.PrepareTcpIp.idle hPrep).run
     have hTcpStep : iface.egress.InterfaceOf.tcp_step true bareIpLoopbackDevice borrowTcpSocketsMemory
         borrowUdpSockMem iface3 iface2.now ⟨[], none⟩ sReady =
         ok (.Nothing, iface3, ⟨[], none⟩, sReady) := by

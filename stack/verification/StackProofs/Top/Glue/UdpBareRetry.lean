@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.UdpRefusal
 import FictionetStack.Groups.tx_UdpIpStep
 import FictionetStack.Groups.tx_UdpIpStep_Insts_CoreCloneClone_clone
 import StackProofs.Top.Glue.BareNetwork
+import StackProofs.Effect.Tx.PrepareUdpIp
 
 /-! # Bare-IP UDP preparation when IP cannot send yet -/
 
@@ -46,8 +47,7 @@ theorem prepare_udp_ip_refused_eq
     offer why turn quiet prepared refused unsent).2⟩
   have header := tx_ip_header_nonready_eq s .Second offer.requested (.Never why) refused
     (fun _ different => by cases different)
-  unfold tx.Stack.prepare_udp_ip
-  simp only [prepared, header, unsent, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.PrepareUdpIp.never prepared ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans header) unsent).run
 
 /-- The bare-IP preparation and the join request the same IP work and
 defer the same UDP offer when the lower prepares are idle. -/
@@ -84,8 +84,7 @@ theorem prepare_udp_ip_wait_eq
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     (ipMem R MB) s.ip s.last_now offer.requested = _ at want
   unfold ipMem at want
-  unfold tx.Stack.prepare_udp_ip
-  simp only [prepared, header, want, deferSend, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.PrepareUdpIp.later prepared ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans header) want deferSend).run
 
 #print axioms prepare_udp_ip_refused_eq
 #print axioms prepare_udp_ip_wait_eq

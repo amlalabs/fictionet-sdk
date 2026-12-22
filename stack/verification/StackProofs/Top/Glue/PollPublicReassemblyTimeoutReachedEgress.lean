@@ -3,6 +3,10 @@ import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedPrepare
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedWrap
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # The egress stages of a public call
 
@@ -228,19 +232,9 @@ theorem tcp_step_timed (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       StackTimed a b := by
     intro a b t t' st hp
-    unfold tx.Stack.prepare_tcp_ip at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact StackTimed.refl _
-    | some _ =>
-      obtain ⟨sending, -, hp⟩ := Library.bind_ok_inv hp
-      cases sending with
-      | Now _ | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact StackTimed.refl _
-      | Later =>
-        obtain ⟨_, hw, hp⟩ := Library.bind_ok_inv hp
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp)
-        exact ⟨rfl, ip_want_timed hw⟩
+    cases StackEffect.Tx.PrepareTcpIp.of_run hp with
+    | idle _ | emit _ _ _ | never _ _ _ => exact StackTimed.refl _
+    | later _ _ asked _ => exact ⟨rfl, ip_want_timed asked⟩
   have hPrepEth : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
       tx.Stack.prepare_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       StackTimed a b := by
@@ -319,16 +313,10 @@ theorem tcp_step_timed (isIp : Bool) (driver : device.Device D)
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendTcpIp.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := hr1.trans (hEmitIp hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
   | false =>
@@ -372,19 +360,9 @@ theorem udp_step_timed (isIp : Bool) (driver : device.Device D)
       tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       StackTimed a b := by
     intro a b u u' st hp
-    unfold tx.Stack.prepare_udp_ip at hp
-    obtain ⟨⟨o, _⟩, -, hp⟩ := Library.bind_ok_inv hp; simp only [Std.uncurry_apply_pair] at hp
-    cases o with
-    | none => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact StackTimed.refl _
-    | some _ =>
-      obtain ⟨sending, -, hp⟩ := Library.bind_ok_inv hp
-      cases sending with
-      | Now _ | Never _ =>
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp); exact StackTimed.refl _
-      | Later =>
-        obtain ⟨_, hw, hp⟩ := Library.bind_ok_inv hp
-        pop hp; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hp)
-        exact ⟨rfl, ip_want_timed hw⟩
+    cases StackEffect.Tx.PrepareUdpIp.of_run hp with
+    | idle _ | emit _ _ _ | never _ _ _ => exact StackTimed.refl _
+    | later _ _ asked _ => exact ⟨rfl, ip_want_timed asked⟩
   have hPrepEth : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {st},
       tx.Stack.prepare_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       StackTimed a b := by
@@ -463,16 +441,10 @@ theorem udp_step_timed (isIp : Bool) (driver : device.Device D)
     | None | Retry => obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_udp_ip at hsend
-      obtain ⟨⟨obuf, _⟩, -, hsend⟩ := Library.bind_ok_inv hsend; simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      cases StackEffect.Tx.SendUdpIp.of_run hsend with
+      | refused _ =>
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr1, rfl, rfl⟩)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend; pop hsend
-        obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hsend)
+      | sent _ hemit _ =>
         have hr2 := hr1.trans (hEmitIp hemit)
         split at step <;> (obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj step); exact ⟨hr2, rfl, rfl⟩)
   | false =>

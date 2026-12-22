@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # A frame cycle that sends nothing but changes the host
 
@@ -82,7 +83,7 @@ theorem bare_ip_loopback_egress_quiet_after
     unfold iface.egress.InterfaceOf.tcp_step; rw [ite_eq_left rfl]
     have hPrep : tx.Stack.prepare_tcp_ip vecTcpMemory ifc.stack ss.tcp.host =
         ok (.None, ifc.stack, hostAfter) := by
-      unfold tx.Stack.prepare_tcp_ip; rw [hQuiet.lastNow]; exact thenOk2 hPrepQuiet rfl
+      exact (StackEffect.Tx.PrepareTcpIp.idle (by rw [hQuiet.lastNow]; exact hPrepQuiet)).run
     apply thenOk3 hPrep; rfl
   have hTurnLoop : iface.egress.InterfaceOf.tcp_turn_loop true bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ssNow ifc loopbackZeroInstant ⟨[], none⟩ false false =

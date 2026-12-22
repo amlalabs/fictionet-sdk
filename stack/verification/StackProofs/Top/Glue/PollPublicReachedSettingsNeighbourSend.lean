@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbourKeep
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # Sending keeps the ARP table ready
 
@@ -177,17 +179,7 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
 theorem prepare_tcp_ip_neighbour {a b : Stack R MB} {host host' step}
     (ran : tx.Stack.prepare_tcp_ip mem a host = ok (step, b, host')) (ready : StackNeighbourReady a) :
     StackNeighbourReady b := by
-  unfold tx.Stack.prepare_tcp_ip at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  cases unit with
-  | none => cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-  | some _ =>
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨s, _, ran⟩ := Library.bind_ok_inv ran
-    cases s with
-    | Now _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Later => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Never _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
+  cases StackEffect.Tx.PrepareTcpIp.of_run ran <;> exact ready
 
 theorem prepare_tcp_eth_neighbour {a b : Stack R MB} {host host' step}
     (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host')) (ready : StackNeighbourReady a) :
@@ -273,17 +265,7 @@ variable {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U
 theorem prepare_udp_ip_neighbour {a b : Stack R MB} {layer layer' step}
     (ran : tx.Stack.prepare_udp_ip mem a layer = ok (step, b, layer')) (ready : StackNeighbourReady a) :
     StackNeighbourReady b := by
-  unfold tx.Stack.prepare_udp_ip at ran
-  obtain ⟨⟨unit, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  cases unit with
-  | none => cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-  | some _ =>
-    simp only [Std.uncurry_apply_pair] at ran
-    obtain ⟨s, _, ran⟩ := Library.bind_ok_inv ran
-    cases s with
-    | Now _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Later => pop ran; pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
-    | Never _ => pop ran; cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1; exact ready
+  cases StackEffect.Tx.PrepareUdpIp.of_run ran <;> exact ready
 
 theorem prepare_udp_eth_neighbour {a b : Stack R MB} {layer layer' step}
     (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer')) (ready : StackNeighbourReady a) :

@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollReturnsStepParts
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # One UDP step returns
 
@@ -44,17 +46,13 @@ private theorem prepare_udp_ip_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) 
     ∃ step s' u', tx.Stack.prepare_udp_ip UdpMem s u = ok (step, s', u') ∧
       ∀ plan, step = .Emit plan → IpPlanned m s s' u' plan := by
   obtain ⟨unit, next, run, some_⟩ := prepares
-  unfold tx.Stack.prepare_udp_ip
-  rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare UdpMem u
-    s.last_now = _ from run, Std.bind_ok, uncurry_apply_pair]
   cases unit with
-  | none => exact ⟨_, _, _, rfl, nofun⟩
+  | none => exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpIp.idle run).run, nofun⟩
   | some unit =>
     have sends := some_ unit rfl
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
     obtain ⟨sending, header, which⟩ := carries.stack_header .Second
-    dsimp only
-    rw [header, Std.bind_ok]
+    rw [StackEffect.Tx.tx_ip_header_turn] at header
     cases sending with
     | Now hd =>
       obtain rfl | ⟨_, no⟩ := which
@@ -64,26 +62,16 @@ private theorem prepare_udp_ip_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) 
       have size := sends.size
       obtain ⟨total, adds, totalIs⟩ := Library.ok_of_spec
         (Usize.add_spec (x := hd.len) (y := unit.len) (by have := at_.mtu_small; scalar_tac))
-      dsimp only
-      rw [adds, Std.bind_ok]
-      exact ⟨_, _, _, rfl, fun plan is => by
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpIp.emit run header adds).run, fun plan is => by
         obtain rfl := tx.UdpIpStep.Emit.inj is
         exact ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, totalIs⟩⟩
     | Later =>
       obtain ⟨ip, wants⟩ := carries.wants
       obtain ⟨u', defers⟩ := sends.deferred
-      dsimp only
-      rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want _ s.ip
-        s.last_now unit.requested = _ from wants, Std.bind_ok,
-        show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred UdpMem next
-          s.last_now = _ from defers, Std.bind_ok]
-      exact ⟨_, _, _, rfl, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpIp.later run header wants defers).run, nofun⟩
     | Never why =>
       obtain ⟨u', refuses⟩ := sends.unsent why
-      dsimp only
-      rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent UdpMem next
-          s.last_now why = _ from refuses, Std.bind_ok]
-      exact ⟨_, _, _, rfl, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpIp.never run header refuses).run, nofun⟩
 
 private theorem emit_udp_ip_returns {s s' : Stack p.R p.MB} {u : UdpState} {plan : tx.IpPlan}
     (planned : IpPlanned m s s' u plan) (out : Slice U8) (room : plan.total.val ≤ out.length) :
@@ -285,19 +273,13 @@ private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {
     ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_ip p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
   obtain ⟨room, back, lends, none_, some_⟩ := device.lends holds now fits
-  unfold iface.egress.InterfaceOf.send_udp_ip
-  rw [lends, Std.bind_ok, uncurry_apply_pair]
   cases room with
-  | none => exact ⟨_, _, _, _, rfl, none_ rfl⟩
+  | none => exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpIp.refused lends).run, none_ rfl⟩
   | some buf =>
     obtain ⟨enough, gives⟩ := some_ buf rfl
     obtain ⟨after, u', out, emits, long⟩ := emit_udp_ip_returns planned buf enough
     obtain ⟨dev', sends, holds'⟩ := gives out long
-    dsimp only
-    rw [emits, Std.bind_ok, uncurry_apply_pair]
-    simp only [uncurry_apply_pair]
-    rw [sends, Std.bind_ok]
-    exact ⟨_, _, _, _, rfl, holds'⟩
+    exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpIp.sent lends emits sends).run, holds'⟩
 
 private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) {s s' : Stack p.R p.MB} {ss : p.Sockets}
     {plan : tx.EthPlan} (planned : EthPlanned m s s' ss.udp.udp plan) (fits : plan.frame_len.val ≤ most) (now : time.Instant)

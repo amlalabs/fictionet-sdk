@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEgressNetworkHistory
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
 import StackProofs.Top.Glue.PollEgressTx
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # Native TCP `.Retry` branch receipts on Bare IP and Ethernet
 
@@ -234,31 +235,16 @@ theorem tcp_ip_step_retry_operations
     obtain ⟨-, hIface, hDev, hSet⟩ := hOut
     have hDev' : dev' = dev := hDev.symm
     have hTx : TxDeviceTrace driver ts dev [] dev' := hDev'.symm ▸ .nil dev
-    unfold tx.Stack.prepare_tcp_ip at hPrep
-    obtain ⟨⟨offer, offered⟩, hTcpPrep, hPrep⟩ := Library.bind_ok_inv hPrep
-    cases offer with
-    | none => cases (Library.ok_pair_inj hPrep).1
-    | some unit =>
-      obtain ⟨decision, hTxHdr, hPrep⟩ := Library.bind_ok_inv hPrep
-      have hInv := tx_ip_header_inv hTxHdr
-      cases decision with
-      | Now _ =>
-        obtain ⟨_, _, hPrep⟩ := Library.bind_ok_inv hPrep
-        cases (Library.ok_pair_inj hPrep).1
-      | Later =>
-        obtain ⟨ipWaiting, hWant, hPrep⟩ := Library.bind_ok_inv hPrep
-        obtain ⟨afterTcp, hDefer, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-        obtain ⟨-, rfl, rfl⟩ := hRes
-        exact .ipWait hTcpPrep hInv hWant hDefer hIface.symm hDev' hTx hSet.symm hNet
-      | Never why =>
-        obtain ⟨afterTcp, hUnsent, hPrep⟩ := Library.bind_ok_inv hPrep
-        have hRes := Library.ok_inj hPrep; simp only [Prod.mk.injEq] at hRes
-        obtain ⟨-, rfl, rfl⟩ := hRes
-        rcases hInv with hIpRef | ⟨rfl, hNotFam, ipHdr, hIpReady, hDestDis, hHopDis⟩
-        · exact .ipRefused hTcpPrep hIpRef hUnsent hIface.symm hDev' hTx hSet.symm hNet
-        · exact .familyDisabled hTcpPrep hNotFam hDestDis hHopDis hIpReady hTxHdr hUnsent
-            hIface.symm hDev' hTx hSet.symm hNet
+    cases StackEffect.Tx.PrepareTcpIp.of_run hPrep with
+    | later hTcpPrep hTxHdr hWant hDefer =>
+      have hInv := tx_ip_header_inv ((StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr)
+      exact .ipWait hTcpPrep hInv hWant hDefer hIface.symm hDev' hTx hSet.symm hNet
+    | never hTcpPrep hTxHdr hUnsent =>
+      replace hTxHdr := (StackEffect.Tx.tx_ip_header_turn _ .First _).trans hTxHdr
+      rcases tx_ip_header_inv hTxHdr with hIpRef | ⟨rfl, hNotFam, ipHdr, hIpReady, hDestDis, hHopDis⟩
+      · exact .ipRefused hTcpPrep hIpRef hUnsent hIface.symm hDev' hTx hSet.symm hNet
+      · exact .familyDisabled hTcpPrep hNotFam hDestDis hHopDis hIpReady hTxHdr hUnsent
+          hIface.symm hDev' hTx hSet.symm hNet
 
 /-- Ethernet (`isIp = false`) native TCP `.Retry` extraction (5-way: `.ipWait`,
 `.ipRefused`, `.familyDisabled`, `.ethLinkWait`, or `.ethLinkRefused`), with no

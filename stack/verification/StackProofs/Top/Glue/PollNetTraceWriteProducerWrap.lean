@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducer
 import StackProofs.Top.Glue.PollNativeLowerFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerEthernetFrame
 import StackProofs.Top.Glue.BareNetwork
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # What a transport prepared, wrote and gave to IP's `wrap`
 
@@ -62,50 +64,18 @@ theorem tcp_ip_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready
     (run : tx.Stack.prepare_tcp_ip mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .First } := by
-  unfold tx.Stack.prepare_tcp_ip at run
-  obtain ⟨⟨found, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | none => cases (Prod.mk.inj (Library.ok_inj run)).1
-  | some unit =>
-    obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-    cases answer with
-    | Later =>
-      iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Never _ =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Now head =>
-      obtain ⟨total, size, run⟩ := Library.bind_ok_inv run
-      simp only [ok.injEq, Prod.mk.injEq] at run
-      obtain ⟨planEq, rfl, rfl⟩ := run
-      cases planEq
-      exact ⟨unit, head, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, rfl, added size, rfl⟩, rfl⟩
+  cases StackEffect.Tx.PrepareTcpIp.of_run run with
+  | emit offered now size =>
+    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
 
 theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : Stack R MB}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
     (run : tx.Stack.prepare_udp_ip mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .Second } := by
-  unfold tx.Stack.prepare_udp_ip at run
-  obtain ⟨⟨found, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | none => cases (Prod.mk.inj (Library.ok_inj run)).1
-  | some unit =>
-    obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-    cases answer with
-    | Later =>
-      iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Never _ =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Now head =>
-      obtain ⟨total, size, run⟩ := Library.bind_ok_inv run
-      simp only [ok.injEq, Prod.mk.injEq] at run
-      obtain ⟨planEq, rfl, rfl⟩ := run
-      cases planEq
-      exact ⟨unit, head, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, rfl, added size, rfl⟩, rfl⟩
+  cases StackEffect.Tx.PrepareUdpIp.of_run run with
+  | emit offered now size =>
+    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
 
 theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : Stack R MB}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.EthPlan}

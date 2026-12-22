@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceIpTransport
 import StackProofs.Top.Glue.PollNetTraceIpFollow
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # What a transport's preparation asked of IP
 
@@ -35,60 +37,52 @@ theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O
     (run : tx.Stack.prepare_tcp_ip mem s host = ok (step, ready, unit)) :
     ∃ offered next, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
-  unfold tx.Stack.prepare_tcp_ip at run
-  obtain ⟨⟨offered, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  refine ⟨offered, next, prepared, ?_⟩
-  unfold readAskCalls
-  cases offered with
-  | none => cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | some found =>
-    obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+  cases StackEffect.Tx.PrepareTcpIp.of_run run with
+  | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered header _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
     dsimp only
     follow header
-    cases answer with
-    | Now =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-    | Later =>
-      obtain ⟨_, want, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      exact ⟨⟨_, want_ran want⟩, rfl⟩
-    | Never =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+  | later offered header asked _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
+    dsimp only
+    follow header
+    exact ⟨⟨_, want_ran asked⟩, rfl⟩
+  | never offered header _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
+    dsimp only
+    follow header
+    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
 
 theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : Stack R MB}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpIpStep}
     (run : tx.Stack.prepare_udp_ip mem s host = ok (step, ready, unit)) :
     ∃ offered next, (udpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
-  unfold tx.Stack.prepare_udp_ip at run
-  obtain ⟨⟨offered, next⟩, prepared, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  refine ⟨offered, next, prepared, ?_⟩
-  unfold readAskCalls
-  cases offered with
-  | none => cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | some found =>
-    obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+  cases StackEffect.Tx.PrepareUdpIp.of_run run with
+  | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered header _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
     dsimp only
     follow header
-    cases answer with
-    | Now =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-    | Later =>
-      obtain ⟨_, want, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      exact ⟨⟨_, want_ran want⟩, rfl⟩
-    | Never =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+  | later offered header asked _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
+    dsimp only
+    follow header
+    exact ⟨⟨_, want_ran asked⟩, rfl⟩
+  | never offered header _ =>
+    refine ⟨_, _, offered, ?_⟩
+    unfold readAskCalls
+    dsimp only
+    follow header
+    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
 
 theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : Stack R MB}
     {host unit : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}

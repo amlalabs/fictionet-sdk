@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollTurnLending
 import UdpLayer.Lemmas.Rfc.RangeMut
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # Routed bare-IP loopback: UDP egress step and egress loop
 
@@ -151,10 +152,8 @@ theorem routed_loopback_udp_step_sent
   let out : AppVecSockets := { ss with udp := { ss.udp with udp := afterUdp } }
   have sent : iface.egress.InterfaceOf.send_udp_ip bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       { s.stack with turn := .Second } txSockets txPlan stamp ⟨[], none⟩ =
-      ok (true, stack', out, ⟨[frame], none⟩) := by
-    unfold iface.egress.InterfaceOf.send_udp_ip
-    apply thenOk lent
-    exact thenOk serialized (thenOk (send frame) rfl)
+      ok (true, stack', out, ⟨[frame], none⟩) :=
+    StackEffect.Tx.SendUdpIp.run (.sent lent serialized (send frame))
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
   refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, socketFrame, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, ttl, proto, src, dst, delivered, ?_, ?_⟩

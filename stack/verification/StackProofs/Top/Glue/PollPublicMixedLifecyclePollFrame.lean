@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedBatch
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # `pull_phase`, `turn`, and `PollFrameInvariant` over `UdpSocketsPollFrame`
 
@@ -143,23 +145,10 @@ private theorem prepare_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}
     (hRead : ∃ n, mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
     (h : tx.Stack.prepare_udp_ip mem st u = ok (step, st', u')) :
     UdpRowsTxEmptyMonotone mem u u' := by
-  unfold tx.Stack.prepare_udp_ip at h
-  obtain ⟨⟨o, u1⟩, hprep, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  have h1 := udp_prepare_txMonotone law hRead hprep
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ => pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-    | Later =>
-      pop h; obtain ⟨u2, hdef, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact h1.trans (udp_deferred_txMonotone law hdef)
-    | Never _ =>
-      obtain ⟨u2, huns, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact h1.trans (udp_unsent_txMonotone law huns)
+  cases StackEffect.Tx.PrepareUdpIp.of_run h with
+  | idle offered | emit offered _ _ => exact udp_prepare_txMonotone law hRead offered
+  | later offered _ _ deferred => exact (udp_prepare_txMonotone law hRead offered).trans (udp_deferred_txMonotone law deferred)
+  | never offered _ unsent => exact (udp_prepare_txMonotone law hRead offered).trans (udp_unsent_txMonotone law unsent)
 
 private theorem prepare_udp_eth_txMonotone {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -250,16 +239,13 @@ private theorem udp_step_pollFrame {isIp : Bool}
       iface.egress.InterfaceOf.send_udp_ip driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by
     intro st st' b b' plan d d' sent hs
-    unfold iface.egress.InterfaceOf.send_udp_ip at hs
-    obtain ⟨⟨ob, _⟩, -, hs⟩ := Library.bind_ok_inv hs; simp only [Std.uncurry_apply_pair] at hs
-    cases ob with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; exact .refl _
-    | some _ =>
-      obtain ⟨⟨_, u', _⟩, hemit, hs⟩ := Library.bind_ok_inv hs
-      simp only [Std.uncurry_apply_pair] at hs; pop hs
-      simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs
+    cases StackEffect.Tx.SendUdpIp.of_run hs with
+    | refused _ =>
+      exact .refl _
+    | @sent _ _ _ u' _ _ _ hemit _ =>
       exact ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
-        cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩, hEmitIp hemit⟩
+        cases Option.some.inj (h1.symm.trans h2)
+        exact ⟨rfl, rfl, rfl⟩⟩, hEmitIp hemit⟩
   have hSendEth : ∀ {st st' : Stack R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
       iface.egress.InterfaceOf.send_udp_eth driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by

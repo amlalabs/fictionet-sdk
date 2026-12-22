@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # TCP step and turn preservation of UDP state and clock
 
@@ -30,33 +32,7 @@ private theorem prepare_tcp_ip_last_now
     {step : tx.TcpIpStep}
     (h : tx.Stack.prepare_tcp_ip tcpMem st t = ok (step, st', t')) :
     st'.last_now = st.last_now := by
-  unfold tx.Stack.prepare_tcp_ip at h
-  obtain ⟨⟨o, t1⟩, _, rest⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at rest
-  cases o with
-  | none =>
-    simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-    obtain ⟨-, rfl, -⟩ := rest
-    rfl
-  | some unit =>
-    obtain ⟨sending, _, rest1⟩ := Library.bind_ok_inv rest
-    cases sending with
-    | Now ip_hdr =>
-      obtain ⟨_, _, rest2⟩ := Library.bind_ok_inv rest1
-      simp only [Result.ok.injEq, Prod.mk.injEq] at rest2
-      obtain ⟨-, rfl, -⟩ := rest2
-      rfl
-    | Later =>
-      obtain ⟨_, _, rest2⟩ := Library.bind_ok_inv rest1
-      obtain ⟨_, _, rest3⟩ := Library.bind_ok_inv rest2
-      simp only [Result.ok.injEq, Prod.mk.injEq] at rest3
-      obtain ⟨-, rfl, -⟩ := rest3
-      rfl
-    | Never why =>
-      obtain ⟨_, _, rest2⟩ := Library.bind_ok_inv rest1
-      simp only [Result.ok.injEq, Prod.mk.injEq] at rest2
-      obtain ⟨-, rfl, -⟩ := rest2
-      rfl
+  cases StackEffect.Tx.PrepareTcpIp.of_run h <;> rfl
 
 private theorem defer_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -252,22 +228,11 @@ theorem tcp_step_schedule_frame
     | Emit plan =>
       obtain ⟨⟨b, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
       simp only [Std.uncurry_apply_pair] at hret
-      unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
-      obtain ⟨⟨ol, back⟩, _, hsendBody⟩ := Library.bind_ok_inv hsend
-      simp only [Std.uncurry_apply_pair] at hsendBody
       have hsendKeep : set2.udp = set.udp ∧ st2.last_now = st1.last_now ∧
           set2.tcp.now = set.tcp.now ∧ set2.tcp.due_at = set.tcp.due_at := by
-        cases ol with
-        | none =>
-          simp only [Result.ok.injEq, Prod.mk.injEq] at hsendBody
-          obtain ⟨-, rfl, rfl, -⟩ := hsendBody
-          exact ⟨rfl, rfl, rfl, rfl⟩
-        | some buf =>
-          obtain ⟨⟨st3, t3, buf3⟩, hemit, htail⟩ := Library.bind_ok_inv hsendBody
-          simp only [Std.uncurry_apply_pair] at htail
-          obtain ⟨_, _, hok⟩ := Library.bind_ok_inv htail
-          simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-          obtain ⟨-, rfl, rfl, -⟩ := hok
+        cases StackEffect.Tx.SendTcpIp.of_run hsend with
+        | refused _ => exact ⟨rfl, rfl, rfl, rfl⟩
+        | sent _ hemit _ =>
           exact ⟨rfl, emit_tcp_ip_last_now tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl, rfl⟩
       split at hret <;>
         (simp only [Result.ok.injEq, Prod.mk.injEq] at hret;

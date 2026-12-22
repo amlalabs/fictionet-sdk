@@ -8,6 +8,8 @@ import StackProofs.Top.Glue.TcpPrepare
 import FictionetStack.Groups.iface_InterfaceOf
 import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.tx_EthPlan
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! Native operation extraction for every `.Full` `InterfaceOf.tcp_step` on
 Bare IP and Ethernet, independent of Link medium and without any extra
@@ -127,48 +129,21 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨_, rfl, rfl, rfl⟩ := step
       have hPrepOrig := ranPrepare
-      unfold tx.Stack.prepare_tcp_ip at ranPrepare
-      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      simp only [Std.uncurry_apply_pair] at ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases answer with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨total, hTotal, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-          obtain ⟨hPlan, rfl, rfl⟩ := ranPrepare
-          cases hPlan
-          unfold iface.egress.InterfaceOf.send_tcp_ip at sentRun
-          obtain ⟨⟨loan, lentBack⟩, hLent, sentRun⟩ := Library.bind_ok_inv sentRun
-          simp only [Std.uncurry_apply_pair] at sentRun
-          cases loan with
-          | some _ =>
-            obtain ⟨⟨_, _, _⟩, _, sentRun⟩ := Library.bind_ok_inv sentRun
-            simp only [Std.uncurry_apply_pair] at sentRun
-            obtain ⟨_, _, sentRun⟩ := Library.bind_ok_inv sentRun
-            cases (Prod.mk.inj (Library.ok_inj sentRun)).1
-          | none =>
-            simp only [ok.injEq, Prod.mk.injEq] at sentRun
-            obtain ⟨_, rfl, rfl, rfl⟩ := sentRun
-            have hReceipt := transmit_receipt_of_lent hLent
-            cases hReceipt with
-            | @denied raw rawBack hTransmit hUnavailable =>
-              obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
-              have hIpLeast := (ip_ready_header_state hIpHeader).2
-              have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
-              exact ⟨unit, header, total, next, (fun _ => rawBack raw), raw, rawBack,
-                tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled, hTotal,
-                hPrepOrig, hLent, .denied hTransmit hUnavailable, hTransmit, hUnavailable,
-                rfl, rfl, .denied hTransmit hUnavailable,
-                .denied hTransmit hUnavailable (.nil _), rfl, rfl⟩
+      cases StackEffect.Tx.PrepareTcpIp.of_run ranPrepare with
+      | @emit _ unit header total tcpOffer fastHeader hTotal =>
+        cases StackEffect.Tx.SendTcpIp.of_run sentRun with
+        | refused hLent =>
+          have hReceipt := transmit_receipt_of_lent hLent
+          cases hReceipt with
+          | @denied raw rawBack hTransmit hUnavailable =>
+            obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
+            have hIpLeast := (ip_ready_header_state hIpHeader).2
+            have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
+            exact ⟨unit, header, total, prepared, (fun _ => rawBack raw), raw, rawBack,
+              tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled, hTotal,
+              hPrepOrig, hLent, .denied hTransmit hUnavailable, hTransmit, hUnavailable,
+              rfl, rfl, .denied hTransmit hUnavailable,
+              .denied hTransmit hUnavailable (.nil _), rfl, rfl⟩
 
 /-- Every native Ethernet `InterfaceOf.tcp_step` returning `.Full` decomposes
 into its exact TCP prepare offer, IP header, Link resolution and neighbour-hint

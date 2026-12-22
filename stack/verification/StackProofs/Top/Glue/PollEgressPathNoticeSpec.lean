@@ -2,6 +2,10 @@ import StackProofs.Top.Glue.PollEgressPathNoticeTcp
 import StackProofs.Top.Glue.PollEgressFrameSteps
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! Unconditional preservation of the TCP and UDP `too_big` path-notice options
 across native stack egress prepare, defer, refuse, emit, TX-denial, single-step
@@ -32,24 +36,10 @@ theorem prepare_tcp_ip_keeps_too_big
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
     (h : tx.Stack.prepare_tcp_ip tcpMem st t = ok (step, st', t')) :
     t'.too_big = t.too_big := by
-  unfold tx.Stack.prepare_tcp_ip at h
-  obtain ⟨⟨o, t1⟩, hprep, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  have h1 := tcp_prepare_keeps_too_big tcpMem hprep
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ => pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-    | Later =>
-      pop h; obtain ⟨t2, hdef, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact (tcp_deferred_keeps_too_big tcpMem hdef).trans h1
-    | Never _ =>
-      obtain ⟨t2, huns, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact (tcp_unsent_keeps_too_big tcpMem huns).trans h1
+  cases StackEffect.Tx.PrepareTcpIp.of_run h with
+  | idle offered | emit offered _ _ => exact tcp_prepare_keeps_too_big tcpMem offered
+  | later offered _ _ deferred => exact (tcp_deferred_keeps_too_big tcpMem deferred).trans (tcp_prepare_keeps_too_big tcpMem offered)
+  | never offered _ unsent => exact (tcp_unsent_keeps_too_big tcpMem unsent).trans (tcp_prepare_keeps_too_big tcpMem offered)
 
 theorem defer_tcp_eth_keeps_too_big
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -148,14 +138,10 @@ theorem send_tcp_ip_keeps_too_big
     (h : iface.egress.InterfaceOf.send_tcp_ip driver tcp udp st set plan ts dev =
       ok (sent, st', set', dev')) :
     set'.tcp.host.too_big = set.tcp.host.too_big ∧ set'.udp = set.udp := by
-  unfold iface.egress.InterfaceOf.send_tcp_ip at h
-  obtain ⟨⟨obuf, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  cases obuf with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl, -⟩ := h; exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨⟨_, t', _⟩, hemit, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h; pop h
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl, -⟩ := h
+  cases StackEffect.Tx.SendTcpIp.of_run h with
+  | refused _ =>
+    exact ⟨rfl, rfl⟩
+  | @sent _ _ _ t' _ _ _ hemit _ =>
     exact ⟨emit_tcp_ip_keeps_too_big tcp.fictionet_layer_tcpmemoryMemoryInst hemit, rfl⟩
 
 /-- Ethernet `send_tcp_eth` preserves `tcp.host.too_big` and leaves `udp` untouched
@@ -361,23 +347,10 @@ theorem prepare_udp_ip_keeps_too_big
     {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpIpStep}
     (h : tx.Stack.prepare_udp_ip udpMem st u = ok (step, st', u')) :
     u'.too_big = u.too_big := by
-  unfold tx.Stack.prepare_udp_ip at h
-  obtain ⟨⟨o, u1⟩, hprep, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  have h1 := udp_prepare_keeps_too_big udpMem hprep
-  cases o with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ => pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h; exact h1
-    | Later =>
-      pop h; obtain ⟨u2, hdef, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact (udp_deferred_keeps_too_big udpMem hdef).trans h1
-    | Never _ =>
-      obtain ⟨u2, huns, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
-      exact (udp_unsent_records_send_error_keeps_too_big udpMem huns).2.trans h1
+  cases StackEffect.Tx.PrepareUdpIp.of_run h with
+  | idle offered | emit offered _ _ => exact udp_prepare_keeps_too_big udpMem offered
+  | later offered _ _ deferred => exact (udp_deferred_keeps_too_big udpMem deferred).trans (udp_prepare_keeps_too_big udpMem offered)
+  | never offered _ unsent => exact (udp_unsent_records_send_error_keeps_too_big udpMem unsent).2.trans (udp_prepare_keeps_too_big udpMem offered)
 
 theorem prepare_udp_unresolved_eth_keeps_too_big
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
@@ -473,14 +446,10 @@ theorem send_udp_ip_keeps_too_big
     (h : iface.egress.InterfaceOf.send_udp_ip driver tcp udp st set plan ts dev =
       ok (sent, st', set', dev')) :
     set'.tcp = set.tcp ∧ set'.udp.udp.too_big = set.udp.udp.too_big := by
-  unfold iface.egress.InterfaceOf.send_udp_ip at h
-  obtain ⟨⟨obuf, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  cases obuf with
-  | none => simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl, -⟩ := h; exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨⟨_, u', _⟩, hemit, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h; pop h
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl, -⟩ := h
+  cases StackEffect.Tx.SendUdpIp.of_run h with
+  | refused _ =>
+    exact ⟨rfl, rfl⟩
+  | @sent _ _ _ u' _ _ _ hemit _ =>
     exact ⟨rfl, emit_udp_ip_keeps_too_big udp.fictionet_layer_udpmemoryMemoryInst hemit⟩
 
 /-- Ethernet `send_udp_eth` preserves `udp.udp.too_big` and leaves `tcp` untouched

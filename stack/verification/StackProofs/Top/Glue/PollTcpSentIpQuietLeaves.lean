@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollTcpSentIpPrepareNone
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! Unconditional same-tick IP quiet-prepare transfer across native TCP `.Sent`
 steps (`InterfaceOf.tcp_step`) on both bare-IP and Ethernet media.
@@ -43,24 +45,7 @@ theorem tcp_step_sent_ip_step
     | Retry => cases (Library.ok_pair_inj step).1
     | Emit plan =>
       have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        unfold tx.Stack.prepare_tcp_ip at hprep
-        obtain ⟨⟨o, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        cases o with
-        | none => cases (Library.ok_pair_inj hprep).1
-        | some _ =>
-          obtain ⟨snd, _, hprep⟩ := Library.bind_ok_inv hprep
-          cases snd with
-          | Now _ =>
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            simp only [ok.injEq, Prod.mk.injEq] at hprep
-            obtain ⟨-, rfl, -⟩ := hprep; exact ⟨rfl, rfl⟩
-          | Later =>
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            cases (Library.ok_pair_inj hprep).1
-          | Never _ =>
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            cases (Library.ok_pair_inj hprep).1
+        cases StackEffect.Tx.PrepareTcpIp.of_run hprep; exact ⟨rfl, rfl⟩
       obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
       cases sent with
@@ -70,15 +55,8 @@ theorem tcp_step_sent_ip_step
         obtain ⟨-, hs', -, -⟩ := step
         have hstEq : s'.stack = st2 := by rw [← hs']
         rw [hstEq]
-        unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
-        obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [uncurry_apply_pair] at hsend
-        cases obuf with
-        | none => cases (Library.ok_pair_inj hsend).1
-        | some buf =>
-          obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend; simp only [uncurry_apply_pair] at hsend
-          obtain ⟨_, _, hsend⟩ := Library.bind_ok_inv hsend
-          simp only [ok.injEq, Prod.mk.injEq] at hsend
-          obtain ⟨-, rfl, -, -⟩ := hsend
+        cases StackEffect.Tx.SendTcpIp.of_run hsend with
+        | sent _ hemit _ =>
           unfold tx.Stack.emit_tcp_ip at hemit
           dsimp only at hemit
           split at hemit
@@ -216,35 +194,15 @@ theorem tcp_step_full_ip_state_eq
     | None | Retry => cases (Library.ok_pair_inj step).1
     | Emit plan =>
       have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        unfold tx.Stack.prepare_tcp_ip at hprep
-        obtain ⟨⟨o, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        cases o with
-        | none => cases (Library.ok_pair_inj hprep).1
-        | some _ =>
-          obtain ⟨snd, _, hprep⟩ := Library.bind_ok_inv hprep
-          cases snd with
-          | Now _ =>
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            simp only [ok.injEq, Prod.mk.injEq] at hprep; obtain ⟨-, rfl, -⟩ := hprep; exact ⟨rfl, rfl⟩
-          | Later =>
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep
-            obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep; cases (Library.ok_pair_inj hprep).1
-          | Never _ => obtain ⟨_, _, hprep⟩ := Library.bind_ok_inv hprep; cases (Library.ok_pair_inj hprep).1
+        cases StackEffect.Tx.PrepareTcpIp.of_run hprep; exact ⟨rfl, rfl⟩
       obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step
       cases sent with
       | true => simp only [↓reduceIte] at step; cases (Library.ok_pair_inj step).1
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
         obtain ⟨-, hs', -, -⟩ := step
-        unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
-        obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [uncurry_apply_pair] at hsend
-        cases obuf with
-        | none =>
-          simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -, -⟩ := hsend
-          rw [← hs']; exact hprepIp
-        | some _ =>
-          obtain ⟨⟨_, _, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend; simp only [uncurry_apply_pair] at hsend
-          obtain ⟨_, _, hsend⟩ := Library.bind_ok_inv hsend; cases (Library.ok_pair_inj hsend).1
+        cases StackEffect.Tx.SendTcpIp.of_run hsend
+        rw [← hs']; exact hprepIp
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tes, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [uncurry_apply_pair] at step

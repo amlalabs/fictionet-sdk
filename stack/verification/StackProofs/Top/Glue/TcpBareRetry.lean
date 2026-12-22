@@ -4,6 +4,7 @@ import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.PayloadMax4
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # The bare IP Link decision
 
@@ -209,7 +210,7 @@ theorem prepare_tcp_link_disabled_eq (s : Stack R MB)
     tcp t s.last_now = _ at tcpReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     tcp offered s.last_now .LocalNetwork = _ at unsent
-  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
+  exact ⟨(StackEffect.Tx.PrepareTcpIp.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
     by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
     prepared⟩
 
@@ -238,7 +239,7 @@ theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
   have fast := tx_ip_header_now s offer.requested header carried ipReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     tcp t s.last_now = _ at tcpReady
-  simp only [tx.Stack.prepare_tcp_ip, tcpReady, fast, size, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.PrepareTcpIp.emit tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) size).run
 
 #print axioms bare_link_ne_later
 #print axioms bare_ip_ready_header

@@ -1,5 +1,9 @@
 import StackProofs.Top.Glue.PollNativeLowerDrainCache
 import StackProofs.Top.Glue.PollNativeTransportSentCache
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! Native poll-clock IPv6 route-cache freshness across every transport header
 read site (`tx_ip_header`, `prepare_udp_eth_unit`, and `Ip.want` after `Later`)
@@ -263,34 +267,25 @@ theorem prepare_tcp_ip_header_sites
       (∀ plan, step = .Emit plan → st'.ip = st.ip) ∧
       st'.last_now = st.last_now ∧
       IpPollClockReady st' := by
-  unfold tx.Stack.prepare_tcp_ip at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  cases o with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl, -⟩ := h
-    exact ⟨[], by simp, fun _ => rfl, fun _ hc => (by cases hc), rfl, ready⟩
-  | some unit =>
-    obtain ⟨ans, hTx, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read hTx
+  cases StackEffect.Tx.PrepareTcpIp.of_run h with
+  | idle _ => exact ⟨[], by simp, fun _ => rfl, fun _ hc => (by cases hc), rfl, ready⟩
+  | emit _ header _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .First _).trans header)
     let read1 := mkTxReadSite .txIpHeaderTcpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .First ready hHdr
-    cases ans with
-    | Now _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, -⟩ := h
-      exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
-        fun _ _ => rfl, rfl, ready.withTurn .First⟩
-    | Later =>
-      obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl, -⟩ := h
-      let read2 := mkWantReadSite ready (by rw [← hLater rfl]; exact hHdr)
-      exact ⟨[read1, read2], by simp [read1, read2, mkTxReadSite, mkWantReadSite],
-        fun hc => (by cases hc), fun _ hc => (by cases hc), rfl,
-        ipPollClockReady_after_want .Second ready hw⟩
-    | Never _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, -⟩ := h
-      exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
-        fun _ hc => (by cases hc), rfl, ready.withTurn .Second⟩
+    exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
+      fun _ _ => rfl, rfl, ready.withTurn .First⟩
+  | later _ header asked _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .First _).trans header)
+    let read1 := mkTxReadSite .txIpHeaderTcpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .First ready hHdr
+    let read2 := mkWantReadSite ready (by rw [← hLater rfl]; exact hHdr)
+    exact ⟨[read1, read2], by simp [read1, read2, mkTxReadSite, mkWantReadSite],
+      fun hc => (by cases hc), fun _ hc => (by cases hc), rfl,
+      ipPollClockReady_after_want .Second ready asked⟩
+  | never _ header _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .First _).trans header)
+    let read1 := mkTxReadSite .txIpHeaderTcpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .First ready hHdr
+    exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
+      fun _ hc => (by cases hc), rfl, ready.withTurn .Second⟩
 
 /-- `tx.Stack.prepare_tcp_eth` records its exact `tx_ip_header` read site (and
 the subsequent `Ip.want` read site on `Sending.Later`) at `st.last_now`, and
@@ -365,34 +360,25 @@ theorem prepare_udp_ip_header_sites
       (∀ plan, step = .Emit plan → st'.ip = st.ip) ∧
       st'.last_now = st.last_now ∧
       IpPollClockReady st' := by
-  unfold tx.Stack.prepare_udp_ip at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  cases o with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl, -⟩ := h
-    exact ⟨[], by simp, fun _ => rfl, fun _ hc => (by cases hc), rfl, ready⟩
-  | some unit =>
-    obtain ⟨ans, hTx, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read hTx
+  cases StackEffect.Tx.PrepareUdpIp.of_run h with
+  | idle _ => exact ⟨[], by simp, fun _ => rfl, fun _ hc => (by cases hc), rfl, ready⟩
+  | emit _ header _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .Second _).trans header)
     let read1 := mkTxReadSite .txIpHeaderUdpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .Second ready hHdr
-    cases ans with
-    | Now _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, -⟩ := h
-      exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
-        fun _ _ => rfl, rfl, ready.withTurn .Second⟩
-    | Later =>
-      obtain ⟨_, hw, h⟩ := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl, -⟩ := h
-      let read2 := mkWantReadSite ready (by rw [← hLater rfl]; exact hHdr)
-      exact ⟨[read1, read2], by simp [read1, read2, mkTxReadSite, mkWantReadSite],
-        fun hc => (by cases hc), fun _ hc => (by cases hc), rfl,
-        ipPollClockReady_after_want .First ready hw⟩
-    | Never _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; simp only [ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, -⟩ := h
-      exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
-        fun _ hc => (by cases hc), rfl, ready.withTurn .First⟩
+    exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
+      fun _ _ => rfl, rfl, ready.withTurn .Second⟩
+  | later _ header asked _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .Second _).trans header)
+    let read1 := mkTxReadSite .txIpHeaderUdpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .Second ready hHdr
+    let read2 := mkWantReadSite ready (by rw [← hLater rfl]; exact hHdr)
+    exact ⟨[read1, read2], by simp [read1, read2, mkTxReadSite, mkWantReadSite],
+      fun hc => (by cases hc), fun _ hc => (by cases hc), rfl,
+      ipPollClockReady_after_want .First ready asked⟩
+  | never _ header _ =>
+    obtain ⟨rawAns, hHdr, hLater⟩ := tx_ip_header_read ((StackEffect.Tx.tx_ip_header_turn st .Second _).trans header)
+    let read1 := mkTxReadSite .txIpHeaderUdpIp (by intro impossible; cases impossible) (by intro impossible; cases impossible) .Second ready hHdr
+    exact ⟨[read1], by simp [read1, mkTxReadSite], fun hc => (by cases hc),
+      fun _ hc => (by cases hc), rfl, ready.withTurn .First⟩
 
 /-- `tx.Stack.prepare_udp_eth_unit` directly calls `(ipLayer R MB).header` (not
 `tx_ip_header`), and on `Sending.Later` calls `Ip.want` on the same IP state.
@@ -491,13 +477,7 @@ private theorem send_tcp_ip_false_stack {driver : device.Device D}
     {plan : tx.IpPlan} {ts : time.Instant} {dev dev' : D}
     (h : iface.egress.InterfaceOf.send_tcp_ip driver tcp udp st set plan ts dev = ok (false, st', set', dev')) :
     st' = st := by
-  unfold iface.egress.InterfaceOf.send_tcp_ip at h
-  obtain ⟨⟨obuf, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  cases obuf with
-  | none => exact (Prod.mk.inj (Prod.mk.inj (Library.ok_inj h)).2).1.symm
-  | some _ =>
-    obtain ⟨⟨_, _, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; cases (Library.ok_pair_inj h).1
+  cases StackEffect.Tx.SendTcpIp.of_run h; rfl
 
 private theorem send_tcp_eth_false_stack {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -519,13 +499,7 @@ private theorem send_udp_ip_false_stack {driver : device.Device D}
     {plan : tx.IpPlan} {ts : time.Instant} {dev dev' : D}
     (h : iface.egress.InterfaceOf.send_udp_ip driver tcp udp st set plan ts dev = ok (false, st', set', dev')) :
     st' = st := by
-  unfold iface.egress.InterfaceOf.send_udp_ip at h
-  obtain ⟨⟨obuf, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  cases obuf with
-  | none => exact (Prod.mk.inj (Prod.mk.inj (Library.ok_inj h)).2).1.symm
-  | some _ =>
-    obtain ⟨⟨_, _, _⟩, _, h⟩ := Library.bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h; cases (Library.ok_pair_inj h).1
+  cases StackEffect.Tx.SendUdpIp.of_run h; rfl
 
 private theorem send_udp_eth_false_stack {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

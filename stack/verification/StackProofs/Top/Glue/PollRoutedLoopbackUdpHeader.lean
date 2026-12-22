@@ -5,6 +5,7 @@ import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.Host.IsDirect4
 import AddressOctets
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Effect.Tx.PrepareUdpIp
 
 /-! # Routed bare-IP loopback: UDP prepare, IPv4 header and transmit plan
 
@@ -261,10 +262,7 @@ theorem routed_loopback_udp_plan (s : Stack R0 MB0) (udp : AppVecUdpState) (hop 
   obtain ⟨total, add, exactLen⟩ := Library.ok_of_spec
     (Usize.add_spec (x := 20#usize) (y := len) (by scalar_tac))
   refine ⟨total, exactLen, ?_⟩
-  unfold tx.Stack.prepare_udp_ip
-  simp only [prepare, Std.bind_ok, Std.uncurry_apply_pair, txHeader]
-  change (do let total' ← 20#usize + len; _) = _
-  exact thenOk add rfl
+  exact (StackEffect.Tx.PrepareUdpIp.emit prepare ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans txHeader) add).run
 
 end Ip
 

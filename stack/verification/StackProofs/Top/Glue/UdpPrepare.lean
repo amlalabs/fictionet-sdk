@@ -1,6 +1,7 @@
 import StackProofs.Top.Driven.PrepareLower
 import FictionetStack.Groups.tx_UdpIpStep
 import FictionetStack.Groups.tx_UdpIpStep_Insts_CoreCloneClone_clone
+import StackProofs.Effect.Tx.PrepareUdpIp
 
 /-! # Preparing a UDP packet on an idle bare IP link -/
 
@@ -51,13 +52,12 @@ theorem prepare_udp_ip_ready_eq
           ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .Second, holder⟩,
           .Upper header.len offer.requested total⟩) := by
   constructor
-  · unfold tx.Stack.prepare_udp_ip
-    change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  · change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       udp u s.last_now = _ at prepared
-    simp only [prepared, bind_ok, uncurry_apply_pair, ipHeader, size]
+    have ran := (StackEffect.Tx.PrepareUdpIp.emit prepared ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans ipHeader) size).run
     cases s
     cases udpTurn
-    rfl
+    exact ran
   · unfold ifacePrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
     rw [quiet, bind_ok]
     dsimp only [uncurry_apply_pair]

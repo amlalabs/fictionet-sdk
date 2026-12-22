@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.BareNetwork
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! Match a prepared transport offer's native device call and its joined emit. -/
 
@@ -98,34 +99,18 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
     | true =>
       simp only [uncurry_apply_pair, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨_, rfl, rfl, rfl⟩ := step
-      unfold tx.Stack.prepare_tcp_ip at ranPrepare
-      obtain ⟨⟨found, next⟩, tcpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases answer with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨total, size, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-          obtain ⟨planEq, rfl, rfl⟩ := ranPrepare
-          cases planEq
-          let staged : State := ⟨{ s with stack := { s.stack with turn := .First } }, dev,
-            { set with tcp := { set.tcp with host := next } }⟩
-          let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
-          obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
-            transport_send_sent_inv (staged := staged) (len := total)
-              (emit := tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst
-                staged.ifaceState.stack next plan)
-              (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
-          exact ⟨unit, header, total, next, grant, frame, back, tcpOffer, fastHeader,
-            size, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
+      cases StackEffect.Tx.PrepareTcpIp.of_run ranPrepare with
+      | @emit _ unit header total tcpOffer fastHeader size =>
+        let staged : State := ⟨{ s with stack := { s.stack with turn := .First } }, dev,
+          { set with tcp := { set.tcp with host := prepared } }⟩
+        let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
+        obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
+          transport_send_sent_inv (staged := staged) (len := total)
+            (emit := tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst
+              staged.ifaceState.stack prepared plan)
+            (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
+        exact ⟨unit, header, total, prepared, grant, frame, back, tcpOffer, fastHeader,
+          size, lent, by rw [written]; exact emitted, wire, rfl, by rw [written]⟩
 
 /-- A successful Ethernet TCP step exposes the prepared neighbour, lengths
 including the padding minimum, exact device grant and emitted frame. -/

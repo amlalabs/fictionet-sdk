@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollLiveEgress
 import StackProofs.Top.Glue.PollTcpAfterIdleRetry
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTurn
+import StackProofs.Effect.Tx.PrepareUdpIp
 
 /-! UDP primary-leg `Nothing` inversion, unconditional idempotence of idle
 `Udp.prepare`, turn-level UDP-to-TCP fallback decomposition, and the unified
@@ -303,26 +304,8 @@ private theorem prepare_udp_ip_none_inv {s s1 : Stack R MB}
     {u u1 : fictionet_layer_udp.Udp UM U P Rows Addr}
     (h : tx.Stack.prepare_udp_ip Udp s u = ok (.None, s1, u1)) :
     s1 = s ∧ (udpLayer Udp).prepare u s.last_now = ok (none, u1) := by
-  unfold tx.Stack.prepare_udp_ip at h
-  obtain ⟨⟨o, u'⟩, hPrep, hRest⟩ := Library.bind_ok_inv h
-  cases o with
-  | none =>
-    simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hRest
-    obtain ⟨_, rfl, rfl⟩ := hRest
-    exact ⟨rfl, hPrep⟩
-  | some unit =>
-    obtain ⟨hdr, _, hRest⟩ := Library.bind_ok_inv hRest
-    cases hdr with
-    | Now ipHdr =>
-      obtain ⟨_, _, hRest⟩ := Library.bind_ok_inv hRest
-      cases (Prod.mk.inj (Library.ok_inj hRest)).1
-    | Later =>
-      obtain ⟨_, _, hRest⟩ := Library.bind_ok_inv hRest
-      obtain ⟨_, _, hRest⟩ := Library.bind_ok_inv hRest
-      cases (Prod.mk.inj (Library.ok_inj hRest)).1
-    | Never why =>
-      obtain ⟨_, _, hRest⟩ := Library.bind_ok_inv hRest
-      cases (Prod.mk.inj (Library.ok_inj hRest)).1
+  cases StackEffect.Tx.PrepareUdpIp.of_run h with
+  | idle offered => exact ⟨rfl, offered⟩
 
 private theorem prepare_udp_eth_unit_ne_none {s s1 : Stack R MB}
     {u u1 : fictionet_layer_udp.Udp UM U P Rows Addr} {tick : U64}

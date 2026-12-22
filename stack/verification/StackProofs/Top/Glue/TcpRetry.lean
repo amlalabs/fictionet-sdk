@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.TcpPrepare
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # TCP preparation when the network cannot send
 
@@ -174,7 +175,7 @@ theorem prepare_tcp_ip_wait_after_lower (s : Stack R MB)
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     (ipMem R MB) s.ip s.last_now offer.requested = _ at want
   unfold ipMem at want
-  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, fastHeader, want, deferred, bind_ok, uncurry_apply_pair],
+  exact ⟨(StackEffect.Tx.PrepareTcpIp.later tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fastHeader) want deferred).run,
     by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fastHeader, want, deferred, bind_ok, uncurry_apply_pair], joined⟩
 
 theorem prepare_tcp_ip_wait_eq (s : Stack R MB)

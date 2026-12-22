@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedUdpSync
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # `udp.count` preservation across frame delivery, pull phase, egress, and `InterfaceOf.poll` -/
 
@@ -228,11 +230,7 @@ private theorem tcp_step_keeps_udp_count {isIp : Bool}
       iface.egress.InterfaceOf.send_tcp_ip driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → b'.udp = b.udp := by
     intro st st' b b' plan d d' sent hs
-    unfold iface.egress.InterfaceOf.send_tcp_ip at hs
-    obtain ⟨⟨ob, _⟩, -, hs⟩ := Library.bind_ok_inv hs; simp only [Std.uncurry_apply_pair] at hs
-    cases ob with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; rfl
-    | some _ => pop hs; pop hs; simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; rfl
+    cases StackEffect.Tx.SendTcpIp.of_run hs <;> rfl
   have hSendEth : ∀ {st st' : Stack R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
       iface.egress.InterfaceOf.send_tcp_eth driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → b'.udp = b.udp := by
@@ -275,11 +273,7 @@ private theorem udp_step_keeps_udp_count {isIp : Bool}
       iface.egress.InterfaceOf.send_udp_ip driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → b'.udp.count = b.udp.count := by
     intro st st' b b' plan d d' sent hs
-    unfold iface.egress.InterfaceOf.send_udp_ip at hs
-    obtain ⟨⟨ob, _⟩, -, hs⟩ := Library.bind_ok_inv hs; simp only [Std.uncurry_apply_pair] at hs
-    cases ob with
-    | none => simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; rfl
-    | some _ => pop hs; pop hs; simp only [ok.injEq, Prod.mk.injEq] at hs; obtain ⟨-, -, rfl, -⟩ := hs; rfl
+    cases StackEffect.Tx.SendUdpIp.of_run hs <;> rfl
   have hSendEth : ∀ {st st' : Stack R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
       iface.egress.InterfaceOf.send_udp_eth driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → b'.udp.count = b.udp.count := by

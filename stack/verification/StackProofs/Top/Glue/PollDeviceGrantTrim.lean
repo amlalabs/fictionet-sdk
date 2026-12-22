@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollDeviceGrantTrace
+import StackProofs.Effect.Tx.SendUdpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # Exact native simulation through the proof-level `trimmedDriver`
 
@@ -322,9 +324,15 @@ private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Insta
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
     (h : iface.egress.InterfaceOf.send_tcp_ip driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
     iface.egress.InterfaceOf.send_tcp_ip (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
-  unfold iface.egress.InterfaceOf.send_tcp_ip at h ⊢
-  exact transport_send_trimmed_of_native (tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst s ss.tcp.host plan)
-    (fun host' => { ss with tcp := { ss.tcp with host := host' } }) (fun hLe e => emit_tcp_ip_prefix_local hLe e) h
+  cases StackEffect.Tx.SendTcpIp.of_run h with
+  | refused lent =>
+    cases transmit_receipt_of_lent lent with
+    | denied hTx hUnavail => exact (StackEffect.Tx.SendTcpIp.refused (lent_trimmed_denied hTx hUnavail)).run
+  | sent lent emitted sends =>
+    cases transmit_receipt_of_lent lent with
+    | granted hTx hEnough =>
+      obtain ⟨_, _, hEmitPre, hWb⟩ := emit_tcp_ip_prefix_local hEnough emitted
+      exact (StackEffect.Tx.SendTcpIp.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
 private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -342,9 +350,15 @@ private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Insta
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
     (h : iface.egress.InterfaceOf.send_udp_ip driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
     iface.egress.InterfaceOf.send_udp_ip (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
-  unfold iface.egress.InterfaceOf.send_udp_ip at h ⊢
-  exact transport_send_trimmed_of_native (tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst s ss.udp.udp plan)
-    (fun host' => { ss with udp := { ss.udp with udp := host' } }) (fun hLe e => emit_udp_ip_prefix_local hLe e) h
+  cases StackEffect.Tx.SendUdpIp.of_run h with
+  | refused lent =>
+    cases transmit_receipt_of_lent lent with
+    | denied hTx hUnavail => exact (StackEffect.Tx.SendUdpIp.refused (lent_trimmed_denied hTx hUnavail)).run
+  | sent lent emitted sends =>
+    cases transmit_receipt_of_lent lent with
+    | granted hTx hEnough =>
+      obtain ⟨_, _, hEmitPre, hWb⟩ := emit_udp_ip_prefix_local hEnough emitted
+      exact (StackEffect.Tx.SendUdpIp.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
 /-- Every successful `tcp_step` on `driver` returns the exact same result on
 `trimmedDriver driver`. -/

@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # Poll 1: Borrowed bare-IP loopback UDP synchronization and egress
 
@@ -196,11 +199,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       borrow_tcp_prepare_empty sReady.tcp.host st1.last_now hTcpRows hTcpOwed hTcpDef hTcpPrep
     have hPrepTcpIp : tx.Stack.prepare_tcp_ip borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
         iface1'.stack sReady.tcp.host = ok (.None, iface1'.stack, sReady.tcp.host) := by
-      unfold tx.Stack.prepare_tcp_ip
-      have hP' : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst sReady.tcp.host iface1'.stack.last_now =
-          ok (none, sReady.tcp.host) := hPrepTcp
-      exact thenOk hP' rfl
+      exact (StackEffect.Tx.PrepareTcpIp.idle hPrepTcp).run
     have hTcpStep : iface.egress.InterfaceOf.tcp_step true bareIpLoopbackDevice borrowTcpSocketsMemory
         borrowUdpSockMem iface1' iface1.now ⟨[], none⟩ sReady =
         ok (.Nothing, iface1', ⟨[], none⟩, sReady) := by
@@ -294,11 +293,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       apply thenOk hUdpLenAdd
       apply thenOk hSendOf
       rfl
-    unfold tx.Stack.prepare_udp_ip
-    apply thenOk hUdpPrep
-    apply thenOk hTxIpHdr
-    apply thenOk hTotalAdd
-    rfl
+    exact (StackEffect.Tx.PrepareUdpIp.emit hUdpPrep ((StackEffect.Tx.tx_ip_header_turn _ .Second _).symm.trans hTxIpHdr) hTotalAdd).run
   let dummyFrame : Slice U8 := Slice.from (List.replicate total.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
   have hDummyLen : dummyFrame.len = total := by
@@ -337,12 +332,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       change (if buf.len ≥ plan.total then _ else _) = _
       rw [ite_eq_left hGe]
       exact congrArg (fun f => ok (some buf, f)) (funext fun o1 => by cases o1 <;> rfl)
-    unfold iface.egress.InterfaceOf.send_udp_ip
-    apply thenOk2 hLent
-    apply thenOk hEmit'
-    change (do let device2 ← bareIpLoopbackDevice.send (put (some pkt)); ok (true, st2, sAfterUdp, device2)) = _
-    rw [hPutEq]
-    exact thenOk (a := ⟨[pkt], none⟩) rfl rfl
+    exact (StackEffect.Tx.SendUdpIp.sent hLent hEmit' (by dsimp only; rw [hPutEq]; rfl)).run
   have hUdpStep1 : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface1' iface1.now ⟨[], none⟩ sAfterTcp =
       ok (.Sent, iface2, ⟨[pkt], none⟩, sAfterUdp) := by
@@ -360,8 +350,6 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
         hQEmptyLen rfl
     have hPrepNone : tx.Stack.prepare_udp_ip borrowUdpMem st2 uAfter = ok (.None, st2, uAfter) := by
-      unfold tx.Stack.prepare_udp_ip
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       have hSE : uAfter.send_error = none := hUdpSE
       have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
       have hUdpNone : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -370,7 +358,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
         rw [hSE]
         apply thenOk2 (a := uAfter) (b := none) (by rw [hDef, ite_eq_left rfl]; exact thenOk hNextNone rfl)
         rfl
-      exact thenOk hUdpNone rfl
+      exact (StackEffect.Tx.PrepareUdpIp.idle hUdpNone).run
     unfold iface.egress.InterfaceOf.udp_step
     rw [ite_eq_left rfl]
     have hP' : tx.Stack.prepare_udp_ip borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst

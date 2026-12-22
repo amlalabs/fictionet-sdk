@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTurnIdleFrame
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.TcpBareRetry
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! Internal TCP `Retry` steps after a quiet `LowerCall.idle` prepare, plus the
 missing `v6DisabledHop` link-disabled prepare and live step receipts across both
@@ -109,7 +110,7 @@ theorem prepare_tcp_link_disabled_after_lower (s : Stack R MB)
     Tcp t s.last_now = _ at tcpReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     Tcp offered s.last_now .LocalNetwork = _ at unsent
-  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
+  exact ⟨(StackEffect.Tx.PrepareTcpIp.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) unsent).run,
     by simp only [tx.Stack.prepare_tcp_eth, tcpReady, fast, unsent, bind_ok, uncurry_apply_pair],
     prepared⟩
 

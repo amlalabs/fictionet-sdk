@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollTcpFallback
 import StackProofs.Top.Glue.PollTcpTurnLiveOutcome
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollLiveEgress
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! Core sub-bundle definitions (`TcpEgressTurnSpec`, `UdpActiveTurnHooks`,
 `TcpFirstNothingFallback`), idle `tcp_step` inversion (`tcp_step_nothing_inv`),
@@ -38,17 +39,8 @@ private theorem prepare_tcp_ip_none_inv
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     (h : tx.Stack.prepare_tcp_ip Tcp st t = ok (.None, st', t')) :
     st' = st ∧ (tcpLayer Tcp).prepare t st.last_now = ok (none, t') := by
-  unfold tx.Stack.prepare_tcp_ip at h
-  obtain ⟨⟨o, _⟩, hPrep, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none => obtain ⟨-, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h); exact ⟨rfl, hPrep⟩
-  | some _ =>
-    obtain ⟨sending, -, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ | Never _ => obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; cases (Prod.mk.inj (Library.ok_inj h)).1
-    | Later =>
-      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h; obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-      cases (Prod.mk.inj (Library.ok_inj h)).1
+  cases StackEffect.Tx.PrepareTcpIp.of_run h with
+  | idle offered => exact ⟨rfl, offered⟩
 
 private theorem prepare_tcp_eth_none_inv
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}

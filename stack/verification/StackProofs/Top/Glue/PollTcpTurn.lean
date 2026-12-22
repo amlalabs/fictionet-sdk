@@ -7,6 +7,8 @@ import CoreProofs.Lemmas.Loop.Admissible
 import FictionetStack.Groups.iface_egress_InterfaceOf_tcp_turn_loop
 import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.tx_EthPlan
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # Typed TCP turn steps against the four-layer join
 
@@ -52,8 +54,7 @@ theorem send_tcp_ip_denied_eq
       ok (false, s.stack, set, back none) ∧
     Related s set control joined := by
   refine ⟨?_, related⟩
-  unfold iface.egress.InterfaceOf.send_tcp_ip
-  simp only [denied, bind_ok, uncurry_apply_pair]
+  exact (StackEffect.Tx.SendTcpIp.refused denied).run
 
 /-- Ethernet `send_tcp_eth` returns `false` on TX denial without emitting or sending,
 preserving the post-prepare joined relation. -/
@@ -118,8 +119,7 @@ theorem send_tcp_ip_granted_eq
     control.holder control.networkPending plan buf payload body packet putPayload putPacket ip
     tcpTurn head grant part emitted prefixPacket wire wrapped networkWrap
   refine ⟨?_, ?_, rfl⟩
-  · unfold iface.egress.InterfaceOf.send_tcp_ip
-    simp only [granted, eqEmit.1, sentDev, bind_ok, uncurry_apply_pair]
+  · exact (StackEffect.Tx.SendTcpIp.sent granted eqEmit.1 sentDev).run
   · rw [related, joinedView, pending]
     exact eqEmit.2
 
@@ -212,8 +212,9 @@ theorem tcp_step_nothing_eq (IS_IP : Bool)
       ok (.Nothing, s, dev, { set with tcp := { set.tcp with host := nextTcp } }) := by
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host s.stack.last_now = _ at tcpIdle
+  have ip := (StackEffect.Tx.PrepareTcpIp.idle tcpIdle).run
   cases IS_IP <;>
-    simp only [iface.egress.InterfaceOf.tcp_step, tx.Stack.prepare_tcp_ip, tx.Stack.prepare_tcp_eth,
+    simp only [iface.egress.InterfaceOf.tcp_step, ip, tx.Stack.prepare_tcp_eth,
       tcpIdle, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
 
 /-- When lower, TCP, and UDP prepares are all idle, `tcp_step` returns `Nothing`

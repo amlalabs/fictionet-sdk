@@ -1,4 +1,8 @@
 import StackProofs.Top.Glue.PollEgressFrameLower
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.PrepareTcpIp
+import StackProofs.Effect.Tx.SendTcpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! Unconditional preservation of `PollIfaceInvariants` (`lastNowLeMax`,
 `clockMicros`, `linkDue`), `ifaceState.now`, and `ifaceState.stack.last_now`
@@ -18,25 +22,7 @@ private theorem prepare_tcp_ip_keeps_due
     {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
     (h : tx.Stack.prepare_tcp_ip tcpMem st t = ok (step, st', t')) (hd : StackDueOk st) :
     st'.last_now = st.last_now ∧ StackDueOk st' := by
-  unfold tx.Stack.prepare_tcp_ip at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-    | Later =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-    | Never _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
+  cases StackEffect.Tx.PrepareTcpIp.of_run h <;> exact ⟨rfl, hd⟩
 
 private theorem defer_tcp_eth_keeps_due
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
@@ -212,23 +198,15 @@ theorem tcp_step_keeps_iface_invariants (isIp : Bool)
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_ip at hsend
-      obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend
-      simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      cases StackEffect.Tx.SendTcpIp.of_run hsend with
+      | refused _ =>
         split at step <;>
           (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact mkInv st1 hn1 hd1)
-      | some _ =>
-        obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend
-        obtain ⟨_, _, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      | @sent _ _ _ _ _ _ _ hemit _ =>
         obtain ⟨hn2, hd2⟩ := emit_tcp_ip_keeps_due tcp.fictionet_layer_tcpmemoryMemoryInst hemit hd1
         split at step <;>
           (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step
-           exact mkInv st3 (hn2.trans hn1) hd2)
+           exact mkInv _ (hn2.trans hn1) hd2)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨tes, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step
@@ -263,25 +241,7 @@ private theorem prepare_udp_ip_keeps_due
     {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpIpStep}
     (h : tx.Stack.prepare_udp_ip udpMem st u = ok (step, st', u')) (hd : StackDueOk st) :
     st'.last_now = st.last_now ∧ StackDueOk st' := by
-  unfold tx.Stack.prepare_udp_ip at h
-  obtain ⟨⟨o, _⟩, _, h⟩ := Library.bind_ok_inv h
-  simp only [Std.uncurry_apply_pair] at h
-  cases o with
-  | none =>
-    simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-  | some _ =>
-    obtain ⟨sending, _, h⟩ := Library.bind_ok_inv h
-    cases sending with
-    | Now _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-    | Later =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
-    | Never _ =>
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact ⟨rfl, hd⟩
+  cases StackEffect.Tx.PrepareUdpIp.of_run h <;> exact ⟨rfl, hd⟩
 
 private theorem prepare_udp_unresolved_eth_keeps_due
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
@@ -447,23 +407,15 @@ theorem udp_step_keeps_iface_invariants (isIp : Bool)
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_udp_ip at hsend
-      obtain ⟨⟨obuf, _⟩, _, hsend⟩ := Library.bind_ok_inv hsend
-      simp only [Std.uncurry_apply_pair] at hsend
-      cases obuf with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      cases StackEffect.Tx.SendUdpIp.of_run hsend with
+      | refused _ =>
         split at step <;>
           (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact mkInv st1 hn1 hd1)
-      | some _ =>
-        obtain ⟨⟨st3, _, _⟩, hemit, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsend
-        obtain ⟨_, _, hsend⟩ := Library.bind_ok_inv hsend
-        simp only [ok.injEq, Prod.mk.injEq] at hsend; obtain ⟨-, rfl, -⟩ := hsend
+      | @sent _ _ _ _ _ _ _ hemit _ =>
         obtain ⟨hn2, hd2⟩ := emit_udp_ip_keeps_due udp.fictionet_layer_udpmemoryMemoryInst hemit hd1
         split at step <;>
           (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step
-           exact mkInv st3 (hn2.trans hn1) hd2)
+           exact mkInv _ (hn2.trans hn1) hd2)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step

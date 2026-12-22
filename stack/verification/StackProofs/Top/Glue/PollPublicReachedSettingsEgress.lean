@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankComposeCore
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Effect.Tx.SendTcpIp
 
 /-! # The egress loop and the closing sweep of a poll, for a fact about the TCP entries
 
@@ -40,18 +41,10 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
-      unfold iface.egress.InterfaceOf.send_tcp_ip at sent
-      obtain ⟨⟨lent, _⟩, -, sent⟩ := Library.bind_ok_inv sent
-      simp only [uncurry_apply_pair] at sent
-      cases lent with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, -, rfl, -⟩ := sent
+      cases StackEffect.Tx.SendTcpIp.of_run sent with
+      | refused _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl)
-      | some _ =>
-        obtain ⟨⟨_, _, _⟩, -, sent⟩ := Library.bind_ok_inv sent
-        simp only [uncurry_apply_pair] at sent
-        obtain ⟨_, -, sent⟩ := Library.bind_ok_inv sent
-        simp only [ok.injEq, Prod.mk.injEq] at sent; obtain ⟨-, -, rfl, -⟩ := sent
+      | sent _ _ _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.BareNetwork
 import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_Stack_defer_tcp_eth
 import FictionetStack.Groups.tx_transport_refusal
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! # Preparing a TCP send
 The pair takes TCP's offer directly on TCP's turn and after UDP's idle
@@ -141,7 +142,7 @@ theorem prepare_tcp_ip_ready_after_lower (s : Stack R MB)
   · have answer := tx_ip_header_now s offer.requested header carried ipReady
     change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       tcp t s.last_now = _ at tcpReady
-    simp only [tx.Stack.prepare_tcp_ip, tcpReady, bind_ok, uncurry_apply_pair, answer, size]
+    exact (StackEffect.Tx.PrepareTcpIp.emit tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans answer) size).run
   · have ready := bare_network_header s nextInner offer.requested header medium ipReady enabled fits
     have joined := iface_prepare_tcp_ready_after_lower tcp udp s t next u uIdle holder startNetwork outer _ _ offer _ total
       tcpReady udpIdle quiet ready size
@@ -373,7 +374,7 @@ theorem prepare_tcp_ip_refused_after_lower (s : Stack R MB)
     tcp t s.last_now = _ at tcpReady
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     tcp offered s.last_now why = _ at unsent
-  exact ⟨by simp only [tx.Stack.prepare_tcp_ip, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
+  exact ⟨(StackEffect.Tx.PrepareTcpIp.never tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans header) unsent).run,
     by simp only [tx.Stack.prepare_tcp_eth, tcpReady, header, unsent, bind_ok, uncurry_apply_pair],
     iface_prepare_tcp_refused_after_lower tcp udp s t offered next u uIdle holder startNetwork outer offer why _ _ _ lowerOffer
       tcpReady udpIdle quiet networkRefused unsent lower⟩

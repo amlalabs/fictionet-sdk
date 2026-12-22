@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.TcpRetry
 import LinkLayer.Effect.Discovery.Resolving
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 
 /-! Match a returned TCP retry using the live transport and lower receipts. -/
@@ -350,29 +351,9 @@ private theorem tcp_prepare_ip_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
     (run : tx.Stack.prepare_tcp_ip Tcp before host = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
-  unfold tx.Stack.prepare_tcp_ip at run
-  obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
-  cases offer with
-  | none => cases (Library.ok_pair_inj run).1
-  | some offer =>
-    obtain ⟨decision, _, run⟩ := Library.bind_ok_inv run
-    cases decision with
-    | Now header =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).1
-    | Later =>
-      obtain ⟨waiting, want, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, afterEq, _⟩ := by
-        simpa only [Prod.mk.injEq] using Library.ok_inj run
-      subst after
-      exact .ipWant offer.requested rfl (show _ = ok waiting from want)
-    | Never why =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, afterEq, _⟩ := by
-        simpa only [Prod.mk.injEq] using Library.ok_inj run
-      subst after
-      exact .unchanged rfl rfl
+  cases StackEffect.Tx.PrepareTcpIp.of_run run with
+  | later _ _ asked _ => exact .ipWant _ rfl asked
+  | never _ _ _ => exact .unchanged rfl rfl
 
 private theorem tcp_prepare_eth_retry_network_write
     {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}

@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollReturnsUdpUnitWork
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.SendUdpIp
 
 /-! # A step of UDP leaves it less to do, over any table that reads back
 
@@ -255,70 +257,42 @@ theorem udp_step_work_le
     simp only [↓reduceIte] at step
     obtain ⟨⟨uis, st1, u1⟩, hprepIp, rest⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at rest
-    unfold tx.Stack.prepare_udp_ip at hprepIp
-    obtain ⟨⟨o, u_p⟩, hprep, hprepRest⟩ := Library.bind_ok_inv hprepIp
-    simp only [Std.uncurry_apply_pair] at hprepRest
-    cases o with
-    | none =>
-      simp only [Result.ok.injEq, Prod.mk.injEq] at hprepRest
-      obtain ⟨rfl, rfl, rfl⟩ := hprepRest
+    cases StackEffect.Tx.PrepareUdpIp.of_run hprepIp with
+    | idle hprep =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
       exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-    | some unit =>
-      obtain ⟨sending, _, hsendRest⟩ := Library.bind_ok_inv hprepRest
-      cases sending with
-      | Now ip_hdr =>
-        obtain ⟨total, hadd, hok⟩ := Library.bind_ok_inv hsendRest
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨rfl, rfl, rfl⟩ := hok
-        obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
-        simp only [Std.uncurry_apply_pair] at hret
-        unfold iface.egress.InterfaceOf.send_udp_ip at hsend
-        obtain ⟨⟨ol, back⟩, hlent, hsendBody⟩ := Library.bind_ok_inv hsend
-        simp only [Std.uncurry_apply_pair] at hsendBody
-        cases ol with
-        | none =>
-          simp only [Result.ok.injEq, Prod.mk.injEq] at hsendBody
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := hsendBody
-          simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-          obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
-          exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
-        | some buf =>
-          obtain ⟨⟨st3, u3, buf3⟩, hemit, hsendTail⟩ := Library.bind_ok_inv hsendBody
-          simp only [Std.uncurry_apply_pair] at hsendTail
-          obtain ⟨dev3, _, hsendOk⟩ := Library.bind_ok_inv hsendTail
-          simp only [Result.ok.injEq, Prod.mk.injEq] at hsendOk
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := hsendOk
-          simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
-          obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
-          have hval : total.val = ip_hdr.len.val + unit.len.val := usize_add_val hadd
-          have hord : ip_hdr.len ≤ total := by
-            change ip_hdr.len.val ≤ total.val; omega
-          have hlen : total.val - ip_hdr.len.val = unit.len.val := by omega
-          have hbuf : total ≤ Slice.len buf := lent_some_ge hlent
-          obtain ⟨live₃, workLt, hstNow⟩ :=
-            emit_udp_ip_work_lt mem hRows live hnow hprep hord hlen hbuf hemit
-          exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
-      | Later =>
-        obtain ⟨i, _, hlat1⟩ := Library.bind_ok_inv hsendRest
-        obtain ⟨u2, hdef, hok⟩ := Library.bind_ok_inv hlat1
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨rfl, rfl, rfl⟩ := hok
-        simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-        obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
-        exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
-      | Never why =>
-        obtain ⟨u2, huns, hok⟩ := Library.bind_ok_inv hsendRest
-        simp only [Result.ok.injEq, Prod.mk.injEq] at hok
-        obtain ⟨rfl, rfl, rfl⟩ := hok
-        simp only [Result.ok.injEq, Prod.mk.injEq] at rest
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
-        obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
-        exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+    | @emit _ unit ip_hdr total hprep _ hadd =>
+      obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
+      simp only [Std.uncurry_apply_pair] at hret
+      cases StackEffect.Tx.SendUdpIp.of_run hsend with
+      | refused _ =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
+        obtain ⟨live₁, workLe⟩ := udp_prepare_work_le hRows live hprep
+        exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      | @sent _ buf _ _ _ _ hlent hemit _ =>
+        simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
+        have hval : total.val = ip_hdr.len.val + unit.len.val := usize_add_val hadd
+        have hord : ip_hdr.len ≤ total := by
+          change ip_hdr.len.val ≤ total.val; omega
+        have hlen : total.val - ip_hdr.len.val = unit.len.val := by omega
+        have hbuf : total ≤ Slice.len buf := lent_some_ge hlent
+        obtain ⟨live₃, workLt, hstNow⟩ :=
+          emit_udp_ip_work_lt mem hRows live hnow hprep hord hlen hbuf hemit
+        exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+    | later hprep _ _ hdef =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
+      obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt hRows live hnow hprep hdef
+      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+    | never hprep _ huns =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
+      obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt hRows live hnow hprep huns
+      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, u1⟩, hprepEth, rest⟩ := Library.bind_ok_inv step

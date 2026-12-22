@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollTcpEgressConcreteAux
+import StackProofs.Effect.Tx.PrepareTcpIp
 
 /-! Concrete active-TCP step dispatcher over native `InterfaceOf.tcp_step` for
 both bare IP and Ethernet media, unifying `stepTcpExact`, `stepTcpFirstAfterIdle`,
@@ -352,18 +353,13 @@ theorem tcp_active_step_by_rows
   | true =>
     simp only [↓reduceIte] at hRun
     obtain ⟨⟨tis, _, _⟩, hPrep, hTail⟩ := Library.bind_ok_inv hRun
-    unfold tx.Stack.prepare_tcp_ip at hPrep
-    obtain ⟨⟨o, offered⟩, hTcpPrep, hPrep⟩ := Library.bind_ok_inv hPrep
-    cases o with
-    | none =>
-      obtain ⟨rfl, _, _⟩ := Prod.mk.inj (Library.ok_inj hPrep)
-      exact (active (Prod.mk.inj (Library.ok_inj hTail)).1.symm).elim
-    | some offer =>
-      obtain ⟨_, hTxHdr, _⟩ := Library.bind_ok_inv hPrep
-      unfold tx.Stack.tx_ip_header at hTxHdr
-      obtain ⟨carried, hCarried, hTxHdr⟩ := Library.bind_ok_inv hTxHdr
-      obtain ⟨ipAns, hFor, _⟩ := Library.bind_ok_inv hTxHdr
-      exact hDispatch hTcpPrep hCarried (ip_header_of_host_header_for hFor) (fun h => by cases h)
+    cases StackEffect.Tx.PrepareTcpIp.of_run hPrep with
+    | idle _ => exact (active (Prod.mk.inj (Library.ok_inj hTail)).1.symm).elim
+    | emit offered header _ | later offered header _ _ | never offered header _ =>
+      unfold tx.Stack.tx_ip_header at header
+      obtain ⟨carried, hCarried, header⟩ := Library.bind_ok_inv header
+      obtain ⟨ipAns, hFor, _⟩ := Library.bind_ok_inv header
+      exact hDispatch offered hCarried (ip_header_of_host_header_for hFor) (fun h => by cases h)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hRun
     obtain ⟨⟨tes, _, _⟩, hPrep, hTail⟩ := Library.bind_ok_inv hRun
