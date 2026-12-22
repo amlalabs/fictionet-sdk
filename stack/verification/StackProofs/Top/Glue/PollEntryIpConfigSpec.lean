@@ -18,6 +18,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
+open IpLayerSix (installedSix)
 
 set_option autoImplicit false
 

@@ -10,6 +10,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
+open IpLayerSix (addsSix reportedSix installedSix)
 
 set_option autoImplicit false
 
@@ -341,10 +342,8 @@ theorem build_post_commit_inv
   have hAcqEq : outIp.host.acquiring4 = baseIp.host.acquiring4 := hAux.stable.2.2.2.2.2
   have hMtuLo : 576 ≤ c'.mtu.val := by
     rw [hMtu]; have := hPrev.cfgOk.mtu_ge; split at this <;> omega
-  have hInstalled : ∀ e ∈ IpLayerSix.assignedFrom outIp.host.six 0, addsSix e = true := fun e he => by
-    obtain ⟨short, unicast, specified, remote⟩ := hSixValid e (IpLayerReconfig.mem_assignedFrom he)
-    simp only [addsSix, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne]
-    exact ⟨⟨⟨short, unicast⟩, specified⟩, remote⟩
+  have hInstalled : ∀ e ∈ IpLayerSix.assignedFrom outIp.host.six 0, addsSix e = true := fun e he =>
+    decide_eq_true (hSixValid e (IpLayerReconfig.mem_assignedFrom he))
   have hHeld : liveAddrs6 outIp =
       (IpLayerSix.assignedFrom outIp.host.six 0).take (min 4 outIp.host.address_limits.2.val) := by
     rw [hAddrs6, installedSix, List.filter_eq_self.mpr hInstalled]

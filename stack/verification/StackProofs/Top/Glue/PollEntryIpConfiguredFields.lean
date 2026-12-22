@@ -14,6 +14,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
+open IpLayerSix (reportedSix installedSix configure6_answers)
 
 set_option autoImplicit false
 
@@ -207,6 +208,11 @@ structure IpConfiguredPostCommit
   v4Ok : ∀ e ∈ liveAddrs4 out.ip, Addr4Ok (liveAddrs4 out.ip) e
   addrs6Eq : liveAddrs6 out.ip =
     installedSix out.ip.host.six (min 4 out.ip.host.address_limits.2.val)
+  addrs6Held : liveAddrs6 out.ip =
+    IpLayerSix.heldSix before.ip.host.six (min 4 before.ip.host.address_limits.2.val)
+      (addrs6.val.take (min addrs6_len.val 8))
+  gateway6Held : liveGateway6 out.ip =
+    if routing.gateway6.val = 0 then before.ip.host.six.router else routing.gateway6
   gateway4Eq : liveGateway4 out.ip = routing.gateway4
   gateway6Eq : liveGateway6 out.ip = IpLayerSix.gatewayOf out.ip.host.six
   sixLenEq : out.ip.host.six.len.val = min addrs6_len.val 8
@@ -247,22 +253,10 @@ private theorem configure6_counts_change {ip after : StackDriven.IpState R MB} {
     (run : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok after) :
     after.host.six.changes = core.num.U64.wrapping_add ip.host.six.changes 1#u64 ∧
     after.host.last6_until = core.num.U64.MAX := by
-  obtain ⟨six, count, loop, countEq, _, changes, _⟩ :=
-    configure6_loop_table addrs6 ip.host.six bounds.sixLen
-  obtain ⟨other, post⟩ := ip_apply6_answers
-    { ip with host := { ip.host with six := { six with len := count, gateway := router6 } } } now
-    bounds.memLaws (by show count.val ≤ 8; omega) frames owed bounds.icmpCountHalf
-  have same : other = after := by
-    unfold Ip.configure6 at run
-    rw [loop, bind_ok] at run
-    exact Result.ok_injective (post.run.symm.trans run)
-  have frame := post.frame
-  rw [same] at frame
-  have counted := congrArg (fun state : StackDriven.IpState R MB => state.host.six.changes) frame
-  have fresh := congrArg (fun state : StackDriven.IpState R MB => state.host.last6_until) frame
-  refine ⟨?_, fresh⟩
-  rw [← changes]
-  exact counted
+  obtain ⟨other, post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) bounds.memLaws ip now addrs6 router6
+    bounds.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl frames owed bounds.icmpCountHalf
+  obtain rfl : other = after := Result.ok_injective (post.run.symm.trans run)
+  exact ⟨post.changes, congrArg (fun state : StackDriven.IpState R MB => state.host.last6_until) post.frame⟩
 
 private theorem stack_configure_post_commit_native_with_events
     {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
@@ -460,6 +454,24 @@ private theorem stack_configure_post_commit_native_with_events
     have hSixEq : stages.routed.six = ipT.host.six :=
       hKR.2.2.2.2.2.2.2.2.trans hK1.2.2.2.2.2.2.2.2.2.1
     rw [sixV, hsixC]; exact hSixEq.trans sixT
+  obtain ⟨hHeld6, hGateHeld6⟩ : liveAddrs6 out.ip =
+      IpLayerSix.heldSix before.ip.host.six (min 4 before.ip.host.address_limits.2.val)
+        (addrs6.val.take (min addrs6_len.val 8)) ∧
+      liveGateway6 out.ip =
+        if routing.gateway6.val = 0 then before.ip.host.six.router else routing.gateway6 := by
+    obtain ⟨other, answers⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ipV before.last_now
+      stages.valid6 routing.gateway6 hbV.sixLen (places := ipV.host.v6.to_slice)
+      (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
+    obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
+    obtain ⟨⟨held, read, value⟩, gate⟩ := answers.holds
+      (cfg := hostOf ipV.host.config [] stages.valid6.val [] [])
+      fun cidr inside => assignable_of_held inside (hS6Valid cidr inside)
+    obtain rfl : out.ip.host.v6.to_slice = held := Result.ok_injective read
+    have four : ipV.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
+    rw [Array.val_to_slice, four, hSixBefore, hAuxToV.addressLimitsEq, hS6Val, List.take_take,
+      Nat.min_eq_right (by omega : stages.len6.val ≤ 8), hLen6Val] at value
+    rw [hSixBefore] at gate
+    exact ⟨value, gate⟩
   have hSixLenOut : out.ip.host.six.len.val = min addrs6_len.val 8 := by
     rw [hSixLen6, hS6Len, hLen6Val]; omega
   have asked : stages.valid6.val.take out.ip.host.six.len.val = addrs6.val.take out.ip.host.six.len.val := by
@@ -524,6 +536,7 @@ private theorem stack_configure_post_commit_native_with_events
     aux := hAuxAll, bounds := hb6, configEq := hConfigEq
     v4Ok := by rw [hV4EqOut]; exact hV4Ok1
     addrs6Eq := by rw [hv6_6, hAux6.addressLimitsEq]
+    addrs6Held := hHeld6, gateway6Held := hGateHeld6
     gateway4Eq := hGw4Out, gateway6Eq := hgw6Eq6
     sixLenEq := hSixLenOut, sixGatewayEq := hSixGw6
     sixChangesEq := by rw [hChanges6, hSixBefore]

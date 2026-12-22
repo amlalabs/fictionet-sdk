@@ -13,6 +13,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_lin
 open LinkLayerState LinkLayerTop LinkLayerNdCore LinkLayerNdBridge LinkDriven
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls Machines.Storage
+open IpLayerSix (installedSix)
 
 set_option autoImplicit false
 

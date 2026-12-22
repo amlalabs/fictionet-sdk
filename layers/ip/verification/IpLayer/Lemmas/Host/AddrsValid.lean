@@ -186,4 +186,16 @@ theorem addrs_valid_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rw [run4, bind_ok, run6, WP.spec_ok, reads6, reads4]
   simp
 
+instance (e : Cidr6) : Decidable (Addr6Ok e) := by unfold Addr6Ok; infer_instance
+
+/-- `Ip::addrs_valid` on one IPv6 address alone, as `Host::add6` asks it. -/
+theorem addrs_valid_alone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Cidr6) :
+    Ip.addrs_valid mem (Array.to_slice (Std.Array.empty Cidr4)) (Array.to_slice (Array.make 1#usize [c])) =
+      ok (decide (Addr6Ok c)) := by
+  obtain ⟨b, run, reads⟩ := ok_of_spec (addrs_valid_spec mem (Array.to_slice (Std.Array.empty Cidr4))
+    (Array.to_slice (Array.make 1#usize [c])))
+  rw [run, ok.injEq, Bool.eq_iff_iff]
+  refine reads.trans ?_
+  simp [Array.to_slice, Std.Array.empty, Array.make]
+
 end IpLayerHost

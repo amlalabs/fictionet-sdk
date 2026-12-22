@@ -324,7 +324,7 @@ theorem commit_fits_native {before out : Stack R MB}
     have valid : (assignedFrom out.ip.host.six 0).filter addsSix = assignedFrom out.ip.host.six 0 := by
       refine List.filter_eq_self.mpr fun e inside => ?_
       have ok := post.sixValid e (IpLayerReconfig.mem_assignedFrom inside)
-      simpa only [addsSix, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, and_assoc] using ok
+      exact decide_eq_true ok
     rw [post.addrs6Eq, installedSix, valid, List.map_take]
     congr 1
     exact (IpLayerReconfig.assigned_configuredOf out.ip.host.six _ rfl).symm

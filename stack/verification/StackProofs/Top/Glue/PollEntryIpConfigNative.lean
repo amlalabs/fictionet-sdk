@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec
-import StackProofs.Top.Glue.PollEntryIpApplySix
+import IpLayer.Top.Configure6.Answers
 import StackProofs.Effect.Stack.InstallRoutes
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Host.HostJoinGroup6
@@ -24,6 +24,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerSix (reportedSix installedSix configure6_answers)
 
 set_option autoImplicit false
 
@@ -358,28 +359,21 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
       Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp
         (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
           { ip'.host with icmp := ip.host.icmp } .V6 (core.cmp.impls.OrdU64.max now ip.host.now) fs) := by
-  obtain ⟨six, count, loop, countEq, router, _, table⟩ := configure6_loop_table addrs6 ip.host.six hb.sixLen
-  let asked : StackDriven.IpState R MB :=
-    { ip with host := { ip.host with six := { six with len := count, gateway := router6 } } }
-  have small : asked.host.six.len.val ≤ 8 := by show count.val ≤ 8; omega
-  obtain ⟨ip', post⟩ := ip_apply6_answers asked now hb.memLaws small fs howed hb.icmpCountHalf
-  have run : applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' := by
-    show Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok ip'
-    unfold Ip.configure6
-    rw [loop, bind_ok]
-    exact post.run
-  have same := post.frame
-  have owes := post.owes
-  have installed := post.addresses
-  have room := post.room
-  have halves := post.count
+  obtain ⟨ip', post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ip now addrs6 router6
+    hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
+  have four : ip.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
+  rw [four] at post
+  obtain ⟨run, same, kept, table, given_, router, -, ⟨held, read, installed⟩, room, halves, -, -, owes⟩ := post
+  obtain rfl : ip'.host.v6.to_slice = held := Result.ok_injective read
+  rw [Array.val_to_slice] at installed
   refine ⟨ip', run, ?_⟩
-  generalize ip'.host.v6 = v6, ip'.host.v6_len = v6Len, ip'.host.icmp = ring at same
+  generalize ip'.host.v6 = v6, ip'.host.v6_len = v6Len, ip'.host.icmp = ring, ip'.host.six = six at *
   subst same
   exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    ⟨hb.memLaws, hb.v4Len, room, hb.routes4Len, hb.routes6Len, small,
-      hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, by rw [halves]; exact hb.icmpCountHalf⟩,
-    countEq, rfl, router, table.addresses, table.assigned, table.deprecated, installed, rfl, rfl,
+    ⟨hb.memLaws, hb.v4Len, room.trans (Nat.min_le_left _ _), hb.routes4Len, hb.routes6Len,
+      by show six.len.val ≤ 8; omega, hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le,
+      by show ring.count.val + ring.count.val ≤ _; rw [halves]; exact hb.icmpCountHalf⟩,
+    kept, given_, router, table.addresses, table.assigned, table.deprecated, installed, rfl, rfl,
     rfl, rfl, rfl, rfl, owes⟩
 
 end NativeFrames

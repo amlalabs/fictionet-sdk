@@ -6,7 +6,7 @@ import IpLayer.Inv.Six
 `hold6_spec`: `Host::hold6` adds each configured address the link reported unique and deprecated
 or not (`holdFrom`), in the order configured, and changes nothing else of the host. `Ip::apply6`
 calls it for the preferred addresses, then for the deprecated ones (`assignedFrom`). A valid
-address goes in whenever the table has room (`add6_adds`, `addrs_valid_one`). -/
+address goes in whenever the table has room (`add6_adds`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
@@ -35,19 +35,6 @@ theorem take_set_succ {α : Type} (l : List α) (n : Nat) (x : α) (h : n < l.le
       simp only [hne, ↓reduceIte]
       rw [List.getElem_append_left (by simp only [List.length_take]; omega), List.getElem_take]
 
-/-- `Ip::addrs_valid` takes one IPv6 address a host may hold. -/
-theorem addrs_valid_one (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Cidr6)
-    (hc : c.«prefix».val ≤ 128 ∧ c.address.val / 2 ^ 120 ≠ 255 ∧ c.address.val ≠ 0 ∧
-      c.address.val ≠ 1) :
-    Ip.addrs_valid mem (Array.to_slice (Std.Array.empty Cidr4))
-      (Array.to_slice (Array.make 1#usize [c])) = ok true := by
-  obtain ⟨b, run, reads⟩ := ok_of_spec (addrs_valid_spec mem (Array.to_slice (Std.Array.empty Cidr4))
-    (Array.to_slice (Array.make 1#usize [c])))
-  have good : ∀ e ∈ (Array.to_slice (Array.make 1#usize [c])).val, Addr6Ok e := fun e inside => by
-    obtain rfl : e = c := by simpa [Array.to_slice, Array.make] using inside
-    exact hc
-  rw [run, reads.mpr ⟨by simp [Array.to_slice, Std.Array.empty], good⟩]
-
 /-- `Host::add6` adds a valid address when the table has room: the arena reads back with it
 after the first `v6_len`. -/
 theorem add6_adds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws : MemLaws mem)
@@ -72,7 +59,7 @@ theorem add6_adds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws :
     step as ⟨i1, hi1⟩; omega
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
   refine ⟨back s6', i1, s6', ?_, hi1v, hback s6' hlen', hlen', ?_⟩
-  · rw [IpEffect.add6_eq, addrs_valid_one mem c hc, bind_ok]
+  · rw [IpEffect.add6_eq, addrs_valid_alone, decide_eq_true (show Addr6Ok c from hc), bind_ok]
     simp only [↓reduceIte]
     rw [hmut, bind_ok]
     change (if (decide (h.v6_len >= Slice.len s6) ||

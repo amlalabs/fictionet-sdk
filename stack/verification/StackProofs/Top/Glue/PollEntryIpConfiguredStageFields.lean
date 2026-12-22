@@ -14,6 +14,7 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
+open IpLayerSix (configure6_answers)
 
 set_option autoImplicit false
 
@@ -126,22 +127,15 @@ theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.
     ip'.host.has_pmtu4 = ip.host.has_pmtu4 ∧
     ip'.host.pmtu4 = ip.host.pmtu4 ∧
     ip'.host.payload_max = ip.host.payload_max := by
-  obtain ⟨six, count, loop, countEq, router, _, _⟩ := configure6_loop_table addrs6 ip.host.six hb.sixLen
-  let asked : StackDriven.IpState R MB :=
-    { ip with host := { ip.host with six := { six with len := count, gateway := router6 } } }
-  obtain ⟨after, post⟩ := ip_apply6_answers asked now hb.memLaws
-    (by show count.val ≤ 8; omega) fs howed hb.icmpCountHalf
-  have same : after = ip' := by
-    unfold Ip.configure6 at hrun
-    rw [loop, bind_ok] at hrun
-    exact Result.ok_injective (post.run.symm.trans hrun)
+  obtain ⟨after, post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ip now addrs6 router6
+    hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
+  obtain rfl : after = ip' := Result.ok_injective (post.run.symm.trans hrun)
   have frame := post.frame
-  have shape := And.intro post.count (And.intro post.size post.start)
-  rw [same] at frame shape
-  generalize ip'.host.v6 = v6, ip'.host.v6_len = v6Len, ip'.host.icmp = ring at frame shape
+  have kept := And.intro post.count (And.intro post.size (And.intro post.start post.router))
+  generalize after.host.v6 = v6, after.host.v6_len = v6Len, after.host.icmp = ring, after.host.six = six at frame kept
   subst frame
   exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, shape.1, shape.2.1, shape.2.2, router⟩,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, kept.1, kept.2.1, kept.2.2.1, kept.2.2.2⟩,
     rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Every constructor of `applyIpRoutesCall` preserves `IpConfigAuxPreserved`
