@@ -300,7 +300,8 @@ fnet_err_t fnet_tcp_status(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_s
 fnet_err_t fnet_tcp_options(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_options_t *options);
 fnet_err_t fnet_tcp_set_options(fnet_net_t *net, fnet_tcp_stream_t stream,
                                 const fnet_tcp_options_t *options);
-/* FIN after the queued data, keep reading; the handle stays valid. */
+/* FIN after the queued data, keep reading; the handle stays valid.
+ * FNET_ERR_INVALID_STATE: no connection is left. */
 fnet_err_t fnet_tcp_shutdown(fnet_net_t *net, fnet_tcp_stream_t stream);
 /* tcp_close: FIN after the queued data; clears *stream. */
 fnet_err_t fnet_tcp_close(fnet_net_t *net, fnet_tcp_stream_t *stream);

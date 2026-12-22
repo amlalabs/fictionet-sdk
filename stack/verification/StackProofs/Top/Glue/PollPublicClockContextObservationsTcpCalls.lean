@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
+import StackProofs.Effect.Sockets.Close
 
 /-! # Public TCP calls that keep every socket keep the TCP table ready
 
@@ -120,30 +121,11 @@ theorem tcp_set_options_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} 
 theorem tcp_close_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {answer}
     (run : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (answer, after)) :
     TcpCallKept tcp handle ts after := by
-  unfold sockets.tcp_calls.TcpSockets.close at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
-    obtain ⟨_, rfl⟩ := run
-    exact ⟨fun _ => rfl, .refl ts⟩
-  | Ok slot =>
-    refine ⟨fun refused => (by rw [row] at refused; cases Library.ok_inj refused), ?_⟩
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-    obtain ⟨mid, dropped, run⟩ := Library.bind_ok_inv run
-    refine (drop_room_kept tcpEntries dropped).trans ?_
-    obtain ⟨⟨o, host⟩, _, run⟩ := Library.bind_ok_inv run
-    cases o with
-    | none => cases (Library.ok_pair_inj run).2; exact .same rfl rfl
-    | some res =>
-      obtain ⟨⟨_, gone⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      split at run
-      · cases (Library.ok_pair_inj run).2; exact .same rfl rfl
-      · unfold sockets.tcp.TcpSockets.mark_input at run
-        rw [Std.bind_ok] at run
-        cases (Library.ok_pair_inj run).2; exact .same rfl rfl
+  cases StackEffect.close_to_run run with
+  | stale => exact ⟨fun _ => rfl, .refl ts⟩
+  | gone row drop | taken row drop =>
+    exact ⟨fun refused => (by rw [row] at refused; cases Library.ok_inj refused),
+      (drop_room_kept tcpEntries drop).trans (.same rfl rfl)⟩
 
 /-- `abort` keeps the table. -/
 theorem tcp_abort_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {answer}

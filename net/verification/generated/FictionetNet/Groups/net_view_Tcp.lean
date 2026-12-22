@@ -222,8 +222,8 @@ def net.view.Tcp.shutdown
       fictionet_stacksocketsTcpMemoryInst ts self.h
   let r1 ←
     core.result.Result.map_err
-      P.Insts.CoreOpsFunctionFnOnceTupleInvalidHandleError r
-      (net.error.Error.Insts.CoreConvertFromInvalidHandle.from)
+      P.Insts.CoreOpsFunctionFnOnceTupleCloseErrorError r
+      (net.error.Error.Insts.CoreConvertFromCloseError.from)
   let t := deref_mut_back ts1
   ok (r1, { self with table := t })
 

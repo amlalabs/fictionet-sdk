@@ -240,6 +240,16 @@ fn stale_cleared_and_double_close() {
 }
 
 #[test]
+fn a_shutdown_after_the_peers_reset_is_refused() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, mut conn, at) = connected(&mut h);
+    assert_eq!(unsafe { fnet_tcp_abort(h.net, &raw mut conn) }, OK);
+    let _ = until(&mut h, at, |h| status(h, client).state == 0);
+    let r = unsafe { fnet_tcp_shutdown(h.net, client) };
+    assert_eq!(r, c(Code::InvalidState));
+}
+
+#[test]
 fn another_kind_is_refused() {
     let (mut h, _q) = Host::looped(1, &limits());
     let (mut listener, client, _, _) = connected(&mut h);

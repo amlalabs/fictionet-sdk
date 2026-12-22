@@ -6,6 +6,7 @@ public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_layout_LayoutError
 public import FictionetStack.Groups.sockets_listener_AcceptError
+public import FictionetStack.Groups.sockets_tcp_CloseError
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_ListenError
 public import FictionetStack.Groups.sockets_tcp_OptionsError
@@ -339,6 +340,25 @@ def net.error.Error.Insts.CoreConvertFromConnectError : core.convert.From
   «from» := net.error.Error.Insts.CoreConvertFromConnectError.from
 }
 
+/-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}::from]:
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Visibility: public -/
+def net.error.Error.Insts.CoreConvertFromCloseError.from
+  (e : fictionet_stack.sockets.tcp.CloseError) : Result net.error.Error := do
+  match e with
+  | fictionet_stack.sockets.tcp.CloseError.InvalidHandle =>
+    ok net.error.Error.InvalidHandle
+  | fictionet_stack.sockets.tcp.CloseError.InvalidState =>
+    ok net.error.Error.InvalidState
+
+/-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}]
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+@[reducible]
+def net.error.Error.Insts.CoreConvertFromCloseError : core.convert.From
+  net.error.Error fictionet_stack.sockets.tcp.CloseError := {
+  «from» := net.error.Error.Insts.CoreConvertFromCloseError.from
+}
+
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::SendError> for fictionet_net::net::error::Error}::from]:
     Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
     Visibility: public -/
@@ -538,6 +558,25 @@ def P.Insts.CoreOpsFunctionFnOnceTupleOptionsErrorError :
   net.error.Error) fictionet_stack.sockets.tcp.OptionsError net.error.Error
   := {
   call_once := P.Insts.CoreOpsFunctionFnOnceTupleOptionsErrorError.call_once
+}
+
+/-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::tcp::CloseError,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}::from}::call_once]:
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
+    Visibility: public -/
+def P.Insts.CoreOpsFunctionFnOnceTupleCloseErrorError.call_once
+  (state : fictionet_stack.sockets.tcp.CloseError → Result net.error.Error)
+  (args : fictionet_stack.sockets.tcp.CloseError) :
+  Result net.error.Error
+  := do
+  net.error.Error.Insts.CoreConvertFromCloseError.from args
+
+/-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::tcp::CloseError,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::CloseError> for fictionet_net::net::error::Error}::from}]
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleCloseErrorError :
+  core.ops.function.FnOnce (fictionet_stack.sockets.tcp.CloseError → Result
+  net.error.Error) fictionet_stack.sockets.tcp.CloseError net.error.Error := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleCloseErrorError.call_once
 }
 
 /-- [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::SendError> for fictionet_net::net::error::Error}::{impl core::ops::function::FnOnce<(fictionet_stack::sockets::tcp::SendError,), fictionet_net::net::error::Error> for fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::tcp::SendError> for fictionet_net::net::error::Error}::from}::call_once]:

@@ -175,7 +175,7 @@ structure Refused (handle : sockets.TcpHandle) (data out : Slice U8) (ss : Net.S
   peek : sockets.tcp_data.TcpSockets.peek_slice Net.tcp ss.tcp handle out = ok (.Err .InvalidHandle, out)
   consume : sockets.tcp_data.TcpSockets.consume Net.tcp ss.tcp handle 1#usize = ok (.Err .InvalidHandle, ss.tcp)
   send : sockets.tcp_data.TcpSockets.send_slice Net.tcp ss.tcp handle data = ok (.Err .InvalidHandle, ss.tcp)
-  close : sockets.tcp_calls.TcpSockets.close Net.tcp ss.tcp handle = ok (.Err (), ss.tcp)
+  close : sockets.tcp_calls.TcpSockets.close Net.tcp ss.tcp handle = ok (.Err .InvalidHandle, ss.tcp)
   release : sockets.SocketSet.release_tcp Net.tcp Net.udp ss handle = ok (.Err (), ss)
 
 def Refused.calls {handle : sockets.TcpHandle} {data out : Slice U8} {ss : Net.Sockets}
@@ -186,7 +186,7 @@ def Refused.calls {handle : sockets.TcpHandle} {data out : Slice U8} {ss : Net.S
   .cons (.tcpPeekSlice handle r.minted out (.Err .InvalidHandle) out r.peek) <|
   .cons (.tcpConsume handle r.minted 1#usize (.Err .InvalidHandle) ss.tcp r.consume) <|
   .cons (.tcpSendSlice handle r.minted data (.Err .InvalidHandle) ss.tcp r.send) <|
-  .cons (.closeTcp handle r.minted (.Err ()) ss.tcp r.close) <|
+  .cons (.closeTcp handle r.minted (.Err .InvalidHandle) ss.tcp r.close) <|
   .cons (.releaseTcp handle r.minted (.Err ()) ss r.release) <| .nil _
 
 /-- The row of `old` is given out again. The new handle names a live, closed socket, and the client's

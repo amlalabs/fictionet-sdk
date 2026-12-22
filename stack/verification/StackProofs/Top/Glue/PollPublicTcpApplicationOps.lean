@@ -9,6 +9,7 @@ import TcpLayer.Effect.Flight.Clear
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
+import StackProofs.Effect.Sockets.Close
 
 /-! # Native TCP application call and refusal bridge lemmas
 
@@ -67,11 +68,8 @@ theorem tcpSockets_consume_invalid_handle {ts : TcpSocks} {h : sockets.TcpHandle
 
 theorem tcpSockets_close_invalid_handle {ts : TcpSocks} {h : sockets.TcpHandle}
     (hRow : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
-    sockets.tcp_calls.TcpSockets.close tcp ts h = ok (.Err (), ts) := by
-  unfold sockets.tcp_calls.TcpSockets.close; rw [hRow, Std.bind_ok]
-  simp [core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+    sockets.tcp_calls.TcpSockets.close tcp ts h = ok (.Err .InvalidHandle, ts) :=
+  StackEffect.close_of_run (.stale hRow)
 
 theorem socketSet_release_tcp_invalid_handle {ss : Socks} {h : sockets.TcpHandle}
     (hRow : sockets.tcp.TcpSockets.row_of tcp ss.tcp h = ok (.Err ())) :
@@ -405,12 +403,8 @@ theorem tcpSockets_close_established_spec
     cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, hRep]
   let after : TcpSocks :=
     { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
-  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) := by
-    unfold sockets.tcp_calls.TcpSockets.close
-    rw [lookup, Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-    rw [hDrop, Std.bind_ok, hHost1, hNow1, hCloseAt, Std.bind_ok]
-    simp [sockets.tcp.TcpSockets.mark_input, after, hNow1]
+  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
+    StackEffect.close_of_run (.taken (dropped := ts1) lookup hDrop (by rw [hHost1, hNow1]; exact hCloseAt) id)
   obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ts.host.rows at_ row put rowMut nextRow
   refine ⟨after, nextRow, hClose, rfl, ?_, sameCount, ?_, hSet1, hCnt1, hNow1, rfl, rfl, rfl, rfl, ?_⟩
   · exact (rowsAfter at_).trans (by rw [ite_eq_left rfl])
@@ -484,12 +478,8 @@ theorem tcpSockets_close_closeWait_spec
     cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, hRep]
   let after : TcpSocks :=
     { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
-  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) := by
-    unfold sockets.tcp_calls.TcpSockets.close
-    rw [lookup, Std.bind_ok]
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-    rw [hDrop, Std.bind_ok, hHost1, hNow1, hCloseAt, Std.bind_ok]
-    simp [sockets.tcp.TcpSockets.mark_input, after, hNow1]
+  have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
+    StackEffect.close_of_run (.taken (dropped := ts1) lookup hDrop (by rw [hHost1, hNow1]; exact hCloseAt) id)
   obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ts.host.rows at_ row put rowMut nextRow
   refine ⟨after, nextRow, hClose, rfl, ?_, sameCount, ?_, hSet1, hCnt1, hNow1, rfl, rfl, rfl, rfl, ?_⟩
   · exact (rowsAfter at_).trans (by rw [ite_eq_left rfl])

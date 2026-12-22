@@ -11,7 +11,9 @@ use fictionet_stack::sockets::{AcceptError, BootstrapError, Full, InvalidHandle,
 use crate::iface::{
     AddressRefused, Arena, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull,
 };
-use crate::socket::tcp::{ConnectError, ListenError, OptionsError, RecvError, SendError};
+use crate::socket::tcp::{
+    CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError,
+};
 use crate::socket::udp::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
 use crate::wire::PrefixTooLong;
 
@@ -25,7 +27,8 @@ pub enum Error {
     /// closed.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive before the handshake is done.
+    /// that sends no more, a receive before the handshake is done, a
+    /// shutdown with no connection left (Linux's `ENOTCONN`).
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
     /// listen, an unspecified or broadcast remote.
@@ -188,6 +191,7 @@ from_core! {
     ListenError { InvalidHandle, InvalidState, Unaddressable }
     AcceptError { InvalidHandle, InvalidState, Unaddressable, InvalidOption }
     ConnectError { InvalidHandle, InvalidState, Unaddressable }
+    CloseError { InvalidHandle, InvalidState }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
     RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, Reset, Refused, TimedOut, InvalidCount }
     OptionsError { InvalidHandle, InvalidOption }

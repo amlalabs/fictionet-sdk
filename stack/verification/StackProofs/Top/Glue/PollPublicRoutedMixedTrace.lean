@@ -125,7 +125,7 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
       PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
   | close {before after : State} (h : sockets.TcpHandle)
-      (res : core.result.Result Unit sockets.InvalidHandle) (ts' : TcpSocks)
+      (res : core.result.Result Unit sockets.tcp.CloseError) (ts' : TcpSocks)
       (ran : sockets.tcp_calls.TcpSockets.close tcp before.sockets.tcp h = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :

@@ -234,6 +234,7 @@ on_each_memory!(
     after_unanswered_keep_alives,
     a_reset_or_a_timeout_with_nothing_unread,
     a_refused_connect,
+    a_shutdown_with_no_connection_left_is_refused,
     the_end_stays_once_everything_was_read,
     giving_the_handle_up_frees_the_row_at_once,
     a_new_open_starts_empty,
@@ -377,6 +378,34 @@ mod rules {
         );
         w.settle();
         w.ended(&ours, Error::Refused);
+    }
+
+    /// RFC 9293 section 3.10.4, CLOSE in CLOSED: "error: connection does not
+    /// exist". A reset, a timeout and a refused connect each leave none.
+    pub fn a_shutdown_with_no_connection_left_is_refused<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (ours, theirs) = w.connected();
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
+        w.ended(&ours, Error::Reset);
+        w.net.close(ours).unwrap();
+
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+        let ours = w.net.connect(to, 0).unwrap();
+        w.settle();
+        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
+        w.net.close(ours).unwrap();
+
+        let (ours, _theirs) = w.connected();
+        let mut options = w.net.tcp_mut(&ours).options().unwrap();
+        options.timeout = Some(Duration::from_millis(2000));
+        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        w.up = false;
+        assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
+        w.run(5000);
+        assert_eq!(w.net.tcp_mut(&ours).shutdown(), Err(Error::InvalidState));
     }
 
     pub fn the_end_stays_once_everything_was_read<TM: TcpMemory, UM: UdpMemory>(

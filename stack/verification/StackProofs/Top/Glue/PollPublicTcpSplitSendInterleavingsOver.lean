@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsData
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry
+import StackProofs.Effect.Sockets.Close
 
 /-! # How a room ends in the socket table
 
@@ -78,35 +79,19 @@ theorem TcpSendWrittenCall.over {loan : TcpRoomLoan} {before after : TcpSocks} {
     have now := TcpEntryAt.of_entries (after := after) (by rfl) at_
     exact .noRoom now rfl
 
+/-- A `close` that finds the socket ends its room, also when no connection is left. -/
 theorem tcpSockets_close_over (law : SliceLawful EntriesRef EntriesMut) {loan : TcpRoomLoan}
-    {table after : TcpSocks} (ran : sockets.tcp_calls.TcpSockets.close tcp table loan.handle = ok (.Ok (), after)) :
+    {table after : TcpSocks} {answer} (known : answer ≠ .Err .InvalidHandle)
+    (ran : sockets.tcp_calls.TcpSockets.close tcp table loan.handle = ok (answer, after)) :
     TcpRoomOver tcp loan after := by
-  unfold sockets.tcp_calls.TcpSockets.close at ran
-  obtain ⟨found, lookup, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from] at ran
-  | Ok slot =>
-    obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of lookup
-    obtain ⟨dropped, drop, cleared⟩ := tcpSockets_drop_room_at law selected
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, drop, Std.bind_ok] at ran
-    have ended : after.entries = dropped.entries → TcpRoomOver tcp loan after :=
-      fun same => .noRoom ((cleared.selects selected rfl).of_entries same) rfl
-    obtain ⟨⟨outcome, host⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases outcome with
-    | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ended rfl
-    | some outcome =>
-      obtain ⟨⟨host', gone⟩, _, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      cases gone with
-      | true => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ended rfl
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact ended rfl
+  cases StackEffect.close_to_run ran with
+  | stale => exact (known rfl).elim
+  | gone row drop | taken row drop =>
+    obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of row
+    obtain ⟨dropped, drop', cleared⟩ := tcpSockets_drop_room_at law selected
+    obtain rfl := Library.ok_inj (drop.symm.trans drop')
+    refine .noRoom (TcpEntryAt.of_entries ?_ (cleared.selects selected rfl)) rfl
+    rfl
 
 theorem tcpSockets_abort_over (law : SliceLawful EntriesRef EntriesMut) {loan : TcpRoomLoan}
     {table after : TcpSocks} (ran : sockets.tcp_calls.TcpSockets.abort tcp table loan.handle = ok (.Ok (), after)) :

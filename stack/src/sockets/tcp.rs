@@ -179,6 +179,16 @@ pub enum ConnectError {
     Unaddressable,
 }
 
+/// Why a close of this end was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseError {
+    /// The handle names no live socket of this set.
+    InvalidHandle,
+    /// No connection is left (RFC 9293 section 3.10.4, CLOSED: "error:
+    /// connection does not exist"; Linux's `ENOTCONN`).
+    InvalidState,
+}
+
 /// Why a send call was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {

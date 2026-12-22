@@ -409,7 +409,7 @@ theorem public_tcp_close_preserves_empty_six_fit (law : RowsLawful TcpRows)
     {socketPred : Socks → Prop}
     {bundle : ClosedBundle deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
-    {h : sockets.TcpHandle} {res : core.result.Result Unit sockets.InvalidHandle}
+    {h : sockets.TcpHandle} {res : core.result.Result Unit sockets.tcp.CloseError}
     (hInvPred : UdpCountInvariant socketPred)
     (live : SixFitLive bundle linkLaws socketPred initial deviceMtu allowTcp s ss control joined)
     (run : sockets.tcp_calls.TcpSockets.close tcp ss.tcp h = ok (res, ts')) :

@@ -178,7 +178,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable)
+    (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable)
       (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
   | abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)

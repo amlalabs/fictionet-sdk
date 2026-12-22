@@ -5,6 +5,7 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
+import StackProofs.Effect.Sockets.Close
 
 /-! # `close`, `abort`, `remove_tcp` and `release_tcp` as host calls -/
 
@@ -57,38 +58,12 @@ private theorem tcp_remove_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {a
 
 /-- `close` makes the host's CLOSE, or none for a handle the table does not know. -/
 theorem public_tcp_close_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
-    {result : core.result.Result Unit sockets.InvalidHandle}
+    {result : core.result.Result Unit sockets.tcp.CloseError}
     (run : sockets.tcp_calls.TcpSockets.close tcp ts h = ok (result, ts')) : TcpTableRan tcp laws mtu ts ts' := by
-  unfold sockets.tcp_calls.TcpSockets.close at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Break _ =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact .refl _
-  | Continue _ =>
-    obtain ⟨ts1, dropped, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨closed, host⟩, close, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    have ran : TcpTableRan tcp laws mtu ts { ts1 with host } :=
-      (TcpTableRan.of_host (tcp_drop_room_host dropped)).trans (.of_close_at law close)
-    cases closed with
-    | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ran
-    | some answer =>
-      obtain ⟨⟨host1, _⟩, said, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      have same : host1 = host := by
-        cases answer with
-        | Ok _ => exact (Library.ok_pair_inj said).1.symm
-        | Err _ =>
-          obtain ⟨_, _, said⟩ := Library.bind_ok_inv said
-          exact (Library.ok_pair_inj said).1.symm
-      subst host1
-      split at run
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ran
-      · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ran.then_host (by simpa using tcp_mark_input_host mark)
+  cases StackEffect.close_to_run run with
+  | stale => exact .refl _
+  | gone _ drop close | taken _ drop close =>
+    exact ((TcpTableRan.of_host (tcp_drop_room_host drop)).trans (.of_close_at law close)).then_host rfl
 
 /-- `abort` makes the host's ABORT, or none for a handle the table does not know. -/
 theorem public_tcp_abort_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}

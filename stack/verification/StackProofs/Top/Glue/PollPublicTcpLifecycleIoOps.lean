@@ -16,6 +16,7 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
+import StackProofs.Effect.Sockets.Close
 
 set_option autoImplicit false
 
@@ -142,42 +143,15 @@ theorem public_tcp_close_preserves_live (law : RowsLawful TcpRows)
     {bundle : TcpBundleAt deviceMtu bundleInitial} {linkLaws : LinkStagedClockLaws R MB Rel₁}
     {s : iface.InterfaceOf R MB} {ss : Socks} {ts' : TcpSocks} {control : Control}
     {joined : Layers} {h : sockets.TcpHandle}
-    {res : core.result.Result Unit sockets.InvalidHandle}
+    {res : core.result.Result Unit sockets.tcp.CloseError}
     (live : IoLive bundle linkLaws initial deviceMtu allowTcp s ss control joined)
     (run : sockets.tcp_calls.TcpSockets.close tcp ss.tcp h = ok (res, ts')) :
     ∃ final, IoLive bundle linkLaws initial deviceMtu allowTcp s ({ ss with tcp := ts' }) control final := by
-  unfold sockets.tcp_calls.TcpSockets.close at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨cf, _, run⟩ := Library.bind_ok_inv run
-  cases cf with
-  | Break _ =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨joined, live⟩
-  | Continue _ =>
-    obtain ⟨ts1, hdr, run⟩ := Library.bind_ok_inv run
-    have l1 := tcp_meta_update_preserves_live (ss' := { ss with tcp := ts1 }) live
-      (tcp_drop_room_host hdr) rfl
-    obtain ⟨⟨o, t⟩, hcl, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨j2, l2⟩ := tcp_close_at_preserves_live law l1
-      (ss' := { ss with tcp := { ts1 with host := t } }) rfl hcl
-    cases o with
-    | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨j2, l2⟩
-    | some cres =>
-      obtain ⟨⟨t1, _⟩, hm, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      have ht1 : t1 = t := by
-        cases cres with
-        | Ok _ => exact (Library.ok_pair_inj hm).1.symm
-        | Err _ =>
-          obtain ⟨_, _, hm⟩ := Library.bind_ok_inv hm
-          exact (Library.ok_pair_inj hm).1.symm
-      subst t1
-      split at run
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨j2, l2⟩
-      · obtain ⟨_, hmk, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨j2, tcp_meta_update_preserves_live l2 (by simpa using tcp_mark_input_host hmk) rfl⟩
+  cases StackEffect.close_to_run run with
+  | stale => exact ⟨joined, live⟩
+  | gone _ drop close | taken _ drop close =>
+    have l1 := tcp_meta_update_preserves_live (ss' := { ss with tcp := _ }) live (tcp_drop_room_host drop) rfl
+    exact tcp_close_at_preserves_live law l1 rfl close
 
 /-- `TcpSockets.abort` preserves `PollLiveStateByRows` unconditionally. -/
 theorem public_tcp_abort_preserves_live (law : RowsLawful TcpRows)

@@ -24,8 +24,8 @@ use fictionet_layer_udp::{Addresses as UdpAddresses, SourceCheck, Udp};
 pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 pub use listener::{AcceptError, Listening};
 pub use tcp::{
-    Algorithm, ConnectError, ListenError, OptionsError, RecvError, SendError, State, TcpOptions,
-    TcpSockets, TcpStatus,
+    Algorithm, CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError, State,
+    TcpOptions, TcpSockets, TcpStatus,
 };
 pub use udp::{
     BindError, BootstrapError, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,

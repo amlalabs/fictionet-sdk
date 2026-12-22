@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import FictionetStack.Groups.sockets_upper_SocketSet_finish_poll
+import StackProofs.Effect.Sockets.Close
 
 /-! # How a room ends
 
@@ -132,35 +133,14 @@ theorem tcpSockets_room_ended_by_close (law : SliceLawful EntriesRef EntriesMut)
     {handle : sockets.TcpHandle} {count : Usize} (positive : count ≠ 0#usize)
     (ran : sockets.tcp_calls.TcpSockets.close tcp before handle = ok (.Ok (), after)) :
     ∃ last, sockets.tcp_data.TcpSockets.send_written tcp after handle count = ok (.Err .InvalidCount, last) := by
-  unfold sockets.tcp_calls.TcpSockets.close at ran
-  obtain ⟨found, lookup, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from] at ran
-  | Ok slot =>
-    obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of lookup
-    obtain ⟨dropped, drop, cleared⟩ := tcpSockets_drop_room_at law selected
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, drop, Std.bind_ok] at ran
-    have ended : after.entries = dropped.entries →
-        ∃ last, sockets.tcp_data.TcpSockets.send_written tcp after handle count = ok (.Err .InvalidCount, last) :=
-      fun same => tcpSockets_send_written_no_room law ((cleared.selects selected rfl).of_entries same) positive rfl
-    obtain ⟨⟨outcome, host⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases outcome with
-    | none =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-      exact ended rfl
-    | some outcome =>
-      obtain ⟨⟨host', gone⟩, _, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      split at ran
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact ended rfl
-      · simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact ended rfl
+  cases StackEffect.close_to_run ran with
+  | taken row drop =>
+    obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of row
+    obtain ⟨dropped, drop', cleared⟩ := tcpSockets_drop_room_at law selected
+    obtain rfl := Library.ok_inj (drop.symm.trans drop')
+    refine tcpSockets_send_written_no_room law
+      (TcpEntryAt.of_entries ?_ (cleared.selects selected rfl)) positive rfl
+    rfl
 
 /-- An aborted socket has no room. -/
 theorem tcpSockets_room_ended_by_abort (law : SliceLawful EntriesRef EntriesMut) {before after : TcpSocks}

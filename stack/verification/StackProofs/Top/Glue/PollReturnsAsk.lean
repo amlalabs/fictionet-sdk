@@ -199,7 +199,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable),
       sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)
   | .closeTcp handle _ =>
-    ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable),
+    ∃ (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable),
       sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)
   | .abortTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.TcpTable),

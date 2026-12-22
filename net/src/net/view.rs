@@ -173,7 +173,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// `InvalidHandle` for a stale handle; `InvalidState` when no connection
+    /// is left, after a reset, a timeout or the end of both sides.
     #[inline]
     pub fn shutdown(&mut self) -> Result<(), Error> {
         self.table.close(self.h).map_err(Error::from)

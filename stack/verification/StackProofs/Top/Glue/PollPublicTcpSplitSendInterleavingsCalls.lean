@@ -133,6 +133,10 @@ inductive NativeTcpRoomCall.Ends (handle : sockets.TcpHandle) :
         (.send_inplace handle first payload back answer table some_ fits room written sent iEq dEq sEq))
   | closed {before after : State} {table} {ran} {iEq} {dEq} {sEq} :
       Ends handle (.mixed (before := before) (after := after) (.close handle (.Ok ()) table ran iEq dEq sEq))
+  /-- A `close` that found no connection left. -/
+  | closedGone {before after : State} {table} {ran} {iEq} {dEq} {sEq} :
+      Ends handle (.mixed (before := before) (after := after)
+        (.close handle (.Err .InvalidState) table ran iEq dEq sEq))
   | aborted {before after : State} {table} {ran} {iEq} {dEq} {sEq} :
       Ends handle (.mixed (before := before) (after := after) (.abort handle (.Ok ()) table ran iEq dEq sEq))
   | removed {before after : State} {ran} {iEq} {dEq} :

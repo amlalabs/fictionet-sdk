@@ -3,6 +3,7 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack
+import StackProofs.Effect.Sockets.Close
 
 /-! # A fact about the stored TCP settings, through the calls on a named socket
 
@@ -277,24 +278,9 @@ theorem connect (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle cx cx'
 
 theorem close (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.close tcp a handle = ok (answer, b)) (start : I a) : I b := by
-  unfold sockets.tcp_calls.TcpSockets.close at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
-    obtain ⟨_, rfl⟩ := run; exact start
-  | Ok slot =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-    obtain ⟨_, dropped, run⟩ := Library.bind_ok_inv run
-    have first := frame.drop_room dropped start
-    obtain ⟨⟨o, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases o with
-    | none => cases (Library.ok_pair_inj run).2; exact frame.same first rfl
-    | some res =>
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first rfl)
+  cases StackEffect.close_to_run run with
+  | stale => exact start
+  | gone _ drop | taken _ drop => exact frame.same (frame.drop_room drop start) rfl
 
 theorem abort (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.abort tcp a handle = ok (answer, b)) (start : I a) : I b := by

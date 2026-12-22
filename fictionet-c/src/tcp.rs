@@ -376,7 +376,7 @@ pub unsafe extern "C" fn fnet_tcp_set_options(
 
 /// Closes this end and keeps reading: the FIN goes after the queued data
 /// at a later poll, and the handle stays valid. lwIP's `tcp_shutdown`
-/// with `shut_tx`.
+/// with `shut_tx`. `FNET_ERR_INVALID_STATE` when no connection is left.
 ///
 /// # Safety
 ///

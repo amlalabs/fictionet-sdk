@@ -8,7 +8,8 @@ use fictionet_interface_streams::tcp::{
 };
 
 use super::tcp::{
-    ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of, next_ephemeral,
+    CloseError, ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of,
+    next_ephemeral,
 };
 use crate::iface::Context;
 use fictionet_core::Address;
@@ -225,17 +226,21 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when `h` names no live socket.
-    pub fn close(&mut self, h: TcpHandle) -> Result<(), InvalidHandle> {
-        let at = self.row_of(h)?;
+    /// `InvalidHandle` when `h` names no live socket; `InvalidState` when no
+    /// connection is left.
+    pub fn close(&mut self, h: TcpHandle) -> Result<(), CloseError> {
+        let Ok(at) = self.row_of(h) else {
+            return Err(CloseError::InvalidHandle);
+        };
         self.drop_room(at);
-        if let Some(res) = self.host.close_at(self.now, at)
-            && !matches!(res, Err(TcpError::ConnectionDoesNotExist))
-        {
-            self.mark_input();
-            self.called = true;
+        match self.host.close_at(self.now, at) {
+            None | Some(Err(TcpError::ConnectionDoesNotExist)) => Err(CloseError::InvalidState),
+            Some(_) => {
+                self.mark_input();
+                self.called = true;
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     /// Aborts the connection (ABORT): the socket is CLOSED at once, and

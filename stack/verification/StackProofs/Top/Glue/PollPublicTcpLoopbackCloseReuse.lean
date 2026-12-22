@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoPolls
+import StackProofs.Effect.Sockets.Close
 
 /-! # Constructive bare-IP loopback TCP graceful close, settling, reuse & refusals
 
@@ -187,6 +188,23 @@ private structure CloseFirstPolls {serverPort clientPort : U16}
   ifaceChanged : iface2.changed = false
   ifaceConfig : iface2.stack.config_gen = a.iface0.stack.config_gen
 
+/-- What a `close` the socket took leaves, from the room it gave back. -/
+private theorem close_taken {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+    {ts dropped after : sockets.tcp.TcpSockets TM TE B G C O}
+    {handle : sockets.TcpHandle} {at_ : Usize}
+    (ran : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after))
+    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok at_))
+    (dropRoom : sockets.tcp_calls.TcpSockets.drop_room tcp ts at_ = ok dropped) :
+    ∃ res host, stream.Tcp.close_at tcp.fictionet_layer_tcpmemoryMemoryInst
+        dropped.host dropped.now at_ = ok (res, host) ∧
+      after.host = host ∧ after.entries = dropped.entries ∧ after.pending = dropped.pending ∧
+      after.room_given = dropped.room_given := by
+  cases StackEffect.close_to_run ran with
+  | taken row drop close =>
+    cases Library.ok_inj (row.symm.trans lookup)
+    cases Library.ok_inj (drop.symm.trans dropRoom)
+    exact ⟨_, _, close, rfl, rfl, rfl, rfl⟩
+
 private theorem close_first_polls {serverPort clientPort : U16}
     {tail : LoopbackListenerReplenishTail serverPort}
     (a : LoopbackTcpEstablishedPairAnchor serverPort clientPort tail)
@@ -221,19 +239,7 @@ private theorem close_first_polls {serverPort clientPort : U16}
   have hCliCloseHost : tsCliClose.host =
       { a.ss0.tcp.host with rows := loopbackTcpRowsOf a.serverRow0 cliNext tail.extraRow } := by
     obtain ⟨put1, hMut1, hPut1⟩ := loopbackTcpRowsOf_row_mut1 a.serverRow0 a.clientRow0 tail.extraRow
-    have hC2 := hCliClose
-    unfold sockets.tcp_calls.TcpSockets.close at hC2
-    rw [a.lookupClient, Std.bind_ok] at hC2
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hC2
-    rw [hDropCli, Std.bind_ok] at hC2
-    obtain ⟨⟨rClose, hostC⟩, hCloseAt, hTail⟩ := Library.bind_ok_inv hC2
-    have hHostEq : tsCliClose.host = hostC := by
-      cases rClose with
-      | none => simp at hTail; rw [← hTail]
-      | some r => cases r with
-        | Ok u => simp [sockets.tcp.TcpSockets.mark_input] at hTail; rw [← hTail]
-        | Err e =>
-          cases e <;> simp [sockets.tcp.TcpSockets.mark_input] at hTail <;> rw [← hTail]
+    obtain ⟨rClose, hostC, hCloseAt, hHostEq, _⟩ := close_taken hCliClose a.lookupClient hDropCli
     rw [hHostEq]
     change stream.Tcp.close_at vecTcpMemory a.ss0.tcp.host a.ss0.tcp.now 1#usize =
       ok (rClose, hostC) at hCloseAt
@@ -278,24 +284,9 @@ private theorem close_first_polls {serverPort clientPort : U16}
     rw [hEqH, hPut1]
   have hCliClosePendRoom : tsCliClose.pending = false ∧ tsCliClose.room_given = false ∧
       tsCliClose.entries.val = loopbackEntriesList a.serverEntry0 { a.clientEntry0 with room := 0#usize } tail.extraEntry := by
-    have hC := hCliClose
-    unfold sockets.tcp_calls.TcpSockets.close at hC
-    rw [a.lookupClient, Std.bind_ok] at hC
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hC
-    rw [hDropCli, Std.bind_ok] at hC
-    obtain ⟨⟨rClose, hostC⟩, _, hTail⟩ := Library.bind_ok_inv hC
-    have hTsPendRoomEnt : tsCliClose.pending = a.ss0.tcp.pending ∧ tsCliClose.room_given = a.ss0.tcp.room_given ∧
-        tsCliClose.entries = alloc.vec.Vec.mk (a.ss0.tcp.entries.slice.set_opt 1#usize
-          (some { a.clientEntry0 with room := 0#usize })) := by
-      cases rClose with
-      | none => simp at hTail; rw [← hTail]; exact ⟨rfl, rfl, rfl⟩
-      | some r => cases r with
-        | Err e =>
-          cases e <;> simp [sockets.tcp.TcpSockets.mark_input] at hTail <;> rw [← hTail] <;>
-            exact ⟨rfl, rfl, rfl⟩
-        | Ok _ => simp [sockets.tcp.TcpSockets.mark_input] at hTail; rw [← hTail]; exact ⟨rfl, rfl, rfl⟩
-    refine ⟨hTsPendRoomEnt.1.trans a.tcpPending, hTsPendRoomEnt.2.1.trans a.tcpRoomGiven, ?_⟩
-    rw [hTsPendRoomEnt.2.2]
+    obtain ⟨_, _, _, _, hEntries, hPending, hRoom⟩ := close_taken hCliClose a.lookupClient hDropCli
+    refine ⟨hPending.trans a.tcpPending, hRoom.trans a.tcpRoomGiven, ?_⟩
+    rw [hEntries]
     show (a.ss0.tcp.entries.slice.set_opt 1#usize (some { a.clientEntry0 with room := 0#usize })).val = _
     rw [Slice.set_opt_val_eq, list_set_opt_some]
     change a.ss0.tcp.entries.val.set 1 { a.clientEntry0 with room := 0#usize } = _
@@ -437,27 +428,12 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
   have hSrvCloseExact : tsSrvClose.entries.val = loopbackEntriesList srvEntDrop cliEnt1 tail.extraEntry ∧
       tsSrvClose.room_given = false ∧ tsSrvClose.host =
         { w.host2After with rows := loopbackTcpRowsOf srvRowQueued w.clientRowFinSent tail.extraRow } := by
-    have hC := hSrvClose
-    unfold sockets.tcp_calls.TcpSockets.close at hC
-    rw [hLookAcc2, Std.bind_ok] at hC
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hC
-    rw [hSrvCloseDrop, Std.bind_ok] at hC
-    obtain ⟨⟨rC, hostC⟩, hCloseAt, hTail⟩ := Library.bind_ok_inv hC
-    have hH : tsSrvClose.host = hostC ∧ tsSrvClose.entries =
-        alloc.vec.Vec.mk (ss2.tcp.entries.slice.set_opt 0#usize (some srvEntDrop)) ∧
-        tsSrvClose.room_given = false := by
-      cases rC with
-      | none => simp at hTail; rw [← hTail]; exact ⟨rfl, rfl, hRoom2⟩
-      | some r => cases r with
-        | Err e =>
-          cases e <;> simp [sockets.tcp.TcpSockets.mark_input] at hTail <;> rw [← hTail] <;>
-            exact ⟨rfl, rfl, hRoom2⟩
-        | Ok _ => simp [sockets.tcp.TcpSockets.mark_input] at hTail; rw [← hTail]; exact ⟨rfl, rfl, hRoom2⟩
-    refine ⟨?_, hH.2.2, ?_⟩
-    · rw [hH.2.1]; show (ss2.tcp.entries.slice.set_opt 0#usize (some srvEntDrop)).val = _
+    obtain ⟨rC, hostC, hCloseAt, hHost, hEntries, _, hRoom⟩ := close_taken hSrvClose hLookAcc2 hSrvCloseDrop
+    refine ⟨?_, hRoom.trans hRoom2, ?_⟩
+    · rw [hEntries]; show (ss2.tcp.entries.slice.set_opt 0#usize (some srvEntDrop)).val = _
       rw [Slice.set_opt_val_eq, list_set_opt_some]
       change ss2.tcp.entries.val.set 0 srvEntDrop = _; rw [hEnt2Val]; cases tail <;> rfl
-    · rw [hH.1]
+    · rw [hHost]
       obtain ⟨put0, hMut0, hPut0⟩ := loopbackTcpRowsOf_row_mut0 w.serverRowCw w.clientRowFinSent tail.extraRow
       change stream.Tcp.close_at vecTcpMemory ss2.tcp.host ss2.tcp.now 0#usize =
         ok (rC, hostC) at hCloseAt

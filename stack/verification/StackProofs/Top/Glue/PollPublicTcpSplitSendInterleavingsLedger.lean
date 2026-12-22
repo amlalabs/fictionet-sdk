@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsCommit
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
+import StackProofs.Effect.Sockets.Close
 
 /-! # Every history has a ledger, and what it says at `send_written` -/
 
@@ -45,25 +46,12 @@ theorem TcpRoomOver.not_stands {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoa
     exact absurd positive (by decide)
   | pollEnded _ _ next => exact u64_next_ne _ (next.symm.trans stands.epoch)
 
-theorem tcpSockets_close_refused {table after : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {e}
+/-- `close` knows the handle of a socket that is in the set. -/
+theorem tcpSockets_close_known {table after : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     (found : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
-    (ran : sockets.tcp_calls.TcpSockets.close tcp table handle = ok (.Err e, after)) : False := by
-  unfold sockets.tcp_calls.TcpSockets.close at ran
-  rw [found, Std.bind_ok] at ran
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨outcome, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  cases outcome with
-  | none => cases (Library.ok_pair_inj ran).1
-  | some _ =>
-    obtain ⟨⟨_, gone⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases gone with
-    | true => cases (Library.ok_pair_inj ran).1
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
-      cases (Library.ok_pair_inj ran).1
+    (ran : sockets.tcp_calls.TcpSockets.close tcp table handle = ok (.Err .InvalidHandle, after)) : False := by
+  cases StackEffect.close_to_run ran with
+  | stale row => rw [found] at row; cases Library.ok_inj row
 
 theorem tcpSockets_abort_refused {table after : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {e}
     (found : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
@@ -250,8 +238,11 @@ theorem NativeTcpRoomCall.keeps_or_ends (laws : TcpStorageLaws TcpMem)
       by_cases own : h = loan.handle
       · subst own
         cases res with
-        | Ok _ => exact .inr ⟨.closed, by rw [sockEq]; exact tcpSockets_close_over entries ran⟩
-        | Err _ => exact keep (by rw [sockEq]; exact (tcpSockets_close_refused stands.found ran).elim)
+        | Ok _ => exact .inr ⟨.closed, by rw [sockEq]; exact tcpSockets_close_over entries (by simp) ran⟩
+        | Err refused =>
+          cases refused with
+          | InvalidHandle => exact (tcpSockets_close_known stands.found ran).elim
+          | InvalidState => exact .inr ⟨.closedGone, by rw [sockEq]; exact tcpSockets_close_over entries (by simp) ran⟩
       · exact keep (by rw [sockEq]; exact tcpSockets_close_other laws entries (stands.other own) ran)
     | abort h res _ ran _ _ sockEq =>
       by_cases own : h = loan.handle

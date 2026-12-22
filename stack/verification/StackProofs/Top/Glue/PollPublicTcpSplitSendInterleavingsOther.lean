@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
+import StackProofs.Effect.Sockets.Close
 
 /-! # Calls on another row
 
@@ -38,41 +39,14 @@ theorem tcpSockets_close_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
     (ran : sockets.tcp_calls.TcpSockets.close tcp table handle = ok (answer, after)) :
     TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp_calls.TcpSockets.close at ran
-  obtain ⟨found, lookup, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-    exact .refl slot _
-  | Ok at_ =>
-    have other := other at_ lookup
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    obtain ⟨_, drop, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨outcome, host⟩, closed, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    have kept := tcpCloseAt_other laws other closed
-    refine (tcpSockets_drop_room_other law other drop).trans ?_
-    cases outcome with
-    | none =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-      exact .of_host kept rfl rfl id id
-    | some outcome =>
-      obtain ⟨⟨host', gone⟩, same, ran⟩ := Library.bind_ok_inv ran
-      obtain rfl : host' = host := by
-        cases outcome with
-        | Ok _ => exact (Library.ok_pair_inj same).1.symm
-        | Err _ => obtain ⟨_, _, same⟩ := Library.bind_ok_inv same; exact (Library.ok_pair_inj same).1.symm
-      cases gone with
-      | true =>
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact .of_host kept rfl rfl id id
-      | false =>
-        simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact .of_host kept rfl rfl id (fun _ => rfl)
+  cases StackEffect.close_to_run ran with
+  | stale => exact .refl slot _
+  | gone row drop close =>
+    exact (tcpSockets_drop_room_other law (other _ row) drop).trans
+      (.of_host (tcpCloseAt_other laws (other _ row) close) rfl rfl id id)
+  | taken row drop close =>
+    exact (tcpSockets_drop_room_other law (other _ row) drop).trans
+      (.of_host (tcpCloseAt_other laws (other _ row) close) rfl rfl id (fun _ => rfl))
 
 theorem tcpSockets_abort_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {answer}

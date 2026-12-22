@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseHost
+import StackProofs.Effect.Sockets.Close
 
 /-! # Native slot-0 close on the exact loopback socket table -/
 
@@ -96,16 +97,7 @@ theorem loopback_native_server_close
     rw [eta, userClose, Std.bind_ok, Std.uncurry_apply_pair,
       show closed.reports.pending = false from noReports]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, restore, hostAfter]
-  unfold sockets.tcp_calls.TcpSockets.close
-  rw [lookup, Std.bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok]
-  rw [dropRoom, Std.bind_ok, show dropped.host = ss.tcp.host from rfl,
-    show dropped.now = ss.tcp.now from rfl]
-  have closerNative : stream.Tcp.close_at
-      vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host ss.tcp.now 0#usize =
-      ok (some (.Ok ()), hostAfter) := closer
-  rw [closerNative, Std.bind_ok, Std.uncurry_apply_pair]
-  simp [sockets.tcp.TcpSockets.mark_input, dropped, hostAfter, closed, loopbackServerCloseSockets]
+  exact StackEffect.close_of_run (.taken (dropped := dropped) lookup dropRoom closer id)
 
 #print axioms loopback_native_server_close
 

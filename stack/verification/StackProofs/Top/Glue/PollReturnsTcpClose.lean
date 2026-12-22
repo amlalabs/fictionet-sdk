@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsTcpRowCalls
 import StackProofs.Top.Glue.PollTcpTableRanClose
 import StackProofs.Top.Glue.PollPublicTcpReportReads
+import StackProofs.Effect.Sockets.Close
 
 /-! # `close`, `abort`, `remove_tcp` and `release_tcp` return -/
 
@@ -65,25 +66,18 @@ theorem TcpTableLive.remove (live : TcpTableLive p m one) (at_ : Usize) :
 
 theorem PublicReached.closeTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.closeTcp handle minted : PublicAsk p).Returns before := by
-  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok r by
-    obtain ⟨⟨answer, next⟩, run⟩ := returns
-    exact ⟨answer, next, run⟩
-  unfold sockets.tcp_calls.TcpSockets.close
+  suffices returns : ∃ answer next, StackEffect.CloseRun p.tcp before.sockets.tcp handle answer next by
+    obtain ⟨answer, next, run⟩ := returns
+    exact ⟨answer, next, StackEffect.close_of_run run⟩
   obtain ⟨found, read⟩ := tcp_row_of_returns before.sockets.tcp handle
-  simp only [read, Std.bind_ok]
   cases found with
-  | Err _ =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  | Err _ => exact ⟨_, _, .stale read⟩
   | Ok slot =>
     obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
     obtain ⟨answer, host, closes, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).close_at dropped.now slot
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, drops, closes, uncurry_apply_pair,
-      StackEffect.tcpSockets_mark_input_eq]
-    rcases answer with _ | ⟨_ | error⟩
-    · simp
-    · simp
-    · cases error <;> simp
+    by_cases left : StackEffect.NoConnection answer
+    · exact ⟨_, _, .gone read drops closes left⟩
+    · exact ⟨_, _, .taken (dropped := dropped) read drops closes left⟩
 
 theorem PublicReached.abortTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.abortTcp handle minted : PublicAsk p).Returns before := by

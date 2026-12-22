@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.closeTcp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
-      sockets.InvalidHandle} {next : p.TcpTable}
+      sockets.tcp.CloseError} {next : p.TcpTable}
       (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withTcp next)).Steps model := by
