@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_is_unicast4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -91,28 +89,5 @@ def routes.select_source4
                 else ok (Slice.len addresses)
   routes.select_source4_loop addresses destination limit false 0#u32 false 0#u8
     0#u32 0#usize
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::source_for4]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.source_for4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U32) :
-  Result (Option Std.U32)
-  := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
-      self.v4
-  routes.select_source4 s self.v4_len destination
 
 end fictionet_layer_ip

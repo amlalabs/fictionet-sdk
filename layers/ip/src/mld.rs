@@ -21,12 +21,6 @@ pub const ALL_MLDV2_ROUTERS: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0016;
 /// Minimum length of an `MLDv2` Multicast Listener Query in octets, up
 /// through Number of Sources (RFC 3810 section 5.1.10).
 pub const QUERY_MIN_LEN: usize = 28;
-/// Length of the fixed Version 2 Multicast Listener Report header in
-/// octets, before the first Multicast Address Record (RFC 3810 section 5.2).
-pub const REPORT_HEADER_LEN: usize = 8;
-/// Length of a Multicast Address Record header in octets, with zero
-/// sources and zero auxiliary data (RFC 3810 section 5.2).
-pub const RECORD_HEADER_LEN: usize = 20;
 /// Length in octets of a Version 2 Multicast Listener Report carrying a
 /// single Multicast Address Record with no source addresses and no
 /// auxiliary data (RFC 3810 section 5.2).

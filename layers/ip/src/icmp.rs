@@ -289,16 +289,14 @@ pub const fn same_hop(a: Address, b: Address) -> bool {
 
 /// The most errors sent at once after a quiet spell.
 pub const BURST: u64 = 10;
-/// The errors sent per second, at most, beyond the burst.
-pub const PER_SECOND: u64 = 10;
 
 /// The limit on the rate of ICMP and `ICMPv6` errors sent.
 ///
 /// RFC 4443 section 2.4 (f): "an IPv6 node MUST limit the rate of `ICMPv6`
 /// error messages it originates"; RFC 1122 section 3.2.2 lets an IPv4 host
-/// do the same. A token bucket of `BURST` errors refilled with
-/// `PER_SECOND` errors each second: in any `w` seconds at most `BURST +
-/// PER_SECOND * w` errors leave (`Icmp6RateLimited`).
+/// do the same. A token bucket of `BURST` errors refilled with one error
+/// each 100 ms tick, ten a second: in any `w` seconds at most `BURST +
+/// 10 * w` errors leave (`Icmp6RateLimited`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     /// Available error tokens (`0..=BURST`).

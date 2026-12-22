@@ -35,27 +35,22 @@ pub use given::{
     GivenAddrs, GivenCidr, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
     NO_GIVEN_CIDR, NO_GIVEN_ROUTE, Routing,
 };
-pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
+pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, QUEUE};
 pub use memory::{
-    Arenas, Layout, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles,
-    reassembly_data,
+    Arenas, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles, reassembly_data,
 };
 pub use multicast::{
-    GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
-    is_link_local6, is_reportable_group4, is_reportable_group6, join_group4, join_group6,
-    leave_group4, leave_group6, valid_mld_report_source, write_igmp_leave_packet,
-    write_igmp_report_packet, write_mld_report_packet,
+    GROUPS, NO_GROUP4, NO_GROUP6, has_group4, has_group6, is_link_local6, join_group4, join_group6,
+    leave_group4, leave_group6, write_igmp_leave_packet, write_igmp_report_packet,
+    write_mld_report_packet,
 };
-pub use reasm::{
-    DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
-};
+pub use reasm::{FREE, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes};
 pub use routes::{
-    NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
-    is_unicast4, is_unicast6, lookup4, lookup6, prefer6, prefer6_avoiding, scope6, select_source4,
-    select_source6, select_source6_avoiding,
+    NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, is_unicast4, lookup4,
+    lookup6, prefer6, scope6, select_source4, select_source6, select_source6_avoiding,
 };
 pub use v4::HEADER as HEADER4;
-pub use v6::{HEADER as HEADER6, Problem};
+pub use v6::HEADER as HEADER6;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{
@@ -1355,13 +1350,6 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Selects the best IPv4 source address for `destination` (multi-homed
-    /// longest matching connected prefix, else first valid interface address).
-    #[must_use]
-    pub fn source_for4(&self, destination: u32) -> Option<u32> {
-        select_source4(self.v4.as_ref(), self.v4_len, destination)
-    }
-
     /// Selects the best IPv6 source address for `destination` under RFC 6724
     /// section 5 (Rules 1, 2, 3, and 8): Rule 3 avoids the addresses the
     /// link reported deprecated (RFC 4862 section 5.5.4).
@@ -1553,17 +1541,6 @@ impl<M: Memory> Host<M> {
             self.last4 = (0, None);
         }
         self.last4_until = u64::MAX;
-    }
-
-    /// The IPv4 next hop for `destination` at time `now`.
-    #[must_use]
-    #[cold]
-    #[inline(never)]
-    pub fn next_hop4_at(&self, destination: u32, now: u64) -> Option<Address> {
-        match self.next_hop4_v4_at(destination, now) {
-            Some(hop) => Some(Address::v4(hop)),
-            None => None,
-        }
     }
 
     /// The IPv4 next hop for `destination`: the destination when it is on

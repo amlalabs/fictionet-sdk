@@ -42,7 +42,6 @@ public import FictionetLayerIp.Groups.icmp_same_hop
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.icmp_BURST
-public import FictionetLayerIp.Groups.icmp_PER_SECOND
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_SLOTS
 public import FictionetLayerIp.Groups.id4_IDS
@@ -156,7 +155,6 @@ public import FictionetLayerIp.Groups.Host_clear_routes4
 public import FictionetLayerIp.Groups.Host_add_route6
 public import FictionetLayerIp.Groups.Host_clear_routes6
 public import FictionetLayerIp.Groups.Host_hold6_loop
-public import FictionetLayerIp.Groups.routes_select_source4_loop
 public import FictionetLayerIp.Groups.routes_listed6_loop
 public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
 public import FictionetLayerIp.Groups.routes_scope6
@@ -164,7 +162,6 @@ public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_v4_at_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_for
 public import FictionetLayerIp.Groups.Host_cache_hop4
-public import FictionetLayerIp.Groups.Host_next_hop4_at
 public import FictionetLayerIp.Groups.Host_next_hop4
 public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_identification_lifetime
@@ -292,8 +289,6 @@ public import FictionetLayerIp.Groups.memory_reassembly_data
 public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.mld_QUERY_TYPE
 public import FictionetLayerIp.Groups.mld_QUERY_MIN_LEN
-public import FictionetLayerIp.Groups.mld_REPORT_HEADER_LEN
-public import FictionetLayerIp.Groups.mld_RECORD_HEADER_LEN
 public import FictionetLayerIp.Groups.mld_RecordType_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.mld_RecordType_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.mld_RecordType_Insts_CoreCmpPartialEqRecordType_eq
@@ -336,9 +331,9 @@ public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCmpEq_assert_field
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerCopy
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
 public import FictionetLayerIp.Groups.routes_prefer6
 public import FictionetLayerIp.Groups.routes_select_source6
+public import FictionetLayerIp.Groups.routes_select_source4_loop
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCmpPartialEqCast4_eq

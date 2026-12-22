@@ -100,23 +100,6 @@ pub const fn lookup4(table: &[Route4], len: usize, destination: u32, now: u64) -
     if found { Some(best_gw) } else { None }
 }
 
-/// Earliest expiry timestamp strictly after `now` among the first `len` IPv4
-/// routes, or `u64::MAX` if none expires after `now`.
-#[must_use]
-pub const fn earliest_expiry4(table: &[Route4], len: usize, now: u64) -> u64 {
-    let limit = if len < table.len() { len } else { table.len() };
-    let mut earliest = u64::MAX;
-    let mut at = 0;
-    while at < limit {
-        let exp = table[at].expires_at;
-        if (exp > now) & (exp < earliest) {
-            earliest = exp;
-        }
-        at += 1;
-    }
-    earliest
-}
-
 /// Longest-prefix match for IPv6 `destination` at time `now`.
 ///
 /// Scans the first `len` entries of `table`, ignoring expired entries
