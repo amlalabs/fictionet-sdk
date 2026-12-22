@@ -572,7 +572,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
-    /// 3810) and queues the membership report; whether it joined now.
+    /// 3810) and queues the membership report; whether it is joined. An IPv6
+    /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
     pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
         self.iface.join_multicast_group(addr)
     }

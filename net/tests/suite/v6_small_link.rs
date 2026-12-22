@@ -1,6 +1,7 @@
-//! A connect to an IPv6 peer on a link too small for IPv6 is refused: "IPv6
-//! requires that every link in the Internet have an MTU of 1280 octets or
-//! greater" (RFC 8200 section 5). On owned and on borrowed memory.
+//! A connect to an IPv6 peer, and a join of an IPv6 group, on a link too
+//! small for IPv6 are refused: "IPv6 requires that every link in the Internet
+//! have an MTU of 1280 octets or greater" (RFC 8200 section 5). On owned and
+//! on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
@@ -95,6 +96,19 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, hel
     assert!(net.connect(four, 0).is_ok());
 }
 
+/// Joins an IPv6 and an IPv4 group on a link of IP MTU `mtu`. Linux makes no
+/// IPv6 device under an MTU of 1280 (`ipv6_add_dev`) and answers the IPv6
+/// join `EINVAL` (`__ipv6_dev_mc_inc`).
+fn joins<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize) {
+    let six = IpAddress::v6(0xff05, 0, 0, 0, 0, 0, 0, 0x77);
+    let carried = mtu >= 1280;
+    assert_eq!(net.join_multicast_group(six), carried, "IP MTU {mtu}");
+    assert_eq!(net.has_multicast_group(six), carried, "IP MTU {mtu}");
+    assert_eq!(net.leave_multicast_group(six), carried, "IP MTU {mtu}");
+    // IPv4 goes on such a link.
+    assert!(net.join_multicast_group(IpAddress::v4(239, 1, 1, 1)));
+}
+
 fn on_each_memory(medium: Medium, mtu: usize) {
     for held in [false, true] {
         let mut port = Port {
@@ -107,6 +121,7 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             .build(&mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, mtu, held);
+        joins(&mut net, mtu);
 
         let mut buffers = ram::Buffers::new();
         let mut rows = ram::Rows::new();
@@ -115,6 +130,7 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, mtu, held);
+        joins(&mut net, mtu);
     }
 }
 

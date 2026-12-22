@@ -445,7 +445,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
-    /// 3810) and queues the membership report.
+    /// 3810) and queues the membership report; whether it is joined. An IPv6
+    /// group is not on a link whose MTU is under 1280 (RFC 8200 section 5).
     pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
         match addr.into() {
             IpAddress::Ipv4(a) => self.core.stack_mut().join_group4(a.to_bits()),

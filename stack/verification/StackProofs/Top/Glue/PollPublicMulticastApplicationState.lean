@@ -69,7 +69,7 @@ def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (
     GroupLeave (igmpReportableGroup group.bv) group (liveGroups4 ip) joined (liveGroups4 ip') ∧
       ip'.host.groups6 = ip.host.groups6 ∧ ip'.host.groups6_len = ip.host.groups6_len
   | .join6 group =>
-    GroupJoin (mldReportableGroup group.bv) group 8 (liveGroups6 ip) joined (liveGroups6 ip') ∧
+    GroupJoin (1280 ≤ ip.host.config.mtu.val ∧ mldReportableGroup group.bv) group 8 (liveGroups6 ip) joined (liveGroups6 ip') ∧
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len
   | .leave6 group =>
     GroupLeave (mldReportableGroup group.bv) group (liveGroups6 ip) joined (liveGroups6 ip') ∧

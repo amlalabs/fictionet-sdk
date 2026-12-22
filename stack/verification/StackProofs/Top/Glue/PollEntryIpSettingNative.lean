@@ -159,7 +159,7 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
     (addrs4 : liveAddrs4 before.ip = st.addrs4)
     (groups4 : liveGroups4 before.ip = st.groups4) (groups6 : liveGroups6 before.ip = st.groups6)
     (ring : st.q.ring = before.ip.host.icmp.count.val) :
-    call.Tables st.groups4 st.groups6 answer (liveGroups4 out.ip) (liveGroups6 out.ip) ∧
+    call.Tables before.ip.host.config.mtu st.groups4 st.groups6 answer (liveGroups4 out.ip) (liveGroups6 out.ip) ∧
     MulticastKept before out ∧
     out.ip.host.icmp.count = before.ip.host.icmp.count ∧
     out.ip.host.icmp.size = before.ip.host.icmp.size ∧
@@ -169,7 +169,7 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
   have length : st.q.owed.length = before.ip.host.icmp.len.val := ready.owes.frames_len
   have inRing : before.ip.host.icmp.len.val ≤ before.ip.host.icmp.count.val := ready.owes.len_le
   have tables : ∀ {yes : Bool}, call.Groups before.ip out.ip yes →
-      call.Tables st.groups4 st.groups6 yes (liveGroups4 out.ip) (liveGroups6 out.ip) := by
+      call.Tables before.ip.host.config.mtu st.groups4 st.groups6 yes (liveGroups4 out.ip) (liveGroups6 out.ip) := by
     intro yes changed
     rw [← groups4, ← groups6]
     cases call <;> obtain ⟨table, same, len⟩ := changed <;>

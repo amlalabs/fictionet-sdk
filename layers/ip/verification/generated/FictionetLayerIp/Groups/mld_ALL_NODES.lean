@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.multicast_has_group6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -82,9 +83,12 @@ def Host.join_group6
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups6)
-  let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
-  let a := to_slice_mut_back s1
-  ok (b, { self with groups6_len := i, groups6 := a })
+  if self.config.mtu < v6.MTU_MIN
+  then ok (false, self)
+  else
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups6)
+    let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
+    let a := to_slice_mut_back s1
+    ok (b, { self with groups6_len := i, groups6 := a })
 
 end fictionet_layer_ip

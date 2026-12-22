@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedPoll
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedDuration
 import IpLayer.Effect.New
+import IpLayer.Top.Multicast.JoinGroup6
 import IpLayer.Effect.HostNew
 import StackProofs.Effect.SetLoopback
 
@@ -139,10 +140,7 @@ theorem stack_group_call_timed {before after : Stack R MB} {answer : Bool}
   · unfold Stack.join_group6 at ran
     obtain ⟨⟨b, _⟩, list, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
-    unfold Host.join_group6 at list
-    simp only [lift, Std.bind_ok] at list
-    obtain ⟨⟨_, _, _⟩, _, list⟩ := Library.bind_ok_inv list
-    cases (Library.ok_pair_inj list).2
+    obtain ⟨_, _, rfl⟩ := (IpLayerMulticast.host_join_group6_run list).others
     split at ran
     · obtain ⟨⟨_, _⟩, emit, ran⟩ := Library.bind_ok_inv ran
       cases (Library.ok_pair_inj ran).2

@@ -159,7 +159,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
         { ready with groups6 := table.len_le }
       refine receipt_joined (call := .join6 group) next.groups4 next.groups6 ready
         rfl ⟨change, rfl, rfl⟩
-        (emit_mld next group yes true) ?_
+        (emit_mld next group yes.2 true) ?_
       intro sent host emitEq
       show Stack.join_group6 s group = _
       unfold Stack.join_group6

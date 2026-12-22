@@ -6,6 +6,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip IpLayerWire
 open StackEffect.Tx (ipMem)
+open IpLayerMulticast (array_from_own_slice mem_bv take_set_next)
 open IpLayerTop
 
 set_option autoImplicit false
@@ -48,7 +49,7 @@ theorem host_join4 (ip : StackDriven.IpState R MB) (fits : ip.host.groups4_len.v
       ip.host.groups4_len group = ok (joined, ip.host.groups4.to_slice, ip.host.groups4_len) →
       Table4 ip (Host.join_group4 (ipMem R MB) ip.host group) joined ip.host.groups4
         ip.host.groups4_len := fun joined h =>
-    ⟨by rw [run _ _ _ h, Array.from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
+    ⟨by rw [run _ _ _ h, array_from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
   unfold multicast.join_group4 at stay run
   rw [hb, bind_ok] at stay run
   cases b with
@@ -170,7 +171,7 @@ theorem host_leave4 (ip : StackDriven.IpState R MB) (fits : ip.host.groups4_len.
       ip.host.groups4_len group = ok (false, ip.host.groups4.to_slice, ip.host.groups4_len) →
       Table4 ip (Host.leave_group4 (ipMem R MB) ip.host group) false ip.host.groups4
         ip.host.groups4_len := fun h =>
-    ⟨by rw [run _ _ _ h, Array.from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
+    ⟨by rw [run _ _ _ h, array_from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
   unfold multicast.leave_group4 at stay run
   rw [hb, bind_ok] at stay run
   cases b with

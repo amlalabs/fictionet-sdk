@@ -1171,9 +1171,14 @@ impl<M: Memory> Host<M> {
 
     /// Joins an IPv6 multicast group (RFC 3810 sections 3 and 6). Returns
     /// `true` if `group` is now joined (excluding `ff02::1` and scopes 0/1).
+    /// None is on a link IPv6 does not run on (an MTU below 1280, RFC 8200
+    /// section 5), as Linux refuses it (`__ipv6_dev_mc_inc`).
     #[cold]
     #[inline(never)]
     pub const fn join_group6(&mut self, group: u128) -> bool {
+        if self.config.mtu < v6::MTU_MIN {
+            return false;
+        }
         join_group6(&mut self.groups6, &mut self.groups6_len, group)
     }
 

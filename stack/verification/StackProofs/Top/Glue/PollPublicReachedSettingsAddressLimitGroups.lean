@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeSixFitOps
+import IpLayer.Top.Multicast.JoinGroup6
 import FictionetStack
 
 /-! # The group calls and `set_any_ip` leave IP's limits on addresses -/
@@ -107,9 +108,7 @@ theorem stack_join_group6_keeps_address_limits {before after : Stack R MB} {grou
     after.ip.host.address_limits = before.ip.host.address_limits := by
   unfold Stack.join_group6 at ran
   obtain ⟨⟨_, _⟩, changed, ran⟩ := Library.bind_ok_inv ran
-  unfold Host.join_group6 at changed
-  pop changed; pop changed
-  cases (Library.ok_pair_inj changed).2
+  obtain ⟨_, _, rfl⟩ := (IpLayerMulticast.host_join_group6_run changed).others
   simp only [Std.uncurry_apply_pair] at ran
   split at ran
   · obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran

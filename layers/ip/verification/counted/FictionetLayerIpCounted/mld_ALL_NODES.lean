@@ -62,10 +62,13 @@ def Host.join_group6
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups6))
-  let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
-  let a := to_slice_mut_back s1
-  _root_.Counted.C.pure (b, { self with groups6_len := i, groups6 := a })
+  if self.config.mtu < v6.MTU_MIN
+  then _root_.Counted.C.pure (false, self)
+  else
+    let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups6))
+    let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
+    let a := to_slice_mut_back s1
+    _root_.Counted.C.pure (b, { self with groups6_len := i, groups6 := a })
 
 theorem multicast.is_reportable_group6.up (group : Std.U128)  :
     Up (fictionet_layer_ip.multicast.is_reportable_group6 group) (multicast.is_reportable_group6 group) := by

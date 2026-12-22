@@ -29,10 +29,7 @@ theorem join_group6_limits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g : U128) {b : Bool}
     {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (run : Host.join_group6 mem h g = ok (b, h')) :
     h'.address_limits = h.address_limits := by
-  unfold Host.join_group6 at run
-  simp only [lift, bind_ok] at run
-  obtain ⟨⟨b1, s1, i⟩, -, run⟩ := CodecMeaning.bind_eq_ok run
-  rw [← (Library.ok_pair_inj run).2]
+  obtain ⟨_, _, rfl⟩ := IpEffect.join_group6_frame run; rfl
 
 theorem build_group4_limits (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {groups4 : Slice U32} {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ok1 ok' : Bool} {i : Usize}

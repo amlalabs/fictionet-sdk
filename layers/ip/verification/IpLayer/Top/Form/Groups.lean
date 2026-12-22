@@ -84,12 +84,14 @@ def MulticastCall.frameFrom (addrs4 : List Cidr4) (addrs6 : List Cidr6) (call : 
     StackBoundary.Frame :=
   ⟨addrOf call.hop, call.octetsFrom addrs4 addrs6, 0⟩
 
-/-- What a group call answers, and the two tables after it. -/
-def MulticastCall.Tables (old4 : List U32) (old6 : List U128) (answer : Bool) (new4 : List U32)
+/-- What a group call answers at the link MTU `mtu`, and the two tables after it. No IPv6 group is
+joined on a link that does not carry IPv6 (RFC 8200 section 5, a link MTU of 1280 or more). -/
+def MulticastCall.Tables (mtu : Usize) (old4 : List U32) (old6 : List U128) (answer : Bool) (new4 : List U32)
     (new6 : List U128) : MulticastCall → Prop
   | .join4 group => GroupJoin (igmpReportableGroup group.bv) group 8 old4 answer new4 ∧ new6 = old6
   | .leave4 group => GroupLeave (igmpReportableGroup group.bv) group old4 answer new4 ∧ new6 = old6
-  | .join6 group => GroupJoin (mldReportableGroup group.bv) group 8 old6 answer new6 ∧ new4 = old4
+  | .join6 group =>
+    GroupJoin (1280 ≤ mtu.val ∧ mldReportableGroup group.bv) group 8 old6 answer new6 ∧ new4 = old4
   | .leave6 group => GroupLeave (mldReportableGroup group.bv) group old6 answer new6 ∧ new4 = old4
 
 end IpLayerTop

@@ -75,7 +75,7 @@ theorem MulticastReceipt.message {s out : Stack R MB} {owed after : List StackBo
       ⟨yes, read.destination.trans IpLayerMulticast.igmp_all_routers_bv, read.ttl, read.protocol,
         read.message⟩
   | join6 group =>
-    have yes := groups.1.reportable
+    have yes := groups.1.reportable.2
     obtain ⟨_, _, _, _, _, p, read⟩ := mld_report_written cfg (multicastSource6 s.ip) group
       .ChangeToExclude buffer yes (multicastSource6_valid s.ip) room
     exact .join6 group _ p read.encodes read.source read.plain
@@ -120,7 +120,7 @@ theorem MulticastReceipt.transition {s out : Stack R MB} {owed after : List Stac
   cases call with
   | join4 group => exact ⟨groups.1.reportable, groups.1.members⟩
   | leave4 group => exact ⟨groups.1.reportable, groups.1.members distinct4⟩
-  | join6 group => exact ⟨groups.1.reportable, groups.1.members⟩
+  | join6 group => exact ⟨groups.1.reportable.2, groups.1.members⟩
   | leave6 group => exact ⟨groups.1.reportable, groups.1.members distinct6⟩
 
 /-- No call puts a group in a table twice. -/

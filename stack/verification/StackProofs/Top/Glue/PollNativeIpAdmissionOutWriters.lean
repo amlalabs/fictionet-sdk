@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionReply6
 import StackProofs.Top.Glue.PollNativeIpAdmissionGroup
 import StackProofs.Effect.SetLoopback
 import StackProofs.Effect.SetReassemblyTimeout
+import IpLayer.Top.Multicast.JoinGroup6
 
 /-! The book over the calls outside an arrival that can make a message: a datagram the layer
 above refused, at once or on release, and a group joined or left. And over the two settings no
@@ -95,8 +96,10 @@ private theorem IpOwedQuiet.groups4 (stage : IpOwedPause call host done) {group 
 private theorem IpOwedQuiet.groups6 (stage : IpOwedPause call host done) {group : U128} {changed : Bool}
     (run : Host.join_group6 (ipMem R MB) host group = ok (changed, done) ∨
       Host.leave_group6 (ipMem R MB) host group = ok (changed, done)) : IpOwedQuiet call host done := by
-  rcases run with run | run <;>
-  · first | unfold Host.join_group6 at run | unfold Host.leave_group6 at run
+  rcases run with run | run
+  · obtain ⟨_, _, rfl⟩ := (IpLayerMulticast.host_join_group6_run run).others
+    exact .of_fields stage (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · unfold Host.leave_group6 at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
     obtain rfl := (Library.ok_pair_inj run).2

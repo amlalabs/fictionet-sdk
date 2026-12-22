@@ -112,6 +112,7 @@ theorem IpNativeUnifiedAt.group_step
   obtain ⟨live4, live6⟩ := whole.live
   obtain ⟨tables, kept, count, size, ready⟩ := stack_group_call_native run atSt.multicastReady
     (live4.trans atSt.addrs4Eq.symm) whole.groups4Take whole.groups6Take whole.ringFrozen
+  rw [show before.ip.host.config.mtu = c₀.mtu by rw [whole.cfgEq, atSt.cfgBase]] at tables
   have kept : out.ip = { before.ip with host := { before.ip.host with
       groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
       groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len

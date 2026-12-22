@@ -85,8 +85,8 @@ theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 :
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- Every group in the table after a call was there before or is one a host may report. -/
-theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {old4 new4 : List U32}
-    {old6 new6 : List U128} {answer : Bool} (change : call.Tables old4 old6 answer new4 new6) :
+theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {mtu : Usize} {old4 new4 : List U32}
+    {old6 new6 : List U128} {answer : Bool} (change : call.Tables mtu old4 old6 answer new4 new6) :
     (∀ g ∈ new4, g ∈ old4 ∨ igmpReportableGroup g.bv) ∧
     (∀ g ∈ new6, g ∈ old6 ∨ mldReportableGroup g.bv) := by
   have joined : ∀ {α : Type} {P : α → Prop} {group : α} {room : Nat} {old new : List α} {yes : Bool},
@@ -109,7 +109,8 @@ theorem _root_.IpLayerTop.MulticastCall.Tables.mem {call : MulticastCall} {old4 
     exact ⟨joined (P := fun g : U32 => igmpReportableGroup g.bv) change.1, fun g h => .inl (change.2 ▸ h)⟩
   | leave4 => exact ⟨fun g h => .inl (left change.1 g h), fun g h => .inl (change.2 ▸ h)⟩
   | join6 =>
-    exact ⟨fun g h => .inl (change.2 ▸ h), joined (P := fun g : U128 => mldReportableGroup g.bv) change.1⟩
+    exact ⟨fun g h => .inl (change.2 ▸ h), fun g inside =>
+      (joined (P := fun g : U128 => 1280 ≤ mtu.val ∧ mldReportableGroup g.bv) change.1 g inside).imp_right (·.2)⟩
   | leave6 => exact ⟨fun g h => .inl (change.2 ▸ h), fun g h => .inl (left change.1 g h)⟩
 
 open IpLayerTop.MulticastCall in
@@ -155,6 +156,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
   obtain ⟨live4, live6⟩ := atSt.inv.live
   obtain ⟨tables, kept, count, size, ready⟩ := stack_group_call_native run atSt.inv.multicastReady
     (live4.trans atSt.addrs4Eq.symm) atSt.inv.groups4Take atSt.inv.groups6Take atSt.inv.ringFrozen
+  rw [show before.ip.host.config.mtu = c₀.mtu by rw [atSt.inv.cfgEq, atSt.cfgBase]] at tables
   have kept : out.ip = { before.ip with host := { before.ip.host with
       groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
       groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len

@@ -101,7 +101,7 @@ def IpGroupCall.bornIn (change : IpGroupCall) (st : IpEvolvedState) : Option Sta
 def IpSettingStep (c₀ : Config) (st : IpEvolvedState) : IpSettingEv → IpEvolvedState → Prop
   | .anyIp on reading, st' => reading.Fits st ∧ st' = reading.state c₀ st on
   | .group change, st' =>
-      change.call.Tables st.groups4 st.groups6 change.answer change.groups4 change.groups6 ∧
+      change.call.Tables c₀.mtu st.groups4 st.groups6 change.answer change.groups4 change.groups6 ∧
       st.q.six.held = change.addrs6.map cidr6Of ∧ change.born = change.bornIn st ∧
       st' = change.state st
   | .timeout ms ok, st' =>

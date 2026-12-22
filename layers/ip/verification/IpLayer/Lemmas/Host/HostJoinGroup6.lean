@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.AddrsValid
 import IpLayer.Effect.Host.Add4
 import IpLayer.Effect.Host.Add6
+import IpLayer.Effect.Host.JoinGroup6
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
@@ -598,6 +599,16 @@ theorem host_join_group6_spec
     (hmem : ∀ x, (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = x)) =
       g6.any (fun g => decide (g = x))) :
     ∃ b h', HostJoinGroup6Post mem h g6 group b h' := by
+  by_cases small : h.config.mtu < v6.MTU_MIN
+  · exact ⟨false, h,
+      { run := by rw [IpEffect.join_group6_eq, ite_eq_left small]
+        config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, v6_eq := rfl,
+        v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
+        icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
+        now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
+        redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hle,
+        ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl,
+        joined := fun no => Bool.noConfusion no }⟩
   have hrep : multicast.is_reportable_group6 group ⦃ r =>
       r = true ↔ group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ⦄ := by
     unfold multicast.is_reportable_group6
@@ -698,10 +709,7 @@ theorem host_join_group6_spec
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
         redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hi1_le,
         ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
-  · unfold Host.join_group6
-    simp only [lift, Array.to_slice_mut, bind_ok]
-    show (Std.bind (multicast.join_group6 h.groups6.to_slice h.groups6_len group) _) = _
-    rw [hmjoin_eq, bind_ok]
+  · rw [IpEffect.join_group6_eq, ite_eq_right small, hmjoin_eq, bind_ok]
     rfl
   obtain ⟨hff, hsc2, hne_all, hall⟩ := hm_post hb
   have hfrom : (Array.from_slice h.groups6 s1).val = s1.val :=

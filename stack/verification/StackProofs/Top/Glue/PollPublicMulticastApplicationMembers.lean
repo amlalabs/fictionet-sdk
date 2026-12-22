@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationGroupList
 /-! Which groups a changed table holds. -/
 
 open Aeneas Aeneas.Std Result
+open IpLayerMulticast (mem_bv)
 open IpLayerTop
 
 set_option autoImplicit false

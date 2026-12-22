@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicMulticastApplicationGroupList
+import IpLayer.Top.Multicast.JoinGroup6
 
 /-! `Host.join_group6` and `Host.leave_group6`, with the exact table they return. -/
 
@@ -6,6 +7,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip IpLayerWire
 open StackEffect.Tx (ipMem)
+open IpLayerMulticast (array_from_own_slice)
 open IpLayerTop
 
 set_option autoImplicit false
@@ -26,63 +28,13 @@ theorem host_join6 (ip : StackDriven.IpState R MB) (fits : ip.host.groups6_len.v
     (group : U128) :
     ∃ joined groups len,
       Table6 ip (Host.join_group6 (ipMem R MB) ip.host group) joined groups len ∧
-      GroupJoin (mldReportableGroup group.bv) group 8 (liveGroups6 ip) joined (groups.val.take len.val) := by
-  have size : ip.host.groups6.to_slice.length = 8 := by
-    simp [Array.to_slice, Slice.length]
-  have size' : ip.host.groups6.val.length = 8 := by simp
-  have own : ip.host.groups6.to_slice.val = ip.host.groups6.val := Array.val_to_slice _
-  obtain ⟨b, hb, reportable⟩ := IpLayerMulticast.is_reportable_group6_rfc group
-  obtain ⟨found, hfound, member, -⟩ := IpLayerMulticast.has_group6_rfc ip.host.groups6.to_slice
-    ip.host.groups6_len group (by omega)
-  rw [own, mem_bv] at member
-  have run : ∀ joined table len, multicast.join_group6 ip.host.groups6.to_slice
-      ip.host.groups6_len group = ok (joined, table, len) →
-      Host.join_group6 (ipMem R MB) ip.host group = ok (joined, { ip.host with
-        groups6_len := len, groups6 := Array.from_slice ip.host.groups6 table }) := by
-    intro joined table len h
-    unfold Host.join_group6
-    simp only [lift, Array.to_slice_mut, bind_ok]
-    show (Std.bind (multicast.join_group6 ip.host.groups6.to_slice ip.host.groups6_len group) _) = _
-    rw [h, bind_ok]; rfl
-  have stay : ∀ joined, multicast.join_group6 ip.host.groups6.to_slice
-      ip.host.groups6_len group = ok (joined, ip.host.groups6.to_slice, ip.host.groups6_len) →
-      Table6 ip (Host.join_group6 (ipMem R MB) ip.host group) joined ip.host.groups6
-        ip.host.groups6_len := fun joined h =>
-    ⟨by rw [run _ _ _ h, Array.from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
-  unfold multicast.join_group6 at stay run
-  rw [hb, bind_ok] at stay run
-  cases b with
-  | false =>
-    exact ⟨false, _, _, stay false (by simp), .notReportable fun h => by cases reportable.mpr h⟩
-  | true =>
-    have yes := reportable.mp rfl
-    simp only [↓reduceIte, hfound, bind_ok] at stay run
-    cases found with
-    | true => exact ⟨true, _, _, stay true (by simp), .already yes (member.mp rfl)⟩
-    | false =>
-      have absent : group ∉ liveGroups6 ip := fun h => by cases member.mpr h
-      simp only [Bool.false_eq_true, ↓reduceIte] at stay run
-      by_cases full : ip.host.groups6_len ≥ Slice.len ip.host.groups6.to_slice
-      · simp only [full, ↓reduceIte] at stay
-        refine ⟨false, _, _, stay false rfl, .tableFull yes absent ?_⟩
-        have : 8 ≤ ip.host.groups6_len.val := by scalar_tac
-        unfold liveGroups6; rw [List.length_take]; omega
-      · have space : ip.host.groups6_len.val < 8 := by scalar_tac
-        simp only [full, ↓reduceIte] at run
-        obtain ⟨table, hupd, updv⟩ := ok_of_spec (Slice.update_spec ip.host.groups6.to_slice
-          ip.host.groups6_len group (by omega))
-        obtain ⟨len, hlen, lenv⟩ := ok_of_spec (UScalar.add_spec (x := ip.host.groups6_len)
-          (y := 1#usize) (by scalar_tac))
-        rw [hupd, bind_ok, hlen, bind_ok] at run
-        have lenv' : len.val = ip.host.groups6_len.val + 1 := lenv
-        have tableVal : table.val = ip.host.groups6.val.set ip.host.groups6_len.val group := by
-          rw [updv]; simp [Slice.set, Slice.setAtNat, Array.to_slice]
-        have value : (Array.from_slice ip.host.groups6 table).val =
-            ip.host.groups6.val.set ip.host.groups6_len.val group := by
-          rw [Array.from_slice_val _ _ (by rw [tableVal, List.length_set]; exact size'), tableVal]
-        refine ⟨true, _, len, ⟨run _ _ _ rfl, by omega, fun h => by cases h⟩, ?_⟩
-        rw [value, lenv', take_set_next _ _ _ (by omega)]
-        exact .added yes absent (by unfold liveGroups6; rw [List.length_take]; omega)
+      GroupJoin (1280 ≤ ip.host.config.mtu.val ∧ mldReportableGroup group.bv) group 8 (liveGroups6 ip)
+        joined (groups.val.take len.val) := by
+  obtain ⟨joined, _, run, joins⟩ := IpLayerMulticast.host_join_group6 (ipMem R MB) ip.host group fits
+  obtain ⟨groups, len, rfl⟩ := joins.others
+  exact ⟨joined, groups, len, ⟨run, joins.room fits,
+    fun no => ⟨congrArg (·.groups6) (joins.refused fits no), congrArg (·.groups6_len) (joins.refused fits no)⟩⟩,
+    joins.table fits⟩
 
 private theorem leave6_done (groups : Slice U128) (len : Usize) (group : U128) (at' : Usize) :
     multicast.leave_group6_loop groups len group at' true = ok (true, groups, len) := by
@@ -170,7 +122,7 @@ theorem host_leave6 (ip : StackDriven.IpState R MB) (fits : ip.host.groups6_len.
       ip.host.groups6_len group = ok (false, ip.host.groups6.to_slice, ip.host.groups6_len) →
       Table6 ip (Host.leave_group6 (ipMem R MB) ip.host group) false ip.host.groups6
         ip.host.groups6_len := fun h =>
-    ⟨by rw [run _ _ _ h, Array.from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
+    ⟨by rw [run _ _ _ h, array_from_own_slice], fits, fun _ => ⟨rfl, rfl⟩⟩
   unfold multicast.leave_group6 at stay run
   rw [hb, bind_ok] at stay run
   cases b with
