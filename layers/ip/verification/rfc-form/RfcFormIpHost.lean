@@ -556,6 +556,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ((cfg.timeoutOk ms = true ∧ q' = { q with timeout4 := ms }) ∨
           (cfg.timeoutOk ms = false ∧ q' = q))
   | .setAnyIp on, q' => q' = { q with anyIp := on }
+  | .setGateway4 .., q' => q' = q
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
   | .linkAddress _, q' => q' = q
   | .pathTooBig now r, q' =>
@@ -564,26 +565,31 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .age now keep4 keep6, q' => Aged q now keep4 keep6 q'
 
 /-- The configuration of a host whose IPv6 addresses and default router follow
-the link (`Six`) and whose loopback setting and IPv4 reassembly timeout are
-set by calls (`Ev.setLoopback`, `Ev.setReassemblyTimeout`): the configuration
-for each list of IPv6 addresses, default router, loopback setting and timeout
-in milliseconds (`hostAt`), and the addresses and router, the loopback setting
-and the timeout configured at the start (`six₀`, `loopback₀`, `timeout4₀`). -/
+the link (`Six`) and whose IPv4 default gateway, loopback setting and IPv4
+reassembly timeout are set by calls (`Ev.setGateway4`, `Ev.setLoopback`,
+`Ev.setReassemblyTimeout`): the configuration for each list of IPv6 addresses,
+IPv6 default router, IPv4 default gateway, loopback setting and timeout in
+milliseconds (`hostAt`), and the addresses and router, the gateway, the loopback
+setting and the timeout configured at the start (`six₀`, `gateway4₀`,
+`loopback₀`, `timeout4₀`). -/
 structure Hosts where
-  hostAt : List (List UInt8 × Nat) → Option (List UInt8) → Bool → Nat → HostConfig
+  hostAt : List (List UInt8 × Nat) → Option (List UInt8) → Option (List UInt8) → Bool → Nat →
+    HostConfig
   six₀ : Six
+  gateway4₀ : Option (List UInt8)
   loopback₀ : Bool
   timeout4₀ : Nat
 
-/-- The host's configuration for the addresses it holds, the default router it
-uses, and the loopback setting and reassembly timeout it has now. -/
+/-- The host's configuration for the addresses it holds, the default router and
+IPv4 default gateway it uses, and the loopback setting and reassembly timeout it
+has now. -/
 def Hosts.now (H : Hosts) (q : State) : HostConfig :=
-  H.hostAt q.six.held q.six.defaultRouter q.loopback q.timeout4
+  H.hostAt q.six.held q.six.defaultRouter q.gateway4 q.loopback q.timeout4
 
-/-- The host starts with the configured IPv6 addresses and default router,
-loopback setting and reassembly timeout. -/
+/-- The host starts with the configured IPv6 addresses and default router, IPv4
+default gateway, loopback setting and reassembly timeout. -/
 def Hosts.Start (H : Hosts) (q : State) : Prop :=
-  q.six = H.six₀ ∧ q.loopback = H.loopback₀ ∧ q.timeout4 = H.timeout4₀
+  q.six = H.six₀ ∧ q.gateway4 = H.gateway4₀ ∧ q.loopback = H.loopback₀ ∧ q.timeout4 = H.timeout4₀
 
 /-- A frame IP owes, from a source it may still send from: an address it holds,
 or, for an MLDv2 report, the unspecified address (RFC 3810 5.2.13: "the
@@ -629,6 +635,80 @@ def Reconfigured (H : Hosts) (q : State) (v : Six) (q' : State) : Prop :=
   ∃ owed', Revalidated6 (H.now { q with six := v' }) paths' q.owed owed' ∧
     q' = { q with six := v', paths := paths', owed := owed' }
 
+/-- An IPv4 frame IP owes, from a source it may still send from: an address it
+holds, or, for an IGMP message, the unspecified address (Linux `igmp_send_report`
+with no address on the interface). -/
+def SourceHeld4 (cfg : HostConfig) (b : List UInt8) : Prop :=
+  cfg.local4 (source4 b) = true ∨
+    (source4 b = List.replicate 4 0 ∧ FictionetSpec.Ip.v4Protocol b = 2)
+
+/-- The owed messages after the IPv4 default gateway changed, under the
+configuration `cfg` and paths `st` they now have: an IPv6 one stays as it is; an
+IPv4 one from a source IP still holds goes to a first hop of its path
+(`FirstHop`, RFC 1122 3.3.1.1, 3.3.1.2), and any other is dropped. -/
+inductive Revalidated4 (cfg : HostConfig) (st : HostPaths) :
+    List StackBoundary.Frame → List StackBoundary.Frame → Prop where
+  | nil : Revalidated4 cfg st [] []
+  | keep6 {f : StackBoundary.Frame} {rest rest'} (v6 : f.nextHop.length ≠ 4)
+      (tail : Revalidated4 cfg st rest rest') :
+      Revalidated4 cfg st (f :: rest) (f :: rest')
+  | keep4 {f : StackBoundary.Frame} {rest rest'} {hop : List UInt8} (v4 : f.nextHop.length = 4)
+      (held : SourceHeld4 cfg f.bytes) (first : FirstHop cfg st (key4 f.bytes) hop)
+      (tail : Revalidated4 cfg st rest rest') :
+      Revalidated4 cfg st (f :: rest) ({ f with nextHop := hop } :: rest')
+  | drop4 {f : StackBoundary.Frame} {rest rest'} (v4 : f.nextHop.length = 4)
+      (gone : ¬ SourceHeld4 cfg f.bytes ∨ ¬ ∃ hop, FirstHop cfg st (key4 f.bytes) hop)
+      (tail : Revalidated4 cfg st rest rest') :
+      Revalidated4 cfg st (f :: rest) rest'
+
+/-- The route cache entries left when the IPv4 default gateway becomes `gateway`:
+every IPv6 one; and an IPv4 one, a Redirect's among them, when the gateway is the
+one the host had and the entry's source is an address it holds. A Redirect came
+from "the current first-hop gateway" (RFC 1122 3.2.2.2) and is about a datagram
+through it, so with another gateway each path picks its first hop again (RFC
+1122 3.3.1.2). -/
+def routesUnder (cfg : HostConfig) (same : Bool) (routes : List RouteEntry) : List RouteEntry :=
+  routes.filter fun e => e.key.ipv6 || (same && cfg.local4 e.key.source)
+
+/-- The Redirect `r` still stands under the configuration `cfg` and the paths `st`,
+which hold no IPv4 route cache entry: its source is an address the host holds
+(RFC 1122 3.2.1.3), its gateway is on a connected network (RFC 1122 3.2.2.2),
+no broadcast address (RFC 1122 3.3.6) and not an address of the host itself,
+and its path is off the connected networks and has, without it, the first-hop
+gateway it had before (RFC 1122 3.2.2.2). -/
+structure TakenRedirect.Stands (cfg : HostConfig) (st : HostPaths) (r : TakenRedirect) : Prop where
+  held : cfg.local4 r.key.source = true
+  connected : cfg.onNet4 r.gateway = true
+  noBroadcast : linkBroadcastHop cfg false r.gateway = false
+  notHeld : cfg.local4 r.gateway = false
+  remote : direct cfg false r.key.source r.key.destination = false
+  sameHop : ∃ hop, r.before = some hop ∧ FirstHop cfg st r.key hop
+
+/-- The route cache once the IPv4 default gateway is `gateway`, under the
+configuration `cfg` it gives. With no Redirect handed in, the entries follow the
+gateway (`routesUnder`). With one, the IPv4 entries were of the routes and
+addresses before, and only that Redirect's own is left, exactly when it stands.
+The IPv6 entries stay. -/
+def RoutesSet4 (cfg : HostConfig) (q : State) (gateway : Option (List UInt8))
+    (learned : Option TakenRedirect) (routes : List RouteEntry) : Prop :=
+  match learned with
+  | none => routes = routesUnder cfg (decide (gateway = q.gateway4)) q.paths.routes
+  | some r =>
+      let six := q.paths.routes.filter fun e => e.key.ipv6
+      (r.Stands cfg { q.paths with routes := six } ∧ routes = ⟨r.key, r.gateway⟩ :: six) ∨
+        (¬ r.Stands cfg { q.paths with routes := six } ∧ routes = six)
+
+/-- The host after its IPv4 default gateway became `gateway`: its IPv4 route cache
+entries follow (`RoutesSet4`), and its owed messages are revalidated under the
+new configuration (`Revalidated4`). A datagram the link already took is not IP's
+any more, and stays with the link. -/
+def GatewaySet4 (H : Hosts) (q : State) (gateway : Option (List UInt8))
+    (learned : Option TakenRedirect) (q' : State) : Prop :=
+  let cfg := H.now { q with gateway4 := gateway }
+  ∃ routes owed', RoutesSet4 cfg q gateway learned routes ∧
+    Revalidated4 cfg { q.paths with routes := routes } q.owed owed' ∧
+    q' = { q with gateway4 := gateway, paths := { q.paths with routes := routes }, owed := owed' }
+
 /-- The host rules of `Step` under the configuration the host has now
 (`Hosts.now`), with the link's notices changing its IPv6 addresses and
 default router:
@@ -637,7 +717,8 @@ default router:
   reconfigured for it (`Reconfigured`);
 * `linkAddress r`: when the report changes what the link last reported of a
   configured address (`Six.report`), the host is reconfigured; otherwise
-  nothing changes. -/
+  nothing changes.
+And `setGateway4 g learned` sets its IPv4 default gateway (`GatewaySet4`). -/
 def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
   | .linkMtu l, q' =>
       let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 l }
@@ -646,6 +727,7 @@ def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
   | .linkAddress r, q' =>
       ((q.six.report r).configured = q.six.configured ∧ q' = q) ∨
         ((q.six.report r).configured ≠ q.six.configured ∧ Reconfigured H q (q.six.report r) q')
+  | .setGateway4 g learned, q' => GatewaySet4 H q g learned q'
   | e, q' => Step (H.now q) ch q e q'
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
@@ -727,6 +809,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .setLoopback loopback => [.setLoopback loopback]
         | .setReassemblyTimeout ms _ => [.setReassemblyTimeout ms]
         | .setAnyIp on => [.setAnyIp on]
+        | .setGateway4 g learned => [.setGateway4 g learned]
         | .releaseHeld .. => [.releaseHeld]
         | .pathTooBig _ r => [.pathTooBig r]
         | _ => [])

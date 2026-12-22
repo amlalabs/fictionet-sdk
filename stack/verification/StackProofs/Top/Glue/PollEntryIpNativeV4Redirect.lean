@@ -336,7 +336,7 @@ theorem native_v4_handle_redirect
               allowed := ⟨hown_c, hdst_c, hmean5, Or.inl ⟨by simpa using hcode_le3, hqp_some, rfl⟩⟩
               outcome := ⟨rfl, ⟨(fun hacc => by
                 exfalso; rw [UScalar.bv_toNat] at hacc
-                exact StackGlue.Redirect.low_gateway_unacceptable (by scalar_tac) low hacc),
+                exact StackGlue.Redirect.low_gateway_unacceptable (u32_lt gw) low hacc),
                 fun _ => rfl⟩⟩ },
             fun ⟨e, he⟩ => False.elim (hnoerr e he)⟩,
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
@@ -363,7 +363,7 @@ theorem native_v4_handle_redirect
         rw [hqs_byte 12 (by omega), hqs_byte 13 (by omega), hqs_byte 14 (by omega), hqs_byte 15 (by omega), hs0v, hs1v, hs2v, hs3v]
         simp [byteAt, wire]
       have h4 : (source4 ((payload4 w).drop 8)).length = 4 := by simp [source4, slice]; omega
-      rw [← natBytes_addr4 _ h4]; congr 1; simp only [addr4, BitVec.toNat_ofNat]
+      rw [← natBytes_addr4 _ h4]; refine congrArg (natBytes 4) ?_; simp only [addr4, BitVec.toNat_ofNat]
       have hbe : beNat (source4 ((payload4 w).drop 8)) 0 4 = qsrc.val := by
         rw [hqsv]; unfold source4 be32
         simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]

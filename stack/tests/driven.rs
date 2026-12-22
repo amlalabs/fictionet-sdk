@@ -40,7 +40,7 @@ use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, Tcp
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
-    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS, Version,
+    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -385,7 +385,6 @@ impl Layers {
                 );
             }
         }
-        self.ip.host.config.gateway4 = routing.gateway4;
         self.ip.host.clear_routes4();
         for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
             let _ = self.ip.host.add_route4(*r);
@@ -395,8 +394,7 @@ impl Layers {
             let _ = self.ip.host.add_route6(*r);
         }
         self.ip.configured();
-        self.ip.host.keep_redirect4(now, redirect);
-        self.ip.host.revalidate_owed(now, Version::V4);
+        self.ip.set_gateway4(now, routing.gateway4, redirect);
         self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
         self.copied();
         true
@@ -427,9 +425,9 @@ impl Layers {
                 addresses.v6[at] = host.v6[at].address;
             }
         }
-        addresses.any_ip = host.config.any_ip;
+        addresses.any_ip = self.ip.any_ip();
         self.addresses = addresses;
-        let mtu = host.config.mtu;
+        let mtu = self.ip.mtu();
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
             if self.link.ipv6_disabled() {
@@ -943,8 +941,8 @@ fn layered_reads(l: &Layers, up: &Up, raw: u64) -> Reads {
             host.payload_max.1 + fictionet_layer_ip::HEADER6 as u32,
         ),
         path_mtu: destinations().iter().map(|d| l.path_mtu(d)).collect(),
-        reassembly_timeout: Duration::from_millis(host.config.reassembly_timeout_ms),
-        any_ip: host.config.any_ip,
+        reassembly_timeout: Duration::from_millis(l.ip.reassembly_timeout_ms()),
+        any_ip: l.ip.any_ip(),
         receive_limit: l.link.receive_limit(),
         has_link_owed: l.link.owed_len > 0,
         needs_link_drain: (l.link.owed_len > 0) | (l.last_now >= l.link_due()),

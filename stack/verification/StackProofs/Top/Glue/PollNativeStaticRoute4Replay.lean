@@ -231,7 +231,7 @@ theorem IpNativeEvolvedAt.static_route4_firstHop
   have cfgEq : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.six (atSt.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.loopback atSt.inv.timeout4
   dsimp only
   rw [atSt.routes4Eq, atSt.aged, cfgEq]
   exact ipNative_static_route4_firstHop atSt.inv table lookup remote miss

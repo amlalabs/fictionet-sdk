@@ -9,17 +9,15 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_keep_redirect4
-public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.Host_take_redirect4
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_configured
+public import FictionetLayerIp.Groups.Ip_set_gateway4
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerLink.Groups.ArpOut
@@ -437,34 +435,24 @@ def Stack.configure
           last_deferral := w6,
           prior_deferral := w7
         } 0#usize
-    let host2 ←
-      install_routes
-        {
-          host1
-            with
-            config := { host1.config with gateway4 := routing.gateway4 }
-        } routing
+    let host2 ← install_routes host1 routing
     let i49 ←
       fictionet_layer_ip.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host2 }
-    let h ←
-      fictionet_layer_ip.Host.keep_redirect4
+    let i50 ←
+      fictionet_layer_ip.Ip.set_gateway4
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) i49.host self.last_now redirect
-    let h1 ←
-      fictionet_layer_ip.Host.revalidate_owed
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) h self.last_now fictionet_layer_ip.reasm.Version.V4
+        R MB) i49 self.last_now routing.gateway4 redirect
     let s5 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice
         fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 }
-    let i50 ←
+    let i51 ←
       fictionet_layer_ip.Ip.configure6
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) { i49 with host := h1 } self.last_now s5 routing.gateway6
-    let self1 ← Stack.copied { self with link := link2, ip := i50 }
+        R MB) i50 self.last_now s5 routing.gateway6
+    let self1 ← Stack.copied { self with link := link2, ip := i51 }
     let self2 ← Stack.sync_link_due self1
     ok (true, self2)
   else ok (false, self)

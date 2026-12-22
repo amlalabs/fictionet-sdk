@@ -265,7 +265,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | send6Unsent _ _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | send6Refused _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | errorBack _ _ => rw [hstep]; exact fun _ hm => Or.inl hm
-  | setLoopback _ | setAnyIp _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | setLoopback _ | setAnyIp _ | setGateway4 _ _ => rw [hstep]; exact fun _ hm => Or.inl hm
   | setReassemblyTimeout _ _ =>
     obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | out _ _ => rw [hclean]; exact fun _ hm => Or.inl hm
@@ -362,7 +362,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
   | normal ev =>
-    obtain ⟨_, q', hst, rfl⟩ := step
+    obtain ⟨quiet, q', hst, rfl⟩ := step
     by_cases hrc : ev.Reconfig
     · cases ev with
       | linkMtu l =>
@@ -375,6 +375,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
         · exact clean
         · intro _ entry member
           simpa using (List.mem_filter.mp member).2
+      | setGateway4 _ _ => exact absurd trivial quiet
       | _ => simp [Whole.Ev.Reconfig] at hrc
     · have hstep : Whole.Step (st.hostConfig c₀) ipChoices st.q ev q' :=
         (Whole.hostStep_iff hrc).1 hst

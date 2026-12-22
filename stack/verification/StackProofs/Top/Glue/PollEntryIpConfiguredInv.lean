@@ -77,6 +77,8 @@ structure IpConfiguredInv
   cfgEq : s.host.config = c
   /-- The RFC state's loopback setting is the configuration's. -/
   loopback : q.loopback = c.loopback
+  /-- The RFC state's IPv4 default gateway is the configuration's. -/
+  gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4
   /-- The RFC state's IPv4 reassembly timeout is the configuration's. -/
   timeout4 : q.timeout4 = c.reassembly_timeout_ms.val
   /-- The IPv4 reassembly timeout is at most half the clock range (`Ip::build` and
@@ -348,6 +350,7 @@ theorem build_post_commit_inv
     rw [hAddrs6, installedSix, List.filter_eq_self.mpr hInstalled]
   refine { hPrev with
     cfgEq := hCfgEq
+    gateway4 := rfl
     cfgOk := {
       mtu_ge := by
         split

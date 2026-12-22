@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeConfigureOwedOrigins
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! The same host states passed to both native configuration rechecks. -/
 
@@ -70,12 +71,12 @@ theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq
       if accepted then
         ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
-        ∃ six : Configure6OwedStages { stages.configured with host := stages.recheckedV4 }
+        ∃ six : Configure6OwedStages stages.gatewaySet
             stages.configuredV6 before.stack.last_now stages.valid6 requested.routing.gateway6,
-        let v4 := nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-          (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)
+        let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+          (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
         let afterV4 := nativeOwedSurvivors v4 pending
-        Owes (ipMem R MB) stages.recheckedV4.icmp (afterV4.map Prod.snd) ∧
+        Owes (ipMem R MB) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) ∧
         ((six.routed.icmp.len = 0#usize ∧ survivors = afterV4 ∧
             ∀ id, survivors.lookup id = (pending.lookup id).bind (recheckedOwedFrame v4)) ∨
           ∃ rechecked,
@@ -95,19 +96,19 @@ theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages step.native
     obtain ⟨six⟩ := configure6_owed_stages_of_run stages.configure6
-    let v4 := nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-      (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)
+    let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+      (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
     let afterV4 := nativeOwedSurvivors v4 pending
-    have before4 := stages.keeps_owed_before_recheck
-    have owes4 : Owes (ipMem R MB) stages.keptRedirect.icmp (pending.map Prod.snd) := by
+    have before4 := (stages.keeps_owed_before_recheck stages.gw)
+    have owes4 : Owes (ipMem R MB) stages.gw.kept.icmp (pending.map Prod.snd) := by
       rw [before4]; exact owed
-    have usable4 : stages.keptRedirect.icmp.count.val + stages.keptRedirect.icmp.count.val ≤ Usize.max := by
+    have usable4 : stages.gw.kept.icmp.count.val + stages.gw.kept.icmp.count.val ≤ Usize.max := by
       rw [before4]; exact countBound
-    have after4 : Owes (ipMem R MB) stages.recheckedV4.icmp (afterV4.map Prod.snd) :=
+    have after4 : Owes (ipMem R MB) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) :=
       native_revalidate_owed_occurrences_of_run (ipMem R MB) laws before.stack.last_now .V4 pending
-        owes4 usable4 stages.recheckV4
+        owes4 usable4 stages.recheckKept
     have v4Read := nativeOwedSurvivors_lookup v4 pending unique
-    have v6Ring : six.routed.icmp = stages.recheckedV4.icmp := six.ring
+    have v6Ring : six.routed.icmp = stages.gatewaySet.host.icmp := six.ring
     have returned := stages.returned_layers.2.1
     rcases six.checked with ⟨empty, kept⟩ | ⟨nonempty, rechecked, ran, ring⟩
     · refine ⟨afterV4, ?_, stages, six, after4, .inl ⟨empty, rfl, v4Read⟩⟩
@@ -115,7 +116,7 @@ theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq
       change Owes (ipMem R MB) six.routed.icmp (afterV4.map Prod.snd)
       rwa [v6Ring]
     · have counts := (native_revalidate_owed_of_run (ipMem R MB) laws before.stack.last_now .V4 _
-        owes4 usable4 stages.recheckV4).2.2.1
+        owes4 usable4 stages.recheckKept).2.2.1
       have usable6 : six.routed.icmp.count.val + six.routed.icmp.count.val ≤ Usize.max := by
         rw [v6Ring, counts]; exact usable4
       let v6 := nativeObservedHop (ipMem R MB) six.routed .V6

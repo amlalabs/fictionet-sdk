@@ -45,7 +45,7 @@ theorem IpNativeUnifiedAt.wrap_v4
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q = _
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
     rwa [host_header_for_sixLim]

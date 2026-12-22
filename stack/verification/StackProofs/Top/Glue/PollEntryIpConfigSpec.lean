@@ -97,7 +97,8 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setReassemblyTimeout | pathTooBig =>
+  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
+  | pathTooBig =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | out => simp [Whole.whole, Machines.Rfc.ofSteps] at hDown
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
@@ -139,7 +140,8 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setReassemblyTimeout | pathTooBig =>
+  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | setReassemblyTimeout
+  | pathTooBig =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
@@ -178,7 +180,8 @@ private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
   cases ev with
   | recv4 | recv6 | handBack4 | send4Unsent | send6Unsent | send6Refused | maxSizes => rw [h.2]
   | reject6 | handBack6 => rw [h.2]; rfl
-  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | setAnyIp | linkMtu | linkAddress => rw [h]
+  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | linkMtu
+  | linkAddress => rw [h]
   | setReassemblyTimeout => obtain ⟨_, ⟨_, hq'⟩ | ⟨_, hq'⟩⟩ := h <;> rw [hq']
   | send4Refused => rw [h.2.2]
   | icmp4 | icmp6 | send4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; first | (obtain ⟨_, hq''⟩ := hq'; rw [hq'']) | rw [hq']
@@ -212,6 +215,7 @@ theorem static_hostStep_excludes_configure6_change
     rcases hStep with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩
     · exact ⟨rfl, rfl⟩
     · exact six_report_preserves_cidrs_and_gateway q.six r
+  | setGateway4 g learned => obtain ⟨_, _, _, _, rfl⟩ := hStep; exact ⟨rfl, rfl⟩
   | _ => have h := step_preserves_six (by simpa [Whole.HostStep] using hStep); rw [h]; exact ⟨rfl, rfl⟩
 
 /-- 5b. Every reachable state of `Whole.HostStep` preserves starting IPv6 CIDRs and gateway. -/
@@ -543,7 +547,7 @@ theorem configured_restores_ipInv
     {baseIp ip' : StackDriven.IpState R MB} {q : Whole.State}
     (hBase : IpInv (StackEffect.Tx.ipMem R MB) baseC baseE4 baseE6 g4 g6 baseIp q)
     (hStable : IpConfigStable baseIp ip')
-    (hCfg : ip'.host.config = { baseC with gateway4 := ip'.host.config.gateway4 })
+    (hCfg : ip'.host.config = baseC)
     (hV4Len : ip'.host.v4_len.val ≤ 4) (hV4Ok : ∀ e ∈ liveAddrs4 ip', Addr4Ok (liveAddrs4 ip') e)
     (hR4 : ip'.host.routes4_len = 0#usize) (hR6 : ip'.host.routes6_len = 0#usize)
     (hRed : ip'.host.redirect4_set = false)

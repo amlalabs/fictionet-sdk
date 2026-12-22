@@ -362,9 +362,9 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       (pmtu6 := s.stack.ip.host.path_mtu_entries.2.val) (arenaData4 := some s.stack.ip.reasm.data_max.val)
       (six := six₀) hSlotsPos hIcmpPos
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl⟩, rfl⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   have hStartTrue : ipEvolvedStart cfg [] [] [] six₀ (fun _ => True) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl⟩, trivial⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl

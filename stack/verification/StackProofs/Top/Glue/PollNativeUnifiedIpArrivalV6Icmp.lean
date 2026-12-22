@@ -59,7 +59,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
+    exact hostsOfConfig_now atSt.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv.loopback inv.timeout4
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
@@ -147,7 +147,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       exact same
     have cfg2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       exact (IpEvolvedState.hostConfig_of_now dropSix (by have same := congrArg Whole.State.loopback delivery.dropShape; exact same)
-        (by have same := congrArg Whole.State.timeout4 delivery.dropShape; exact same)).trans (configAt prelude.inv)
+        (by have same := congrArg Whole.State.timeout4 delivery.dropShape; exact same)
+        (by have same := congrArg Whole.State.gateway4 delivery.dropShape; exact same)).trans (configAt prelude.inv)
     have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
         ((pre ++ dropEvents) ++ [age]) st3 := by
       refine .snoc appendDrops ⟨⟨id, q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
@@ -159,7 +160,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       exact same
     have cfg3 : st3.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       exact (IpEvolvedState.hostConfig_of_now ageSix (by have same := congrArg Whole.State.loopback delivery.ageShape; exact same)
-        (by have same := congrArg Whole.State.timeout4 delivery.ageShape; exact same)).trans cfg2
+        (by have same := congrArg Whole.State.timeout4 delivery.ageShape; exact same)
+        (by have same := congrArg Whole.State.gateway4 delivery.ageShape; exact same)).trans cfg2
     have checkedStep : IpNativeRoutedStep c₀ st3 ev { st with q := q4 } := by
       refine arrivalEv6_step (st := st) (q := q3) (q' := q4) cfg3 (by simp [controlEvent, Whole.Ev.Reconfig])
         (.inr (congrArg some nowVal.symm)) (fun _ => congrArg some nowVal.symm) (fun d named => ?_)

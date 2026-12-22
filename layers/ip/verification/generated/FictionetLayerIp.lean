@@ -190,6 +190,10 @@ public import FictionetLayerIp.Groups.Ip_loopback
 public import FictionetLayerIp.Groups.Ip_set_loopback
 public import FictionetLayerIp.Groups.Ip_any_ip
 public import FictionetLayerIp.Groups.Ip_set_any_ip
+public import FictionetLayerIp.Groups.Ip_mtu
+public import FictionetLayerIp.Groups.Ip_gateway4
+public import FictionetLayerIp.Groups.Ip_gateway6
+public import FictionetLayerIp.Groups.Ip_set_gateway4
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4

@@ -99,15 +99,15 @@ theorem NativeInterfaceConfigureRun.owed
     (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max) :
     ∃ survivors, Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       if accepted then
-        ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
-            requested.v6 requested.n6 requested.routing after.stack,
+        ∃ (stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+            requested.v6 requested.n6 requested.routing after.stack),
         let afterV4 := nativeOwedSurvivors
-          (nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-            (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)) pending
-        Owes (ipMem R MB) stages.recheckedV4.icmp (afterV4.map Prod.snd) ∧
-        ((stages.recheckedV4.icmp.len = 0#usize ∧ survivors = afterV4) ∨
+          (nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+            (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)) pending
+        Owes (ipMem R MB) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) ∧
+        ((stages.gatewaySet.host.icmp.len = 0#usize ∧ survivors = afterV4) ∨
           ∃ routed rechecked : StackDifftest.StackHost R MB,
-            routed.icmp = stages.recheckedV4.icmp ∧ routed.icmp.len ≠ 0#usize ∧
+            routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
             Host.revalidate_owed (ipMem R MB) routed before.stack.last_now .V6 = ok rechecked ∧
             after.stack.ip.host.icmp = rechecked.icmp ∧
             survivors = nativeOwedSurvivors (nativeObservedHop (ipMem R MB) routed .V6

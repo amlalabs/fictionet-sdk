@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 import StackProofs.Effect.Stack.InstallRoutes
 import IpLayer.Lemmas.NativeApply6Owed
 
@@ -82,8 +84,10 @@ private theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len
 
 theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    stages.keptRedirect.icmp = before.ip.host.icmp := by
+    {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
+    (gw : SetGateway4Stages stages.configured before.last_now routing.gateway4 stages.redirect
+      stages.gatewaySet) :
+    gw.kept.icmp = before.ip.host.icmp := by
   have took := native_configure_take_redirect4_readback
     (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
     stages.takeRedirect
@@ -97,8 +101,7 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
     (by simp) stages.address4
   have addressesQueue := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) addresses
   have addrsFrame : stages.hostV4.icmp = stages.hostTaken.icmp := addressesQueue
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback
-    { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } } routing
+  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routeFrame : stages.routed.icmp = stages.hostV4.icmp := by
     rw [routeEq]
@@ -108,14 +111,9 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
     (after := { before with ip := stages.configured }) stages.configureIp
   have configuredFrame : stages.configured.host.icmp = stages.routed.icmp :=
     congrArg (fun ip : StackEffect.StackIp R MB => ip.host.icmp) configured
-  have kept := native_configure_keep_redirect4_readback
-    (before := { before with ip := stages.configured })
-    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
-  have keptFrame : stages.keptRedirect.icmp = stages.configured.host.icmp := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
-    · exact congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) unchanged
-    · have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) updated
-      exact queueEq
+  have keptFrame : gw.kept.icmp = stages.configured.host.icmp := by
+    have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) gw.kept_frame
+    exact queueEq
   exact keptFrame.trans (configuredFrame.trans (routeFrame.trans (addrsFrame.trans tookFrame)))
 
 private def configurePathMtu (host : StackDifftest.StackHost R MB) :=
@@ -144,8 +142,7 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
   have addressMtu := congrArg configurePathMtu addresses
   have addressFrame : configurePathMtu stages.hostV4 = configurePathMtu stages.hostTaken :=
     addressMtu
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback
-    { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } } routing
+  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routeFrame : configurePathMtu stages.routed = configurePathMtu stages.hostV4 := by
     rw [routeEq]
@@ -155,29 +152,19 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
     (after := { before with ip := stages.configured }) stages.configureIp
   have configuredFrame : configurePathMtu stages.configured.host = configurePathMtu stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configured
-  have kept := native_configure_keep_redirect4_readback
-    (before := { before with ip := stages.configured })
-    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
-  have keptFrame : configurePathMtu stages.keptRedirect = configurePathMtu stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
-    · have projected := congrArg configurePathMtu unchanged
-      exact projected
-    · have projected := congrArg configurePathMtu updated
-      exact projected
-  have rechecked := native_revalidate_owed_host_frame
-    (before := { before with ip := { before.ip with host := stages.keptRedirect } })
-    (after := { before with ip := { before.ip with host := stages.recheckedV4 } }) stages.recheckV4
-  have recheckMtu := congrArg configurePathMtu rechecked
-  have recheckFrame : configurePathMtu stages.recheckedV4 = configurePathMtu stages.keptRedirect :=
-    recheckMtu
+  obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
+  have gatewayFrame : configurePathMtu stages.gatewaySet.host = configurePathMtu stages.configured.host := by
+    have projected := congrArg configurePathMtu gw.host_frame
+    exact projected
   have configuredV6 := native_configure6_field_frame (ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
-  have v6Frame : configurePathMtu stages.configuredV6.host = configurePathMtu stages.recheckedV4 :=
-    congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configuredV6
+  have v6Frame : configurePathMtu stages.configuredV6.host = configurePathMtu stages.gatewaySet.host := by
+    have projected := congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configuredV6
+    exact projected
   rw [stages.returned_layers.2.1]
   simpa only [configurePathMtu, Prod.mk.injEq] using
-    v6Frame.trans (recheckFrame.trans (keptFrame.trans
-      (configuredFrame.trans (routeFrame.trans (addressFrame.trans tookFrame)))))
+    v6Frame.trans (gatewayFrame.trans
+      (configuredFrame.trans (routeFrame.trans (addressFrame.trans tookFrame))))
 
 private def nativeStaticRouteFields (host : StackDifftest.StackHost R MB) :=
   (host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits)
@@ -204,7 +191,7 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
   have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
     (by simp) stages.address4
   have addressLimits := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) addresses
-  let routeInput := { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } }
+  let routeInput := stages.hostV4
   obtain ⟨route4, len4, route6, len6, installed, limits4, limits6, prefix4, prefix6⟩ :=
     StackEffect.install_routes_readback routeInput routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans installed)
@@ -214,25 +201,18 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
   have configureRoutes : nativeStaticRouteFields stages.configured.host =
       nativeStaticRouteFields stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configured
-  have kept := native_configure_keep_redirect4_readback
-    (before := { before with ip := stages.configured })
-    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
-  have keptRoutes : nativeStaticRouteFields stages.keptRedirect = nativeStaticRouteFields stages.configured.host := by
-    rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
-    · have projected := congrArg nativeStaticRouteFields unchanged
-      exact projected
-    · have projected := congrArg nativeStaticRouteFields updated
-      exact projected
-  have rechecked := native_revalidate_owed_host_frame
-    (before := { before with ip := { before.ip with host := stages.keptRedirect } })
-    (after := { before with ip := { before.ip with host := stages.recheckedV4 } }) stages.recheckV4
-  have recheckRoutes := congrArg nativeStaticRouteFields rechecked
+  obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
+  have gatewayRoutes : nativeStaticRouteFields stages.gatewaySet.host =
+      nativeStaticRouteFields stages.configured.host := by
+    have projected := congrArg nativeStaticRouteFields gw.host_frame
+    exact projected
   have configuredV6 := native_configure6_field_frame (ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
   have v6Routes : nativeStaticRouteFields stages.configuredV6.host =
-      nativeStaticRouteFields stages.recheckedV4 :=
-    congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configuredV6
-  have finalFields := v6Routes.trans (recheckRoutes.trans (keptRoutes.trans configureRoutes))
+      nativeStaticRouteFields stages.gatewaySet.host := by
+    have projected := congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configuredV6
+    exact projected
+  have finalFields := v6Routes.trans (gatewayRoutes.trans configureRoutes)
   rw [← stages.returned_layers.2.1, routeEq] at finalFields
   change (out.ip.host.routes4, out.ip.host.routes4_len, out.ip.host.routes6,
     out.ip.host.routes6_len, out.ip.host.route_limits) =
@@ -260,27 +240,28 @@ theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : Stack 
     ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
       (survivors : List (Id × StackBoundary.Frame)),
       let afterV4 := nativeOwedSurvivors
-        (nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-          (core.cmp.impls.OrdU64.max before.last_now stages.keptRedirect.now)) pending
-      Owes (ipMem R MB) stages.recheckedV4.icmp (afterV4.map Prod.snd) ∧
+        (nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+          (core.cmp.impls.OrdU64.max before.last_now stages.gw.kept.now)) pending
+      Owes (ipMem R MB) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) ∧
       Owes (ipMem R MB) out.ip.host.icmp (survivors.map Prod.snd) ∧
-      ((stages.recheckedV4.icmp.len = 0#usize ∧ survivors = afterV4) ∨
+      ((stages.gatewaySet.host.icmp.len = 0#usize ∧ survivors = afterV4) ∨
         ∃ routed rechecked : StackDifftest.StackHost R MB,
-          routed.icmp = stages.recheckedV4.icmp ∧ routed.icmp.len ≠ 0#usize ∧
+          routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
           Host.revalidate_owed (ipMem R MB) routed before.last_now .V6 = ok rechecked ∧
           out.ip.host.icmp = rechecked.icmp ∧
           survivors = nativeOwedSurvivors (nativeObservedHop (ipMem R MB) routed .V6
             (core.cmp.impls.OrdU64.max before.last_now routed.now)) afterV4) := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
-  have precheck := stages.keeps_owed_before_recheck
+  have precheck := stages.keeps_owed_before_recheck stages.gw
   have owesV4 := native_revalidate_owed_occurrences_of_run (ipMem R MB) laws before.last_now .V4 pending
-    (by rw [precheck]; exact owed) (by rw [precheck]; exact countBound) stages.recheckV4
+    (by rw [precheck]; exact owed) (by rw [precheck]; exact countBound) stages.gw.recheck
   have hostV4 := native_revalidate_owed_of_run (ipMem R MB) laws before.last_now .V4 _
-    (show Owes (ipMem R MB) stages.keptRedirect.icmp (pending.map Prod.snd) by
+    (show Owes (ipMem R MB) stages.gw.kept.icmp (pending.map Prod.snd) by
       rw [precheck]; exact owed)
-    (by rw [precheck]; exact countBound) stages.recheckV4
+    (by rw [precheck]; exact countBound) stages.gw.recheck
   have count := hostV4.2.2.1
-  have countV6 : stages.recheckedV4.icmp.count.val + stages.recheckedV4.icmp.count.val ≤ Usize.max := by
+  have countV6 : stages.gatewaySet.host.icmp.count.val + stages.gatewaySet.host.icmp.count.val ≤
+      Usize.max := by
     rw [count, precheck]
     exact countBound
   obtain ⟨survivors, owesV6, receipt⟩ := native_configure6_owed_occurrences

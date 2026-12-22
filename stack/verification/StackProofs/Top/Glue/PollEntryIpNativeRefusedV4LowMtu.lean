@@ -372,7 +372,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
   have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv'.six inv'.loopback inv'.timeout4
+    exact hostsOfConfig_now atSt.cfgBase inv'.six (inv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv'.loopback inv'.timeout4
   have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [evr, eva]) { st with q := qa } := by
     rw [show l ++ [evr, eva] = (l ++ [evr]) ++ [eva] by simp]

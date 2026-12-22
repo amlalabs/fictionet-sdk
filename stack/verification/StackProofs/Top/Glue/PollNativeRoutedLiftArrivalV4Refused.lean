@@ -76,7 +76,7 @@ theorem routed_v4_refused_datagram
   let ev := arrivalEv4 hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
   have ordinary : ¬ hbEv.Reconfig := by simp [hbEv, Whole.Ev.Reconfig]
   have reads4 := arrivalEv4_reads (c₀ := c₀) hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
-  have host := base.config (q := q) ready.inv.six ready.inv.loopback ready.inv.timeout4
+  have host := base.config (q := q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
   have native : IpNativeRoutedStep c₀ { st with q := q } ev { st with q := { q with owed := q.owed ++ owe } } :=
     arrivalEv4_step host ordinary (.inr rfl) takenFor4_named.2.1
       (takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
@@ -103,7 +103,7 @@ theorem routed_v4_refused_error
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
     simp [Whole.Ev.Reconfig]
-  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
+  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary rfl) ordinary rfl,
     .one rfl rfl rfl rfl, ready⟩
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused

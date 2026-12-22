@@ -76,6 +76,7 @@ theorem IpEvolvedInv.commit
       simpa only [some6, ↓reduceIte] using old
   refine ⟨post, fits, { inv with
     cfgEq := cfg
+    gateway4 := rfl
     cfgOk := { inv.cfgOk with
       mtu_ge := mtu
       addrs4_ok := post.v4Ok

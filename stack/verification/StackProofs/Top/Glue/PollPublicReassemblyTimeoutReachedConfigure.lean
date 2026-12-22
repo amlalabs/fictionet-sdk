@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedReceive
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 
 /-! # Configuration keeps the times
 
@@ -211,11 +212,17 @@ theorem stack_configure_timed {before out : Stack R MB} {v4 : Std.Array Cidr4 8#
     have addressed := configure_loop1_kept s.address4
     have routed := install_routes_kept s.routes
     have toRouted : HostKept before.ip.host s.routed := (taken.trans addressed).trans routed
-    have rechecked : HostKept s.configured.host s.recheckedV4 :=
-      (host_keep_redirect4_kept s.keepRedirect).trans (host_revalidate_owed_kept s.recheckV4)
+    obtain ⟨gw⟩ := set_gateway4_stages s.setGateway
+    have gatewayKept : HostKept s.configured.host s.gatewaySet.host := by
+      have timeout := congrArg (fun h : StackIpHost R MB => h.config.reassembly_timeout_ms) gw.host_frame
+      have ident := congrArg (fun h : StackIpHost R MB => h.ident4) gw.host_frame
+      have clock := congrArg (fun h : StackIpHost R MB => h.now) gw.host_frame
+      exact ⟨timeout, ident, clock⟩
+    have six := s.configure6
+    rw [gw.shape] at six
     exact (((IpTimed.of_host (b := { before.ip with host := s.routed }) toRouted.timed rfl).trans
       (ip_configured_timed s.configureIp)).trans
-      (.of_host (b := { s.configured with host := s.recheckedV4 }) rechecked.timed rfl)).trans
-      (ip_configure6_timed s.configure6)
+      (.of_host (b := { s.configured with host := s.gatewaySet.host }) gatewayKept.timed rfl)).trans
+      (ip_configure6_timed six)
 
 end StackGlue.Poll

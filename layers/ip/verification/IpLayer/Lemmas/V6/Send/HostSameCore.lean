@@ -136,6 +136,7 @@ theorem ipInv_of_hostSameCore
     (hq_data4 : q'.reassembly_data4 = q.reassembly_data4 := by rfl)
     (hq_aged : q'.aged = q.aged := by rfl) (hq_six : q'.six = q.six := by rfl)
     (hq_loopback : q'.loopback = q.loopback := by rfl)
+    (hq_gateway4 : q'.gateway4 = q.gateway4 := by rfl)
     (hq_timeout4 : q'.timeout4 = q.timeout4 := by rfl)
     (hq_anyIp : q'.anyIp = q.anyIp := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
@@ -152,7 +153,7 @@ theorem ipInv_of_hostSameCore
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
               hlinkMtu, hacquiring4, hcore.ident4, hcore.ident4_wake, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6, hcore.six, hcore.address_limits])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
-              hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4, hq_aged, hq_six, hq_loopback,
+              hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4, hq_aged, hq_six, hq_loopback, hq_gateway4,
               hq_timeout4, hq_anyIp])
         (by
           ip_frame_rest

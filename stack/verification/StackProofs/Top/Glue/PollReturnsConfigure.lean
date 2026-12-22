@@ -119,7 +119,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩,
       withdraws, takes3⟩ := runs.withdraw6 v6 len6 _ 0#usize (Nat.le_refl _) takes2
     obtain ⟨link4, adds, _⟩ := runs.install6 v6 fits6 _ 0#usize (Nat.le_refl _) takes3
-    obtain ⟨host2, sized, kept, checked, ip, routes, sizes, keeps, checks, configures⟩ :=
+    obtain ⟨host2, sized, gw, ip, routes, sizes, gwSets, configures⟩ :=
       ready1.rest routing s.last_now redirect asked6
     obtain ⟨copied, copies⟩ := stack_copied_returns { s with link := link4, ip }
     rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) s.ip.host s.last_now = _ from takesOut, Std.bind_ok,
@@ -137,9 +137,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
     rw [Std.bind_ok]
     erw [sizes]
     rw [Std.bind_ok]
-    erw [keeps]
-    rw [Std.bind_ok]
-    erw [checks]
+    erw [gwSets]
     rw [Std.bind_ok]
     erw [configures]
     rw [Std.bind_ok, copies, Std.bind_ok, StackEffect.sync_link_due_eq]

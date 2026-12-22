@@ -120,15 +120,15 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
     st'.SameSettings st := by
   cases e with
   | evolved ev =>
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings timed hs.1
-    exact ⟨a, b, c, d, e, f⟩
-  | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeEvolvedStep_keeps_settings timed hs.1
+    exact ⟨a, b, c, d, e, f, g⟩
+  | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routedRedirect4 _ k =>
     cases k with
-    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The settings of a run's state are those its events wrote, one after another, from the
 start's. -/
@@ -151,6 +151,7 @@ theorem ipNativeRoutedRuns_settings {l : List IpNativeRoutedEv} {st : IpEvolvedS
 private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpNativeRoutedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4)
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
@@ -159,22 +160,23 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
     s1'.gateway4 = s2'.gateway4 ∧ s1'.addrs4 = s2'.addrs4 ∧
     s1'.routes4 = s2'.routes4 ∧ s1'.routes6 = s2'.routes6 ∧
     s1'.q.reasm = s2'.q.reasm ∧ s1'.q.held = s2'.q.held ∧ s1'.q.six = s2'.q.six ∧
-    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 := by
+    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 ∧
+    s1'.q.gateway4 = s2'.q.gateway4 := by
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_det hpw hlb hto4 hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1.1 h2.1
+  | evolved ev => exact ipNativeEvolvedStep_det hpw hlb hto4 hqg hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1.1 h2.1
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
-    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4⟩
+    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
   | routedRedirect4 _ k =>
     cases k with
     | none =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h1
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h2
-      exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4⟩
+      exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
     | some k0 =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h1
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h2
-      exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4⟩
+      exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
 
 /-- A run's addresses, routes, open reassemblies, held key, IPv6 state, loopback setting and
 reassembly timeout follow from its log. -/
@@ -184,7 +186,8 @@ theorem ipNativeRoutedRuns_det_all {l : List IpNativeRoutedEv} {s1 s2 : IpEvolve
     s1.gateway4 = s2.gateway4 ∧ s1.addrs4 = s2.addrs4 ∧
     s1.routes4 = s2.routes4 ∧ s1.routes6 = s2.routes6 ∧
     s1.q.reasm = s2.q.reasm ∧ s1.q.held = s2.q.held ∧ s1.q.six = s2.q.six ∧
-    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 := by
+    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 ∧
+    s1.q.gateway4 = s2.q.gateway4 := by
   induction h1 generalizing s2 with
   | nil hi1 =>
     have hi2 := ipNativeRoutedRuns_nil_inv h2
@@ -193,14 +196,15 @@ theorem ipNativeRoutedRuns_det_all {l : List IpNativeRoutedEv} {s1 s2 : IpEvolve
       hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.trans hi2.2.2.2.2.2.1.2.2.symm⟩
+      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeRoutedRuns_snoc_inv h2
-    obtain ⟨a, b, c, d, e, f, g, lb, tm⟩ := ih hprev2
+    obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2
     obtain ⟨_, p4, p6, _⟩ := ipNativeRoutedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipNativeRoutedRuns_settings hprev2
-    exact ipNativeRoutedStep_det (ipNativeRoutedRuns_specInv hprev1).1 lb tm
+    exact ipNativeRoutedStep_det (ipNativeRoutedRuns_specInv hprev1).1 lb tm qg
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 /-- A run's addresses, routes, open reassemblies, held key and IPv6 state follow from its log. -/

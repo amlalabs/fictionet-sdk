@@ -95,6 +95,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case memLaws => exact hinv.memLaws
     case cfgEq => show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
     case loopback => exact hinv.loopback
+    case gateway4 => exact hinv.gateway4
     case timeout4 => exact hinv.timeout4
     case timeoutHalf => exact hinv.timeoutHalf
     case cfgOk =>
@@ -131,6 +132,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case last4 => exact hinv.last4
     case last4Redir => exact hinv.last4Redir
     case redirGateway => exact hinv.redirGateway
+    case redirStands => exact hinv.redirStands
     case last6 => intro src dst nh h; cases h
     case reasm => exact reasmInv_reconfig mem c _ e4 e6 _ g4 g6 hinv.reasm
     case reasmV4Ok =>

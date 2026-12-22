@@ -78,7 +78,7 @@ theorem RoutedRun6.snoc_taking {now : U64} {st : IpEvolvedState} {es : List IpNa
     exact run.snoc host ev sg6 ordinary selected routed step routes above up down timed other
   | some d =>
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4
+    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4 run.gateway4
   have keeps := takenStep_keeps_host step (Whole.not_setsHost_of_above_nil above)
   have next : IpNativeRoutedStep c₀ { st with q := q } (arrivalEv6 ev now (some d) sg6) { st with q := q' } :=
     arrivalEv6_step here ordinary (.inl (aged rfl).symm) routed
@@ -111,7 +111,8 @@ theorem RoutedRun6.snoc_taking {now : U64} {st : IpEvolvedState} {es : List IpNa
     routes := routes.trans run.routes
     six := (takenStep_six step).trans run.six
     loopback := keeps.1.trans run.loopback
-    timeout4 := keeps.2.trans run.timeout4 }
+    timeout4 := keeps.2.trans run.timeout4
+    gateway4 := (ipEvolved_takenStep_gateway4 step).trans run.gateway4 }
 
 /-- Native gathering of a fragment whose destination is held, joined or is `address`, taken in at the
 clock `now`: the actual result, the model run that ends at it, and what it keeps. What it completes is held for the host that accepted it. -/

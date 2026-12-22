@@ -9,7 +9,7 @@ import NetProofs.Lemmas.InstallRoutes
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.Stack.New
-import StackProofs.Effect.Stack.Configure
+import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -265,7 +265,7 @@ private theorem stack_copied_preserves {R MB : Usize} (s self1 : Stack R MB)
     (hc : Stack.copied s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now := by
   unfold Stack.copied at hc
-  iterate 7 obtain ⟨_, _, hc⟩ := bind_eq_ok_elim hc
+  iterate 8 obtain ⟨_, _, hc⟩ := bind_eq_ok_elim hc
   have hself1_eq := Library.ok_inj hc
   rw [← hself1_eq]
   exact ⟨rfl, rfl, rfl⟩
@@ -342,7 +342,7 @@ theorem stack_new_readback_parts {R MB : Usize}
         change ok (some stack_out) = ok (some st) at start
         simp only [Result.ok.injEq, Option.some.injEq] at start
         subst start
-        rw [StackEffect.configure_eq] at hconf
+        rw [fictionet_stack.Stack.configure] at hconf
         have himax_eq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
           unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
           obtain ⟨v, hv, hvv⟩ := ok_of_spec
@@ -461,24 +461,8 @@ theorem stack_new_readback_parts {R MB : Usize}
         obtain ⟨link2, hc2_call, hconf⟩ := bind_eq_ok_elim hconf
         rw [hc2, Result.ok.injEq] at hc2_call
         subst hc2_call
-        have hip_gw4_id :
-            ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
-              ArrayIp R MB) = ip := by
-          cases ip with
-          | mk hst rsm =>
-            congr 1
-            cases hst
-            dsimp only at hip_cfg ⊢
-            subst hip_cfg
-            rfl
-        have hhost_gw4_id :
-            ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
-              ArrayIpHost R MB) = ip.host := by
-          have none4 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-          rw [none4]
-          exact congrArg (·.host) hip_gw4_id
         obtain ⟨host1, hinstall, hconf⟩ := bind_eq_ok_elim hconf
-        rw [hhost_gw4_id, NetInstallRoutes.install_routes_none_id ip.host hip_r4 hip_r6 hip_l4 hip_l4u
+        rw [NetInstallRoutes.install_routes_none_id ip.host hip_r4 hip_r6 hip_l4 hip_l4u
           hip_l6 hip_l6u, Result.ok.injEq] at hinstall
         subst hinstall
         obtain ⟨ip_cfg, hip_configured, hconf⟩ := bind_eq_ok_elim hconf
@@ -499,8 +483,32 @@ theorem stack_new_readback_parts {R MB : Usize}
         obtain ⟨hcfg_v6, hcfg_icmp, hcfg_c, hcfg_l6, hcfg_l6u, hcfg_slen, hcfg_sgw, hcfg_srt, hcfg_sch⟩ :=
           hip_cfg_props
         have hcfg_gw6 : ip_cfg.host.config.gateway6 = 0#u128 := by rw [hcfg_c]; rfl
-        simp only [fictionet_layer_ip.Host.keep_redirect4, Std.bind_ok] at hconf
-        rw [StackGlue.Poll.revalidate_empty_owed ip_cfg 0#u64 .V4 hcfg_icmp, Std.bind_ok] at hconf
+        have hgateway : fictionet_layer_ip.Ip.set_gateway4 (IpMem R MB) ip_cfg 0#u64 fictionet_layer_ip.given.Routing.NONE.gateway4 none =
+            ok ip_cfg := by
+          obtain ⟨_, configured⟩ := IpEffect.configured_to_run _ _ _ hip_configured
+          have unset : ip_cfg.host.redirect4_set = false := by rw [configured.outEq]; rfl
+          have written : ({ ip_cfg.host with
+              config := { ip_cfg.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 }
+              last4 := (0#u32, none)
+              last4_until := core.num.U64.MAX } : ArrayIpHost R MB) = ip_cfg.host := by
+            rw [configured.outEq, ← show ip.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4 by
+              rw [hip_cfg]; unfold fictionet_layer_ip.given.Routing.NONE; rfl]
+            rfl
+          unfold fictionet_layer_ip.Ip.set_gateway4
+          refine Library.bind_eq_ok.mpr ⟨(none, ip_cfg.host),
+            StackGlue.Poll.take_redirect4_unset ip_cfg 0#u64 unset, ?_⟩
+          refine Library.bind_eq_ok.mpr ⟨none, rfl, ?_⟩
+          refine Library.bind_eq_ok.mpr ⟨({ ip_cfg.host with
+              config := { ip_cfg.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 }
+              last4 := (0#u32, none)
+              last4_until := core.num.U64.MAX } : ArrayIpHost R MB), rfl, ?_⟩
+          refine Library.bind_eq_ok.mpr ⟨ip_cfg.host,
+            by rw [written]; exact StackGlue.Poll.revalidate_empty_owed ip_cfg 0#u64 .V4 hcfg_icmp, ?_⟩
+          rfl
+        obtain ⟨ip_gw, hip_gw, hconf⟩ := bind_eq_ok_elim hconf
+        have hgw_eq : ip_gw = ip_cfg := Library.ok_inj (hip_gw.symm.trans hgateway)
+        subst ip_gw
+        rw [Std.bind_ok] at hconf
         obtain ⟨ip_c6, hip_c6, hconf⟩ := bind_eq_ok_elim hconf
         have hnone6 : fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
         rw [hnone6] at hip_c6

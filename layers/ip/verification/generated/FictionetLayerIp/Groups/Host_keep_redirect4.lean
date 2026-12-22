@@ -70,13 +70,19 @@ def Host.keep_redirect4
                 r.destination r.tos now
             let same ←
               match r.router with
-              | none => match o with
-                        | none => ok true
-                        | some _ => ok false
+              | none => ok false
               | some before =>
                 match o with
                 | none => ok false
-                | some after => ok (before = after)
+                | some after =>
+                  if before = after
+                  then
+                    do
+                    let b4 ←
+                      Host.is_direct4 memoryMemoryInst self r.source
+                        r.destination
+                    ok (¬ b4)
+                  else ok false
             if same
             then
               ok

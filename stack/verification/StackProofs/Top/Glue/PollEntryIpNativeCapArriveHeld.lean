@@ -103,7 +103,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
         rw [hCapEq, hSixRel]; exact hSixCap }
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
-      hcfgBase hinv_relSh.six hinv_relSh.loopback hinv_relSh.timeout4
+      hcfgBase hinv_relSh.six (hinv_relSh.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv_relSh.loopback hinv_relSh.timeout4
     have hHeld : st.q.six.held = (shadowQSixOf e6 sRel.host.six).held := hinv_relCap.six.held
     have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 sRel.host.six).defaultRouter := by
       unfold Whole.Six.defaultRouter shadowQSixOf; rw [hinv_relCap.six.gateway, hinv_relCap.six.router]
@@ -148,7 +148,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have hrun_comp : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
+    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel hcomp_abv)).2
       (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp), rfl⟩
   have hrunInit_comp : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev_comp]) { st with q := qRel } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_comp
@@ -364,7 +364,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
     { shadowInv := hinv_relSh.toNative, sixLen := hSixLen, sixValid := hSixValid, six := hSixCap }
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
-      hcfgBase hinv_relSh.six hinv_relSh.loopback hinv_relSh.timeout4
+      hcfgBase hinv_relSh.six (hinv_relSh.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv_relSh.loopback hinv_relSh.timeout4
     have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := hSixCap.held
     have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
       unfold Whole.Six.defaultRouter shadowQSixOf; rw [hSixCap.gateway, hSixCap.router]
@@ -439,7 +439,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v6
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have hrun_comp : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev_comp]) { st with q := qRel } :=
-    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel)).2
+    .snoc hruns ⟨(Whole.not_setsHost_of_above_nil hcomp_abv), qRel, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hcomp_bel hcomp_abv)).2
       (by change Whole.Step (st.hostConfig c₀) ipChoices st.q ev_comp qRel; rw [hhc]; exact hstep_comp), rfl⟩
   have hrunInit_comp : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev_comp]) { st with q := qRel } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_comp

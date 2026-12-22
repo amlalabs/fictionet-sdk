@@ -123,9 +123,17 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
     swap
     · exact ⟨ip.host, by simp, .inl rfl⟩
     by_cases same : r.router = next
-    · refine ⟨_, ?_, .inr ⟨r, rfl⟩⟩
-      rw [← same]
-      cases r.router <;> simp
+    · rw [← same]
+      cases hr : r.router with
+      | none => exact ⟨ip.host, by simp, .inl rfl⟩
+      | some hop =>
+        obtain ⟨taken, ours, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem R MB) ip.host
+          ip.host.v4.to_slice ip.host.routes4.to_slice read rfl fits r.source
+        obtain ⟨direct, hDirect, _⟩ := Library.ok_of_spec (is_direct4_taken_spec
+          (StackEffect.Tx.ipMem R MB) ip.host [] [] [] _ read fits r.source r.destination ours)
+        cases direct
+        · exact ⟨_, by simp [hDirect], .inr ⟨r, rfl⟩⟩
+        · exact ⟨ip.host, by simp [hDirect], .inl rfl⟩
     · refine ⟨ip.host, ?_, .inl rfl⟩
       cases before : r.router <;> cases next <;> simp_all
 
@@ -327,7 +335,7 @@ def beforeSix {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usi
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages self addrs4 len4 addrs6 len6 routing out) :
     StackDriven.IpState R MB :=
-  { stages.configured with host := stages.recheckedV4 }
+  stages.gatewaySet
 
 /-- What the IP half of a native configuration has done just before `Ip.configure6`, and the
 history it leaves. The Redirect learned before either stands or is gone. Of the messages
@@ -386,14 +394,8 @@ theorem stack_configure_ip_before_six
     Result.ok_injective h0.symm
   subst hip0
   obtain ⟨es1, rel1, hst1, -, hrl1⟩ := configure_loop1_ip_preserves_ipConfigRel stages.address4 rfl rel0
-  obtain ⟨ipGw, hGw, hgwVal, -, -, -, -, hstGw, relGw⟩ := rel1.setRouter4_step routing.gateway4
-  have hipGw : ipGw = { self.ip with host := { stages.hostV4 with
-      config := { stages.hostV4.config with gateway4 := routing.gateway4 } } } := Result.ok_injective hGw.symm
-  subst hipGw
-  obtain ⟨ipR, hR, hr4l, hr6l, hr4, hr6, -, hgwR, -, hstR, relR⟩ := relGw.installRoutes_step routing
-  have hInstCall : applyIpRoutesCall
-      { self.ip with host := { stages.hostV4 with
-        config := { stages.hostV4.config with gateway4 := routing.gateway4 } } }
+  obtain ⟨ipR, hR, hr4l, hr6l, hr4, hr6, -, hgwR, -, hstR, relR⟩ := rel1.installRoutes_step routing
+  have hInstCall : applyIpRoutesCall { self.ip with host := stages.hostV4 }
       (.installRoutes routing) = ok { self.ip with host := stages.routed } := by
     simp only [applyIpRoutesCall, stages.routes, Std.bind_ok]
   have hipR : ipR = { self.ip with host := stages.routed } := Result.ok_injective (hR.symm.trans hInstCall)
@@ -404,119 +406,138 @@ theorem stack_configure_ip_before_six
   have hRL : stages.hostV4.route_limits = self.ip.host.route_limits := hrl1.trans limitsT
   have hK := ip_configured_keeps stages.configureIp
   have stC : IpConfigStable self.ip stages.configured :=
-    (stT.trans (hst0.trans hst1)).trans (hstGw.trans (hstR.trans hstC))
+    (stT.trans (hst0.trans hst1)).trans (hstR.trans hstC)
+  -- the gateway is set: the Redirect taken again is none, and the gateway is written
+  obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
+  have takeAgain : (gw.own, gw.taken) = (none, stages.configured.host) :=
+    Result.ok_injective (gw.take.symm.trans (take_redirect4_unset stages.configured _ hredC))
+  have ownNone : gw.own = none := congrArg Prod.fst takeAgain
+  have takenEq : gw.taken = stages.configured.host := congrArg Prod.snd takeAgain
+  have learnedEq : stages.redirect.or gw.own = stages.redirect := by
+    rw [ownNone]; cases stages.redirect <;> rfl
+  obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) _ _ stages.configureIp
+  have written : gatewayWritten gw.taken routing.gateway4 = { stages.configured.host with
+      config := { stages.configured.host.config with gateway4 := routing.gateway4 } } := by
+    rw [takenEq, rC.outEq]; rfl
+  obtain ⟨ipW, hW, hgwVal, -, -, -, -, hstW, relW⟩ := relC.setRouter4_step routing.gateway4
+  have hipW : ipW = { stages.configured with host := { stages.configured.host with
+      config := { stages.configured.host.config with gateway4 := routing.gateway4 } } } :=
+    Result.ok_injective hW.symm
+  subst hipW
+  have keep := gw.keep
+  rw [learnedEq, written] at keep
   -- the Redirect is put back or not
-  let ipK : StackDriven.IpState R MB := { stages.configured with host := stages.keptRedirect }
-  have kept := native_configure_keep_redirect4_readback
-    (before := { self with ip := stages.configured }) (after := { self with ip := ipK }) stages.keepRedirect
-  have ring : stages.keptRedirect.icmp = self.ip.host.icmp := stages.keeps_owed_before_recheck
-  have keptSame : ∃ s d tos on gw, stages.keptRedirect = { stages.configured.host with
-      redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on, redirect4_gw := gw } := by
+  let ipK : StackDriven.IpState R MB := { stages.configured with host := gw.kept }
+  have kept := keep_redirect4_host_readback keep
+  have ring : gw.kept.icmp = self.ip.host.icmp := stages.keeps_owed_before_recheck gw
+  have keptSame : ∃ s d tos on g, gw.kept = { stages.configured.host with
+      config := { stages.configured.host.config with gateway4 := routing.gateway4 },
+      redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on,
+      redirect4_gw := g } := by
     rcases kept with same | ⟨r, _, _, _, _, _, _, same⟩
     · exact ⟨stages.configured.host.redirect4_src, stages.configured.host.redirect4_dst,
         stages.configured.host.redirect4_tos, stages.configured.host.redirect4_set,
         stages.configured.host.redirect4_gw, same⟩
     · exact ⟨r.source, r.destination, r.tos, true, r.gateway, same⟩
-  have redirect : stages.keptRedirect.redirect4_set = false ∨
-      redirOf stages.keptRedirect = redirOf self.ip.host := by
+  have redirect : gw.kept.redirect4_set = false ∨ redirOf gw.kept = redirOf self.ip.host := by
     rcases kept with same | ⟨r, learned, _, _, _, _, _, same⟩
     · left
-      have same' : stages.keptRedirect = stages.configured.host := same
-      rw [same']; exact hredC
+      rw [same]; exact hredC
     · right
       rcases took with ⟨_, none, _⟩ | ⟨on, _, router, _, some'⟩
       · rw [none] at learned; cases learned
       · rw [some'] at learned
         have key := Option.some.inj learned
-        have same' : stages.keptRedirect = { stages.configured.host with
-          redirect4_src := r.source, redirect4_dst := r.destination, redirect4_tos := r.tos,
-          redirect4_set := true, redirect4_gw := r.gateway } := same
-        rw [same', ← key]
+        rw [same, ← key]
         simp [redirOf, on]
-  have relK : IpConfigRel hosts ctor ipK _ h₂ := relC.keeps
+  have relK : IpConfigRel hosts ctor ipK _ h₂ := relW.keeps
     (by obtain ⟨_, _, _, _, _, same⟩ := keptSame
         exact ⟨rfl, rfl, rfl, rfl, (by have e := congrArg Host.now same; exact e),
           (by have e := congrArg Host.acquiring4 same; exact e)⟩)
     (fun b => by
       obtain ⟨_, _, _, _, _, same⟩ := keptSame
-      show IpLiveBounds { stages.configured with host := stages.keptRedirect }
+      show IpLiveBounds { stages.configured with host := gw.kept }
       rw [same]
       exact ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
         b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩)
     (fun frames owes => ⟨frames, by
       obtain ⟨_, _, _, _, _, same⟩ := keptSame
-      show Owes _ stages.keptRedirect.icmp frames
+      show Owes _ gw.kept.icmp frames
       rw [same]; exact owes⟩)
   -- the IPv4 recheck
-  have recheck := native_revalidate_owed_host_frame
-    (before := { self with ip := ipK }) (after := { self with ip := beforeSix stages }) stages.recheckV4
-  have rechecked : stages.recheckedV4 = { stages.keptRedirect with icmp := stages.recheckedV4.icmp } := recheck
-  have boundsK : IpLiveBounds ipK := by obtain ⟨_, _, body⟩ := relK; exact body.bounds
-  have clock : stages.keptRedirect.now = self.ip.host.now := by
+  have rechecked : stages.gatewaySet.host = { gw.kept with icmp := stages.gatewaySet.host.icmp } :=
+    revalidate_owed_host_frame gw.recheck
+  have whole : stages.gatewaySet = { stages.configured with host := stages.gatewaySet.host } := gw.shape
+  have clock : gw.kept.now = self.ip.host.now := by
     obtain ⟨_, _, _, _, _, same⟩ := keptSame
     rw [same]
     exact stC.2.2.2.2.1
   have answers : ∀ frames, Owes (StackEffect.Tx.ipMem R MB) self.ip.host.icmp frames →
-      stages.recheckedV4.icmp.count = self.ip.host.icmp.count ∧
-      Owes (StackEffect.Tx.ipMem R MB) stages.recheckedV4.icmp
-        (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB) stages.keptRedirect .V4
+      stages.gatewaySet.host.icmp.count = self.ip.host.icmp.count ∧
+      Owes (StackEffect.Tx.ipMem R MB) stages.gatewaySet.host.icmp
+        (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB) gw.kept .V4
           (core.cmp.impls.OrdU64.max self.last_now self.ip.host.now) frames) := by
     intro frames owes
     have run := IpLayerDropTo.native_revalidate_owed_of_run (StackEffect.Tx.ipMem R MB) bounds0.memLaws
       self.last_now .V4 frames (by rw [ring]; exact owes) (by rw [ring]; exact bounds0.icmpCountHalf)
-      stages.recheckV4
+      gw.recheck
     refine ⟨by rw [run.2.2.1, ring], ?_⟩
     rw [← clock]
     exact run.2.2.2.2.2
-  have relV4 : IpConfigRel hosts ctor (beforeSix stages) _ h₂ := relK.keeps
+  have relV4 : IpConfigRel hosts ctor { stages.configured with host := stages.gatewaySet.host } _ h₂ :=
+    relK.keeps
     ⟨rfl, rfl, rfl, rfl,
       (by have e := congrArg Host.now rechecked; exact e),
       (by have e := congrArg Host.acquiring4 rechecked; exact e)⟩
     (fun b => by
-      have count : stages.recheckedV4.icmp.count = self.ip.host.icmp.count := by
+      have count : stages.gatewaySet.host.icmp.count = self.ip.host.icmp.count := by
         obtain ⟨_, liveOwed, body⟩ := rel
         exact (answers liveOwed body.live_owed).1
-      show IpLiveBounds { stages.configured with host := stages.recheckedV4 }
+      show IpLiveBounds { stages.configured with host := stages.gatewaySet.host }
       rw [rechecked]
       exact ⟨b.memLaws, b.v4Len, b.v6Len, b.routes4Len, b.routes6Len, b.sixLen, b.mtuGe, b.mtuLe,
         b.mtu6Ge, b.mtu6Le, by rw [count]; exact bounds0.icmpCountHalf⟩)
     (fun frames owes => ⟨_, (answers frames (by rw [← ring]; exact owes)).2⟩)
-  obtain ⟨s, d, tos, on, gw, keptEq⟩ := keptSame
-  have frame : stages.recheckedV4 = { stages.configured.host with
+  rw [← whole] at relV4
+  obtain ⟨s, d, tos, on, g, keptEq⟩ := keptSame
+  have frame : stages.gatewaySet.host = { stages.configured.host with
+      config := { stages.configured.host.config with gateway4 := routing.gateway4 },
       redirect4_src := s, redirect4_dst := d, redirect4_tos := tos, redirect4_set := on,
-      redirect4_gw := gw, icmp := stages.recheckedV4.icmp } := by
+      redirect4_gw := g, icmp := stages.gatewaySet.host.icmp } := by
     rw [keptEq] at rechecked; exact rechecked
-  have len4 : stages.recheckedV4.routes4_len = stages.configured.host.routes4_len := (by have e := congrArg Host.routes4_len frame; exact e)
-  have len6 : stages.recheckedV4.routes6_len = stages.configured.host.routes6_len := (by have e := congrArg Host.routes6_len frame; exact e)
-  have tab4 : stages.recheckedV4.routes4 = stages.configured.host.routes4 := (by have e := congrArg Host.routes4 frame; exact e)
-  have tab6 : stages.recheckedV4.routes6 = stages.configured.host.routes6 := (by have e := congrArg Host.routes6 frame; exact e)
+  have len4 : stages.gatewaySet.host.routes4_len = stages.configured.host.routes4_len := (by have e := congrArg Host.routes4_len frame; exact e)
+  have len6 : stages.gatewaySet.host.routes6_len = stages.configured.host.routes6_len := (by have e := congrArg Host.routes6_len frame; exact e)
+  have tab4 : stages.gatewaySet.host.routes4 = stages.configured.host.routes4 := (by have e := congrArg Host.routes4 frame; exact e)
+  have tab6 : stages.gatewaySet.host.routes6 = stages.configured.host.routes6 := (by have e := congrArg Host.routes6 frame; exact e)
   have sixFrame := IpLayerDropTo.native_configure6_field_frame (StackEffect.Tx.ipMem R MB) self.last_now
     stages.valid6 routing.gateway6 stages.configure6
-  refine ⟨⟨_, by simpa only [List.append_assoc] using relV4⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact stC.trans ⟨rfl, rfl, rfl, rfl, (by have e := congrArg Host.now frame; exact e), (by have e := congrArg Host.acquiring4 frame; exact e)⟩
-  · show stages.recheckedV4.config.gateway4 = _
+  refine ⟨⟨_, by unfold beforeSix; simpa only [List.append_assoc] using relV4⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · show IpConfigStable self.ip stages.gatewaySet
+    rw [whole]
+    exact stC.trans ⟨rfl, rfl, rfl, rfl, (by have e := congrArg Host.now frame; exact e), (by have e := congrArg Host.acquiring4 frame; exact e)⟩
+  · show stages.gatewaySet.host.config.gateway4 = _
     have config := congrArg Host.config frame
-    rw [config]; exact hgwC.trans (hgwR.trans hgwVal)
-  · show stages.recheckedV4.routes4_len.val = _
+    rw [config]
+  · show stages.gatewaySet.host.routes4_len.val = _
     rw [len4, hK.2.2.2.2.2.1]; simpa [hRL] using hr4l
-  · show stages.recheckedV4.routes6_len.val = _
+  · show stages.gatewaySet.host.routes6_len.val = _
     rw [len6, hK.2.2.2.2.2.2.1]; simpa [hRL] using hr6l
-  · show stages.recheckedV4.routes4.val.take stages.recheckedV4.routes4_len.val =
-      routing.routes4.val.take stages.recheckedV4.routes4_len.val
+  · show stages.gatewaySet.host.routes4.val.take stages.gatewaySet.host.routes4_len.val =
+      routing.routes4.val.take stages.gatewaySet.host.routes4_len.val
     rw [tab4, len4]; show liveRoutes4 stages.configured = _; rw [hr4C, hr4, hK.2.2.2.2.2.1]
-  · show stages.recheckedV4.routes6.val.take stages.recheckedV4.routes6_len.val =
-      routing.routes6.val.take stages.recheckedV4.routes6_len.val
+  · show stages.gatewaySet.host.routes6.val.take stages.gatewaySet.host.routes6_len.val =
+      routing.routes6.val.take stages.gatewaySet.host.routes6_len.val
     rw [tab6, len6]; show liveRoutes6 stages.configured = _; rw [hr6C, hr6, hK.2.2.2.2.2.2.1]
-  · show stages.recheckedV4.redirect4_set = false ∨ redirOf stages.recheckedV4 = _
+  · show stages.gatewaySet.host.redirect4_set = false ∨ redirOf stages.gatewaySet.host = _
     rw [rechecked]; exact redirect
   · have whole := stages.keeps_learned_mtu.2.1
     rw [stages.returned_layers.2.1, sixFrame] at whole
     exact whole
   · intro frames owes
-    have same : ({ stages.recheckedV4 with icmp := self.ip.host.icmp } : StackHost R MB) = stages.keptRedirect := by
+    have same : ({ stages.gatewaySet.host with icmp := self.ip.host.icmp } : StackHost R MB) = gw.kept := by
       rw [rechecked, ← ring]
-    show Owes _ stages.recheckedV4.icmp (IpLayerDropTo.nativeRechecked _
-      { stages.recheckedV4 with icmp := self.ip.host.icmp } .V4 _ frames)
+    show Owes _ stages.gatewaySet.host.icmp (IpLayerDropTo.nativeRechecked _
+      { stages.gatewaySet.host with icmp := self.ip.host.icmp } .V4 _ frames)
     rw [same]
     exact (answers frames owes).2
 
@@ -683,72 +704,6 @@ private theorem add4_keeps_aux_fields {host host' : StackHost R MB} {cidr : Cidr
     · obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Clean unrouted IPv4 replacement + `.configured` re-entry: executes the 4
-actual `applyIpRoutesCall` stages (`.clearAddrs4` → `.add4 newCidr4` →
-`.setRouter4 newGw4` → `.configured`) and recovers full `IpInv` at the **new**
-IPv4 config `( { baseC with gateway4 := newGw4 }, [newCidr4] )` when `q.owed = []`
-and `q.reasm = []`. -/
-theorem ipConfigRel_replace_v4_unrouted_restores_ipInv
-    {baseC : Config} {baseE4 : List Cidr4} {baseE6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {ip₀ : StackDriven.IpState R MB} {q : Whole.State}
-    (hBase : IpInv (StackEffect.Tx.ipMem R MB) baseC baseE4 baseE6 g4 g6 ip₀ q)
-    (hAddrLim : 1 ≤ ip₀.host.address_limits.1.val)
-    (hOwedNil : q.owed = []) (hReasmNil : q.reasm = []) :
-    ∃ ip₁ ip₂ ip₃ ip₄,
-      applyIpRoutesCall ip₀ .clearAddrs4 = ok ip₁ ∧
-      applyIpRoutesCall ip₁ (.add4 newCidr4) = ok ip₂ ∧
-      applyIpRoutesCall ip₂ (.setRouter4 newGw4) = ok ip₃ ∧
-      applyIpRoutesCall ip₃ .configured = ok ip₄ ∧
-      liveAddrs4 ip₄ = [newCidr4] ∧ liveGateway4 ip₄ = newGw4 ∧
-      IpInv (StackEffect.Tx.ipMem R MB) { baseC with gateway4 := newGw4 } [newCidr4] baseE6 g4 g6 ip₄
-        { q with paths := { q.paths with routes := [] } } := by
-  have hb₀ : IpLiveBounds ip₀ := IpLiveBounds.of_ipInv hBase
-  obtain ⟨h1, hv1, -, -, -, -, -, hicmp1, hst1, hb1⟩ := apply_clearAddrs4_exact hb₀
-  set ip₁ : StackDriven.IpState R MB := { ip₀ with host := { ip₀.host with v4_len := 0#usize } }
-  obtain ⟨added, ip₂, hadd2, h2, hst2, hb2, hicmp2, hcfg2, hv6_2, hv6l_2, -, hr4l_2, -, hr6l_2, hsix2,
-    -, -, -, -, hAddrLim2, -, hAddTrue, -, hWillAdd⟩ := apply_add4_exact hb1 newCidr4
-  have hAdded : added = true :=
-    hWillAdd (by show 0 < 4; omega) (by show 0 < ip₀.host.address_limits.1.val; omega)
-      (fun sl hsl => addrs_valid_newCidr4 sl (by simpa [hv1] using hsl))
-  obtain ⟨hv2, hOk2⟩ := hAddTrue hAdded
-  have hv2' : liveAddrs4 ip₂ = [newCidr4] := by simpa [hv1] using hv2
-  obtain ⟨h3, -, -, -, -, -, -, hicmp3, hst3, hb3⟩ := apply_setRouter4_exact hb2 newGw4
-  set ip₃ : StackDriven.IpState R MB :=
-    { ip₂ with host := { ip₂.host with config := { ip₂.host.config with gateway4 := newGw4 } } }
-  obtain ⟨ip₄, h4, hst4, hb4, hred4, -, hpm4, hlast4, hlast6, hAllNo4, hpay4, hpay6,
-    hicmp4, hcfg4, hv4_4, hv4l_4, hv6_4, hv6l_4, -, hr4l_4, -, hr6l_4, hsix4⟩ := apply_configured_exact hb3
-  obtain ⟨hg4, hg4l, hg6, hg6l, hlim, hlim4, hid4, hid4w, hpm6, hpmE, hhp6, hlm6, hhas4, hrows4⟩ := add4_keeps_aux_fields hadd2
-  obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip₃ ip₄ h4
-  have hCfg4 : ip₄.host.config = { baseC with gateway4 := newGw4 } := by
-    rw [hcfg4]; show { ip₂.host.config with gateway4 := newGw4 } = { baseC with gateway4 := newGw4 }
-    rw [hcfg2]; show { ip₀.host.config with gateway4 := newGw4 } = _; rw [hBase.cfgEq]
-  have hv4Eq : liveAddrs4 ip₄ = [newCidr4] := by
-    change ip₄.host.v4.val.take ip₄.host.v4_len.val = [newCidr4]; rw [hv4_4, hv4l_4]; exact hv2'
-  have hMtu3 : ip₃.host.config.mtu = baseC.mtu := by
-    show ip₂.host.config.mtu = baseC.mtu; rw [hcfg2]; exact congrArg Config.mtu hBase.cfgEq
-  have hMtu6Eq : IpLayerPmtu.hostMtu6 ip₃.host = IpLayerPmtu.hostMtu6 ip₀.host := by
-    simp only [IpLayerPmtu.hostMtu6, hMtu3, hBase.cfgEq]
-    change (if ip₂.host.link_mtu6 = 0#u32 then baseC.mtu.val else ip₂.host.link_mtu6.val) = _
-    rw [hlm6]
-  have hRest := IpConfigRel.configured_restores_ipInv hBase
-    ((hst1.trans hst2).trans (hst3.trans hst4))
-    (by rw [hCfg4]) hb4.v4Len (by rw [hv4Eq, ← hv2']; exact hOk2)
-    (by rw [hr4l_4]; exact hr4l_2.trans hBase.routes4Empty)
-    (by rw [hr6l_4]; exact hr6l_2.trans hBase.routes6Empty)
-    hred4 hlast4 hlast6 (hpm4.trans hhas4) (hAllNo4.trans hrows4)
-    (by rw [hpay4, hMtu3]) (by rw [hpay6, hMtu6Eq])
-    (hv6_4.trans hv6_2) (hv6l_4.trans hv6l_2)
-    (by rw [rC.outEq]; exact hg4) (by rw [rC.outEq]; exact hg4l)
-    (by rw [rC.outEq]; exact hg6) (by rw [rC.outEq]; exact hg6l)
-    (hicmp4.trans (hicmp3.trans (hicmp2.trans hicmp1)))
-    (by rw [rC.outEq]; exact hlim) (by rw [rC.outEq]; exact hlim4)
-    (by rw [rC.outEq]; exact hid4) (by rw [rC.outEq]; exact hid4w)
-    (by rw [rC.outEq]; exact hpm6) (by rw [rC.outEq]; exact hpmE)
-    (by rw [rC.outEq]; exact hhp6) (by rw [rC.outEq]; exact hlm6)
-    (hsix4.trans hsix2) (by rw [rC.outEq]; exact hAddrLim2) hOwedNil hReasmNil
-  refine ⟨ip₁, ip₂, ip₃, ip₄, h1, h2, h3, h4, hv4Eq, by show ip₄.host.config.gateway4 = newGw4; rw [hCfg4], ?_⟩
-  simpa only [hCfg4, hv4Eq] using hRest
-
 end ReportsAndWitnesses
 
 /-! ## Section 4: Nested Four-Layer Chain History Integration (`PollEntryRoutesSpec`) -/
@@ -861,7 +816,6 @@ end NestedChain
 #print axioms stack_configure_ip_preserves_ipConfigRel
 #print axioms ipConfigRel_preserves_pending_and_replays_reports
 #print axioms ipConfigRel_replaced_v4_and_route_replay_witness
-#print axioms ipConfigRel_replace_v4_unrouted_restores_ipInv
 #print axioms chain_inner_ip_config_step
 #print axioms unlessoned_ip_config_step
 #print axioms chain_outer_ip_config_step

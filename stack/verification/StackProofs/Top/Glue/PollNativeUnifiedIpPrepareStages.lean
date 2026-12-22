@@ -108,9 +108,9 @@ theorem ipNativeUnifiedAt_prepare_stages
       (IpNativeRoutedStep c₀) (l ++ events) last :=
     ipNativeRouted_runs_append atSt.runs suffixReal
   have same : last.SameSettings st := by
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedRuns_same suffixReal
+    obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeRoutedRuns_same suffixReal
       fun ev member => ⟨_, (sp.sil_E ev member).2.2.2.2⟩
-    exact ⟨a, b, c, d, e, f⟩
+    exact ⟨a, b, c, d, e, f, g⟩
   have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 post last.q :=
     atSt.inv.of_shadowStep hSix hLim hSixLast (hShadow.symm ▸ sp.inv3)
   have hHost : last.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=

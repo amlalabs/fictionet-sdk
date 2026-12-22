@@ -18,7 +18,7 @@ host holds, starting from none. What `whole` reads of an event (`below`,
 `above`, `up`, `down`, `time`) is the same for every `Hosts`, so the lemmas
 about one call's events read it through these; what reads the runs (`Allowed`,
 `Recoverable`, `Finished`) reads them under the host's own `Hosts`. -/
-def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ => cfg, ⟨[], [], none, none⟩, false, 0⟩
+def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0⟩
 
 /-- A reconfiguring event keeps the reassembly table, the held key, the
 records of what was sent, and the counts and clocks of the state. -/
@@ -40,6 +40,9 @@ theorem HostStep.reconfig_frame {H : Hosts} {ch : Choices} {q q' : State} {e : E
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨_, rfl⟩ := reconfigured_eq h
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | setGateway4 g learned =>
+    obtain ⟨_, _, -, -, rfl⟩ := step
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | _ => exact absurd he id
 
 /-- What the host holds after an event is determined by what it held before. -/
@@ -64,6 +67,10 @@ theorem hostStep_six_det {H : Hosts} {ch : Choices} {q1 q2 q1' q2' : State} {e :
       · obtain ⟨_, rfl⟩ := reconfigured_eq h1
         obtain ⟨_, rfl⟩ := reconfigured_eq h2
         simp only [same]
+    | setGateway4 g learned =>
+      obtain ⟨_, _, -, -, rfl⟩ := h1
+      obtain ⟨_, _, -, -, rfl⟩ := h2
+      exact same
     | _ => exact absurd he id
   · rw [step_six ((hostStep_iff he).1 h1), step_six ((hostStep_iff he).1 h2), same]
 
@@ -107,12 +114,13 @@ theorem down_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
 theorem time_fixed (H : Hosts) (cfg : HostConfig) (ch : Choices) :
     (whole H ch).time = (whole (.fixed cfg) ch).time := rfl
 
-/-- An event that takes nothing from below does not reconfigure the host. -/
+/-- An event that takes nothing from below or above does not reconfigure the host. -/
 theorem not_reconfig_of_below_nil {H : Hosts} {ch : Choices} {e : Ev}
-    (h : (whole H ch).below e = []) : ¬ e.Reconfig := by
+    (h : (whole H ch).below e = []) (ha : (whole H ch).above e = []) : ¬ e.Reconfig := by
   cases e with
   | linkMtu l => exact fun _ => List.cons_ne_nil _ _ h
   | linkAddress r => exact fun _ => List.cons_ne_nil _ _ h
+  | setGateway4 g learned => exact fun _ => List.cons_ne_nil _ _ ha
   | _ => exact id
 
 /-- An event that takes an input from below does not reconfigure the host. -/
@@ -121,6 +129,7 @@ theorem not_reconfig_of_below_input {H : Hosts} {ch : Choices} {e : Ev}
   cases e with
   | linkMtu l => exact fun _ => by cases h
   | linkAddress r => exact fun _ => by cases h
+  | setGateway4 g learned => exact fun _ => by cases h
   | _ => exact id
 
 /-- An event that takes a SEND refusal from below does not reconfigure the host. -/
@@ -129,6 +138,7 @@ theorem not_reconfig_of_below_unsent {H : Hosts} {ch : Choices} {e : Ev}
   cases e with
   | linkMtu l => exact fun _ => by cases h
   | linkAddress r => exact fun _ => by cases h
+  | setGateway4 g learned => exact fun _ => by cases h
   | _ => exact id
 
 /-- Close `¬ e.Reconfig` for an event that is not the link's parameters or an
@@ -137,7 +147,7 @@ macro "not_reconfig" : tactic =>
   `(tactic| first
     | exact id
     | (intro hr; cases hr)
-    | exact FictionetSpec.Ip.Host.Whole.not_reconfig_of_below_nil (by assumption)
+    | exact FictionetSpec.Ip.Host.Whole.not_reconfig_of_below_nil (by assumption) (by assumption)
     | exact FictionetSpec.Ip.Host.Whole.not_reconfig_of_below_input (by assumption)
     | exact FictionetSpec.Ip.Host.Whole.not_reconfig_of_below_unsent (by assumption)
     | (intro hr; simp_all [FictionetSpec.Ip.Host.Whole.Ev.Reconfig]))

@@ -105,11 +105,11 @@ theorem routed_v6_fragment_heldThen
   have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have config {x : Whole.State} (six : x.six = st.q.six) (loopback : x.loopback = st.q.loopback := by rfl)
-      (timeout : x.timeout4 = st.q.timeout4 := by rfl) :
+      (timeout : x.timeout4 = st.q.timeout4 := by rfl) (gateway : x.gateway4 = st.q.gateway4 := by rfl) :
       ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    refine (IpEvolvedState.hostConfig_of_now (q := q1) six loopback timeout).trans ?_
+    refine (IpEvolvedState.hostConfig_of_now (q := q1) six loopback timeout gateway).trans ?_
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [addrs4]; exact hostsOfConfig_now cfgBase inv1.six inv1.loopback inv1.timeout4
+    rw [addrs4]; exact hostsOfConfig_now cfgBase inv1.six (inv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 cfgBase))) inv1.loopback inv1.timeout4
   obtain ⟨slots, _, slices⟩ := held.heldInv.wf.memSlices
   obtain ⟨inside, version, slotCast⟩ := held.slotV6 slots slices.slots_ref
   obtain ⟨_, slotRead⟩ := reasm_slot_spec mem s.reasm held.idx held.heldInv.wf held.idxLt slots slices.slots_ref
@@ -132,7 +132,7 @@ theorem routed_v6_fragment_heldThen
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
   obtain ⟨ev, up, step, showsBelow, showsAbove, showsUp, showsDown, timed, read, transport⟩ := held.completes H t
-  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow
+  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow showsAbove
   have other : endsReasm4 ev = false := endsReasm4_of_up showsUp
   have quietHost : ¬ ev.SetsHost := Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) showsAbove
   let done : IpNativeRoutedEv := arrivalEv6 ev s.host.now address none
@@ -327,7 +327,7 @@ theorem routed_v6_fragment_onTime
   let q' := { stSh.q with reasm := stSh.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm q'.reasm held.idx held.k held.heldInv
   have inv := held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
-  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow
+  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow showsAbove
   have localStep : IpNativeRoutedStep c₀ stSh done { stSh with q := q' } :=
     held_step host takenHere agedHere ordinary step (endsReasm4_of_up showsUp)
       (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) showsAbove)

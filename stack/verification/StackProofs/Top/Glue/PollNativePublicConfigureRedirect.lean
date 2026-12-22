@@ -46,8 +46,10 @@ theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R
       cases equalHop
       rfl
 
-/-- Retention uses the input key and compares two unredirected route reads
-at the native configure clock, with fresh admission and gateway checks. -/
+/-- Retention uses the input key and compares two unredirected first-hop reads
+at the native configure clock, the second on the host with the new gateway
+written, with fresh admission and gateway checks, and drops a Redirect whose
+destination is now on a connected network. -/
 def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
@@ -55,13 +57,14 @@ def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
   ∃ hop,
     (HasNativeRedirect4 before.ip.host source destination tos gateway ∧
       Host.next_hop4_for_at (ipMem R MB) { before.ip.host with redirect4_set := false }
-        source destination tos before.last_now = ok hop) ∧
-    Host.sends_from4 (ipMem R MB) stages.configured.host source = ok true ∧
-    fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.configured.host gateway = ok true ∧
-    fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.configured.host gateway = ok false ∧
-    Host.sends_from4 (ipMem R MB) stages.configured.host gateway = ok false ∧
-    Host.next_hop4_for_at (ipMem R MB) stages.configured.host source destination tos before.last_now =
-      ok hop
+        source destination tos before.last_now = ok (some hop)) ∧
+    Host.sends_from4 (ipMem R MB) stages.written source = ok true ∧
+    fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.written gateway = ok true ∧
+    fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.written gateway = ok false ∧
+    Host.sends_from4 (ipMem R MB) stages.written gateway = ok false ∧
+    Host.next_hop4_for_at (ipMem R MB) stages.written source destination tos before.last_now =
+      ok (some hop) ∧
+    Host.is_direct4 (ipMem R MB) stages.written source destination = ok false
 
 theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before after : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}

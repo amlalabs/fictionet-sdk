@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativePublicConfigure
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! The wire record of each queued occurrence retained by native configuration. -/
 
@@ -56,8 +57,8 @@ theorem NativeInterfaceConfigureRun.owed_wire_order {Id : Type}
   | true =>
     obtain ⟨stages, _, v6pass⟩ := actual
     have v4order := nativeOwedSurvivors_wire_sublist
-      (nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-        (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)) pending
+      (nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+        (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)) pending
     rcases v6pass with ⟨_, same⟩ | ⟨routed, _, _, _, _, _, same⟩
     · rw [same]
       exact v4order

@@ -57,13 +57,19 @@ def Host.keep_redirect4
                 r.destination r.tos now
             let same ←
               match r.router with
-              | none => match o with
-                        | none => _root_.Counted.C.pure true
-                        | some _ => _root_.Counted.C.pure false
+              | none => _root_.Counted.C.pure false
               | some before =>
                 match o with
                 | none => _root_.Counted.C.pure false
-                | some after => _root_.Counted.C.pure (decide (before = after))
+                | some after =>
+                  if before = after
+                  then
+                    counted_do
+                    let b4 ←
+                      Host.is_direct4 memoryMemoryInst self r.source
+                        r.destination
+                    _root_.Counted.C.pure (Bool.not b4)
+                  else _root_.Counted.C.pure false
             if same
             then
               _root_.Counted.C.pure
@@ -98,6 +104,7 @@ theorem Host.keep_redirect4.up
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.up
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
+  have := @fictionet_layer_ip.Counted.Host.is_direct4.up
   unfold fictionet_layer_ip.Host.keep_redirect4 Host.keep_redirect4
   count_walk
 
@@ -119,6 +126,7 @@ theorem Host.keep_redirect4.down
   have := @fictionet_layer_ip.Counted.v4.on_arrival_net.down
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
+  have := @fictionet_layer_ip.Counted.Host.is_direct4.down
   unfold fictionet_layer_ip.Host.keep_redirect4 Host.keep_redirect4
   count_walk
 

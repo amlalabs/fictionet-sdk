@@ -137,6 +137,14 @@ structure IpInv0
   remote path (RFC 1122 3.3.6). -/
   redirGateway : s.host.redirect4_set = true →
     bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
+  /-- A held Redirect stands: its gateway is on a connected network and no address of the host,
+  and its path is off the link (`handle_redirect` and `keep_redirect4` take one only so,
+  RFC 1122 3.2.2.2). -/
+  redirStands : s.host.redirect4_set = true →
+    (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 s.host.redirect4_gw.val) = true ∧
+    e4.all (fun e => decide (e.address ≠ s.host.redirect4_gw)) = true ∧
+    direct4 (hostOf c e4 [] [] []) (natBytes 4 s.host.redirect4_src.val)
+      (natBytes 4 s.host.redirect4_dst.val) = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
@@ -205,6 +213,8 @@ structure IpInv0
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   /-- The RFC state's loopback setting is the configuration's. -/
   loopback : q.loopback = c.loopback
+  /-- The RFC state's IPv4 default gateway is the configuration's. -/
+  gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4
   /-- The RFC state's IPv4 reassembly timeout is the configuration's. -/
   timeout4 : q.timeout4 = c.reassembly_timeout_ms.val
   /-- The IPv4 reassembly timeout is at most half the clock range (`Ip::build` and `Ip::set_reassembly_timeout_ms` refuse more). -/

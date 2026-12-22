@@ -1,6 +1,7 @@
 import IpLayer.Top.Rfc.Acquire4
 import IpLayer.Top.Rfc.IpMeetsRfcAux
 import RfcFormIpAcquisitionCompletion
+import IpLayer.Lemmas.Setters.Redirect4Fields
 
 /-! The ordinary IP call boundary returns unit for the actual acquisition setter. -/
 
@@ -32,6 +33,9 @@ def ipTotalApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     | .anyIp on => do
       let next ← Ip.set_any_ip mem state now on
       ok (.inr (), next)
+    | .gateway4 g learned => do
+      let next ← Ip.set_gateway4 mem state now g (learned.map fun (s, d, t, g, r) => (⟨s, d, t, g, r⟩ : Redirect4))
+      ok (.inr (), next)
     | .reassemblyTimeout ms => do
       let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
       if accepted then ok (.inr (), next) else ok (.inl .refused, next)
@@ -46,7 +50,8 @@ theorem ipTotalApi_call_transport
   cases request with
   | maxSizes q => simp [ipTotalApi, ipTransportApi]
   | pathTooBig report => simp [ipTotalApi, ipTransportApi]
-  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact (show False from admitted).elim
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ =>
+    exact (show False from admitted).elim
 
 abbrev IpEvWithCompletion :=
   Ev (fictionet_interface_packets.ToIp (Slice U8)) IpLayerUp

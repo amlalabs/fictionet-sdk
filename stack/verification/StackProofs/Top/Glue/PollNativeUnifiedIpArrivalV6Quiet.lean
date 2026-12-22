@@ -42,7 +42,7 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
+    exact hostsOfConfig_now atSt.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv.loopback inv.timeout4
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]

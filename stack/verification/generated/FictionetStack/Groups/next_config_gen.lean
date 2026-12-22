@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Ip_mtu
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.Medium
@@ -61,9 +62,12 @@ def Stack.copied
   let p ← Stack.first_addresses { self with generation := c.changes }
   let a ←
     Stack.all_addresses { self with generation := c.changes, sources := p }
+  let mtu ←
+    fictionet_layer_ip.Ip.mtu
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip
   let i ←
-    lift (core.num.Usize.saturating_sub self.ip.host.config.mtu
-      fictionet_layer_ip.v4.HEADER)
+    lift (core.num.Usize.saturating_sub mtu fictionet_layer_ip.v4.HEADER)
   let b ←
     fictionet_layer_link.Link.ipv6_disabled
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -71,9 +75,7 @@ def Stack.copied
   let i1 ←
     if b
     then ok 0#usize
-    else
-      ok (core.num.Usize.saturating_sub self.ip.host.config.mtu
-        fictionet_layer_ip.v6.HEADER)
+    else ok (core.num.Usize.saturating_sub mtu fictionet_layer_ip.v6.HEADER)
   let i2 ← next_config_gen self.config_gen
   ok
     {

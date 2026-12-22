@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollEntryAddressedPulls
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! Native-order `Stack.configure` replay for `PrefixOperations.routesApplied`,
 folding all four configuration loops and the exact 9-stage factorization from
@@ -275,18 +276,20 @@ theorem routes_applied_reaches
   have rWithdraw := configure_loop2_reaches withdrawRun rBroadcasts
   rw [← withdrawEq] at rWithdraw
   have rInstall := configure_loop3_reaches steps.install6 rWithdraw
-  have rGateway := ip_routes_call_reaches (ic := .setRouter4 s.cx.addressing.routing.gateway4)
-    rInstall rfl
   have rRoutes := ip_routes_call_reaches (ip' := { s.stack.ip with host := steps.routed })
     (ic := .installRoutes s.cx.addressing.routing)
-    rGateway (by simp only [applyIpRoutesCall, steps.routes, Std.bind_ok])
+    rInstall (by simp only [applyIpRoutesCall, steps.routes, Std.bind_ok])
   have rConfigured := ip_routes_call_reaches (ic := .configured) rRoutes steps.configureIp
-  have rKeep := ip_routes_call_reaches (ip' := { steps.configured with host := steps.keptRedirect })
+  have rGateway := ip_routes_call_reaches (ip' := { steps.configured with host := steps.configuredWritten })
+    (ic := .setRouter4 s.cx.addressing.routing.gateway4) rConfigured rfl
+  have rKeep := ip_routes_call_reaches (ip' := { steps.configured with host := steps.gw.kept })
     (ic := .keepRedirect4 s.stack.last_now steps.redirect)
-    rConfigured (by simp only [applyIpRoutesCall, steps.keepRedirect, Std.bind_ok])
-  have rRecheck := ip_routes_call_reaches (ip' := { steps.configured with host := steps.recheckedV4 })
+    rGateway (by simp only [applyIpRoutesCall, steps.keepConfigured, Std.bind_ok])
+  have rRecheck := ip_routes_call_reaches (ip' := steps.gatewaySet)
     (ic := .recheckOwedV4 s.stack.last_now)
-    rKeep (by simp only [applyIpRoutesCall, steps.recheckV4, Std.bind_ok])
+    rKeep (by
+      simp only [applyIpRoutesCall, steps.recheckKept, Std.bind_ok]
+      exact congrArg ok steps.gatewaySetEq.symm)
   have rConfigure6 := ip_routes_call_reaches
     (ic := .configure6 s.stack.last_now steps.valid6 s.cx.addressing.routing.gateway6)
     rRecheck steps.configure6

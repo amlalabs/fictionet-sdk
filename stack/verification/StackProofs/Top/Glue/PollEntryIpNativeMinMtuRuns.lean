@@ -103,14 +103,35 @@ private theorem lbto_after_of_not_setsHost {ev : Whole.Ev} (keeps : ¬ ev.SetsHo
     (b : Bool) (t : Nat) : ev.loopbackAfter b = b ∧ ev.timeout4After t = t := by
   cases ev <;> first | exact ⟨rfl, rfl⟩ | exact absurd trivial keeps
 
+/-- An IP host event that is not a setter call keeps the IPv4 default gateway. -/
+private theorem gateway4_after_of_not_setsHost {ev : Whole.Ev} (keeps : ¬ ev.SetsHost)
+    (g : Option (List UInt8)) : ev.gateway4After g = g := by
+  cases ev <;> first | rfl | exact absurd trivial keeps
+
 /-- An event with a time of its own leaves every setting as it was, the RFC state's loopback
-setting and IPv4 reassembly timeout included. -/
+setting, IPv4 reassembly timeout and IPv4 default gateway included. -/
 theorem ipNativeEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
     (timed : ipEvolvedTime c₀ e = some t) (hs : IpNativeEvolvedStep c₀ st e st') :
     st'.anyIp = st.anyIp ∧ st'.groups4 = st.groups4 ∧ st'.groups6 = st.groups6 ∧
       st'.timeout4 = st.timeout4 ∧ st'.q.loopback = st.q.loopback ∧
-      st'.q.timeout4 = st.q.timeout4 := by
+      st'.q.timeout4 = st.q.timeout4 ∧ st'.q.gateway4 = st.q.gateway4 := by
   have wrote := ipNativeEvolvedStep_settings hs
+  have gw : st'.q.gateway4 = st.q.gateway4 := by
+    cases e with
+    | normal ev =>
+      obtain ⟨_, q', hst, rfl⟩ := hs
+      exact hst.gateway4.trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
+    | routed ev _ _ _ =>
+      obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
+      exact Whole.step_gateway4 hst
+    | taken ev _ _ _ _ =>
+      obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs
+      exact ipEvolved_takenStep_gateway4 hst
+    | routedWrap4 _ _ _ _ _ _ => exact ipEvolvedStep_routedWrap4_gateway4 hs
+    | routedWrap6 _ _ _ _ => exact ipEvolvedStep_routedWrap6_gateway4 hs
+    | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
+    | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
+    | commit _ | setting _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
   have lbto : st'.q.loopback = st.q.loopback ∧ st'.q.timeout4 = st.q.timeout4 := by
     cases e with
     | normal ev =>
@@ -137,7 +158,7 @@ theorem ipNativeEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvol
     | commit _ | setting _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => cases timed
   cases e with
   | setting ev => exact absurd rfl (ipEvolvedTime_not_setting timed ev)
-  | _ => exact ⟨wrote.1, wrote.2.1, wrote.2.2.1, wrote.2.2.2, lbto.1, lbto.2⟩
+  | _ => exact ⟨wrote.1, wrote.2.1, wrote.2.2.1, wrote.2.2.2, lbto.1, lbto.2, gw⟩
 
 /-- The settings of a run's state are those its events wrote, one after another, from the
 start's. -/
@@ -161,6 +182,7 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
 theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4)
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
@@ -169,14 +191,15 @@ theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedE
     s1'.gateway4 = s2'.gateway4 ∧ s1'.addrs4 = s2'.addrs4 ∧
     s1'.routes4 = s2'.routes4 ∧ s1'.routes6 = s2'.routes6 ∧
     s1'.q.reasm = s2'.q.reasm ∧ s1'.q.held = s2'.q.held ∧ s1'.q.six = s2'.q.six ∧
-    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 := by
+    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 ∧
+    s1'.q.gateway4 = s2'.q.gateway4 := by
   cases e with
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
-    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4⟩
+    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
   | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
-    exact ipEvolvedStep_det hpw hlb hto4 hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi
+    exact ipEvolvedStep_det hpw hlb hto4 hqg hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi
       (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) h1)
       (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) h2)
 
@@ -186,7 +209,8 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     s1.gateway4 = s2.gateway4 ∧ s1.addrs4 = s2.addrs4 ∧
     s1.routes4 = s2.routes4 ∧ s1.routes6 = s2.routes6 ∧
     s1.q.reasm = s2.q.reasm ∧ s1.q.held = s2.q.held ∧ s1.q.six = s2.q.six ∧
-    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 := by
+    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 ∧
+    s1.q.gateway4 = s2.q.gateway4 := by
   induction h1 generalizing s2 with
   | nil hi1 =>
     have hi2 := ipNativeEvolvedRuns_nil_inv h2
@@ -195,14 +219,15 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
       hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.trans hi2.2.2.2.2.2.1.2.2.symm⟩
+      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeEvolvedRuns_snoc_inv h2
-    obtain ⟨a, b, c, d, e, f, g, lb, tm⟩ := ih hprev2
+    obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2
     obtain ⟨_, p4, p6, _⟩ := ipNativeEvolvedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipNativeEvolvedRuns_settings hprev2
-    exact ipNativeEvolvedStep_det (ipNativeEvolvedRuns_specInv hprev1).1 lb tm
+    exact ipNativeEvolvedStep_det (ipNativeEvolvedRuns_specInv hprev1).1 lb tm qg
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 theorem ipNativeEvolved_overdue_runs {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState} {t : Nat}

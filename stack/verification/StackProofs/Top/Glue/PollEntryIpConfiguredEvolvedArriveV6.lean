@@ -224,7 +224,7 @@ theorem ipEvolvedAt_arrive_v6
           exact ⟨hrunP, hkeptP, hAtP, hlatP, Or.inr hs1_t⟩
     obtain ⟨hrunPre, hkeptPre, hAtPre, hlatPre_le, hsyncPre⟩ := hpre_facts
     have hhc0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six hinv1.loopback hinv1.timeout4
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
     let evE : IpEvolvedEv := match (generalizing := false) sg6 with | none => .normal ev | some _ => .routed ev t none sg6
     have hevE_form : evE = .normal ev ∨ ∃ t' s4' s6', evE = .routed ev t' s4' s6' := by
       cases sg6 with | none => exact Or.inl rfl | some gw => exact Or.inr ⟨t, none, some gw, rfl⟩
@@ -302,7 +302,7 @@ theorem ipEvolvedAt_arrive_v6
         exact ⟨es', (fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
       · -- `AgedRun6` + `SilentStep6Evolved`
         have hnrAg : ∀ e ∈ ag, ¬ e.Reconfig := fun e he =>
-          Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1
+          Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1 (hag.silent e he).2.1
         have hrunAg := ipEvolved_runs_append6 hrun1a (runs_normal_of_whole hhc1 hnrAg
           (fun e he => Whole.not_setsHost_of_above_nil (hag.silent e he).2.1) hag.runs)
         have hhcAg : ({ st0 with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -452,7 +452,7 @@ theorem ipEvolvedAt_arrive_v6
               q'.paths, q'.sent6Frag, hacc58, hans q' t q'.paths q'.sent6 q'.sent6Frag, by simp [qRel, hhd.heldEq]⟩,
             rfl, rfl, Or.inr rfl⟩
       let evD : IpEvolvedEv := .normal evC
-      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
+      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hstepD : IpEvolvedStep c₀ { st0 with q := q' } evD { st0 with q := qRel } := by
         refine ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2 ?_, rfl⟩
         change Whole.Step (({ st0 with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' evC qRel

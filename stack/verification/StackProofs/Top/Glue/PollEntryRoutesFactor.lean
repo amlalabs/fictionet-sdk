@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 
 /-! Field preservation through the ordered native stages of `Stack.configure`. -/
 
@@ -340,26 +341,19 @@ theorem stack_configure_factor {R MB : Usize}
     ⟨rfl, rfl, rfl, rfl, routes.1.trans (v4.2.2.2.2.2.2.1.trans takenStable.1),
       routes.2.1.trans (v4.2.2.2.2.2.2.2.1.trans takenStable.2)⟩
   have configuredStable := (ip_configured_keeps stages.configureIp).1
-  have keep := native_configure_keep_redirect4_readback
-    (before := { self with ip := stages.configured })
-    (after := { self with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
-  have keptStable : IpConfigStable stages.configured { stages.configured with host := stages.keptRedirect } := by
-    rcases keep with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
-      (have nowEq := congrArg Host.now same
-       have acqEq := congrArg Host.acquiring4 same
-       exact ⟨rfl, rfl, rfl, rfl, nowEq, acqEq⟩)
-  have recheck := native_revalidate_owed_host_frame
-    (before := { self with ip := { stages.configured with host := stages.keptRedirect } })
-    (after := { self with ip := { stages.configured with host := stages.recheckedV4 } }) stages.recheckV4
-  have recheckedStable : IpConfigStable { stages.configured with host := stages.keptRedirect }
-      { stages.configured with host := stages.recheckedV4 } := by
-    have nowEq := congrArg Host.now recheck
-    have acqEq := congrArg Host.acquiring4 recheck
-    exact ⟨rfl, rfl, rfl, rfl, nowEq, acqEq⟩
+  obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
+  have gatewayStable : IpConfigStable stages.configured stages.gatewaySet := by
+    have reasmEq := congrArg Ip.reasm gw.shape
+    have deferredEq := congrArg Ip.deferred_at gw.shape
+    have retryEq := congrArg Ip.retry gw.shape
+    have failedEq := congrArg Ip.failed_v6 gw.shape
+    have nowEq := congrArg Host.now gw.host_frame
+    have acqEq := congrArg Host.acquiring4 gw.host_frame
+    exact ⟨reasmEq, deferredEq, retryEq, failedEq, nowEq, acqEq⟩
   have ipStable : IpConfigStable self.ip out.ip := by
     rw [ipEq]
-    exact routedStable.trans <| configuredStable.trans <| keptStable.trans <|
-      recheckedStable.trans (ip_configure6_keeps stages.configure6).1
+    exact routedStable.trans <| configuredStable.trans <| gatewayStable.trans
+      (ip_configure6_keeps stages.configure6).1
   exact ⟨⟨stages⟩, linkStable, ipStable, turnEq, clockEq⟩
 
 #print axioms install_routes_keeps

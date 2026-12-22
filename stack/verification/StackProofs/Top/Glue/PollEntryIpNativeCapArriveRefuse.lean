@@ -98,7 +98,7 @@ theorem ipNativeCap_close_le
     let qa : Whole.State := { qaSh with six := st'.q.six }
     have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       have hSh := hostsOfConfig_now (e4 := e4) (g4 := st'.groups4) (g6 := st'.groups6) (six₀ := st'.q.six)
-        hcfgBase hinv'.shadowInv.six hinv'.shadowInv.loopback hinv'.shadowInv.timeout4
+        hcfgBase hinv'.shadowInv.six (hinv'.shadowInv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv'.shadowInv.loopback hinv'.shadowInv.timeout4
       have hHeld : st'.q.six.held = (shadowQSixOf e6 s'.host.six).held := hinv'.six.held
       have hDef : st'.q.six.defaultRouter = (shadowQSixOf e6 s'.host.six).defaultRouter := by
         unfold Whole.Six.defaultRouter shadowQSixOf; rw [hinv'.six.gateway, hinv'.six.router]

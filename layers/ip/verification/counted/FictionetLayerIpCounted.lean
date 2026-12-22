@@ -59,8 +59,10 @@ public import FictionetLayerIpCounted.Ip_configured
 public import FictionetLayerIpCounted.Ip_deprecate6_loop
 public import FictionetLayerIpCounted.Ip_max_sizes4
 public import FictionetLayerIpCounted.Ip_max_sizes6
+public import FictionetLayerIpCounted.Ip_mtu
 public import FictionetLayerIpCounted.Ip_router6
 public import FictionetLayerIpCounted.Ip_set_acquiring4
+public import FictionetLayerIpCounted.Ip_set_gateway4
 public import FictionetLayerIpCounted.Ip_unreachable
 public import FictionetLayerIpCounted.NO_CONFIGURED6
 public import FictionetLayerIpCounted.Refused

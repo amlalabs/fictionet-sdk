@@ -35,9 +35,9 @@ theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
     Whole.WholeFinished.finished
       (q := { initialWholeState 1 1 (six := H.six₀) with
-              loopback := H.loopback₀, timeout4 := H.timeout4₀ })
+              gateway4 := H.gateway4₀, loopback := H.loopback₀, timeout4 := H.timeout4₀ })
       { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial (slots := 1) (ring := 1) (pmtu4 := 61) (pmtu6 := 61)
-          (arenaData4 := none) (six := H.six₀) le_rfl le_rfl, rfl, rfl, rfl⟩,
+          (arenaData4 := none) (six := H.six₀) le_rfl le_rfl, rfl, rfl, rfl, rfl⟩,
         owed_nil := rfl,
         reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
@@ -60,7 +60,8 @@ structure IpBuilt
     { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
         s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
-      loopback := config.loopback, timeout4 := config.reassembly_timeout_ms.val }
+      gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
+      timeout4 := config.reassembly_timeout_ms.val }
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -463,6 +464,7 @@ theorem ip_build_spec
       last4 := fun _ _ h => by cases h
       last4Redir := fun h => by cases h
       redirGateway := fun h => by cases h
+      redirStands := fun h => by cases h
       last6 := fun _ _ _ h => by cases h
       reasm := by show ReasmInv mem _ ip4.reasm []; rw [hr4_eq]; exact hnew0.inv
       reasmV4Ok := fun _ _ h => nomatch h
@@ -559,6 +561,7 @@ theorem ip_build_spec
           rw [empty4, List.mem_replicate] at present
           simp [present.2, NO_PMTU4]
       loopback := rfl
+      gateway4 := rfl
       timeout4 := rfl
       timeoutHalf := hto_half
       acquiring4 := by

@@ -439,7 +439,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
+    rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six (atSt.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.loopback atSt.inv.timeout4
   have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (c₀ := c₀) (c := c) (r6 := r6) (g4 := st.groups4) (g6 := st.groups6) heff_exp hpaths hsrc_bv
@@ -529,7 +529,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
   rcases post.ev_kind with rfl | ⟨rfl, _⟩
   · have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
+      rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six (atSt.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.loopback atSt.inv.timeout4
     have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
     obtain ⟨r', hmem', hk4', htime', hunf', hbody, hq'⟩ := hstStep
     have hr_eq : r' = r_ent := huniq r' hmem'

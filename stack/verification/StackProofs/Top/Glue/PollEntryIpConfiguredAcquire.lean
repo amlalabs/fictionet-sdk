@@ -45,6 +45,7 @@ def pollIpCallToControl : RfcFormIpReading.IpCall → IpControlCall
   | .loopback on => .host (.loopback on)
   | .anyIp on => .host (.anyIp on)
   | .reassemblyTimeout ms => .host (.reassemblyTimeout ms)
+  | .gateway4 gateway learned => .host (.gateway4 gateway learned)
 
 /-- Lift an `IpLayerTop.IpEv` (`PollIpEv`) into `IpControlEv` via
 `pollIpCallToControl`. -/

@@ -114,6 +114,9 @@ theorem ip_meets_rfc_with_acquisition
             | .anyIp on => do
               let next ← Ip.set_any_ip mem state now on
               ok (.inr (), next)
+            | .gateway4 g learned => do
+              let next ← Ip.set_gateway4 mem state now g (learned.map fun (s, d, t, g, r) => (⟨s, d, t, g, r⟩ : Redirect4))
+              ok (.inr (), next)
             | .reassemblyTimeout ms => do
               let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
               if accepted then ok (.inr (), next) else ok (.inl .refused, next) }
@@ -139,11 +142,11 @@ theorem ip_meets_rfc_with_acquisition
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
     (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
-    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
     ⟨config, addrs6.val, by unfold GatewayOf; rfl,
-      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl⟩
+      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩
   exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
     ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
     ip_meets_rfc_with_acquisition_aux hH⟩

@@ -166,7 +166,7 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   | outTooBig _ _ =>
     obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl hm
-  | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ =>
+  | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ | setGateway4 _ _ =>
     intro kr hm; rw [hstep] at hm; exact Or.inl hm
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq1⟩ := hstep

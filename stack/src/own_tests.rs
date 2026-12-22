@@ -75,7 +75,7 @@ fn own(stack: &Stack, up: &Transports<Streams, Datagrams>) {
     assert!(stack.link.now <= call_time(stack.last_now), "link_clock");
     let _ = up;
     if matches!(stack.link.medium, LinkMedium::Ip) {
-        let mtu = stack.ip.host.config.mtu;
+        let mtu = stack.ip.mtu();
         assert_eq!(
             stack.link.mtu_for(&Address::v4(v4(9))) as usize,
             mtu,

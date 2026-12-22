@@ -96,7 +96,7 @@ theorem heldThen_v4
   have hcomp_tm := hcomp.time.imp (Whole.io_time (H' := H)) (Whole.io_time (H' := H))
   have hru_comp := hcomp.read
   obtain ⟨hrun_compC, hH_comp⟩ := runs_snoc_nr hrunC hH hstep_comp
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel)
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel hcomp_abv)
     (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hcomp_abv)
   have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   have hnow_comp : s.host.now.val = r.latest (l ++ [ev_comp]) := by
@@ -305,7 +305,7 @@ theorem held_v4_onTime
   have htm_c := hcomp.time.imp (Whole.io_time (H' := H)) (Whole.io_time (H' := H))
   have hown_c : (Whole.whole H ipChoices).Own ev_comp := ⟨below, above⟩
   obtain ⟨hrun_comp, hH_comp⟩ := runs_snoc_nr hrun hH hstep_comp
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1)
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1 hown_c.2)
     (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hown_c.2)
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
@@ -475,7 +475,7 @@ theorem heldThen_v6_entries
     have hlt_idx : hd.idx < s.reasm.count := hd.idxLt
     simp only [hd.holdingEq, hlt_idx, ↓reduceIte, bind_ok, hslot_ok, hd.unitOk, hrel_ok]
   obtain ⟨hrun_compC, hH_comp⟩ := runs_snoc_nr hrunC hH hstep_comp
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel)
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hcomp_bel hcomp_abv)
     (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hcomp_abv)
   have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   have hnow_comp : s.host.now.val = r.latest (l ++ [ev_comp]) := by
@@ -735,7 +735,7 @@ theorem held_v6_onTime
           hacc58, hans q t q.paths q.sent6 q.sent6Frag, by simp [q_filt, hd.heldEq]⟩,
         hd.hostInv, ⟨rfl, rfl⟩, Or.inr rfl⟩
   obtain ⟨hrun_comp, hH_comp⟩ := runs_snoc_nr hrun hH hstep_comp
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1)
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) hown_c.1 hown_c.2)
     (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) hown_c.2)
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)

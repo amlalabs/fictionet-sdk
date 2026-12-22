@@ -323,7 +323,8 @@ theorem ipNativeEvolvedInv_header_v4_both
                         rcases hredir_n with hsame | ⟨_, _, _, _, _, hred_none, _, _⟩
                         · have hb : host_new.redirect4_set = s.host.redirect4_set := by
                             unfold redirOf at hsame
-                            cases h1 : host_new.redirect4_set <;> cases h2 : s.host.redirect4_set <;> simp_all
+                            cases h1 : host_new.redirect4_set <;> cases h2 : s.host.redirect4_set <;>
+                              first | rfl | simp [h1, h2] at hsame
                           simp only [paths_fin, hb, ↓reduceIte]; rw [hsame]; exact hinv.paths
                         · have hrf : host_new.redirect4_set = false := by
                             cases h1 : host_new.redirect4_set <;> simp [redirOf, h1] at hred_none ⊢

@@ -21,16 +21,18 @@ def toSpecRoute4 (r : routes.Route4) : StaticRoute4 :=
 def toSpecRoute6 (r : routes.Route6) : StaticRoute6 :=
   ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
-/-- Host family for an IP host whose base parameters come from `c₀` with current
-IPv4 default router `gw4`, IPv4 addresses `e4`, multicast groups `g4`/`g6`, and
-starting IPv6 state `six₀`. The loopback setting and the IPv4 reassembly timeout are the
-state's (`Whole.Hosts.now`); at the start they are `c₀`'s. -/
+/-- Host family for an IP host whose base parameters come from `c₀` with starting
+IPv4 default gateway `gw4`, IPv4 addresses `e4`, multicast groups `g4`/`g6`, and
+starting IPv6 state `six₀`. The IPv4 default gateway, the loopback setting and the IPv4
+reassembly timeout are the state's (`Whole.Hosts.now`); at the start the gateway is `gw4`
+and the others are `c₀`'s. -/
 def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
     (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six) : Whole.Hosts where
-  hostAt held router loopback timeout :=
-    RfcFormIpReading.ipHostAt gw4 c₀.hop_limit c₀.mtu
-      (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router loopback timeout
+  hostAt held router gateway4 loopback timeout :=
+    RfcFormIpReading.ipHostAt c₀.hop_limit c₀.mtu
+      (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router gateway4 loopback timeout
   six₀ := six₀
+  gateway4₀ := RfcFormIpReading.ipGateway4 gw4
   loopback₀ := c₀.loopback
   timeout4₀ := c₀.reassembly_timeout_ms.val
 
@@ -38,12 +40,13 @@ theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : 
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {q : Whole.State}
     {room : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
     (hSix : ConfiguredSix six e6 c.gateway6 room q.six)
+    (hg : q.gateway4 = RfcFormIpReading.ipGateway4 gw4)
     (hl : q.loopback = c.loopback) (ht : q.timeout4 = c.reassembly_timeout_ms.val) :
     (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now q = hostOf c e4 e6 g4 g6 := by
   have hH : HostsOf (hostsOfConfig c₀ gw4 e4 g4 g6 six₀) { c₀ with gateway4 := gw4 } e4 g4 g6 :=
-    fun _ _ _ _ => rfl
+    fun _ _ _ _ _ => rfl
   unfold Whole.Hosts.now
-  rw [hH, hSix.held, hSix.defaultRouter, hl, ht, hc]
+  rw [hH, hSix.held, hSix.defaultRouter, hg, hl, ht, hc]
   unfold hostOf
   rw [← ipHostAt_eq, List.map_map]
   rfl
@@ -52,7 +55,7 @@ theorem hostsOf_eq_hostsOfConfig {H : Whole.Hosts} {c₀ : Config} {e4 : List Ci
     {g4 : List U32} {g6 : List U128} (hH : HostsOf H c₀ e4 g4 g6) (q : Whole.State) :
     H.now q = (hostsOfConfig c₀ c₀.gateway4 e4 g4 g6 H.six₀).now q := by
   unfold Whole.Hosts.now hostsOfConfig
-  exact hH q.six.held q.six.defaultRouter q.loopback q.timeout4
+  exact hH q.six.held q.six.defaultRouter q.gateway4 q.loopback q.timeout4
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
 IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any

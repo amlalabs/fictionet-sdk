@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 import StackProofs.Top.Glue.PollNativeSixFitOps
 import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.SetLoopback
@@ -149,26 +150,22 @@ theorem stack_configure_keeps_address_limits {before after : Stack R MB} {addrs4
         (after := { before with ip := { before.ip with host := stages.hostTaken } }) stages.takeRedirect
         with ⟨_, _, same⟩ | ⟨_, same, _⟩ <;>
         (have limits := congrArg Host.address_limits same; exact limits)
-    have kept : stages.keptRedirect.address_limits = stages.configured.host.address_limits := by
-      rcases native_configure_keep_redirect4_readback (before := { before with ip := stages.configured })
-        (after := { before with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
-        with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
-        (have limits := congrArg Host.address_limits same; exact limits)
+    obtain ⟨gw⟩ := set_gateway4_stages stages.setGateway
+    have gateway : stages.gatewaySet.host.address_limits = stages.configured.host.address_limits := by
+      have limits := congrArg Host.address_limits gw.host_frame
+      exact limits
     have configured : stages.configured.host.address_limits = stages.routed.address_limits := by
       obtain ⟨_, _, same⟩ := native_configured_readback
         (before := { before with ip := { before.ip with host := stages.routed } })
         (after := { before with ip := stages.configured }) stages.configureIp
       exact congrArg (fun ip : StackEffect.StackIp R MB => ip.host.address_limits) same
-    have rechecked := (native_revalidate_owed_keeps_six_fit
-      (before := { before with ip := { stages.configured with host := stages.keptRedirect } })
-      (after := { before with ip := { stages.configured with host := stages.recheckedV4 } }) stages.recheckV4).2.1
-    have six : stages.configuredV6.host.address_limits = stages.recheckedV4.address_limits := by
+    have six : stages.configuredV6.host.address_limits = stages.gatewaySet.host.address_limits := by
       have ran := stages.configure6
       unfold Ip.configure6 at ran
       obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
       exact (ip_apply6_keeps_six_fit ran).2.1
-    exact six.trans (rechecked.trans (kept.trans (configured.trans
-      ((install_routes_limits stages.routes).trans ((install4_limits _ _ _ _ _ _ _ _ stages.address4).trans taken)))))
+    exact six.trans (gateway.trans (configured.trans
+      ((install_routes_limits stages.routes).trans ((install4_limits _ _ _ _ _ _ _ _ stages.address4).trans taken))))
 
 /-- A new interface has room for four addresses of each family. -/
 theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address sources ports}

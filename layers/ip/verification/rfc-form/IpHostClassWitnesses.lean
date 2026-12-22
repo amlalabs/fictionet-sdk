@@ -801,7 +801,7 @@ def dl : List Ev := [Ev.frag4 0 frag4b .unicast]
 theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl q :=
   ⟨{ initState with reasm := [(Host.key4 frag4b, rB 0)] },
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
 
 /-- Along any run that goes on from `dl` by events the host owns, at 60001 ms or
 later, and keeps every deadline, the slot is still there. -/
@@ -874,7 +874,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
   have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl
       { initState with reasm := [(Host.key4 frag4b, rB 0)] } :=
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
   refine ⟨extB, ?_, ?_, ?_⟩
   · intro e he
     simp only [extB, List.mem_singleton] at he

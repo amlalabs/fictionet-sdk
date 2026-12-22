@@ -51,7 +51,7 @@ theorem ip_tick_keeps
       unfold Machines.callTime
       omega
     obtain ⟨hrun1C, hH1⟩ := hrq.snoc A.step
-      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
     have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'

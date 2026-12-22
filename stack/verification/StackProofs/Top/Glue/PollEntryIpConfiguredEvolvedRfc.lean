@@ -66,7 +66,9 @@ theorem IpEvolvedAt.hostConfig_eq
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
-  exact hostsOfConfig_now atSt.cfgBase atSt.inv.six atSt.inv.loopback atSt.inv.timeout4
+  refine hostsOfConfig_now atSt.cfgBase atSt.inv.six ?_ atSt.inv.loopback atSt.inv.timeout4
+  rw [atSt.inv.gateway4]
+  exact congrArg _ (congrArg Config.gateway4 atSt.cfgBase)
 
 theorem IpEvolvedAt.runsInit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -92,12 +94,38 @@ theorem IpEvolvedAt.unfinished
   have := (ipEvolvedRuns_specInv atSt.runsInit).2 e.1 e.2 n z he hf
   rw [atSt.inv.heldNone] at this; simp at this
 
+/-- A run with no event that sets the host keeps the IPv4 default gateway it started with. -/
+private theorem runs_quiet_gateway4 {H : Whole.Hosts} {ctor : Whole.State → Prop}
+    {l : List Whole.Ev} {q : Whole.State}
+    (run : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ctor q₀) (Whole.HostStep H ipChoices) l q)
+    (quiet : ∀ e ∈ l, ¬ e.SetsHost) : q.gateway4 = H.gateway4₀ := by
+  induction run with
+  | nil hi => exact hi.1.2.2.1
+  | @snoc l0 q0 q1 e _ step ih =>
+    rw [step.gateway4, ← ih fun x hx => quiet x (List.mem_append_left _ hx)]
+    cases e
+    case setGateway4 =>
+      exact ((quiet _ (List.mem_append_right _ (List.mem_singleton_self _))) trivial).elim
+    all_goals rfl
+
+/-- The IPv4 default gateway as the RFC state holds it names one native gateway. -/
+private theorem ipGateway4_inj {a b : U32}
+    (same : RfcFormIpReading.ipGateway4 a = RfcFormIpReading.ipGateway4 b) : a = b := by
+  unfold RfcFormIpReading.ipGateway4 at same
+  by_cases ha : a = 0#u32 <;> by_cases hb : b = 0#u32
+  · rw [ha, hb]
+  · simp [ha, hb] at same
+  · simp [ha, hb] at same
+  · simp only [ha, hb, ↓reduceIte, Option.some.injEq] at same
+    exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (by scalar_tac) (by scalar_tac) same)
+
 /-- Embed every starting `IpRelHosts` state into `IpEvolvedRel` via `l.map .normal`. -/
 theorem IpEvolvedRel.of_ipRelHosts
     {H : Whole.Hosts} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List Whole.Ev}
     {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
     (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
+    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4)
     (hlbc : s.host.config.loopback = c₀.loopback)
     (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (setting : s.host.config.any_ip = c₀.any_ip)
@@ -110,13 +138,15 @@ theorem IpEvolvedRel.of_ipRelHosts
     have tm : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by
       rw [← hAt.inv.cfgEq]; exact htoc
     have anyIp : c.any_ip = c₀.any_ip := by rw [← hAt.inv.cfgEq]; exact setting
-    unfold GatewayOf at hgw; rw [lb, tm, anyIp] at hgw; exact hgw
+    have gw : c.gateway4 = c₀.gateway4 := ipGateway4_inj
+      (hAt.inv.gateway4.symm.trans ((runs_quiet_gateway4 hAt.runs quiet).trans hgw₀))
+    unfold GatewayOf at hgw; rw [lb, tm, anyIp, gw] at hgw; exact hgw
   refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
     cfgBase := base, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-    runs := ipEvolved_runs_of_normal hH hlb hto hAt.runs quiet
+    runs := ipEvolved_runs_of_normal hH hlb hto hgw₀ hAt.runs quiet
     inv := IpEvolvedInv.of_ipInv hAt.inv
     v6_entries := hAt.v6_entries
-    kept := ipEvolved_kept_of_normal hH hlb hto hAt.kept quiet
+    kept := ipEvolved_kept_of_normal hH hlb hto hgw₀ hAt.kept quiet
     now_eq := by rw [ipEvolved_latest_map_normal H]; exact hAt.now_eq
     aged := hAt.aged }⟩
 

@@ -134,7 +134,7 @@ theorem ip_meets_rfc_prepare
   have hndue1 := P.post.not_due
   set E := P.ag ++ P.ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ P.es with hE
   obtain ⟨hrun1C, hrun1CH⟩ := runs_append_steps hrunC hHq hruns1
-    (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1)
+    (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1 (hio1 e he).2.1)
     (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hio1 e he).2.1)
   have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
   have hkept1 := kept_step (xs := []) hrun1 hkept

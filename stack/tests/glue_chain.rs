@@ -44,7 +44,7 @@ use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, Tcp
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
-    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS, Version,
+    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -274,7 +274,6 @@ fn configure_layers(
             );
         }
     }
-    ip.host.config.gateway4 = routing.gateway4;
     ip.host.clear_routes4();
     for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
         let _ = ip.host.add_route4(*r);
@@ -284,8 +283,7 @@ fn configure_layers(
         let _ = ip.host.add_route6(*r);
     }
     ip.configured();
-    ip.host.keep_redirect4(now, redirect);
-    ip.host.revalidate_owed(now, Version::V4);
+    ip.set_gateway4(now, routing.gateway4, redirect);
     ip.configure6(now, addrs6, routing.gateway6);
     true
 }
@@ -627,8 +625,8 @@ fn join_reads(j: &Join, now: u64) -> Reads {
             .iter()
             .map(|d| join_path_mtu(ip, now, d))
             .collect(),
-        reassembly_timeout: Duration::from_millis(host.config.reassembly_timeout_ms),
-        any_ip: host.config.any_ip,
+        reassembly_timeout: Duration::from_millis(ip.reassembly_timeout_ms()),
+        any_ip: ip.any_ip(),
         receive_limit: link.receive_limit(),
         has_link_owed: link.owed_len > 0,
         needs_link_drain: (link.owed_len > 0) | (now >= link_due),

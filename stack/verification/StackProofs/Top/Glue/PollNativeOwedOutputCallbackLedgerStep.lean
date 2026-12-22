@@ -55,6 +55,9 @@ theorem hostStep_owed {H : Whole.Hosts} {ch : Choices} {q q' : Whole.State} {ev 
       rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
       · simp [owedSentBy, owedMadeBy]
       · simpa [owedSentBy, owedMadeBy] using revalidated6_owedWire kept
+    | setGateway4 =>
+      obtain ⟨_, owed', _, kept, rfl⟩ := step
+      simpa [owedSentBy, owedMadeBy] using revalidated4_owedWire kept
     | _ => simp [Whole.Ev.Reconfig] at settings
   · exact wholeStep_owed ((Whole.hostStep_iff settings).1 step)
 

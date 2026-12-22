@@ -107,13 +107,13 @@ theorem hostOf_groups_congr (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     exact any_congr_of_mem_iff (mem_of_any_eq h6) _
 
 /-- `ipHostAt` reads its groups only through membership. -/
-theorem ipHostAt_groups_congr (gw4 : U32) (hl : U8) (mtu : Usize) (rm : Nat) (lb : Bool)
+theorem ipHostAt_groups_congr (hl : U8) (mtu : Usize) (rm : Nat) (lb : Bool)
     (e4 : List (U32 × U8)) (g4 g4' : List U32) (g6 g6' : List U128)
     (h4 : ∀ x, g4.any (fun g => decide (g = x)) = g4'.any (fun g => decide (g = x)))
     (h6 : ∀ x, g6.any (fun g => decide (g = x)) = g6'.any (fun g => decide (g = x)))
-    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) :
-    RfcFormIpReading.ipHostAt gw4 hl mtu e4 g4 g6 held router lb rm =
-      RfcFormIpReading.ipHostAt gw4 hl mtu e4 g4' g6' held router lb rm := by
+    (held : List (List UInt8 × Nat)) (router gateway4 : Option (List UInt8)) :
+    RfcFormIpReading.ipHostAt hl mtu e4 g4 g6 held router gateway4 lb rm =
+      RfcFormIpReading.ipHostAt hl mtu e4 g4' g6' held router gateway4 lb rm := by
   unfold RfcFormIpReading.ipHostAt
   congr 1
   · funext a

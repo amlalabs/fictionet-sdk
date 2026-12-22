@@ -65,14 +65,25 @@ def onNetwork4 (addrs4 : List Cidr4) (address : U32) : Bool :=
   addrs4.any fun cidr => decide
     ((cidr.address.bv &&& maskOf cidr.«prefix».val) = (address.bv &&& maskOf cidr.«prefix».val))
 
+/-- Whether a path is on the link after the change: from an address the host only takes in,
+to that address or a network of the host; else by the host's addresses (RFC 1122 3.3.1.1). -/
+def IpCommit.direct (change : IpCommit) (base : Config) (source destination : U32) : Bool :=
+  ((change.view base none).takes4 source && takenDirect4 change.addrs4 source destination) ||
+    direct4 (hostOf (change.view base none).config change.addrs4 [] [] [])
+      (natBytes 4 source.val) (natBytes 4 destination.val)
+
 /-- A Redirect stands after the change when the host still sends from its source, its
 gateway lies on a network of the new addresses and is no broadcast address and no address the
-host sends from, and without it the path has the same first hop as before (RFC 1122 3.2.2.2). -/
+host sends from, and its path is off the link and has, without it, the same first hop as
+before, a router (RFC 1122 3.2.2.2: a Redirect counts from "the current first-hop gateway for
+the specified destination"). -/
 def IpCommit.stands (change : IpCommit) (base : Config) (before : IpRouting4)
     (redirect : U32 × U32 × U8 × U32) : Bool :=
   (change.view base none).sends4 redirect.1 &&
     onNetwork4 change.addrs4 redirect.2.2.2 && !bcastHop4 change.addrs4 redirect.2.2.2 &&
     !(change.view base none).sends4 redirect.2.2.2 &&
+    !change.direct base redirect.1 redirect.2.1 &&
+    (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1).isSome &&
     decide (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1 =
       (⟨change.gateway4, change.addrs4, change.routes4⟩ : IpRouting4).hop base change.now
         change.stored redirect.1 redirect.2.1 redirect.2.2.1)
@@ -113,6 +124,7 @@ def IpCommit.state (change : IpCommit) (base : Config) (before : IpRouting4) (q 
     paths := { q.paths with routes := redirectRoutes (change.redirect base before) }
     owed := q.owed.filterMap
       ((change.view base (change.redirect base before)).recheckBoth change.clock)
-    six := change.six }
+    six := change.six
+    gateway4 := RfcFormIpReading.ipGateway4 change.gateway4 }
 
 end StackGlue.Poll

@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- `after` has the `any_ip`, the joined groups, the reassembly timeout and the RFC state's
-loopback setting and timeout of `before`. -/
+loopback setting, timeout and IPv4 default gateway of `before`. -/
 structure IpEvolvedState.SameSettings (after before : IpEvolvedState) : Prop where
   anyIp : after.anyIp = before.anyIp
   groups4 : after.groups4 = before.groups4
@@ -20,6 +20,7 @@ structure IpEvolvedState.SameSettings (after before : IpEvolvedState) : Prop whe
   timeout4 : after.timeout4 = before.timeout4
   loopback : after.q.loopback = before.q.loopback
   qTimeout4 : after.q.timeout4 = before.q.timeout4
+  qGateway4 : after.q.gateway4 = before.q.gateway4
 
 namespace IpEvolvedState.SameSettings
 
@@ -29,7 +30,7 @@ theorem trans (later : third.SameSettings second) (earlier : second.SameSettings
     third.SameSettings first :=
   ⟨later.anyIp.trans earlier.anyIp, later.groups4.trans earlier.groups4, later.groups6.trans earlier.groups6,
     later.timeout4.trans earlier.timeout4, later.loopback.trans earlier.loopback,
-    later.qTimeout4.trans earlier.qTimeout4⟩
+    later.qTimeout4.trans earlier.qTimeout4, later.qGateway4.trans earlier.qGateway4⟩
 
 theorem settings (same : second.SameSettings first) (c₀ : Config) :
     second.settings c₀ = first.settings c₀ := by
@@ -40,7 +41,7 @@ theorem hostConfig (same : second.SameSettings first) {c₀ : Config}
     (gateway : second.gateway4 = first.gateway4) (addrs : second.addrs4 = first.addrs4)
     (six : second.q.six = first.q.six) : second.hostConfig c₀ = first.hostConfig c₀ := by
   simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, same.settings c₀, same.groups4,
-    same.groups6, gateway, addrs, six, same.loopback, same.qTimeout4]
+    same.groups6, gateway, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
 
 end IpEvolvedState.SameSettings
 
@@ -48,11 +49,11 @@ theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st'
     (runs : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st')
     (timed : ∀ e ∈ es, ∃ t, ipEvolvedTime c₀ e = some t) : st'.SameSettings st := by
   induction runs with
-  | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | snoc _ step ih =>
     obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings now step
-    exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f⟩
+    obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeEvolvedStep_keeps_settings now step
+    exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f, g⟩
       (ih fun e inside => timed e (List.mem_append_left _ inside))
 
 /-- Two runs of one log read the same host. -/
@@ -61,11 +62,11 @@ theorem ipNativeEvolvedRuns_hostConfig_det
     {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
-  obtain ⟨g, a4, -, -, -, -, six, lb, t4⟩ := ipNativeEvolvedRuns_det h1 h2
+  obtain ⟨g, a4, -, -, -, -, six, lb, t4, qg⟩ := ipNativeEvolvedRuns_det h1 h2
   obtain ⟨pa, p4, p6, pt⟩ := ipNativeEvolvedRuns_settings h1
   obtain ⟨ra, r4, r6, rt⟩ := ipNativeEvolvedRuns_settings h2
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts IpEvolvedState.settings Whole.Hosts.now
-  rw [g, a4, six, lb, t4, pa, ra, p4, r4, p6, r6, pt, rt]
+  rw [g, a4, six, lb, t4, qg, pa, ra, p4, r4, p6, r6, pt, rt]
 
 #print axioms IpEvolvedState.SameSettings.hostConfig
 #print axioms ipNativeEvolvedRuns_hostConfig_det

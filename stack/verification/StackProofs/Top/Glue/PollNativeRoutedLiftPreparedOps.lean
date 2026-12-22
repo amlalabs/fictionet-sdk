@@ -99,7 +99,7 @@ theorem ipNativeRoutedInv_prepared_emit
         ringFrozen := by show st.q.ring = icmp'.count.val; rw [pop.count_eq]; exact timed.ringFrozen }
     obtain ⟨keep4, keep6, agedQ, ageStep, agedInv, ageEq⟩ := inv1.age_step eff.val timed.agedLe le_rfl
     have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six inv1.loopback inv1.timeout4
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six (inv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) inv1.loopback inv1.timeout4
     have stepAge : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age effVal keep4 keep6))) { st with q := agedQ } := by
       refine ⟨⟨id, agedQ, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩

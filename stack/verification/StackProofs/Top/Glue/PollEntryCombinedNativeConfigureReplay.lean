@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryRoutesReplay
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import StackProofs.Top.Glue.PollConfigureLinkCalls
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! Concrete route replay before the final IPv6 configure call. -/
 
@@ -203,19 +204,21 @@ theorem stack_configure_reaches_before_configure6_of
   have rWithdraw := configure_withdrawals_reach_direct linkCalls.withdrawals rBroadcast
   have installClock := hInstallClock.imp linkCalls.installs.none_asked id
   have rInstall := configure_installs_reach_direct linkCalls.installs installClock rWithdraw
-  have rGateway := direct_ip_route_call_reaches (ic := mkGw4 s.cx.addressing.routing.gateway4) rInstall
-    (by rw [hGw4]; rfl)
   have rRoutes := direct_ip_route_call_reaches (ip' := { s.stack.ip with host := stages.routed }) (ic := mkInst)
-    rGateway (by rw [hInstEq]; simp only [applyIpRoutesCall, stages.routes, Std.bind_ok])
+    rInstall (by rw [hInstEq]; simp only [applyIpRoutesCall, stages.routes, Std.bind_ok])
   have rConfigured := direct_ip_route_call_reaches (ic := mkConf) rRoutes
     (by rw [hConf]; exact stages.configureIp)
-  have rKeep := direct_ip_route_call_reaches (ip' := { stages.configured with host := stages.keptRedirect })
-    (ic := mkKeep s.stack.last_now stages.redirect) rConfigured
-    (by rw [hKeep]; simp only [applyIpRoutesCall, stages.keepRedirect, Std.bind_ok])
-  have rRecheck := direct_ip_route_call_reaches (ip' := { stages.configured with host := stages.recheckedV4 })
+  have rGateway := direct_ip_route_call_reaches (ip' := { stages.configured with host := stages.configuredWritten })
+    (ic := mkGw4 s.cx.addressing.routing.gateway4) rConfigured (by rw [hGw4]; rfl)
+  have rKeep := direct_ip_route_call_reaches (ip' := { stages.configured with host := stages.gw.kept })
+    (ic := mkKeep s.stack.last_now stages.redirect) rGateway
+    (by rw [hKeep]; simp only [applyIpRoutesCall, stages.keepConfigured, Std.bind_ok])
+  have rRecheck := direct_ip_route_call_reaches (ip' := stages.gatewaySet)
     (ic := mkRecheck s.stack.last_now) rKeep
-    (by rw [hRecheck]; simp only [applyIpRoutesCall, stages.recheckV4, Std.bind_ok])
-  refine ⟨{ stages.configured with host := stages.recheckedV4 }, stages.valid6, ?_, ?_, linkStable.1, turn⟩
+    (by
+      rw [hRecheck]; simp only [applyIpRoutesCall, stages.recheckKept, Std.bind_ok]
+      exact congrArg ok stages.gatewaySetEq.symm)
+  refine ⟨stages.gatewaySet, stages.valid6, ?_, ?_, linkStable.1, turn⟩
   · rw [linkEq]
     exact rRecheck
   · rw [ipEq]

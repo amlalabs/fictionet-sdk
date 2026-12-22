@@ -88,7 +88,7 @@ private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready 
     (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q) :
     RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) .none).Reconfig := by simp [Whole.Ev.Reconfig]
-  exact .done (.untimed (base.normal (q := st.q) ready.inv.six ready.inv.loopback ready.inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready
+  exact .done (.untimed (base.normal (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready
 
 theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -129,7 +129,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   · exact v4_receive_done base ready now p link t arrival.step
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
     have suffix : RoutedV4Suffix c₀ st s.host.now.val t [.evolved (.normal (.recv4 (wire p.val) (castOf link) out))]
-        s.host.now.val st.q := .untimed (base.normal (q := st.q) inv.six inv.loopback inv.timeout4 ordinary arrival.step) ordinary rfl
+        s.host.now.val st.q := .untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary arrival.step) ordinary rfl
     cases out with
     | none => cases u with | Upward value => cases value <;> exact False.elim readUp | _ => exact False.elim readUp
     | error _ _ =>
@@ -223,7 +223,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     exact (datagram4_header_eq (wire p.val) wellFormed).well_formed.fields.version_4
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
   exact ⟨.Up up, s, routed_v4_whole_call taken infoAll whole classRun nonNot delivered,
-    .up (.untimed (base.normal (q := st.q) inv.six inv.loopback inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
+    .up (.untimed (base.normal (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4 ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready readUp
       (Or.inr ⟨header.protocol, dg, rfl, positive, version⟩)⟩
 
 /-- A whole transport datagram to an address only taken in goes up with the state in place. -/

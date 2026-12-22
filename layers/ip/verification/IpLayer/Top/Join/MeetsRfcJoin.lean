@@ -86,10 +86,10 @@ theorem ip_meets_rfc_join
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hH : HostsOf H config addrs4.val g4' g6' := fun held router _ _ =>
-    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨g4', g6', _, rfl,
-    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl⟩, ?_⟩
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl⟩, ?_⟩
   exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH,
     fun want => ip_joinCalls mem H config addrs4.val g4' g6' (fun _ => True) want⟩
 

@@ -92,8 +92,7 @@ structure NativeStackConfigureStages (before : Stack R MB)
   linkInstalled : ConfigureLink
   routed : ConfigureHost R MB
   configured : StackEffect.StackIp R MB
-  keptRedirect : ConfigureHost R MB
-  recheckedV4 : ConfigureHost R MB
+  gatewaySet : StackEffect.StackIp R MB
   configuredV6 : StackEffect.StackIp R MB
   copied : Stack R MB
   length4 : address_count n4 = ok len4
@@ -113,13 +112,10 @@ structure NativeStackConfigureStages (before : Stack R MB)
   withdraw6 : ∃ native, Stack.configure_loop2 v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
     linkWithdrawn = unpackConfigureWithdrawals native
   install6 : Stack.configure_loop3 v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
-  routes : install_routes { hostV4 with config := { hostV4.config with gateway4 := routing.gateway4 } }
-    routing = ok routed
+  routes : install_routes hostV4 routing = ok routed
   configureIp : Ip.configured (ipMem R MB) { before.ip with host := routed } = ok configured
-  keepRedirect : Host.keep_redirect4 (ipMem R MB) configured.host before.last_now redirect = ok keptRedirect
-  recheckV4 : Host.revalidate_owed (ipMem R MB) keptRedirect before.last_now .V4 = ok recheckedV4
-  configure6 : Ip.configure6 (ipMem R MB) { configured with host := recheckedV4 }
-    before.last_now valid6 routing.gateway6 = ok configuredV6
+  setGateway : Ip.set_gateway4 (ipMem R MB) configured before.last_now routing.gateway4 redirect = ok gatewaySet
+  configure6 : Ip.configure6 (ipMem R MB) gatewaySet before.last_now valid6 routing.gateway6 = ok configuredV6
   copy : Stack.copied { before with link := linkInstalled, ip := configuredV6 } = ok copied
   deadline : Stack.sync_link_due copied = ok out
 
@@ -150,8 +146,7 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
     obtain ⟨linkInstalled, install6, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨routed, routes, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨configured, configureIp, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨keptRedirect, keepRedirect, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨recheckedV4, recheckV4, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨gatewaySet, setGateway, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨s6, samePrefix, ran⟩ := Library.bind_ok_inv ran
     obtain rfl := Library.ok_inj (prefix6.symm.trans samePrefix)
     obtain ⟨configuredV6, configure6, ran⟩ := Library.bind_ok_inv ran
@@ -162,10 +157,10 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
       len4, len6, valid4, valid6, redirect, hostTaken, linkCleared := unpackConfigureClearV4 cleared,
       hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, withBroadcasts,
       linkWithdrawn := unpackConfigureWithdrawals withdrawn, linkInstalled, routed, configured,
-      keptRedirect, recheckedV4, configuredV6, copied, length4, length6, prefix4, prefix6,
+      gatewaySet, configuredV6, copied, length4, length6, prefix4, prefix6,
       valid := addressValid, takeRedirect, clearV4 := ⟨cleared, clearV4, rfl⟩,
       address4, broadcastPrefix, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
-      install6, routes, configureIp, keepRedirect, recheckV4, configure6, copy, deadline }⟩
+      install6, routes, configureIp, setGateway, configure6, copy, deadline }⟩
 
 /-- A native refusal did not enter the configuration stages. -/
 theorem stack_configure_native_refused {before out : Stack R MB}
@@ -181,7 +176,7 @@ theorem stack_configure_native_refused {before out : Stack R MB}
     exact (Library.ok_pair_inj ran).2.symm
   | true =>
     simp only [↓reduceIte] at ran
-    iterate 15 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 14 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- The final cache and deadline calls retain the actual installed layers
@@ -195,7 +190,7 @@ theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
       stages.copied.last_now = before.last_now ∧ stages.copied.turn = before.turn := by
     have ran := stages.copy
     unfold Stack.copied at ran
-    iterate 7 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    iterate 8 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← Library.ok_inj ran]
     exact ⟨rfl, rfl, rfl, rfl⟩
   have due := stages.deadline

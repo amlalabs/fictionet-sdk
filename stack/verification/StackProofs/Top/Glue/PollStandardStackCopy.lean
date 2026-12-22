@@ -68,7 +68,7 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
       s'.generation = s'.ip.host.six.changes := by
     unfold Stack.copied
     rw [fictionet_layer_ip.Host.configured6, Std.bind_ok, first, Std.bind_ok, all, Std.bind_ok]
-    simp only [lift, Std.bind_ok, LinkEffect.ipv6_disabled_eq]
+    simp only [fictionet_layer_ip.Ip.mtu, lift, Std.bind_ok, LinkEffect.ipv6_disabled_eq]
     by_cases cut : s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU <;>
       simp only [cut, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, counted] <;>
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

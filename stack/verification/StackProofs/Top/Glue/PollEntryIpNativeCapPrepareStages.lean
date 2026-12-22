@@ -547,7 +547,8 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     atSt.inv.of_shadowStep hSix3 hLim3 hSt2ShSix (hShEq3.symm ▸ hinv3Sh)
   have same2Sh := (ipNativeEvolvedRuns_same hrun_e fun e he => ⟨_, (hsil_e e he).2.2.2.2⟩).trans same1
   have same2 : st2.SameSettings st :=
-    ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.loopback, same2Sh.qTimeout4⟩
+    ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.loopback, same2Sh.qTimeout4,
+      same2Sh.qGateway4⟩
   have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     have h2sh : st2Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
       (same2Sh.hostConfig hst2_meta.1 hst2_meta.2.1 hst2_meta.2.2.2.2.1).trans hHost

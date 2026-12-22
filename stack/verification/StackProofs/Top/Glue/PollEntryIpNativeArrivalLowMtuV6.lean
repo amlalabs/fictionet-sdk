@@ -161,7 +161,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     left
     let st0 : IpEvolvedState := { st with q := q0 }
     have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six hinv1.loopback hinv1.timeout4
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
     have hpre_facts : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ pre) st0 ∧
         Kept r RfcFormIpReading.ipReading (l ++ pre) h ∧ r.At t pre ∧
         r.latest (l ++ pre) ≤ s1.host.now.val ∧
@@ -317,7 +317,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
             (l ++ (pre ++ [ev1] ++ ag.map .normal)) { st1 with q := qa } := by
           rw [show l ++ (pre ++ [ev1] ++ ag.map .normal) = (l ++ (pre ++ [ev1])) ++ ag.map .normal by simp [List.append_assoc]]
           exact ipNativeEvolved_runs_append hrun1 (runs_normal_of_whole_native hHost1
-            (fun e he => Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1)
+            (fun e he => Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1 (hag.silent e he).2.1)
             (fun e he => Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).2.1)
             hag.runs)
         have hHostA : ({ st1 with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -461,7 +461,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
             rfl, rfl, Or.inr rfl⟩
       let evD : IpEvolvedEv := .normal evC
       have hnrC : ¬ evC.Reconfig :=
-        Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
+        Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [ev1]) ++ [evD])) { st1 with q := qRel } := by
         rw [← List.append_assoc]
         exact .snoc hrunInit1 ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2

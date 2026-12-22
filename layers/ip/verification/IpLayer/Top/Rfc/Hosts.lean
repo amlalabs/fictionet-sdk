@@ -21,18 +21,19 @@ state holds is `hostOf` of the configuration with IP's current IPv6 gateway and
 addresses (`hostsOf_now`). -/
 
 /-- `H` is the hosts of the configuration `c₀` with the IPv4 addresses `e4` and the groups
-`g4` and `g6`, for every IPv6 address list and default router. -/
+`g4` and `g6`, for every IPv6 address list, default router and IPv4 default gateway. -/
 def HostsOf (H : Whole.Hosts) (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) : Prop :=
-  ∀ held router loopback timeout, H.hostAt held router loopback timeout =
-    RfcFormIpReading.ipHostAt c₀.gateway4 c₀.hop_limit c₀.mtu
-      (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router loopback timeout
+  ∀ held router gateway4 loopback timeout, H.hostAt held router gateway4 loopback timeout =
+    RfcFormIpReading.ipHostAt c₀.hop_limit c₀.mtu
+      (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router gateway4 loopback timeout
 
 /-- The configuration `ipHostAt` gives for the addresses `e6` and the router a native gateway
 names is `ipHostOf`'s with that gateway. -/
 theorem ipHostAt_eq (gw4 : U32) (gw6 : U128) (hl : U8) (mtu : Usize) (rm : U64) (lb : Bool)
     (e4 : List (U32 × U8)) (e6 : List (U128 × U8)) (g4 : List U32) (g6 : List U128) :
-    RfcFormIpReading.ipHostAt gw4 hl mtu e4 g4 g6
-        (e6.map fun e => (natBytes 16 e.1.val, e.2.val)) (routerOf gw6) lb rm.val =
+    RfcFormIpReading.ipHostAt hl mtu e4 g4 g6
+        (e6.map fun e => (natBytes 16 e.1.val, e.2.val)) (routerOf gw6)
+        (RfcFormIpReading.ipGateway4 gw4) lb rm.val =
       RfcFormIpReading.ipHostOf gw4 gw6 hl mtu rm lb e4 e6 g4 g6 := by
   unfold RfcFormIpReading.ipHostAt RfcFormIpReading.ipHostOf routerOf
   congr 1
@@ -47,6 +48,7 @@ theorem ipHostAt_eq (gw4 : U32) (gw6 : U128) (hl : U8) (mtu : Usize) (rm : U64) 
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_ofNat]
     exact Nat.mod_eq_of_lt (by have := e.1.hBounds; simpa using this)
+  · unfold RfcFormIpReading.ipGateway4; split <;> rfl
   · split <;> rfl
 
 /-- The default router of the RFC state's addresses is the native gateway. -/
@@ -62,11 +64,12 @@ configuration that differs from `c₀` only in its IPv6 gateway, with the addres
 theorem hostsOf_now {H : Whole.Hosts} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {six : Configured6} {q : Whole.State}
     (hH : HostsOf H c₀ e4 g4 g6) (hc : GatewayOf c₀ c)
-    (h : SixRel six e6 c.gateway6 q.six) (hl : q.loopback = c.loopback)
+    (h : SixRel six e6 c.gateway6 q.six) (hg : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
+    (hl : q.loopback = c.loopback)
     (ht : q.timeout4 = c.reassembly_timeout_ms.val) : H.now q = hostOf c e4 e6 g4 g6 := by
   unfold Whole.Hosts.now
   unfold GatewayOf at hc
-  rw [hH, h.held, h.defaultRouter, hl, ht, hc]
+  rw [hH, h.held, h.defaultRouter, hg, hl, ht, hc]
   unfold hostOf
   rw [← ipHostAt_eq, List.map_map]
   rfl

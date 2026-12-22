@@ -69,7 +69,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     have config : ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
+      exact hostsOfConfig_now atSt.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv.loopback inv.timeout4
     have ageStep : IpNativeRoutedStep c₀ { st with q := q' } age { st with q := aged } := by
       refine ⟨⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (({ st with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' _ aged

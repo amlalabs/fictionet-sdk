@@ -337,14 +337,13 @@ theorem ipNativeEvolvedInv_header_v6_both
                               (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))),
                               (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
                           by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
-                · have hbig' : ¬ rq.payload > most6 := fun h => by
-                    have : ¬ r6cap.val < rq.payload.val := hbig; have : most6.val < rq.payload.val := h; omega
+                · have hbig' : ¬ rq.payload > most6 := fun h => hbig (Nat.lt_of_le_of_lt hr6_le h)
                   have found : Host.hop6_for (ipMem R MB) s.host rq dst128 =
                       ok (.Ok (some (.V6 (core.num.U128.to_be_bytes nh)))) :=
                     (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.fits hhop6_ok hr6cap hbig)
-                  have hle_pay : rq.payload.val ≤ 65535 := by
-                    have : rq.payload.val ≤ most6.val := by scalar_tac
-                    omega
+                  have hle_pay : rq.payload.val ≤ 65535 :=
+                    (Nat.le_of_not_lt (show ¬ most6.val < rq.payload.val from hbig')).trans
+                      (by rw [hmost6_val]; exact Nat.min_le_right _ _)
                   have hhdr6 : v6.HEADER = 40#usize := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; rfl
                   obtain ⟨hlu, hluv⟩ := length_u32_ok 40#usize (by scalar_tac)
                   obtain ⟨bytes6, hadd, hbytes6_val⟩ := ok_of_spec

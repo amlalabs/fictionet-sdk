@@ -162,7 +162,7 @@ theorem close_evolved_at_clock
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hHostCfg' : st'.hostConfig c₀ = hostOf c' e4' e6' st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hE4']
-      exact hostsOfConfig_now hCfgBase' hInv'.six hInv'.loopback hInv'.timeout4
+      exact hostsOfConfig_now hCfgBase' hInv'.six (hInv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hCfgBase'))) hInv'.loopback hInv'.timeout4
     have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
@@ -209,7 +209,7 @@ theorem ipEvolvedRuns_hostConfig_det
   obtain ⟨_, r4, r6, rt⟩ := ipEvolvedRuns_settings h2
   simp [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,
     pt.trans rt.symm, p4.trans r4.symm, p6.trans r6.symm, same.1, same.2.1, same.2.2.2.2.2.2.1,
-    same.2.2.2.2.2.2.2.1, same.2.2.2.2.2.2.2.2]
+    same.2.2.2.2.2.2.2.1, same.2.2.2.2.2.2.2.2.1, same.2.2.2.2.2.2.2.2.2]
 
 /-- Control-only witness on `ipEvolvedRfc`: since `IpEvolvedRuns` is deterministic,
 proving `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the current state proves
@@ -356,6 +356,7 @@ theorem ipEvolvedInv_of_hostSameCore
   exact { h with
     cfgEq := hcfg.trans h.cfgEq
     loopback := by rw [hq_rest]; exact h.loopback
+    gateway4 := by rw [hq_rest]; exact h.gateway4
     timeout4 := by rw [hq_rest]; exact h.timeout4
     pmax := hpmax'
     addr4 := by simpa only [hv4, hv4l] using h.addr4

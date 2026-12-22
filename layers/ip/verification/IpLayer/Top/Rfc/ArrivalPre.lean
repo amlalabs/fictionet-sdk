@@ -174,7 +174,7 @@ private theorem pre_of_settle
       rw [hpre_eq] at he
       rcases List.mem_append.mp he with h | h
       · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h; exact hr
-      · exact Whole.not_reconfig_of_below_nil (hag e h).1 hr)
+      · exact Whole.not_reconfig_of_below_nil (hag e h).1 (hag e h).2.1 hr)
     (fun e he hs => by
       rw [hpre_eq] at he
       rcases List.mem_append.mp he with h | h

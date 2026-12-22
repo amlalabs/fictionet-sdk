@@ -109,8 +109,7 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     obtain ⟨linkInstalled, install6, run⟩ := Library.bind_ok_inv run
     obtain ⟨routed, routes, run⟩ := Library.bind_ok_inv run
     obtain ⟨configured, configureIp, run⟩ := Library.bind_ok_inv run
-    obtain ⟨kept, keepRedirect, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rechecked, recheck, run⟩ := Library.bind_ok_inv run
+    obtain ⟨gatewaySet, setGateway, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, prefix6', run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj (prefix6.symm.trans prefix6')
     obtain ⟨configuredV6, configure6, run⟩ := Library.bind_ok_inv run
@@ -136,8 +135,7 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
       refine ReceiveLimit.bind_ran install6' ?_
       refine ReceiveLimit.bind_ran routes ?_
       refine ReceiveLimit.bind_ran configureIp ?_
-      refine ReceiveLimit.bind_ran keepRedirect ?_
-      refine ReceiveLimit.bind_ran recheck ?_
+      refine ReceiveLimit.bind_ran setGateway ?_
       refine ReceiveLimit.bind_ran rfl ?_
       refine ReceiveLimit.bind_ran configure6 ?_
       refine ReceiveLimit.bind_ran copy' ?_

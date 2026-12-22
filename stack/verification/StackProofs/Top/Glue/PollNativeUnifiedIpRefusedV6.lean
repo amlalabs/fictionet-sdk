@@ -101,7 +101,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
     have hHostSh : stSh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold stSh IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
+      exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
     have here := taken.of_same (st' := stSh) rfl rfl atSt.shadow_held
     refine arrivalEv6_step (st := st) (q := qSh) (q' := q0) hHostSh (by simp [wholeEv, Whole.Ev.Reconfig])
       (.inr rfl) (fun _ => rfl) (fun d named => ?_) (fun gw selected => ?_) ?_
@@ -115,7 +115,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
   have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv'.six inv'.loopback inv'.timeout4
+    exact hostsOfConfig_now atSt.cfgBase inv'.six (inv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv'.loopback inv'.timeout4
   have initial : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [] stSh := .nil rfl
   have handBackRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [evr] st0 := by
     simpa only [List.nil_append] using initial.snoc hStepR

@@ -2,6 +2,7 @@
 module
 public import FictionetStack.Groups.next_config_gen
 public import FictionetLayerIpCounted.Acquiring
+public import FictionetLayerIpCounted.Ip_mtu
 public import FictionetLayerLinkCounted.Medium
 public import FictionetStackCounted.AUX_GEN_BIT
 public import FictionetStackCounted.Stack_all_addresses_loop
@@ -42,9 +43,12 @@ def Stack.copied
   let p ← Stack.first_addresses { self with generation := c.changes }
   let a ←
     Stack.all_addresses { self with generation := c.changes, sources := p }
+  let mtu ←
+    fictionet_layer_ip.Counted.Ip.mtu
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip
   let i ←
-    _root_.Counted.lift (lift (core.num.Usize.saturating_sub self.ip.host.config.mtu
-      fictionet_layer_ip.v4.HEADER))
+    _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu fictionet_layer_ip.v4.HEADER))
   let b ←
     fictionet_layer_link.Counted.Link.ipv6_disabled
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -52,9 +56,7 @@ def Stack.copied
   let i1 ←
     if b
     then _root_.Counted.C.pure 0#usize
-    else
-      _root_.Counted.C.pure (core.num.Usize.saturating_sub self.ip.host.config.mtu
-        fictionet_layer_ip.v6.HEADER)
+    else _root_.Counted.C.pure (core.num.Usize.saturating_sub mtu fictionet_layer_ip.v6.HEADER)
   let i2 ← next_config_gen self.config_gen
   _root_.Counted.C.pure
     {
@@ -89,6 +91,7 @@ theorem Stack.copied.up
   have := @fictionet_layer_ip.Counted.Host.configured6.up
   have := @fictionet_stack.Counted.Stack.first_addresses.up
   have := @fictionet_stack.Counted.Stack.all_addresses.up
+  have := @fictionet_layer_ip.Counted.Ip.mtu.up
   have := @fictionet_layer_link.Counted.Link.ipv6_disabled.up
   have := @fictionet_stack.Counted.next_config_gen.up
   unfold fictionet_stack.Stack.copied Stack.copied
@@ -100,6 +103,7 @@ theorem Stack.copied.down
   have := @fictionet_layer_ip.Counted.Host.configured6.down
   have := @fictionet_stack.Counted.Stack.first_addresses.down
   have := @fictionet_stack.Counted.Stack.all_addresses.down
+  have := @fictionet_layer_ip.Counted.Ip.mtu.down
   have := @fictionet_layer_link.Counted.Link.ipv6_disabled.down
   have := @fictionet_stack.Counted.next_config_gen.down
   unfold fictionet_stack.Stack.copied Stack.copied

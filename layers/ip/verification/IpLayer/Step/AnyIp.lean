@@ -72,6 +72,8 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         arena := hinv.sixFit.arena
         mtu := hinv.sixFit.mtu }
   case base.loopback => exact hinv.loopback
+  case base.gateway4 => exact hinv.gateway4
+  case base.redirStands => exact hinv.redirStands
   case base.timeout4 => exact hinv.timeout4
   case base.timeoutHalf => exact hinv.timeoutHalf
   case base.six => exact hinv.six

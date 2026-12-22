@@ -461,7 +461,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have cfgEq : ({ st with q := qE } : IpEvolvedState).hostConfig c₀ = cfg := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase nextInv.six nextInv.loopback nextInv.timeout4
+      exact hostsOfConfig_now atSt.cfgBase nextInv.six (nextInv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) nextInv.loopback nextInv.timeout4
     have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
         (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev, age]) { st with q := qa } := by
       rw [show (l ++ preN) ++ [ev, age] = ((l ++ preN) ++ [ev]) ++ [age] by simp]

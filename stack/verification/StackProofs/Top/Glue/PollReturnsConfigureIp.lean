@@ -62,35 +62,52 @@ theorem IpConfigReady.add4 {ip : StackDriven.IpState R MB} (ready : IpConfigRead
   rw [← same]
   exact ⟨bounds, by rw [ring]; exact ready.owed⟩
 
-/-- All of IP's calls after the addresses: the routes, the new sizes, the redirect put back,
-the recheck of what is owed, and the IPv6 addresses. -/
+/-- All of IP's calls after the addresses: the routes, the new sizes, the IPv4 default gateway
+with the redirect put back and what is owed rechecked, and the IPv6 addresses. -/
 theorem IpConfigReady.rest {ip : StackDriven.IpState R MB} (ready : IpConfigReady ip) (routing : fictionet_layer_ip.given.Routing)
     (now : U64) (redirect : Option fictionet_layer_ip.Redirect4) (asked : Slice Cidr6) :
-    ∃ host sized kept checked next,
-      install_routes { ip.host with config := { ip.host.config with gateway4 := routing.gateway4 } } routing = ok host ∧
+    ∃ host sized gw next,
+      install_routes ip.host routing = ok host ∧
       fictionet_layer_ip.Ip.configured (StackEffect.Tx.ipMem R MB) { ip with host } = ok sized ∧
-      fictionet_layer_ip.Host.keep_redirect4 (StackEffect.Tx.ipMem R MB) sized.host now redirect = ok kept ∧
-      fictionet_layer_ip.Host.revalidate_owed (StackEffect.Tx.ipMem R MB) kept now .V4 = ok checked ∧
-      fictionet_layer_ip.Ip.configure6 (StackEffect.Tx.ipMem R MB) { sized with host := checked } now asked
-        routing.gateway6 = ok next := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, boundsRouter⟩ := apply_setRouter4_exact ready.bounds routing.gateway4
+      fictionet_layer_ip.Ip.set_gateway4 (StackEffect.Tx.ipMem R MB) sized now routing.gateway4 redirect = ok gw ∧
+      fictionet_layer_ip.Ip.configure6 (StackEffect.Tx.ipMem R MB) gw now asked routing.gateway6 = ok next := by
   obtain ⟨installed, run, _, boundsInstalled, _, _, _, _, ringInstalled, _⟩ :=
-    apply_installRoutes_exact boundsRouter routing
+    apply_installRoutes_exact ready.bounds routing
   unfold applyIpRoutesCall at run
   dsimp only at run
   obtain ⟨host, installs, same⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj same
   obtain ⟨sized, sizes, _, boundsSized, _, _, _, _, _, _, _, _, ringSized, _⟩ := apply_configured_exact boundsInstalled
-  obtain ⟨kept, keeps, how⟩ := keep_redirect4_answers boundsSized now redirect
-  have ring : kept.icmp = sized.host.icmp := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
   obtain ⟨frames, owed⟩ := ready.owed
+  have owedSized : IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) sized.host.icmp frames := by
+    rw [ringSized, ringInstalled]; exact owed
+  obtain ⟨own, takes⟩ := IpConfigReady.take_redirect ⟨boundsSized, frames, owedSized⟩ now
+  let written : StackDriven.IpState R MB := { sized with host :=
+    { { sized.host with redirect4_set := false } with
+        config := { sized.host.config with gateway4 := routing.gateway4 },
+        last4 := (0#u32, none),
+        last4_until := core.num.U64.MAX } }
+  have boundsWritten : IpLiveBounds written 68 :=
+    ⟨boundsSized.memLaws, boundsSized.v4Len, boundsSized.v6Len, boundsSized.routes4Len, boundsSized.routes6Len,
+      boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le,
+      boundsSized.icmpCountHalf⟩
+  obtain ⟨kept, keeps, how⟩ := keep_redirect4_answers boundsWritten now (redirect.or own)
+  have ring : kept.icmp = sized.host.icmp := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
   have owedKept : IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) kept.icmp frames := by
-    rw [ring, ringSized, ringInstalled]; exact owed
+    rw [ring]; exact owedSized
   have v4Len : kept.v4_len = sized.host.v4_len := by rcases how with rfl | ⟨_, rfl⟩ <;> rfl
   obtain ⟨checked, checks, alone, count, _, _, owedChecked⟩ := IpLayerDropTo.native_revalidate4_answers
     (StackEffect.Tx.ipMem R MB) boundsSized.memLaws kept kept.v4.to_slice kept.routes4.to_slice rfl
     (by rw [v4Len]; simpa [Array.to_slice, Slice.length] using boundsSized.v4Len) rfl now frames owedKept
     (by rw [ring]; exact boundsSized.icmpCountHalf)
+  have sets : fictionet_layer_ip.Ip.set_gateway4 (StackEffect.Tx.ipMem R MB) sized now routing.gateway4 redirect =
+      ok { sized with host := checked } := by
+    unfold fictionet_layer_ip.Ip.set_gateway4
+    refine Library.bind_eq_ok.mpr ⟨(own, { sized.host with redirect4_set := false }), takes, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨redirect.or own, by cases redirect <;> rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨kept, keeps, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨checked, checks, ?_⟩
+    rfl
   have boundsChecked : IpLiveBounds ({ sized with host := checked } : StackDriven.IpState R MB) 68 := by
     have half := boundsSized.icmpCountHalf
     rw [← ring, ← count] at half
@@ -100,7 +117,7 @@ theorem IpConfigReady.rest {ip : StackDriven.IpState R MB} (ready : IpConfigRead
       exact ⟨boundsSized.memLaws, boundsSized.v4Len, boundsSized.v6Len, boundsSized.routes4Len, boundsSized.routes6Len,
         boundsSized.sixLen, boundsSized.mtuGe, boundsSized.mtuLe, boundsSized.mtu6Ge, boundsSized.mtu6Le, half⟩
   obtain ⟨next, configures, _⟩ := apply_configure6_exact boundsChecked owedChecked now asked routing.gateway6
-  exact ⟨host, sized, kept, checked, next, installs, sizes, keeps, checks, configures⟩
+  exact ⟨host, sized, _, next, installs, sizes, sets, configures⟩
 
 #print axioms IpConfigReady.take_redirect
 #print axioms IpConfigReady.add4

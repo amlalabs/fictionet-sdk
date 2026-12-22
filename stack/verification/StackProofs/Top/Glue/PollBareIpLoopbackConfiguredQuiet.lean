@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
-import StackProofs.Effect.Stack.Configure
+import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.FreshIp
 
 /-! # Quiet bare-IP loopback stack invariant for poll execution
@@ -117,6 +117,7 @@ private theorem stack_copied_gen_facts {s out : Stack R0 MB0}
     unfold Host.configured6 at hc; exact (Result.ok_injective hc).symm
   subst hcEq
   obtain ⟨⟨v4, v6⟩, _, hCopy⟩ := Library.bind_ok_inv hCopy
+  obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
   obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
@@ -363,9 +364,6 @@ theorem bare_ip_loopback_configured_interface_quiet
       rw [← hIp0Fields.2.2.2.2.2.2.2.1]
     have noBcast := set_ipv4_broadcasts_noop_on_fresh link1 hLinkFields.2.2.2.2.1 hNb
       hLinkFields.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
-    have gw : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-      have z : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-      rw [z, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]
     have emptyRt := install_routes_none_id h hIp0Fields.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.1
       hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -409,7 +407,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     have hSync : Stack.sync_link_due out = ok next := by
       rw [StackEffect.sync_link_due_eq]; dsimp only [next]; split <;> rfl
     obtain ⟨v4, hPfx, hVal⟩ := Library.bind_ok_inv (bare_ip_loopback_address_valid R0 MB0)
-    rw [StackEffect.configure_eq, n4, n6, routing]
+    rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (address_count_small _ (by decide)) (thenOk (address_count_small _ (by decide)) ?_)
     refine thenOk (by rwa [n4] at hPfx) (thenOk (empty_slice_prefix _) (thenOk hVal ?_))
     simp only [↓reduceIte]
@@ -419,11 +417,14 @@ theorem bare_ip_loopback_configured_interface_quiet
     have inst1 := installed; rw [n4] at inst1
     refine thenOk inst1 ?_
     refine thenOk (empty_slice_prefix broadcasts) (thenOk noBcast (thenOk hc2 (thenOk hc3 ?_)))
-    rw [gw]
+    have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
+      have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
+      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl]
+      rfl
+    have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
-      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s.last_now .V4
-        (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1))
-      (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl)))))))
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1) written)
+      (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl))))))
   let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
   obtain ⟨given, hIface1Eq⟩ : ∃ given, after =
       { before with cx := { cx1 with given_addrs := given }, changed := false, stack := next } := by

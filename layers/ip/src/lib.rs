@@ -1038,11 +1038,12 @@ impl<M: Memory> Host<M> {
 
     /// Puts the Redirect `learned` back after the addresses or routes
     /// changed, if it still stands: the host may send from its source, its
-    /// path has the same first hop without it (RFC 1122 section 3.2.2.2: a
-    /// Redirect counts only from "the current first-hop gateway for the
-    /// specified destination"; Linux drops it with the route's next hop,
-    /// `free_nh_exceptions`), and its gateway is another host on a connected
-    /// network. Otherwise the path goes by its route again.
+    /// path is off the link and has the same router without it before and
+    /// after (RFC 1122 section 3.2.2.2: a Redirect counts only from "the
+    /// current first-hop gateway for the specified destination"; Linux drops
+    /// it with the route's next hop, `free_nh_exceptions`), and its gateway
+    /// is another host on a connected network. Otherwise the path goes by its
+    /// route again.
     #[cold]
     #[inline(never)]
     pub fn keep_redirect4(&mut self, now: u64, learned: Option<Redirect4>) {
@@ -1060,8 +1061,9 @@ impl<M: Memory> Host<M> {
             r.router,
             self.next_hop4_for_at(r.source, r.destination, r.tos, now),
         ) {
-            (Some(before), Some(after)) => before == after,
-            (None, None) => true,
+            (Some(before), Some(after)) => {
+                before == after && !self.is_direct4(r.source, r.destination)
+            }
             _ => false,
         };
         if same {
@@ -2167,6 +2169,51 @@ impl<M: Memory> Ip<M> {
         self.host.config.any_ip = any_ip;
         self.host.revalidate_owed(now, Version::V4);
         self.host.revalidate_owed(now, Version::V6);
+    }
+
+    /// The link's MTU: the longest datagram IP sends on it.
+    #[must_use]
+    pub const fn mtu(&self) -> usize {
+        self.host.config.mtu
+    }
+
+    /// The IPv4 default gateway, or zero.
+    #[must_use]
+    pub const fn gateway4(&self) -> u32 {
+        self.host.config.gateway4
+    }
+
+    /// The IPv6 default router IP uses, or zero: the configured one, else
+    /// the one the link named.
+    #[must_use]
+    pub const fn gateway6(&self) -> u128 {
+        self.host.config.gateway6
+    }
+
+    /// Sets the IPv4 default gateway (zero: none) at `now` (RFC 1122
+    /// section 3.3.1.6: the list of default gateways is configurable).
+    ///
+    /// The host's own Redirect is taken out first. The one learned stays
+    /// if its path has the same router without it as before
+    /// ([`Host::keep_redirect4`]): the host's own, or `learned` when a
+    /// caller hands one in. Each IPv4 message owed goes by its new next hop,
+    /// and one left without a next hop is dropped
+    /// ([`Host::revalidate_owed`]). A caller that has changed the addresses
+    /// or static routes first passes the Redirect it took out before that
+    /// change ([`Host::take_redirect4`]) as `learned`.
+    #[cold]
+    #[inline(never)]
+    pub fn set_gateway4(&mut self, now: u64, gateway4: u32, learned: Option<Redirect4>) {
+        let own = self.host.take_redirect4(now);
+        let learned = match learned {
+            Some(redirect) => Some(redirect),
+            None => own,
+        };
+        self.host.config.gateway4 = gateway4;
+        self.host.last4 = (0, None);
+        self.host.last4_until = u64::MAX;
+        self.host.keep_redirect4(now, learned);
+        self.host.revalidate_owed(now, Version::V4);
     }
 
     /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial

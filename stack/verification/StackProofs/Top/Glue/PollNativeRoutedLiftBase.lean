@@ -197,13 +197,14 @@ theorem takenStep_keeps_host {wide cfg : HostConfig} {q q' : Whole.State} {ev : 
   rw [loopback, timeout]
   cases ev <;> first | exact ⟨rfl, rfl⟩ | exact absurd trivial quiet
 
-/-- The host's configuration reads the IPv6 settings, the loopback setting and the reassembly
-timeout of the RFC state, and nothing else of it. -/
+/-- The host's configuration reads the IPv6 settings, the loopback setting, the reassembly
+timeout and the IPv4 default gateway of the RFC state, and nothing else of it. -/
 theorem IpEvolvedState.hostConfig_of_now {c₀ : Config} {st : IpEvolvedState} {q q' : Whole.State}
-    (six : q'.six = q.six) (loopback : q'.loopback = q.loopback) (timeout : q'.timeout4 = q.timeout4) :
+    (six : q'.six = q.six) (loopback : q'.loopback = q.loopback) (timeout : q'.timeout4 = q.timeout4)
+    (gateway : q'.gateway4 = q.gateway4) :
     ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = ({ st with q := q } : IpEvolvedState).hostConfig c₀ := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
-  rw [six, loopback, timeout]
+  rw [six, loopback, timeout, gateway]
 
 /-- The end of an IPv4 reassembly at its deadline. A fragment event that finds the reassembly
 past its deadline is none: it reads the deadline itself. -/

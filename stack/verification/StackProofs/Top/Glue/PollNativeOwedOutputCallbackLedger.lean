@@ -62,6 +62,15 @@ theorem revalidated6_owedWire {cfg : HostConfig} {st : HostPaths} {owed owed' : 
   | keep6 _ _ _ _ _ ih => exact ih.cons_cons _
   | drop6 _ _ _ ih => exact ih.cons _
 
+theorem revalidated4_owedWire {cfg : HostConfig} {st : HostPaths} {owed owed' : List StackBoundary.Frame}
+    (kept : Whole.Revalidated4 cfg st owed owed') :
+    (owed'.map owedWire).Sublist (owed.map owedWire) := by
+  induction kept with
+  | nil => exact .slnil
+  | keep6 _ _ ih => exact ih.cons_cons _
+  | keep4 _ _ _ _ ih => exact ih.cons_cons _
+  | drop4 _ _ _ ih => exact ih.cons _
+
 theorem filterMap_owedWire {keep : StackBoundary.Frame → Option StackBoundary.Frame}
     (same : ∀ f f', keep f = some f' → owedWire f' = owedWire f) (owed : List StackBoundary.Frame) :
     ((owed.filterMap keep).map owedWire).Sublist (owed.map owedWire) := by

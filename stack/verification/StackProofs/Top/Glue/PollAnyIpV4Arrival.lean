@@ -34,7 +34,7 @@ theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev s.host.now (takenFor4 s.host p) none)
       { st with q := q' } := by
-  have host := base.config (q := q) ready.inv.six ready.inv.loopback ready.inv.timeout4
+  have host := base.config (q := q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4
   have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
   exact arrivalEv4_step host ordinary (.inl ready.aged.symm) takenFor4_named.2.1
     (takenFor4_taking ready.inv host anyIp base.addrs4Eq base.routes4Eq _ fun d is => ⟨about d is, long⟩)

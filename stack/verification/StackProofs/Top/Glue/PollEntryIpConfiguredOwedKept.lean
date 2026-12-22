@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import IpLayer.Lemmas.NativeOwedAnswers
 import IpLayer.Lemmas.NativeOwedSourceAdmission
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! The messages a configuration still owes: each has the octets and the Type of Service
 it had and stays in its family, and an IPv6 one goes to the first hop of its path when no
@@ -184,9 +185,9 @@ IPv6 recheck gave it or left. -/
 private theorem rechecked_origin (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     {frames : List StackBoundary.Frame} {frame : StackBoundary.Frame} (owed : frame ∈ stages.rechecked frames) :
     ∃ old ∈ frames, ∃ first last,
-      nativeObservedHop (StackEffect.Tx.ipMem R MB) stages.keptRedirect .V4
+      nativeObservedHop (StackEffect.Tx.ipMem R MB) stages.gw.kept .V4
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now) old = some first ∧
-      nativeObservedHop (StackEffect.Tx.ipMem R MB) { out.ip.host with icmp := stages.recheckedV4.icmp } .V6
+      nativeObservedHop (StackEffect.Tx.ipMem R MB) { out.ip.host with icmp := stages.gatewaySet.host.icmp } .V6
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now) { old with nextHop := addrOf first } =
           some last ∧
       frame = { old with nextHop := addrOf last } := by

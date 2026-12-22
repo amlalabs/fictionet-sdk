@@ -7,81 +7,68 @@ import Ip.Spec.Routing
 
 /-! # `rfc/ip` read as core's `Rfc`, for a whole host
 
-`RfcFormIp.lean` reads the host rules of `rfc/ip` for a datagram that goes
-up, a transport's IPv4 SEND, advice and the host's own path changes. A host
-does more at IP's sides, and `rfc/ip` says what of each; this file reads
-those rules too, as they are, over one state, so that every item a host's IP
-takes or gives is an input or output of an event the RFC allows:
+`RfcFormIp.lean` reads the host rules of `rfc/ip` for a datagram that goes up, a transport's IPv4
+SEND, advice and the host's own path changes. A host does more at IP's sides, and `rfc/ip` says what
+of each; this file reads those rules too, as they are, over one state, so that every item a host's
+IP takes or gives is an input or output of an event the RFC allows:
 
-* a whole IPv4 datagram that is not an ICMP message the host accepts goes up
-  by `Recv4` (RFC 791 3.3, RFC 1122 3.4), an IPv6 packet by `Recv6` (RFC 8200
-  4), as in `RfcFormIp`;
-* a malformed IPv6 packet addressed to this node may be answered by a
-  Parameter Problem as `Icmp6RejectionReport` allows (RFC 8200 4, 4.2, 4.4,
-  4.5; RFC 4443 2.4 (e), (f));
-* an accepted ICMP message is passed to the transport its quote names by
-  `RecvIcmp4` and `RecvIcmp6` (RECV_ICMP, RFC 1122 3.2.2, 3.4; RFC 4443 2.4
-  (d)), answered by `Icmp4AllowedAction` (RFC 792, RFC 1122 3.2.2.x) and
-  `Icmp6AllowedAction` (RFC 4443 4.1, 4.2; RFC 8201 4), and updates PMTU
-  estimates (`TooBigReceived4`, `TooBigReceived6`; RFC 1191 3, RFC 8201 4)
-  and Redirect routes (`RedirectReceived4`, RFC 1122 3.2.2.2, keyed on the
-  quoted datagram's source, destination and TOS);
-* a datagram IP passed up that the transports hand back (carrying its
-  original link-layer cast so link broadcast/multicast restrictions cannot
-  be bypassed, RFC 1122 3.2.2, RFC 4443 2.4 (e.4)-(e.5)) may be answered
-  with Destination Unreachable or Parameter Problem only as
+* a whole IPv4 datagram that is not an ICMP message the host accepts goes up by `Recv4` (RFC 791
+  3.3, RFC 1122 3.4), an IPv6 packet by `Recv6` (RFC 8200 4), as in `RfcFormIp`;
+* a malformed IPv6 packet addressed to this node may be answered by a Parameter Problem as
+  `Icmp6RejectionReport` allows (RFC 8200 4, 4.2, 4.4, 4.5; RFC 4443 2.4 (e), (f));
+* an accepted ICMP message is passed to the transport its quote names by `RecvIcmp4` and `RecvIcmp6`
+  (RECV_ICMP, RFC 1122 3.2.2, 3.4; RFC 4443 2.4 (d)), answered by `Icmp4AllowedAction` (RFC 792, RFC
+  1122 3.2.2.x) and `Icmp6AllowedAction` (RFC 4443 4.1, 4.2; RFC 8201 4), and updates PMTU estimates
+  (`TooBigReceived4`, `TooBigReceived6`; RFC 1191 3, RFC 8201 4) and Redirect routes
+  (`RedirectReceived4`, RFC 1122 3.2.2.2, keyed on the quoted datagram's source, destination and
+  TOS);
+* a datagram IP passed up that the transports hand back (carrying its original link-layer cast so
+  link broadcast/multicast restrictions cannot be bypassed, RFC 1122 3.2.2, RFC 4443 2.4
+  (e.4)-(e.5)) may be answered with Destination Unreachable or Parameter Problem only as
   `Icmp4ErrorResponse` and `Icmp6ReportFor` allow;
-* a transport's SEND of an IPv4 datagram is sent or refused by `Ipv4Send`,
-  its frames by `HandsLink4`, its SEND result by `SendResultUp4`, and its
-  Identification uniqueness by `Ipv4IdentificationUniqueEach` (RFC 6864); of an
-  IPv6 packet, by `Ipv6Built` (`Ipv6Encodes` + `Ipv6NodeMaySend`),
-  `HandsLink6`, `SendResultUp6`, `Ipv6DontFragmentHonored`, and
-  `Ipv6NdNoFragment` (RFC 6980 5). A SEND whose octets the transport has not
-  written (`SendRequest`: its parameters and its length) is refused
-  (`send4Refused`, `send6Refused`), or refused by the link below before the
-  octets are written, a local-network error IP passes up with the exact
-  length and TOS of the built datagram (`send4Unsent`, `send6Unsent`), only
-  as those rules allow for every payload of that length;
-* an ICMP error IP passed up that no transport takes is handed back and
-  answered by nothing (`errorBack`, RFC 1122 3.2.2);
-* an ICMP message the host decided to send leaves later, to a first hop of
-  its path (`out`: `FirstHop`, `CacheAfterSend`, within both the link MTU
-  and `sendLimit`, RFC 791 3.2, RFC 8201 1), or is dropped if the link below
-  refuses it (`outUnsent`, RFC 1122 3.2.2), or, an ICMPv6 message longer than
-  its path allows after a Packet Too Big lowered the path's PMTU, is dropped
+* a transport's SEND of an IPv4 datagram is sent or refused by `Ipv4Send`, its frames by
+  `HandsLink4`, its SEND result by `SendResultUp4`, and its Identification uniqueness by
+  `Ipv4IdentificationUniqueEach` (RFC 6864); of an IPv6 packet, by `Ipv6Built` (`Ipv6Encodes` +
+  `Ipv6NodeMaySend`), `HandsLink6`, `SendResultUp6`, `Ipv6DontFragmentHonored`, and
+  `Ipv6NdNoFragment` (RFC 6980 5). A SEND whose octets the transport has not written (`SendRequest`:
+  its parameters and its length) is refused (`send4Refused`, `send6Refused`), or refused by the link
+  below before the octets are written, a local-network error IP passes up with the exact length and
+  TOS of the built datagram (`send4Unsent`, `send6Unsent`), only as those rules allow for every
+  payload of that length;
+* an ICMP error IP passed up that no transport takes is handed back and answered by nothing
+  (`errorBack`, RFC 1122 3.2.2);
+* an ICMP message the host decided to send leaves later, to a first hop of its path (`out`:
+  `FirstHop`, `CacheAfterSend`, within both the link MTU and `sendLimit`, RFC 791 3.2, RFC 8201 1),
+  or is dropped if the link below refuses it (`outUnsent`, RFC 1122 3.2.2), or, an ICMPv6 message
+  longer than its path allows after a Packet Too Big lowered the path's PMTU, is dropped
   (`outTooBig`, RFC 8201 4, 5.4);
-* reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`,
-  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4),
-  and, when every reassembly resource is in use, a new datagram taking the
-  place of the unfinished one begun earliest (`evictReasm4`, `evictReasm6`);
-* a held reassembled packet let go without being handed up (`releaseHeld`):
-  a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
+* reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`, `completeReasm6`, `expireReasm6`;
+  RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4), and, when every reassembly resource is in use, a new
+  datagram taking the place of the unfinished one begun earliest (`evictReasm4`, `evictReasm6`);
+* a held reassembled packet let go without being handed up (`releaseHeld`): a Packet Too Big in it
+  still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`;
-* a transport's report of a path it validated (`pathTooBig`, `PathReported`;
-  RFC 1191 5 and 7, RFC 8201 4, RFC 5927 4.1), and the aging of learned
-  estimates (`age`, `Aged`; RFC 1191 6.3, RFC 8201 5.3);
-* the link's parameters (`linkMtu`): the IPv6 link MTU follows the `LinkMTU`
-  the link hands up (RFC 4861 6.3.4, at least 1280 octets, RFC 8200 5), and
-  every IPv6 send bound, the first-hop PMTU estimate and the Packet Too Big
-  estimate use it (`State.cfg6`); the default router it names is IP's when
-  none is configured (RFC 4861 6.3.6);
-* the link's reports on the configured IPv6 addresses (`linkAddress`): IP
-  holds a configured address once the link reports it unique and not once it
-  reports it a duplicate or invalid (RFC 4862 5.4, 5.4.5, 2), the
-  preferred ones before those the link reports deprecated (RFC 4862 5.5.4),
-  and chooses its IPv6 sources among them by RFC 6724 5, Rule 3 avoiding the
-  deprecated ones (`Six.Source6`). When the
-  addresses IP holds or its default router change, the host's configuration
-  is the one for the new addresses and router (`Hosts.now`), the IPv6 route
-  cache entries are dropped so each destination's first hop is determined
-  again (RFC 4861 5.3, 6.3.5), and each owed ICMPv6 message from an address
-  IP no longer holds is dropped while the others go to the first hop the new
-  configuration gives (`Revalidated6`).
+* a transport's report of a path it validated (`pathTooBig`, `PathReported`; RFC 1191 5 and 7, RFC
+  8201 4, RFC 5927 4.1), and the aging of learned estimates (`age`, `Aged`; RFC 1191 6.3, RFC 8201
+  5.3);
+* the link's parameters (`linkMtu`): the IPv6 link MTU follows the `LinkMTU` the link hands up (RFC
+  4861 6.3.4, at least 1280 octets, RFC 8200 5), and every IPv6 send bound, the first-hop PMTU
+  estimate and the Packet Too Big estimate use it (`State.cfg6`); the default router it names is
+  IP's when none is configured (RFC 4861 6.3.6);
+* the link's reports on the configured IPv6 addresses (`linkAddress`): IP holds a configured address
+  once the link reports it unique and not once it reports it a duplicate or invalid (RFC 4862 5.4,
+  5.4.5, 2), the preferred ones before those the link reports deprecated (RFC 4862 5.5.4), and
+  chooses its IPv6 sources among them by RFC 6724 5, Rule 3 avoiding the deprecated ones
+  (`Six.Source6`). When the addresses IP holds or its default router change, the host's
+  configuration is the one for the new addresses and router (`Hosts.now`), the IPv6 route cache
+  entries are dropped so each destination's first hop is determined again (RFC 4861 5.3, 6.3.5), and
+  each owed ICMPv6 message from an address IP no longer holds is dropped while the others go to the
+  first hop the new configuration gives (`Revalidated6`).
 
-The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
-`PmtuRaised`, `PathForgotten`, `Ipv4IdentificationUniqueEach`, reassembly
-timeouts). Where `rfc/ip`'s `Icmp6RateLimited` counts origination times in
-seconds, timestamps are converted consistently (`t / 1000`). -/
+The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`, `PmtuRaised`,
+`PathForgotten`, `Ipv4IdentificationUniqueEach`, reassembly timeouts). Where `rfc/ip`'s
+`Icmp6RateLimited` counts origination times in seconds, timestamps are converted consistently
+(`t / 1000`). -/
 
 open Machines
 
@@ -248,17 +235,15 @@ structure SixEntry where
   deprecated : Bool
   deriving DecidableEq
 
-/-- The host's IPv6 addresses and default router as the link's reports leave
-them (RFC 4862 5.4, 5.4.5, 5.5.4; RFC 4861 6.3.6):
-* `configured`: the configured addresses with their prefix lengths, in the
-  order configured, each with whether the link last reported it unique and
-  whether deprecated (`SixEntry`);
-* `held`: the addresses IP holds: those configured that the link reported
-  unique, the preferred ones before the deprecated ones, each in the order
-  configured (before any change, the ones the host was started with);
+/-- The host's IPv6 addresses and default router as the link's reports leave them (RFC 4862 5.4,
+5.4.5, 5.5.4; RFC 4861 6.3.6):
+* `configured`: the configured addresses with their prefix lengths, in the order configured, each
+  with whether the link last reported it unique and whether deprecated (`SixEntry`);
+* `held`: the addresses IP holds: those configured that the link reported unique, the preferred ones
+  before the deprecated ones, each in the order configured (before any change, the ones the host was
+  started with);
 * `gateway`: the configured default router, if any;
-* `router`: the default router the link last named (`StackBoundary.LinkParameters`),
-  if any. -/
+* `router`: the default router the link last named (`StackBoundary.LinkParameters`), if any. -/
 structure Six where
   configured : List SixEntry
   held : List (List UInt8 × Nat)
@@ -288,15 +273,12 @@ preferred. -/
 def Six.deprecate (v : Six) (a : List UInt8) (b : Bool) : Six :=
   { v with configured := v.configured.map fun e => if e.cidr.1 = a then { e with deprecated := b } else e }
 
-/-- What a report of the link says of the configured addresses: `assigned`
-marks the address unique ("Once an address is determined to be unique, it
-may be assigned to an interface", RFC 4862 5.4); `duplicate` ("MUST NOT be
-assigned to an interface", RFC 4862 5.4.5) and `invalid` ("an address that
-is not assigned to any interface", RFC 4862 2) mark it not; `deprecated`
-marks it deprecated ("A preferred address becomes deprecated when its
-preferred lifetime expires", RFC 4862 5.5.4) and `preferred` marks it
-preferred again (RFC 4862 5.5.3 e)), neither changing whether it is
-unique. -/
+/-- What a report of the link says of the configured addresses: `assigned` marks the address unique
+("Once an address is determined to be unique, it may be assigned to an interface", RFC 4862 5.4);
+`duplicate` ("MUST NOT be assigned to an interface", RFC 4862 5.4.5) and `invalid` ("an address that
+is not assigned to any interface", RFC 4862 2) mark it not; `deprecated` marks it deprecated ("A
+preferred address becomes deprecated when its preferred lifetime expires", RFC 4862 5.5.4) and
+`preferred` marks it preferred again (RFC 4862 5.5.3 e)), neither changing whether it is unique. -/
 def Six.report (v : Six) : StackBoundary.AddressReport → Six
   | .assigned a => v.mark a true
   | .duplicate a _ => v.mark a false
@@ -378,6 +360,9 @@ structure State where
   as its own the addresses a static route points at one of its addresses for
   (`AnyIpAccepts4`, `AnyIpAccepts6`; Linux: `ip route add local`). -/
   anyIp : Bool := false
+  /-- The IPv4 default gateway, as last set (`Ev.setGateway4`): the one entry of
+  RFC 1122 3.3.1.2's list of default gateways, or none. -/
+  gateway4 : Option (List UInt8) := none
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -470,14 +455,21 @@ def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
   receiverLimit := req.receiverLimit
   initializing := req.initializing
 
-/-- What the transports hand IP: a SEND, a SEND whose octets are not written
-(`SendRequest`), advice, a datagram IP passed up (its octets and its
-link-layer cast as IP delivered them) handed back, an ICMP error IP passed up
-handed back (its quoted protocol and the error as IP passed it up), a probe
-notice IP passed up handed back (its protocol, and the path's source,
-destination, TOS and estimate), a `GET_MAXSIZES` query (RFC 1122 3.4), or a
-caller release of a held reassembled unit without taking it
-(`Holds::release(now, None)`, `LayerRfc.HeldThen.drop`). -/
+/-- A Redirect a host followed, taken out while its addresses or routes change:
+the path of the datagram it quoted, the gateway it named, and the first hop the
+path had without it, or none (RFC 1122 3.2.2.2: a Redirect counts from "the
+current first-hop gateway for the specified destination"). -/
+structure TakenRedirect where
+  key : PathKey
+  gateway : List UInt8
+  before : Option (List UInt8)
+
+/-- What the transports hand IP: a SEND, a SEND whose octets are not written (`SendRequest`),
+advice, a datagram IP passed up (its octets and its link-layer cast as IP delivered them) handed
+back, an ICMP error IP passed up handed back (its quoted protocol and the error as IP passed it up),
+a probe notice IP passed up handed back (its protocol, and the path's source, destination, TOS and
+estimate), a `GET_MAXSIZES` query (RFC 1122 3.4), or a caller release of a held reassembled unit
+without taking it (`Holds::release(now, None)`, `LayerRfc.HeldThen.drop`). -/
 inductive FromTransport where
   | send (req : Send)
   | request (req : SendRequest)
@@ -493,6 +485,10 @@ inductive FromTransport where
   | setReassemblyTimeout (ms : Nat)
   /-- The stack turns `any_ip` on or off. -/
   | setAnyIp (on : Bool)
+  /-- The stack sets the IPv4 default gateway, or none (RFC 1122 3.3.1.6: "A list
+  of default gateways" "MUST be configurable"), with the Redirect it took out
+before it changed the addresses or routes, if any. -/
+  | setGateway4 (gateway : Option (List UInt8)) (learned : Option TakenRedirect)
   | releaseHeld
   /-- A transport took an ICMP error as about a datagram it sent, and hands
   its path report back (RFC 5927 4.1; Linux `tcp_v4_mtu_reduced`). -/
@@ -589,15 +585,13 @@ def errorContext4 (cfg : HostConfig) (supports : Nat → Bool) : Icmp4ErrorConte
   requiredOptionAbsent _ := False
 
 /-- How an accepted IPv4 ICMP message `p` is answered at millisecond time `now`
-(`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and
-the outbound reply path's effective send limit `min cfg.mtu4 (st.sendLimit cfg
-replyKey)` — never the reversed inbound key `key4 p`; it originates no Echo of
-its own), and what the answer leaves: an Echo or Timestamp Reply owed as `owe`
-(whole or fragmented within the outbound limit via `Carries4Reply`), a
-Redirect's route change (keyed by the quoted datagram's source, destination
-and TOS, RFC 1122 3.2.2.2), a Datagram Too Big PMTU reduction
-(`TooBigReceived4`, RFC 1191 3), or nothing. A message `rfc/ip` does not accept
-(`ValidIcmp`) is discarded. -/
+(`Icmp4AllowedAction` with this host's addresses, routes, its fixed choices and the outbound reply
+path's effective send limit `min cfg.mtu4 (st.sendLimit cfg replyKey)` — never the reversed inbound
+key `key4 p`; it originates no Echo of its own), and what the answer leaves: an Echo or Timestamp
+Reply owed as `owe` (whole or fragmented within the outbound limit via `Carries4Reply`), a
+Redirect's route change (keyed by the quoted datagram's source, destination and TOS, RFC 1122
+3.2.2.2), a Datagram Too Big PMTU reduction (`TooBigReceived4`, RFC 1191 3), or nothing. A message
+`rfc/ip` does not accept (`ValidIcmp`) is discarded. -/
 def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (p : List UInt8)
     (link : StackBoundary.LinkCast) (act : Icmp4Action) (owe : List StackBoundary.Frame)
     (st' : HostPaths) : Prop :=
@@ -724,17 +718,14 @@ def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
       else next = st
   | _ => next = st
 
-/-- How an accepted ICMPv6 message is answered at millisecond time `now`
-(`Icmp6AllowedAction` with this node's addresses, fixed choices, and RFC 6980 5
-`hadFragmentHeader`, which defaults to `hasFragmentHeader6 p` and is passed as
-`true` for reassembled packets; a Packet Too Big reporting less than 1280
-octets is discarded, and a Packet Too Big quoting nothing this node sent in
-`sent6` may be refused, RFC 8201 4), any Echo Reply owed (whole or
-source-fragmented within `min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with
-RFC 8200 4.5 Identification uniqueness), and any Packet Too Big PMTU reduction
-(`TooBigReceived6`, RFC 8201 4). A message that fails `Icmp6HasError`
-(truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is
-discarded. -/
+/-- How an accepted ICMPv6 message is answered at millisecond time `now` (`Icmp6AllowedAction` with
+this node's addresses, fixed choices, and RFC 6980 5 `hadFragmentHeader`, which defaults to
+`hasFragmentHeader6 p` and is passed as `true` for reassembled packets; a Packet Too Big reporting
+less than 1280 octets is discarded, and a Packet Too Big quoting nothing this node sent in `sent6`
+may be refused, RFC 8201 4), any Echo Reply owed (whole or source-fragmented within
+`min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with RFC 8200 4.5 Identification uniqueness), and any
+Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). A message that fails `Icmp6HasError`
+(truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded. -/
 def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
     (sent6 : List (List UInt8 × List UInt8))
     (sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
@@ -982,6 +973,11 @@ inductive Ev where
   takes the same datagrams and may send from the same addresses as before, and
   every message owed stays owed to its hop. -/
   | setAnyIp (on : Bool)
+  /-- The IPv4 default gateway became `gateway`, or none (RFC 1122 3.3.1.6). The
+  route cache and the messages owed follow it (`HostStep`); of a Redirect
+  `learned` handed in, taken out before the addresses or routes changed, what
+  stands is put back. -/
+  | setGateway4 (gateway : Option (List UInt8)) (learned : Option TakenRedirect)
   /-- At `now`, a transport's validated report `r` of a path (`PathReported`)
   changes that path's estimate. -/
   | pathTooBig (now : Nat) (r : PathReport)

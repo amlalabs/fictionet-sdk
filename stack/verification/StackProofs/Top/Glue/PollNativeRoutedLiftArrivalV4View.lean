@@ -424,7 +424,7 @@ theorem routed_v4_enter
         aged := by rw [shape]; exact clock.symm }
     have native : IpNativeRoutedStep c₀ st
         (.evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) { st with q := q1 } :=
-      base.normal (q := st.q) ready.inv.six ready.inv.loopback ready.inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
+      base.normal (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
     have used : (s.host.routes4_len != 0#usize) = true := by simpa using empty
     refine ⟨h0, q1, _, by simp only [used, ↓reduceIte]; exact set, ready1, by rw [shape], ?_,
       .one (ev := .evolved (.normal (.age (max (callTime now) s.host.now.val) k4 k6))) rfl rfl rfl rfl, by rw [clock, ← Nat.max_assoc, Nat.max_self],

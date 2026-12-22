@@ -154,8 +154,8 @@ theorem IpSettingStep.timeout_iff {c₀ : Config} {st st' : IpEvolvedState} {ms 
     · exact ⟨st.q, ⟨taken.symm, .inr ⟨taken, rfl⟩⟩, rfl⟩
     · exact ⟨_, ⟨taken.symm, .inl ⟨taken, rfl⟩⟩, rfl⟩
 
-/-- What no such call touches: addresses, routes, the reassemblies, the IPv6 table and the
-loopback setting. -/
+/-- What no such call touches: addresses, routes, the reassemblies, the IPv6 table, the
+loopback setting and the IPv4 default gateway. -/
 structure IpSettingKept (st st' : IpEvolvedState) : Prop where
   gateway4 : st'.gateway4 = st.gateway4
   addrs4 : st'.addrs4 = st.addrs4
@@ -165,6 +165,7 @@ structure IpSettingKept (st st' : IpEvolvedState) : Prop where
   heldKey : st'.q.held = st.q.held
   six : st'.q.six = st.q.six
   loopback : st'.q.loopback = st.q.loopback
+  qGateway4 : st'.q.gateway4 = st.q.gateway4
 
 theorem IpSettingStep.kept {c₀ : Config} {st st' : IpEvolvedState} {ev : IpSettingEv}
     (step : IpSettingStep c₀ st ev st') : IpSettingKept st st' := by

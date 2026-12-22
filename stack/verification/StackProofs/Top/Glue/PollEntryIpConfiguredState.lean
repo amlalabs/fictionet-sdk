@@ -80,7 +80,8 @@ def configuredState {R MB : Usize} (q : Whole.State) (ip : StackDriven.IpState R
     paths := { q.paths with routes := redirectRoutes (redirOf ip.host) }
     owed := owed
     six := ⟨configuredOf ip.host.six, (liveAddrs6 ip).map cidr6Of, routerOf ip.host.six.gateway,
-      routerOf ip.host.six.router⟩ }
+      routerOf ip.host.six.router⟩
+    gateway4 := RfcFormIpReading.ipGateway4 (liveGateway4 ip) }
 
 #print axioms ConfiguredPaths.of_pathsInv
 #print axioms ConfiguredPaths.configured

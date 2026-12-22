@@ -403,8 +403,8 @@ private theorem now_of_timed_ext (H : Whole.Hosts) {ch : Whole.Choices} :
   | nil =>
     intro l q q' h h' _
     rw [List.append_nil] at h'
-    obtain ⟨_, _, hsix, hlb, ht4⟩ := IpLayerRuns.runs_det h h'
-    simp only [Whole.Hosts.now, hsix, hlb, ht4]
+    obtain ⟨_, _, hsix, hlb, ht4, hgw⟩ := IpLayerRuns.runs_det_aux h q' h'
+    simp only [Whole.Hosts.now, hsix, hlb, ht4, hgw]
   | append_singleton ex0 e ih =>
     intro l q q' h h' hext
     rw [← List.append_assoc] at h'

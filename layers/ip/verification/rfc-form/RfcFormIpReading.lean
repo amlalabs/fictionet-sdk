@@ -89,12 +89,24 @@ other and keeps the timeout it had. -/
 def reassemblyTimeoutOk (ms : Nat) : Bool :=
   decide (0 < ms ∧ ms ≤ U64.max / 2)
 
+/-- The IPv4 default gateway a number names: none for zero, else its octets. -/
+def ipGateway4 (gateway4 : U32) : Option (List UInt8) :=
+  if gateway4 = 0#u32 then none else some (natBytes 4 gateway4.val)
+
+/-- The Redirect a caller took out, in octets. -/
+def ipTakenRedirect : U32 × U32 × U8 × U32 × Option U32 → Whole.TakenRedirect
+  | (source, destination, tos, gateway, before) =>
+    { key := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+      gateway := natBytes 4 gateway.val
+      before := before.map fun hop => natBytes 4 hop.val }
+
 /-- The `rfc/ip` `HostConfig` of the IP layer's configuration for the IPv6
-addresses `held` (each as its octets and prefix length) and the default router
-`router`: `ipHostOf` with those IPv6 addresses and that router. -/
-def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize)
+addresses `held` (each as its octets and prefix length), the default router
+`router` and the IPv4 default gateway `gateway4`: `ipHostOf` with those IPv6
+addresses, that router and that gateway. -/
+def ipHostAt (hopLimit : U8) (mtu : Usize)
     (e4 : List (U32 × U8)) (g4 : List U32) (g6 : List U128)
-    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) (loopback : Bool)
+    (held : List (List UInt8 × Nat)) (router gateway4 : Option (List UInt8)) (loopback : Bool)
     (reasmMs : Nat) : HostConfig where
   local4 := fun a => e4.any (fun e => a == natBytes 4 e.1.val)
   broadcast4 := fun a => e4.any (fun e =>
@@ -119,7 +131,7 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize)
   onLink6 := fun a => held.any (fun e =>
     (BitVec.ofNat 128 (beNat a 0 16) &&& ipMask6 e.2) ==
       (BitVec.ofNat 128 (beNat e.1 0 16) &&& ipMask6 e.2))
-  gateways4 := if gateway4 = 0#u32 then [] else [natBytes 4 gateway4.val]
+  gateways4 := gateway4.toList
   gateways6 := router.toList
   mtu4 := mtu.val
   mtu6 := mtu.val
@@ -161,8 +173,9 @@ IPv6 addresses and default router, starting from `ipSixOf`. -/
 def ipHostsOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
     (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
     (g4 : List U32) (g6 : List U128) : Whole.Hosts where
-  hostAt := ipHostAt gateway4 hopLimit mtu e4 g4 g6
+  hostAt := ipHostAt hopLimit mtu e4 g4 g6
   six₀ := ipSixOf gateway6 e6
+  gateway4₀ := ipGateway4 gateway4
   loopback₀ := loopback
   timeout4₀ := reasmMs.val
 
@@ -232,7 +245,10 @@ def ipHostChoices : Whole.Choices where
 /-- An input command recorded at IP's upper boundary. The interface sends the
 one-way acquisition setting; transports query sizes or report a validated path;
 the stack sets loopback (`Ip::set_loopback`), the IPv4 reassembly timeout
-(`Ip::set_reassembly_timeout_ms`) and `any_ip` (`Ip::set_any_ip`). -/
+(`Ip::set_reassembly_timeout_ms`), `any_ip` (`Ip::set_any_ip`) and the IPv4
+default gateway, zero for none, with the Redirect it took out before, if any: its
+source, destination, TOS, gateway, and first hop without it
+(`Ip::set_gateway4`). -/
 inductive IpCall where
   | maxSizes (q : U32 × U32 × U8)
   | pathTooBig (t : fictionet_interface_datagrams.TooBig)
@@ -240,6 +256,7 @@ inductive IpCall where
   | loopback (on : Bool)
   | reassemblyTimeout (ms : U64)
   | anyIp (on : Bool)
+  | gateway4 (gateway : U32) (learned : Option (U32 × U32 × U8 × U32 × Option U32))
 
 /-- The answer to an `IpCall`: the sizes, that the report was taken, or that
 the reassembly timeout was refused. -/
@@ -601,6 +618,7 @@ def ipReading :
     | .call (.loopback on) => .setLoopback on
     | .call (.reassemblyTimeout ms) => .setReassemblyTimeout ms.val
     | .call (.anyIp on) => .setAnyIp on
+    | .call (.gateway4 g learned) => .setGateway4 (ipGateway4 g) (learned.map ipTakenRedirect)
   up := fun t u =>
     match t, u with
     | .record (.Upward (.Transport pr d)), .upward (.transport pr' r) =>

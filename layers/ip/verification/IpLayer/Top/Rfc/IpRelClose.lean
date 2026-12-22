@@ -52,7 +52,7 @@ theorem IpRelPre.close_with_quiet
       rfl, fun _ member => Or.inl member⟩
   · have ht : s.host.now.val = t := hmove.resolve_left hq
     obtain ⟨ev, qa, A⟩ := IpLayerAge.ip_age pre.inv s.host.now.val pre.inv.agedLe (Nat.le_refl _)
-    obtain ⟨hrun1, hH1⟩ := pre.snoc A.step (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+    obtain ⟨hrun1, hH1⟩ := pre.snoc A.step (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
     have hrun' : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀)
         (Whole.HostStep H ipChoices) (l ++ (es ++ [ev])) qa := by
       rw [← List.append_assoc]; exact hrun1

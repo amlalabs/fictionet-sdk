@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeConfigureOwedWire
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! Exact stable-ID readback across the native configuration rechecks. -/
 
@@ -73,13 +74,13 @@ theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq 
       if accepted then
         ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
-        let v4 := nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-          (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)
-        Owes (ipMem R MB) stages.recheckedV4.icmp ((nativeOwedSurvivors v4 pending).map Prod.snd) ∧
-        ((stages.recheckedV4.icmp.len = 0#usize ∧
+        let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+          (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
+        Owes (ipMem R MB) stages.gatewaySet.host.icmp ((nativeOwedSurvivors v4 pending).map Prod.snd) ∧
+        ((stages.gatewaySet.host.icmp.len = 0#usize ∧
             ∀ id, survivors.lookup id = (pending.lookup id).bind (recheckedOwedFrame v4)) ∨
           ∃ routed rechecked : StackDifftest.StackHost R MB,
-            routed.icmp = stages.recheckedV4.icmp ∧ routed.icmp.len ≠ 0#usize ∧
+            routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
             Host.revalidate_owed (ipMem R MB) routed before.stack.last_now .V6 = ok rechecked ∧
             after.stack.ip.host.icmp = rechecked.icmp ∧
             let v6 := nativeObservedHop (ipMem R MB) routed .V6
@@ -94,8 +95,8 @@ theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq 
     exact ⟨survivors, returned, observed ▸ .refl _, observed⟩
   | true =>
     obtain ⟨stages, checkedV4, rechecked⟩ := observed
-    let v4 := nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
-      (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)
+    let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+      (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
     have wire := nativeOwedSurvivors_wire_sublist v4 pending
     have readV4 := nativeOwedSurvivors_lookup v4 pending unique
     rcases rechecked with ⟨empty, same⟩ | ⟨routed, checked, ring, nonempty, run, final, same⟩

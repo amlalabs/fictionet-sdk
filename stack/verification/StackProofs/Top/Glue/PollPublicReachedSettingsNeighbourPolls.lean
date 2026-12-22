@@ -164,7 +164,7 @@ theorem maintenance_now_neighbour {a b : Stack R MB} {u u' : V} {changed}
   · obtain ⟨_, copied, synced⟩ := Library.bind_ok_inv synced
     cases (Library.ok_pair_inj synced).2
     unfold Stack.copied at copied
-    iterate 7 pop copied
+    iterate 8 pop copied
     cases Library.ok_inj copied
     exact first
 

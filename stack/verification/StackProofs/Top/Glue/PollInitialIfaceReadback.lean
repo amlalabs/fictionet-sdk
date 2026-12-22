@@ -10,13 +10,14 @@ import LinkLayer.Effect.NdNew
 import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
 import StackProofs.Effect.SetLoopback
-import StackProofs.Effect.Stack.Configure
+import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.IpLimits
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 
 /-! Readback of `Stack::new` (for arbitrary initial millisecond clock and both
 Ethernet and bare-IP media) and `Stack::set_loopback` into the underlying
@@ -295,7 +296,7 @@ private theorem stack_copied_preserves {R MB : Usize} (s self1 : Stack R MB)
     (hc : Stack.copied s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now ∧ self1.turn = s.turn := by
   unfold Stack.copied at hc
-  iterate 7 obtain ⟨_, _, hc⟩ := bindOk hc
+  iterate 8 obtain ⟨_, _, hc⟩ := bindOk hc
   rw [← Library.ok_inj hc]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -379,7 +380,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         obtain ⟨⟨accepted, stackOut⟩, hconf, start⟩ := bindOk start
         have hstEq : stackOut = st := Option.some.inj (Library.ok_inj start)
         subst hstEq
-        rw [StackEffect.configure_eq] at hconf
+        rw [fictionet_stack.Stack.configure] at hconf
         have himaxEq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
           unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
           obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
@@ -473,12 +474,8 @@ theorem stack_new_initial_parts {R MB : Usize}
           rw [StackEffect.configure_loop3_eq]; simp
         obtain ⟨linkInstalled, hc3Call, hconf⟩ := bindOk hconf
         rw [hc3, ok.injEq] at hc3Call; subst linkInstalled
-        have hgw4Id : ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
-            ArrayIpHost R MB) = ip.host := by
-          have h0 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-          cases h : ip.host; simp only [h] at hipCfg; rw [h0, hipCfg]; rfl
         obtain ⟨host1, hinst, hconf⟩ := bindOk hconf
-        rw [hgw4Id, install_routes_none_id ip.host hipR4 hipR6 hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
+        rw [install_routes_none_id ip.host hipR4 hipR6 hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
         subst host1
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
@@ -487,10 +484,31 @@ theorem stack_new_initial_parts {R MB : Usize}
         iterate 3 obtain ⟨_, _, ipCfgRead⟩ := bindOk ipCfgRead
         have configuredEq := (Library.ok_inj ipCfgRead).symm
         have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
-        have keepNone : fictionet_layer_ip.Host.keep_redirect4 (ipMem R MB) ipCfg.host initMs none =
-            ok ipCfg.host := rfl
-        rw [keepNone, Std.bind_ok, revalidate_empty_owed ipCfg initMs .V4 hicmpEmpty,
-          Std.bind_ok] at hconf
+        obtain ⟨ipGw, hipGw, hconf⟩ := bindOk hconf
+        obtain ⟨gw⟩ := set_gateway4_stages hipGw
+        have hkeptIcmp : gw.kept.icmp = ipCfg.host.icmp := by
+          have queueEq := congrArg fictionet_layer_ip.Host.icmp gw.kept_frame
+          exact queueEq
+        have hrecheck := revalidate_empty_owed { ipCfg with host := gw.kept } initMs .V4
+          (by change gw.kept.icmp.len = 0#usize; rw [hkeptIcmp]; exact hicmpEmpty)
+        have hgwHost : ipGw.host = gw.kept := Library.ok_inj (gw.recheck.symm.trans hrecheck)
+        have hunset : ipCfg.host.redirect4_set = false := by rw [configuredEq]
+        obtain ⟨_, hown, htaken⟩ | ⟨hon, _, _⟩ := take_redirect4_host_readback gw.take
+        rotate_left
+        · rw [hunset] at hon; cases hon
+        obtain keptEq | ⟨_, hr, _⟩ := keep_redirect4_host_readback gw.keep
+        rotate_left
+        · rw [hown] at hr; cases hr
+        have hwritten : gatewayWritten ipCfg.host fictionet_layer_ip.given.Routing.NONE.gateway4 =
+            ipCfg.host := by
+          have h0 : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by
+            unfold fictionet_layer_ip.given.Routing.NONE; rfl
+          rw [configuredEq, h0]
+          unfold gatewayWritten
+          cases h : ip.host; simp only [h] at hipCfg; rw [hipCfg]; rfl
+        have hipGwEq : ipGw = ipCfg := by
+          rw [gw.shape, hgwHost, keptEq, htaken, hwritten]
+        rw [hipGwEq] at hconf
         have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by
           rw [configuredEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl
         have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configuredEq]; exact hipNow

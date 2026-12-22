@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpState
 import LinkLayer.Effect.Advance
 import IpLayer.Effect.Apply6
 import IpLayer.Effect.Configured
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! Fixed-configuration Link/IP preservation lemmas for `Stack.configure`
 (scoped explicitly to their necessary premises where no RFC model blocker
@@ -122,50 +123,25 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
   have hRedir1 : IpLayerHost.redirOf ip1.host = IpLayerHost.redirOf ip.host := by
     rw [rC.outEq]; simp [IpLayerHost.redirOf, IpEffect.clearedHost, hRedir]
   have hInv1 : IpInv (StackEffect.Tx.ipMem R MB) c e4 [] g4 g6 ip1 q := by
-    refine { hinv with
-      cfgEq := by rw [rC.outEq]; exact hinv.cfgEq
-      pmax := hPmax1
-      addr4 := by rw [rC.outEq]; exact hinv.addr4
-      addr6 := by rw [rC.outEq]; exact hinv.addr6
-      groups4Len := by rw [rC.outEq]; exact hinv.groups4Len
-      groups4Take := by rw [rC.outEq]; exact hinv.groups4Take
-      groups6Len := by rw [rC.outEq]; exact hinv.groups6Len
-      groups6Take := by rw [rC.outEq]; exact hinv.groups6Take
-      last4 := by rw [rC.outEq]; intro d nh h; simp [IpEffect.clearedHost] at h
-      last4Redir := by rw [rC.outEq]; intro h; simp [IpEffect.clearedHost] at h
-      redirGateway := by rw [rC.outEq]; intro h; simp [IpEffect.clearedHost] at h
-      last6 := by rw [rC.outEq]; intro s d nh h; simp [IpEffect.clearedHost] at h
-      reasm := by rw [rC.outEq]; exact hinv.reasm
-      owed := by rw [rC.outEq]; exact hinv.owed
-      icmpCountHalf := by rw [rC.outEq]; exact hinv.icmpCountHalf
-      icmpSizeMtu := by rw [rC.outEq]; exact hinv.icmpSizeMtu
-      icmpSizeMax := by rw [rC.outEq]; exact hinv.icmpSizeMax
-      owedOk := by rw [hRedir1]; exact hinv.owedOk
-      limit := by rw [rC.outEq]; exact hinv.limit
-      limit4 := by rw [rC.outEq]; exact hinv.limit4
-      limitLeNow := by rw [rC.outEq]; exact hinv.limitLeNow
-      nowBelowMax := by rw [rC.outEq]; exact hinv.nowBelowMax
-      paths := by rw [hRedir1]; exact hinv.paths
-      ident4Valid := by rw [rC.outEq]; exact hinv.ident4Valid
-      ident4Clock := by rw [rC.outEq]; exact hinv.ident4Clock
-      ident4Deadline := by rw [rC.outEq]; exact hinv.ident4Deadline
-      sent4Ids := by rw [rC.outEq]; exact hinv.sent4Ids
-      routes4Empty := by rw [rC.outEq]; exact hinv.routes4Empty
-      routes6Empty := by rw [rC.outEq]; exact hinv.routes6Empty
-      agedLe := by rw [rC.outEq]; exact hinv.agedLe
-      slotsFrozen := by rw [rC.outEq]; exact hinv.slotsFrozen
-      ringFrozen := by rw [rC.outEq]; exact hinv.ringFrozen
-      dataRoom := by rw [rC.outEq]; exact hinv.dataRoom
-      reassemblyData4 := by rw [rC.outEq]; exact hinv.reassemblyData4
-      pmtu := by rw [rC.outEq]; exact hinv.pmtu
-      pmtu4 := by rw [rC.outEq]; exact hinv.pmtu4
-      acquiring4 := by rw [rC.outEq]; exact hinv.acquiring4
-      sixLen := by rw [rC.outEq]; exact hinv.sixLen
-      six := by rw [rC.outEq]; exact hinv.six
-      sixFit := by
-        rw [rC.outEq]
-        exact ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-      holdNone := by rw [rC.outEq]; exact hinv.holdNone }
+    refine IpInvFrame.inv_frame hinv [.last4, .last6, .last4Until, .last6Until, .payloadMax, .redirect4Set, .redirect4Gw] []
+      (by rw [rC.outEq]; ip_frame_same) (by ip_frame_same) ?_
+    ip_frame_rest
+    case pmax =>
+      exact hPmax1
+    case last4 =>
+      rw [rC.outEq]; intro d nh h; simp [IpEffect.clearedHost] at h
+    case last4Redir =>
+      rw [rC.outEq]; intro h; simp [IpEffect.clearedHost] at h
+    case redirGateway =>
+      rw [rC.outEq]; intro h; simp [IpEffect.clearedHost] at h
+    case redirStands =>
+      rw [rC.outEq]; intro h; simp [IpEffect.clearedHost] at h
+    case last6 =>
+      rw [rC.outEq]; intro s d nh h; simp [IpEffect.clearedHost] at h
+    case owedOk =>
+      rw [hRedir1]; exact hinv.owedOk
+    case paths =>
+      rw [hRedir1]; exact hinv.paths
   unfold Ip.configure6 at hCfg6
   have hLoopEmpty : Ip.configure6_loop addrs6 ip1.host.six ip1.host.six 0#usize = ok (ip1.host.six, 0#usize) := by
     rw [Ip.configure6_loop]
@@ -201,68 +177,49 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
     rw [hInv1.six.default]
     by_cases hg : ip1.host.six.gateway = 0#u128 <;> simp [hg]
   have hShape := hPost.shape
-  refine { hInv1 with
-    cfgEq := by rw [hShape]; simp [hGwEq, hInv1.cfgEq]
-    pmax := hInv1.pmax.frame (by rw [hShape]) (by rw [hShape]; simp [IpLayerPmtu.hostMtu6]) rfl
-    addr4 := by rw [hShape]; exact hInv1.addr4
-    addr6 := by
-      obtain ⟨s6', hs6', hle', htake', _⟩ := hPost.addresses
-      exact ⟨s6', hs6', hle', by rw [htake', hAssEmpty]⟩
-    groups4Len := by rw [hShape]; exact hInv1.groups4Len
-    groups4Take := by rw [hShape]; exact hInv1.groups4Take
-    groups6Len := by rw [hShape]; exact hInv1.groups6Len
-    groups6Take := by rw [hShape]; exact hInv1.groups6Take
-    last4 := by rw [hShape]; exact hInv1.last4
-    last4Redir := by rw [hShape]; exact hInv1.last4Redir
-    redirGateway := by rw [hShape]; exact hInv1.redirGateway
-    last6 := by rw [hShape]; intro s d nh h; simp at h
-    reasm := by rw [hShape]; exact hInv1.reasm
-    owed := by
-      have hqNil : q.owed = [] := List.eq_nil_of_length_eq_zero
-        (by rw [hInv1.owed.frames_len, hIcmp1]; rfl)
-      rw [hqNil] at hPost ⊢
-      simpa using hPost.owes
-    icmpCountHalf := by rw [hPost.count]; exact hInv1.icmpCountHalf
-    icmpSizeMtu := by rw [hPost.size]; exact hInv1.icmpSizeMtu
-    icmpSizeMax := by rw [hPost.size]; exact hInv1.icmpSizeMax
-    owedOk := by
-      have : IpLayerHost.redirOf ip2.host = IpLayerHost.redirOf ip1.host := by rw [hShape]; rfl
-      rw [this]; exact hInv1.owedOk
-    limit := by rw [hShape]; exact hInv1.limit
-    limit4 := by rw [hShape]; exact hInv1.limit4
-    limitLeNow := by rw [hShape]; exact hInv1.limitLeNow
-    nowBelowMax := by rw [hShape]; exact hInv1.nowBelowMax
-    paths := by
-      have : IpLayerHost.redirOf ip2.host = IpLayerHost.redirOf ip1.host := by rw [hShape]; rfl
-      rw [this]; exact hInv1.paths
-    ident4Valid := by rw [hShape]; exact hInv1.ident4Valid
-    ident4Clock := by rw [hShape]; exact hInv1.ident4Clock
-    ident4Deadline := by rw [hShape]; exact hInv1.ident4Deadline
-    sent4Ids := by rw [hShape]; exact hInv1.sent4Ids
-    routes4Empty := by rw [hShape]; exact hInv1.routes4Empty
-    routes6Empty := by rw [hShape]; exact hInv1.routes6Empty
-    agedLe := by rw [hShape]; exact hInv1.agedLe
-    slotsFrozen := by rw [hShape]; exact hInv1.slotsFrozen
-    ringFrozen := by rw [hPost.count]; exact hInv1.ringFrozen
-    dataRoom := by rw [hShape]; exact hInv1.dataRoom
-    reassemblyData4 := by rw [hShape]; exact hInv1.reassemblyData4
-    pmtu := by rw [hShape]; exact hInv1.pmtu
-    pmtu4 := by rw [hShape]; exact hInv1.pmtu4
-    acquiring4 := by rw [hShape]; exact hInv1.acquiring4
-    sixLen := by rw [hShape]; exact hInv1.sixLen
-    six := by
-      rw [hShape]
-      exact { hInv1.six with
-        configured := by simpa [configuredOf, placesOf] using hInv1.six.configured }
-    sixFit := by
-      rw [hShape]
-      refine ⟨hInv1.sixFit.valid, hInv1.sixFit.limit, ?_, hInv1.sixFit.mtu⟩
-      intro s6x hs6x
-      obtain ⟨s6', hs6', _, _, hlenEq⟩ := hPost.addresses
-      rw [hs6', Result.ok.injEq] at hs6x; subst hs6x
-      rw [hlenEq s6 hs6]
-      exact hInv1.sixFit.arena s6 hs6
-    holdNone := by rw [hShape]; exact hInv1.holdNone }
+  refine IpInvFrame.inv_frame hInv1 [.v6, .v6Len, .config, .last6, .last6Until, .icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen, .six] []
+    (by ip_frame_same [hShape]) (by ip_frame_same) ?_
+  ip_frame_rest
+  case cfgEq =>
+    rw [hShape]; simp [hGwEq, hInv1.cfgEq]
+  case pmax =>
+    exact hInv1.pmax.frame (by rw [hShape]) (by rw [hShape]; simp [IpLayerPmtu.hostMtu6]) rfl
+  case addr6 =>
+    obtain ⟨s6', hs6', hle', htake', _⟩ := hPost.addresses
+    exact ⟨s6', hs6', hle', by rw [htake', hAssEmpty]⟩
+  case last6 =>
+    rw [hShape]; intro s d nh h; simp at h
+  case owed =>
+    have hqNil : q.owed = [] := List.eq_nil_of_length_eq_zero
+      (by rw [hInv1.owed.frames_len, hIcmp1]; rfl)
+    rw [hqNil] at hPost ⊢
+    simpa using hPost.owes
+  case icmpCountHalf =>
+    rw [hPost.count]; exact hInv1.icmpCountHalf
+  case icmpSizeMtu =>
+    rw [hPost.size]; exact hInv1.icmpSizeMtu
+  case icmpSizeMax =>
+    rw [hPost.size]; exact hInv1.icmpSizeMax
+  case ringFrozen =>
+    rw [hPost.count]; exact hInv1.ringFrozen
+  case pmtu =>
+    rw [hShape]; exact hInv1.pmtu
+  case pmtu4 =>
+    rw [hShape]; exact hInv1.pmtu4
+  case sixLen =>
+    rw [hShape]; exact hInv1.sixLen
+  case six =>
+    rw [hShape]
+    exact { hInv1.six with
+      configured := by simpa [configuredOf, placesOf] using hInv1.six.configured }
+  case sixFit =>
+    rw [hShape]
+    refine ⟨hInv1.sixFit.valid, hInv1.sixFit.limit, ?_, hInv1.sixFit.mtu⟩
+    intro s6x hs6x
+    obtain ⟨s6', hs6', _, _, hlenEq⟩ := hPost.addresses
+    rw [hs6', Result.ok.injEq] at hs6x; subst hs6x
+    rw [hlenEq s6 hs6]
+    exact hInv1.sixFit.arena s6 hs6
 
 #print axioms link_address4_matches_link_call_when_clock_le
 #print axioms link_request6_matches_link_call_when_clock_eq

@@ -93,7 +93,7 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
   rw [show state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [related.addrs4Eq]
-    exact hostsOfConfig_now related.cfgBase related.inv.six related.inv.loopback related.inv.timeout4]
+    exact hostsOfConfig_now related.cfgBase related.inv.six (related.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) related.inv.loopback related.inv.timeout4]
   exact Nat.le_min.mp fits
 
 /-- With the PMTU table aligned to the written clock, the native head check
@@ -157,7 +157,7 @@ theorem ipNativePreparedFrameFits_of_head_check
     have modelCfg : state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
-      exact hostsOfConfig_now related.cfgBase related.inv.six related.inv.loopback related.inv.timeout4
+      exact hostsOfConfig_now related.cfgBase related.inv.six (related.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) related.inv.loopback related.inv.timeout4
     rw [modelCfg]
     have totalSize : total.val = limit.val + 40 := by
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
@@ -234,7 +234,7 @@ theorem ipNativeEvolvedRel_prepared_emit
         hostOf c e4 e6 state.groups4 state.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
-      exact hostsOfConfig_now related.cfgBase inv.six inv.loopback inv.timeout4
+      exact hostsOfConfig_now related.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) inv.loopback inv.timeout4
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
       refine ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
       change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)

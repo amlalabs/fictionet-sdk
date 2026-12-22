@@ -27,7 +27,7 @@ use fictionet_layer_ip::{
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, Version, data_in, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, data_in, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -557,9 +557,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// clock (`last_now`), as the difference from what they hold: an address
     /// held already keeps its state, a new IPv6 one is tested first, one left
     /// out is withdrawn. A learned path MTU stays; a learned Redirect stays
-    /// while it stands (`Host::keep_redirect4`); an owed ICMP message stays
-    /// while the host may send from its source, by its new next hop
-    /// (`Host::revalidate_owed`). Returns `false` and changes nothing if a
+    /// while it stands, and an owed ICMP message while the host may send
+    /// from its source, by its new next hop (`Ip::set_gateway4`). Returns `false` and changes nothing if a
     /// host may not hold the addresses (IP's rule, `Ip::addrs_valid`: RFC
     /// 1122 section 3.2.1.3, RFC 4291 sections 2.5 and 2.7).
     #[cold]
@@ -634,11 +633,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             }
             j += 1;
         }
-        host.config.gateway4 = routing.gateway4;
         install_routes(host, routing);
         self.ip.configured();
-        self.ip.host.keep_redirect4(now, redirect);
-        self.ip.host.revalidate_owed(now, Version::V4);
+        self.ip.set_gateway4(now, routing.gateway4, redirect);
         self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
         self.copied();
         self.sync_link_due();
@@ -662,7 +659,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.generation = self.ip.host.configured6().changes;
         self.sources = self.first_addresses();
         self.addresses = self.all_addresses();
-        let mtu = self.ip.host.config.mtu;
+        let mtu = self.ip.mtu();
         self.sizes = (
             mtu.saturating_sub(HEADER4),
             if self.link.ipv6_disabled() {
@@ -1246,6 +1243,15 @@ mod own_tests;
 mod driven_step_tests;
 
 #[cfg(test)]
+mod redirect_keep_tests;
+
+#[cfg(test)]
+mod configure_config_tests;
+
+#[cfg(test)]
+mod configure_redirect_tests;
+
+#[cfg(test)]
 mod tests {
     extern crate std;
 
@@ -1575,7 +1581,7 @@ mod tests {
         gateway6: u128,
     ) -> Option<Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>> {
         let host = &stack.ip.host;
-        let mut config = IpConfig::new(host.config.mtu);
+        let mut config = IpConfig::new(stack.ip.mtu());
         config.gateway4 = gateway4;
         config.gateway6 = gateway6;
         config.loopback = stack.ip.loopback();

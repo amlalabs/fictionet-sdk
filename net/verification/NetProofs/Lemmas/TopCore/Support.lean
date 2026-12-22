@@ -36,7 +36,7 @@ import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.New
 import StackProofs.Effect.Stack.New
-import StackProofs.Effect.Stack.Configure
+import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Lemmas.IpLimits

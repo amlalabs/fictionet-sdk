@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeConfigureOwedReached
 import StackProofs.Top.Glue.PollNativeIpPlaces
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! The literal stages inside a native call on IP at which its owed messages change: the
 writer that ran, with its arguments, and the host that a check of the messages ran on. Both
@@ -245,17 +246,17 @@ inductive IpOwedRecheck (call : IpCallAt R MB) : reasm.Version → StackDifftest
   | configure4 {before out : Stack R MB} {v4 n4 v6 n6 routing} (op : call.op = .configure v4 n4 v6 n6 routing true)
       (starts : before.ip = call.before) (clock : before.last_now = call.now) (ends : out.ip = call.after)
       (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-      IpOwedRecheck call .V4 call.before.host stages.keptRedirect stages.recheckedV4 call.now
+      IpOwedRecheck call .V4 call.before.host stages.gw.kept stages.gatewaySet.host call.now
   /-- `configure`: IPv6 is checked at the host the IPv4 check returned, with the IPv6 addresses
   and router now held. -/
   | configure6 {before out : Stack R MB} {v4 n4 v6 n6 routing} {after : StackDifftest.StackHost R MB}
       (op : call.op = .configure v4 n4 v6 n6 routing true)
       (starts : before.ip = call.before) (clock : before.last_now = call.now) (ends : out.ip = call.after)
       (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
-      (six : Configure6OwedStages { stages.configured with host := stages.recheckedV4 } stages.configuredV6
+      (six : Configure6OwedStages stages.gatewaySet stages.configuredV6
         before.last_now stages.valid6 routing.gateway6)
       (run : CheckedAt call.now .V6 six.routed after) :
-      IpOwedRecheck call .V6 stages.recheckedV4 six.routed after call.now
+      IpOwedRecheck call .V6 stages.gatewaySet.host six.routed after call.now
   /-- A report of the link on an IPv6 address or the router. -/
   | reported {host changed after : StackDifftest.StackHost R MB} {six : Configured6} {now : U64}
       (starts : ReportStart call host) (clock : fictionet_core.layer.call_time call.now = ok now) (report : SixReported host.six call.op six true)

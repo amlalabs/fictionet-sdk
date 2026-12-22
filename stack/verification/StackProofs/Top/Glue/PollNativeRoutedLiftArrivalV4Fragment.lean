@@ -60,7 +60,7 @@ theorem routed_v4_fragment_arrival
   have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
   have addressedM : Addressed4 (hostOf cM e4M e6 st.groups4 st.groups6) (wire p.val) (castOf link) := by
     rw [hostM]; exact addressed
-  obtain ⟨a, s', post⟩ := v4_fragment_routed (c₀ := c₀) (cM := cM) (e4M := e4M) (base.config (q := st.q) inv.six inv.loopback inv.timeout4)
+  obtain ⟨a, s', post⟩ := v4_fragment_routed (c₀ := c₀) (cM := cM) (e4M := e4M) (base.config (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4)
     anyIp base.addrs4Eq base.routes4Eq base.routes6Eq
     inv ready.v6_entries unfinished base.mtu ready.noStale (callNow now) t atCall bounded
     link p parsed taken wf clean addressedM (by cases judged <;> rfl) notWhole
@@ -94,8 +94,8 @@ theorem routed_v4_fragment_arrival
   let named (ev : Whole.Ev) : IpNativeRoutedEv := arrivalEv4 ev s.host.now (asTaken4 s.host w) none
   have takingW {ev1 : Whole.Ev} (about : arrivingDatagram ev1 = some w) :
       ({ st with q := q0 } : IpEvolvedState).Taking c₀ s.host.now (asTaken4 s.host w) (arrivingDatagram ev1) := by
-    have host0 := base.config (q := q0) inv1.six inv1.loopback inv1.timeout4
-    have hostQ := base.config (q := st.q) inv.six inv.loopback inv.timeout4
+    have host0 := base.config (q := q0) inv1.six inv1.gateway4 inv1.loopback inv1.timeout4
+    have hostQ := base.config (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4
     have all := takenFor4_taking (st := st) inv hostQ anyIp base.addrs4Eq base.routes4Eq (p := w) (some w)
       (fun _ is => ⟨(Option.some.inj is).symm, wf.1⟩)
     rw [about]
@@ -106,7 +106,7 @@ theorem routed_v4_fragment_arrival
       (other : endsReasm4 ev1 = false) (quiet : ¬ ev1.SetsHost)
       (step : TakenStep (hostOf cM e4M e6 st.groups4 st.groups6) (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :
       IpNativeRoutedStep c₀ { st with q := q0 } (named ev1) { st with q := q1 } :=
-    arrivalEv4_step (base.config (q := q0) inv1.six inv1.loopback inv1.timeout4) ordinary (.inl (ready.aged.symm.trans aged0.symm))
+    arrivalEv4_step (base.config (q := q0) inv1.six inv1.gateway4 inv1.loopback inv1.timeout4) ordinary (.inl (ready.aged.symm.trans aged0.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (takingW about) (fun _ no => by cases no)
       (by rw [hostM] at step; exact step) other quiet
   have input {ev1 : Whole.Ev} {q1 : Whole.State} (kind : Whole.Frag4Ev t (wire p.val) (castOf link) ev1)
@@ -128,9 +128,10 @@ theorem routed_v4_fragment_arrival
         obsE.after (.one (belowN.trans rfl) (aboveN.trans rfl) (upN.trans rfl) (downN.trans rfl))⟩
   have lbto {ev1 : Whole.Ev} {q1 : Whole.State} (kind : Whole.Frag4Ev t (wire p.val) (castOf link) ev1)
       (step : Whole.Step (hostOf cM e4M e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :
-      q1.loopback = c.loopback ∧ q1.timeout4 = c.reassembly_timeout_ms.val := by
-    rw [Whole.step_loopback step, Whole.step_timeout4 step]
-    rcases kind with rfl | ⟨_, rfl⟩ <;> exact ⟨inv1.loopback, inv1.timeout4⟩
+      q1.loopback = c.loopback ∧ q1.timeout4 = c.reassembly_timeout_ms.val ∧
+        q1.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4 := by
+    rw [Whole.step_loopback step, Whole.step_timeout4 step, Whole.step_gateway4 step]
+    rcases kind with rfl | ⟨_, rfl⟩ <;> exact ⟨inv1.loopback, inv1.timeout4, inv1.gateway4⟩
   have finish {es : List IpNativeRoutedEv} {q : Whole.State}
       (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
@@ -156,7 +157,7 @@ theorem routed_v4_fragment_arrival
         (by rw [paths1]; exact clean1) (Or.inr clock)
     · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
         rw [Whole.step_six step]; exact inv1.six
-      have step2 := silent.step { st with q := q1 } (base.config six1 (lbto kind step).1 (lbto kind step).2) anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
+      have step2 := silent.step { st with q := q1 } (base.config six1 (lbto kind step).2.2 (lbto kind step).1 (lbto kind step).2.1) anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
       refine finish (by rw [clock]; exact suffix1.append (.one (st := { st with q := q1 }) step2 silent.keepsSix silent.time_ok))
         (obs1.quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))
         silent.inv v6 (silent.no_stale (by rw [paths1]; exact noStale1)) ?_ (Or.inr clock)
@@ -189,7 +190,7 @@ theorem routed_v4_fragment_arrival
       rw [Whole.step_six step]; exact inv1.six
     have ageNative : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age s'.host.now.val keep4 keep6))) { st with q := qa } :=
-      base.normal six1 (lbto kind step).1 (lbto kind step).2 (by simp [Whole.Ev.Reconfig]) ageStep
+      base.normal six1 (lbto kind step).2.2 (lbto kind step).1 (lbto kind step).2.1 (by simp [Whole.Ev.Reconfig]) ageStep
     have suffixA := suffix1.append (.at_clock (n0 := t) (st := { st with q := q1 }) ageNative
       (by intro no; cases no) (by rw [clock]; rfl))
     have obsA := obs1.quiet (.one (ev := .evolved (.normal (.age s'.host.now.val keep4 keep6))) rfl rfl rfl rfl)

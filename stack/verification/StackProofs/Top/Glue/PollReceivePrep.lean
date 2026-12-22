@@ -111,6 +111,7 @@ theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s')
   obtain ⟨c, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨p, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨a, _, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨s4, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨s6, _, h⟩ := Library.bind_ok_inv h

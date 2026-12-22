@@ -123,6 +123,7 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     | normal ev =>
       obtain ⟨_, _, step, _⟩ := step
       cases ev <;> first | (cases asked; done) |
+        exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) |
         (dsimp only [Whole.HostStep] at step; exact send_hands step asked silent)
     | routed ev =>
       obtain ⟨_, _, _, _, _, _, step, _⟩ := step

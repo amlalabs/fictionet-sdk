@@ -87,6 +87,24 @@ theorem ipEvolvedStep_routedWrap6_lbto
   obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, hst, rfl⟩, rfl⟩ := hs
   exact ⟨Whole.step_loopback hst, Whole.step_timeout4 hst⟩
 
+theorem ipEvolvedStep_routedWrap4_gateway4
+    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
+    {redirBefore : Option (U32 × U32 × U8 × U32)} {evictedRedirect : Bool}
+    (hs : IpEvolvedStep c₀ st
+      (.routedWrap4 ev lookupNow address sg4 redirBefore evictedRedirect) st') :
+    st'.q.gateway4 = st.q.gateway4 := by
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, hbr⟩ := hs
+  rcases hbr with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
+  all_goals (have kept := Whole.step_gateway4 hst; exact kept)
+
+theorem ipEvolvedStep_routedWrap6_gateway4
+    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg6 : Option U128}
+    (hs : IpEvolvedStep c₀ st (.routedWrap6 ev lookupNow address sg6) st') :
+    st'.q.gateway4 = st.q.gateway4 := by
+  obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, hst, rfl⟩, rfl⟩ := hs
+  have kept := Whole.step_gateway4 hst
+  exact kept
+
 theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (hinv : IpLayerRuns.SpecInv st.q) (hs : IpEvolvedStep c₀ st e st') :
     IpLayerRuns.SpecInv st'.q := by
@@ -193,10 +211,11 @@ loopback setting and IPv4 reassembly timeout, not its `any_ip` or model timeout.
 private theorem ipEvolved_hostConfig_congr {s1 s2 : IpEvolvedState}
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4) (hsi : s1.q.six = s2.q.six)
-    (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4) :
+    (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,
-    hg4, hg6, hgw, he4, hsi, hlb, hto4]
+    hg4, hg6, hgw, he4, hsi, hlb, hto4, hqg]
 
 /-- What a `Whole.Step` leaves of the loopback setting and the IPv4 reassembly timeout is
 determined by what was there before. -/
@@ -222,6 +241,16 @@ theorem ipEvolved_takenStep_lbto {wide cfg : HostConfig} {q q' : Whole.State} {e
     have step := takenStep_plain rfl hs
     exact ⟨Whole.step_loopback step, Whole.step_timeout4 step⟩
 
+/-- A `TakenStep` keeps the IPv4 default gateway of the RFC state. -/
+theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
+    (hs : TakenStep wide cfg ipChoices q ev q') : q'.gateway4 = q.gateway4 := by
+  cases ev with
+  | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
+  | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
+  | completeReasmReject6 _ _ _ _ _ owe =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | _ => exact Whole.step_gateway4 (takenStep_plain rfl hs)
+
 /-- `HostStep` reads of the hosts only the configuration each holding gives (`hostAt`). -/
 private theorem ipEvolved_hostStep_of_hostAt {H H' : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
     (same : H.hostAt = H'.hostAt) (hs : Whole.HostStep H ipChoices q ev q') :
@@ -235,6 +264,7 @@ private theorem ipEvolved_hostStep_of_hostAt {H H' : Whole.Hosts} {q q' : Whole.
 theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
+    (hqg : s1.q.gateway4 = s2.q.gateway4)
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
@@ -243,30 +273,34 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     s1'.gateway4 = s2'.gateway4 ∧ s1'.addrs4 = s2'.addrs4 ∧
     s1'.routes4 = s2'.routes4 ∧ s1'.routes6 = s2'.routes6 ∧
     s1'.q.reasm = s2'.q.reasm ∧ s1'.q.held = s2'.q.held ∧ s1'.q.six = s2'.q.six ∧
-    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 := by
+    s1'.q.loopback = s2'.q.loopback ∧ s1'.q.timeout4 = s2'.q.timeout4 ∧
+    s1'.q.gateway4 = s2'.q.gateway4 := by
   have hCfg : s1.hostConfig c₀ = s2.hostConfig c₀ :=
-    ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4
+    ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg
   cases e with
   | normal ev =>
     obtain ⟨_, q1', hs1, rfl⟩ := h1; obtain ⟨_, q2', hs2, rfl⟩ := h2
     have hH : (s1.hosts c₀).hostAt = (s2.hosts c₀).hostAt := by
       simp only [IpEvolvedState.hosts, hostsOfConfig, hg4, hg6, hgw, he4]
     obtain ⟨a, b, c, d, e⟩ :=
-      IpLayerRuns.hostStep_det hpw hre hhe hsi hlb hto4 (ipEvolved_hostStep_of_hostAt hH hs1) hs2
-    exact ⟨hgw, he4, hr4, hr6, a, b, c, d, e⟩
+      IpLayerRuns.hostStep_det hpw hre hhe hsi hlb hto4 hqg (ipEvolved_hostStep_of_hostAt hH hs1) hs2
+    exact ⟨hgw, he4, hr4, hr6, a, b, c, d, e,
+      by rw [(ipEvolved_hostStep_of_hostAt hH hs1).gateway4, hs2.gateway4, hqg]⟩
   | routed ev _ sg4 sg6 =>
     obtain ⟨_, _, _, _, _, q1', hs1, rfl⟩ := h1; obtain ⟨_, _, _, _, _, q2', hs2, rfl⟩ := h2
     rw [hCfg] at hs1
     obtain ⟨a, b⟩ := IpLayerRuns.step_det hpw hre hhe hs1 hs2
     obtain ⟨d, e⟩ := ipEvolved_step_lbto_det hlb hto4 hs1 hs2
-    exact ⟨hgw, he4, hr4, hr6, a, b, by rw [Whole.step_six hs1, Whole.step_six hs2, hsi], d, e⟩
+    exact ⟨hgw, he4, hr4, hr6, a, b, by rw [Whole.step_six hs1, Whole.step_six hs2, hsi], d, e,
+      by rw [Whole.step_gateway4 hs1, Whole.step_gateway4 hs2, hqg]⟩
   | taken ev _ address sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, q1', hs1, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, q2', hs2, rfl⟩ := h2
     obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) hpw hre hhe hs1 hs2
     obtain ⟨d1, e1⟩ := ipEvolved_takenStep_lbto hs1
     obtain ⟨d2, e2⟩ := ipEvolved_takenStep_lbto hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, by rw [takenStep_six hs1, takenStep_six hs2, hsi],
-      by rw [d1, d2, hlb], by rw [e1, e2, hto4]⟩
+      by rw [d1, d2, hlb], by rw [e1, e2, hto4],
+      by rw [ipEvolved_takenStep_gateway4 hs1, ipEvolved_takenStep_gateway4 hs2, hqg]⟩
   | routedWrap4 _ _ _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
@@ -274,7 +308,8 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨l2, t2⟩ := ipEvolvedStep_routedWrap4_lbto h2
     exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
       by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi], by rw [l1, l2, hlb],
-      by rw [t1, t2, hto4]⟩
+      by rw [t1, t2, hto4],
+      by rw [ipEvolvedStep_routedWrap4_gateway4 h1, ipEvolvedStep_routedWrap4_gateway4 h2, hqg]⟩
   | routedWrap6 _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap6_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap6_frame_fields h2
@@ -282,36 +317,39 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨l2, t2⟩ := ipEvolvedStep_routedWrap6_lbto h2
     exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
       by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi], by rw [l1, l2, hlb],
-      by rw [t1, t2, hto4]⟩
+      by rw [t1, t2, hto4],
+      by rw [ipEvolvedStep_routedWrap6_gateway4 h1, ipEvolvedStep_routedWrap6_gateway4 h2, hqg]⟩
   | commit _ =>
-    obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl, hlb, hto4⟩
+    obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl, hlb, hto4, rfl⟩
   | setting ev =>
     have a := IpSettingStep.kept h1
     have b := IpSettingStep.kept h2
     refine ⟨by rw [a.gateway4, b.gateway4, hgw], by rw [a.addrs4, b.addrs4, he4],
       by rw [a.routes4, b.routes4, hr4], by rw [a.routes6, b.routes6, hr6],
       by rw [a.reasm, b.reasm, hre], by rw [a.heldKey, b.heldKey, hhe], by rw [a.six, b.six, hsi],
-      by rw [a.loopback, b.loopback, hlb], ?_⟩
-    cases ev with
-    | anyIp => obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; exact hto4
-    | group => obtain ⟨_, _, _, rfl⟩ := h1; obtain ⟨_, _, _, rfl⟩ := h2; exact hto4
+      by rw [a.loopback, b.loopback, hlb], ?_, ?_⟩
+    all_goals cases ev with
+    | anyIp => obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; first | exact hto4 | exact hqg
+    | group => obtain ⟨_, _, _, rfl⟩ := h1; obtain ⟨_, _, _, rfl⟩ := h2; first | exact hto4 | exact hqg
     | timeout ms ok =>
       obtain ⟨q1', hs1, rfl⟩ := h1; obtain ⟨q2', hs2, rfl⟩ := h2
-      exact (ipEvolved_step_lbto_det hlb hto4 ((Whole.hostStep_iff (by intro h; cases h)).1 hs1)
-        ((Whole.hostStep_iff (by intro h; cases h)).1 hs2)).2
+      first
+        | exact (ipEvolved_step_lbto_det hlb hto4 ((Whole.hostStep_iff (by intro h; cases h)).1 hs1)
+            ((Whole.hostStep_iff (by intro h; cases h)).1 hs2)).2
+        | rw [hs1.gateway4, hs2.gateway4, hqg]
   | configuredOut _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, rfl⟩ := h2
-    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4⟩
+    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
   | configuredOutUnsent _ _ =>
     obtain ⟨_, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, rfl⟩ := h2
-    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4⟩
+    exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
-    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4⟩
+    exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, hc1⟩ := h1; obtain ⟨_, _, hc2⟩ := h2
     rcases hc1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases hc2 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-      exact ⟨hgw, he4, hr4, hr6, hre, hhe, rfl, hlb, hto4⟩
+      exact ⟨hgw, he4, hr4, hr6, hre, hhe, rfl, hlb, hto4, hqg⟩
 
 /-- `ipEvolvedRuns_det`, with the loopback setting and IPv4 reassembly timeout of the RFC
 state too. -/
@@ -320,7 +358,8 @@ theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     s1.gateway4 = s2.gateway4 ∧ s1.addrs4 = s2.addrs4 ∧
     s1.routes4 = s2.routes4 ∧ s1.routes6 = s2.routes6 ∧
     s1.q.reasm = s2.q.reasm ∧ s1.q.held = s2.q.held ∧ s1.q.six = s2.q.six ∧
-    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 := by
+    s1.q.loopback = s2.q.loopback ∧ s1.q.timeout4 = s2.q.timeout4 ∧
+    s1.q.gateway4 = s2.q.gateway4 := by
   induction h1 generalizing s2 with
   | nil hi1 =>
     have hi2 := ipEvolvedRuns_nil_inv h2
@@ -329,14 +368,15 @@ theorem ipEvolvedRuns_det_all {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
       hi1.2.2.2.2.1.fields.reasm_nil.trans hi2.2.2.2.2.1.fields.reasm_nil.symm,
       hi1.2.2.2.2.1.fields.held_none.trans hi2.2.2.2.2.1.fields.held_none.symm,
       hi1.2.2.2.2.2.1.1.trans hi2.2.2.2.2.2.1.1.symm,
-      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm,
-      hi1.2.2.2.2.2.1.2.2.trans hi2.2.2.2.2.2.1.2.2.symm⟩
+      hi1.2.2.2.2.2.1.2.2.1.trans hi2.2.2.2.2.2.1.2.2.1.symm,
+      hi1.2.2.2.2.2.1.2.2.2.trans hi2.2.2.2.2.2.1.2.2.2.symm,
+      hi1.2.2.2.2.2.1.2.1.trans hi2.2.2.2.2.2.1.2.1.symm⟩
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipEvolvedRuns_snoc_inv h2
-    obtain ⟨a, b, c, d, e, f, g, lb, tm⟩ := ih hprev2
+    obtain ⟨a, b, c, d, e, f, g, lb, tm, qg⟩ := ih hprev2
     obtain ⟨_, p4, p6, _⟩ := ipEvolvedRuns_settings hprev1
     obtain ⟨_, r4, r6, _⟩ := ipEvolvedRuns_settings hprev2
-    exact ipEvolvedStep_det (ipEvolvedRuns_specInv hprev1).1 lb tm
+    exact ipEvolvedStep_det (ipEvolvedRuns_specInv hprev1).1 lb tm qg
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 /-- Every evolved run's effective addresses, routes, reassembly table, held key, and
@@ -758,7 +798,8 @@ theorem ipEvolved_finished_of_nil {l : List IpEvolvedEv} {st : IpEvolvedState}
 run over `l.map .normal`. -/
 theorem ipEvolved_runs_of_normal {H : Whole.Hosts} {ctor : Whole.State → Prop}
     (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
-    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val) {l : List Whole.Ev} {q : Whole.State}
+    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
+    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4) {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ctor q₀)
       (Whole.HostStep H ipChoices) l q)
     (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
@@ -766,7 +807,7 @@ theorem ipEvolved_runs_of_normal {H : Whole.Hosts} {ctor : Whole.State → Prop}
       (l.map .normal) ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩ := by
   induction hrun with
   | nil hi => exact .nil ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hi.1.1,
-      ⟨hi.1.2.1, hi.1.2.2.1.trans hlb, hi.1.2.2.2.trans hto⟩, hi.2⟩
+      ⟨hi.1.2.1, hi.1.2.2.1.trans hgw₀, hi.1.2.2.2.1.trans hlb, hi.1.2.2.2.2.trans hto⟩, hi.2⟩
   | @snoc l0 q0 q1 e _ hstep ih =>
     rw [List.map_append, List.map_singleton]
     refine .snoc (ih fun x hx => quiet x (List.mem_append_left _ hx))
@@ -784,6 +825,8 @@ theorem ipEvolved_runs_of_normal {H : Whole.Hosts} {ctor : Whole.State → Prop}
         rcases hstep with ⟨heq, hq1⟩ | ⟨hne, owed', hrev, hq1⟩
         · exact Or.inl ⟨heq, hq1⟩
         · exact Or.inr ⟨hne, owed', by simpa [IpEvolvedState.hosts, ← hSame] using hrev, hq1⟩
+      | setGateway4 _ _ =>
+        exact ((quiet _ (List.mem_append_right _ (List.mem_singleton_self _))) trivial).elim
       | _ => cases hr
     · exact (Whole.hostStep_iff hr).2 (by
         change Whole.Step ((hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 q0.six).now q0) ipChoices q0 e q1
@@ -806,13 +849,14 @@ private theorem flatMap_map_normal {α : Type} (f : IpEvolvedEv → List α)
 theorem ipEvolved_kept_of_normal {H : Whole.Hosts} {l : List Whole.Ev} {h : List IpEv}
     (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
     (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
+    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4)
     (hKept : Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
     (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
     Kept (ipEvolvedRfc c₀ e4₀ g4 g6 H.six₀) RfcFormIpReading.ipReading (l.map .normal) h where
   allowed := by
     obtain ⟨q, hrun⟩ := hKept.allowed
     exact ⟨⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩,
-      ipEvolved_runs_of_normal hH hlb hto (runs_start_imp (fun _ hi => ⟨hi, trivial⟩) hrun) quiet⟩
+      ipEvolved_runs_of_normal hH hlb hto hgw₀ (runs_start_imp (fun _ hi => ⟨hi, trivial⟩) hrun) quiet⟩
   below := by
     rw [flatMap_map_normal _ (Whole.whole H ipChoices).below (fun _ => rfl)]; exact hKept.below
   above := by

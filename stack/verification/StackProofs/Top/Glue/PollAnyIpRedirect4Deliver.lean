@@ -167,7 +167,7 @@ theorem native_v4_deliver_redirect_taking
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     have cfgSettled : ({ st with q := state } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       exact (IpEvolvedState.hostConfig_of_now settled.keepsSix (settled.inv.loopback.trans hinv.loopback.symm)
-        (settled.inv.timeout4.trans hinv.timeout4.symm)).trans cfg
+        (settled.inv.timeout4.trans hinv.timeout4.symm) (settled.inv.gateway4.trans hinv.gateway4.symm)).trans cfg
     obtain ⟨no6, plain, _⟩ := takenFor4_named (host := s.host) (p := wire p.val)
     have taking0 := takenFor4_taking (st := st) (p := wire p.val) hinv cfg anyIp addresses routes4
       (some (wire p.val)) fun _ is => ⟨(Option.some.inj is).symm, hwf.1⟩

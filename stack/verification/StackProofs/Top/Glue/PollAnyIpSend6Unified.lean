@@ -20,7 +20,7 @@ theorem IpNativeUnifiedAt.shadowSendView {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
   host := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   anyIp := by rw [atSt.cfgBase]
   addresses := atSt.addrs4Eq
   rows4 := atSt.routes4Eq

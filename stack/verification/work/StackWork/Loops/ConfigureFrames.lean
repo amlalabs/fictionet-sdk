@@ -165,6 +165,19 @@ theorem take_redirect4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 
   · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
     exact KeepsLimits.refl host
 
+theorem take_redirect4_counts (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (taken : Option fictionet_layer_ip.Redirect4)
+    (run : fictionet_layer_ip.Host.take_redirect4 mem host now = ok (taken, host')) :
+    KeepsCounts host host' := by
+  unfold fictionet_layer_ip.Host.take_redirect4 at run
+  split at run
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact ⟨rfl, rfl, rfl⟩
+
 theorem keep_redirect4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host host' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (learned : Option fictionet_layer_ip.Redirect4)

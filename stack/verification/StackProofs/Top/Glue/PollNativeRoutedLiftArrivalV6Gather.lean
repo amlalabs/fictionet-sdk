@@ -553,11 +553,12 @@ structure RoutedRun6 (c₀ : Config) (t : Nat)
   six : q.six = st.q.six
   loopback : q.loopback = st.q.loopback
   timeout4 : q.timeout4 = st.q.timeout4
+  gateway4 : q.gateway4 = st.q.gateway4
 
 theorem RoutedRun6.nil {c₀ : Config} {t : Nat} {st : IpEvolvedState} :
     RoutedRun6 c₀ t st [] st.q [] :=
   { runs := .nil rfl, below := rfl, above := rfl, up := rfl, down := rfl, timed := (fun _ h => by cases h)
-    preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl, loopback := rfl, timeout4 := rfl }
+    preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl, loopback := rfl, timeout4 := rfl, gateway4 := rfl }
 
 /-- Append one model step that shows nothing above, up or down. -/
 theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -575,7 +576,7 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
     (other : endsReasm4 ev = false := by rfl) :
     RoutedRun6 c₀ t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4
+    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4 run.gateway4
   have keeps := takenStep_keeps_host (takenStep_self.2 step) (Whole.not_setsHost_of_above_nil above)
   have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
     cases sg6 with
@@ -610,7 +611,8 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
     routes := routes.trans run.routes
     six := (Whole.step_six step).trans run.six
     loopback := keeps.1.trans run.loopback
-    timeout4 := keeps.2.trans run.timeout4 }
+    timeout4 := keeps.2.trans run.timeout4
+    gateway4 := (Whole.step_gateway4 step).trans run.gateway4 }
 
 /-- Append a silent run at time `t`. -/
 theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -623,9 +625,9 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
     (routes : q'.paths.routes = q.paths.routes) (other : ∀ e ∈ ag, endsReasm4 e = false) :
     RoutedRun6 c₀ t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4
+    rw [← host]; exact IpEvolvedState.hostConfig_of_now run.six run.loopback run.timeout4 run.gateway4
   have ordinary : ∀ e ∈ ag, ¬ e.Reconfig := fun e mem =>
-    Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1
+    Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1 (silent e mem).2.1
   have six : q'.six = q.six := by
     clear silent routes ordinary other
     induction steps with
@@ -640,6 +642,11 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
       obtain ⟨loopback, timeout⟩ := takenStep_keeps_host (takenStep_self.2 step) (quiet _ (by simp))
       obtain ⟨before, before4⟩ := ih fun e mem => quiet e (List.mem_append_left _ mem)
       exact ⟨loopback.trans before, timeout.trans before4⟩
+  have gw : q'.gateway4 = q.gateway4 := by
+    clear silent routes ordinary other six quiet keeps
+    induction steps with
+    | nil same => rw [same]
+    | snoc _ step ih => exact (Whole.step_gateway4 step).trans ih
   exact {
     runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary quiet other)
     below := by
@@ -669,7 +676,8 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
     routes := routes.trans run.routes
     six := six.trans run.six
     loopback := keeps.1.trans run.loopback
-    timeout4 := keeps.2.trans run.timeout4 }
+    timeout4 := keeps.2.trans run.timeout4
+    gateway4 := gw.trans run.gateway4 }
 
 /-! ## Native gathering on the routed invariant -/
 

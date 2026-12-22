@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsAddrsValid
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! # The IPv4 addresses an accepted configuration installs
 
@@ -169,18 +170,16 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
   obtain ⟨_, _, routed, routedLen, _⟩ := install_routes_keeps stages.routes
   obtain ⟨_, configured, configuredLen, _⟩ := ip_configured_keeps stages.configureIp
   obtain ⟨_, six, sixLen, _⟩ := ip_configure6_keeps stages.configure6
-  have keep := native_configure_keep_redirect4_readback
-    (before := { before with ip := stages.configured })
-    (after := { before with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
-  have kept : stages.keptRedirect.v4 = stages.configured.host.v4 ∧
-      stages.keptRedirect.v4_len = stages.configured.host.v4_len := by
+  have keep := keep_redirect4_host_readback stages.keepConfigured
+  have kept : stages.gw.kept.v4 = stages.configured.host.v4 ∧
+      stages.gw.kept.v4_len = stages.configured.host.v4_len := by
     rcases keep with same | ⟨_, _, _, _, _, _, _, same⟩ <;>
       (have slots := congrArg Host.v4 same
        have count := congrArg Host.v4_len same
        exact ⟨slots, count⟩)
   have recheck := native_revalidate_owed_host_frame
-    (before := { before with ip := { stages.configured with host := stages.keptRedirect } })
-    (after := { before with ip := { stages.configured with host := stages.recheckedV4 } }) stages.recheckV4
+    (before := { before with ip := { stages.configured with host := stages.gw.kept } })
+    (after := { before with ip := stages.gatewaySet }) stages.recheckKept
   have rechecked4 := congrArg Host.v4 recheck
   have rechecked4Len := congrArg Host.v4_len recheck
   rw [ipEq]

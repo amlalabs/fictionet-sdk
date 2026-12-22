@@ -652,6 +652,23 @@ theorem header_spec_v4
                           rcases hw4.redir with hsame | ⟨_, _, _, _, _, hred_now, _, _⟩
                           · rw [hsame] at hR; exact hinv.redir_usable _ _ _ _ hR
                           · rw [hred_now] at hR; cases hR
+                        case redirStands =>
+                          intro hset
+                          have hset' : host_new.redirect4_set = true := hset
+                          have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
+                              host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
+                          rcases hw4.redir with hsame | ⟨_, _, _, _, _, hred_now, _, _⟩
+                          · rw [hsame] at hR
+                            unfold redirOf at hR
+                            cases hold : s.host.redirect4_set with
+                            | false => rw [hold] at hR; cases hR
+                            | true =>
+                              simp only [hold, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR
+                              obtain ⟨hsrc, hdst, -, hgw⟩ := hR
+                              have key := hinv.redirStands hold
+                              rw [hsrc, hdst, hgw] at key
+                              exact key
+                          · rw [hred_now] at hR; cases hR
                         case owedOk => exact howedOk_fin
                         case limitLeNow =>
                           simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega

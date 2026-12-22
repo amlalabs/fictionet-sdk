@@ -12,10 +12,11 @@ set_option autoImplicit false
 
 namespace FictionetSpec.Ip.Host.Whole
 
-/-- The link's parameters and address reports: the events that may change the
-host's IPv6 addresses or default router. -/
+/-- The link's parameters and address reports, and the IPv4 default gateway: the
+events that may change the host's IPv6 addresses or default router, or its IPv4
+default gateway. -/
 def Ev.Reconfig : Ev → Prop
-  | .linkMtu _ | .linkAddress _ => True
+  | .linkMtu _ | .linkAddress _ | .setGateway4 .. => True
   | _ => False
 
 /-- Any other event is a `Step` under the configuration the host has now. -/
@@ -33,11 +34,21 @@ theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
-/-- The two calls that set the host's loopback setting and IPv4 reassembly
-timeout. -/
+/-- The calls that set the host's loopback setting, IPv4 reassembly timeout and
+IPv4 default gateway. -/
 def Ev.SetsHost : Ev → Prop
-  | .setLoopback _ | .setReassemblyTimeout _ _ => True
+  | .setLoopback _ | .setReassemblyTimeout _ _ | .setGateway4 .. => True
   | _ => False
+
+/-- A `Step` keeps the IPv4 default gateway: only `HostStep` sets it. -/
+theorem step_gateway4 {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
+    (step : Step cfg ch q e q') : q'.gateway4 = q.gateway4 := by
+  cases e
+  all_goals
+    simp only [Step, State.owe, Aged] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
 
 /-- The loopback setting after an event: the one it sets, or the one before. -/
 def Ev.loopbackAfter : Ev → Bool → Bool
@@ -86,7 +97,7 @@ theorem step_setReassemblyTimeout {cfg : HostConfig} {ch : Choices} {q q' : Stat
 /-- A `Step` by any event but the two setters keeps the host's configuration. -/
 theorem step_now {H : Hosts} {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
     (step : Step cfg ch q e q') (he : ¬ e.SetsHost) : H.now q' = H.now q := by
-  simp only [Hosts.now, step_six step, step_loopback step, step_timeout4 step]
+  simp only [Hosts.now, step_six step, step_gateway4 step, step_loopback step, step_timeout4 step]
   cases e <;> first | rfl | exact absurd trivial he
 
 /-- The state after `Reconfigured`. -/
@@ -116,17 +127,49 @@ theorem HostStep.loopback_timeout4 {H : Hosts} {ch : Choices} {q q' : State} {e 
       · exact ⟨rfl, rfl⟩
       · obtain ⟨_, rfl⟩ := reconfigured_eq h
         exact ⟨rfl, rfl⟩
+    | setGateway4 g learned =>
+      obtain ⟨_, _, -, -, rfl⟩ := step
+      exact ⟨rfl, rfl⟩
     | _ => exact absurd he id
   · have s := (hostStep_iff he).1 step
     exact ⟨step_loopback s, step_timeout4 s⟩
 
-/-- An event that takes nothing from above sets neither the loopback setting
-nor the IPv4 reassembly timeout. -/
+/-- The IPv4 default gateway after an event: the one it sets, or the one before. -/
+def Ev.gateway4After : Ev → Option (List UInt8) → Option (List UInt8)
+  | .setGateway4 g _, _ => g
+  | _, g => g
+
+/-- Only `setGateway4` sets the IPv4 default gateway. -/
+theorem HostStep.gateway4 {H : Hosts} {ch : Choices} {q q' : State} {e : Ev}
+    (step : HostStep H ch q e q') : q'.gateway4 = e.gateway4After q.gateway4 := by
+  by_cases he : e.Reconfig
+  · cases e with
+    | linkMtu l =>
+      rcases step with ⟨_, rfl⟩ | ⟨_, h⟩
+      · rfl
+      · obtain ⟨_, rfl⟩ := reconfigured_eq h
+        rfl
+    | linkAddress r =>
+      rcases step with ⟨_, rfl⟩ | ⟨_, h⟩
+      · rfl
+      · obtain ⟨_, rfl⟩ := reconfigured_eq h
+        rfl
+    | setGateway4 g learned =>
+      obtain ⟨_, _, -, -, rfl⟩ := step
+      rfl
+    | _ => exact absurd he id
+  · have s := (hostStep_iff he).1 step
+    rw [step_gateway4 s]
+    cases e <;> first | rfl | exact absurd trivial he
+
+/-- An event that takes nothing from above sets none of the loopback setting,
+the IPv4 reassembly timeout and the IPv4 default gateway. -/
 theorem not_setsHost_of_above_nil {H : Hosts} {ch : Choices} {e : Ev}
     (h : (whole H ch).above e = []) : ¬ e.SetsHost := by
   cases e with
   | setLoopback b => exact fun _ => List.cons_ne_nil _ _ h
   | setReassemblyTimeout ms _ => exact fun _ => List.cons_ne_nil _ _ h
+  | setGateway4 g learned => exact fun _ => List.cons_ne_nil _ _ h
   | _ => exact id
 
 /-- Close `¬ e.SetsHost` for an event that is not one of the two setters. -/

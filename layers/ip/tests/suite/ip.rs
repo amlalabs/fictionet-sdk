@@ -3019,3 +3019,344 @@ fn the_configured_constructor_takes_the_edges() {
         assert!(Ip::new(Config::new(mtu), &limits, heap(&limits)).is_some());
     }
 }
+
+// ---- the IPv4 default gateway as a call on IP ----
+
+/// An ICMP Redirect from `by` about a datagram from `from` to `to`, naming
+/// the gateway `named`, arrives at the host.
+fn redirect_for(l: &mut Ip<Heap>, by: u32, from: u32, to: u32, named: u32) {
+    let mut m = vec![5, 1, 0, 0];
+    m.extend(named.to_be_bytes());
+    m.extend(v4(17, from, to, &[0; 8]));
+    let sum = internet(&m);
+    m[2..4].copy_from_slice(&sum.to_be_bytes());
+    let _ = arrive4(l, &v4(1, by, ME, &m));
+}
+
+/// A Redirect the host learned after the caller took one out came from the
+/// old gateway too: a new gateway leaves it no more than the one taken,
+/// whether that one is handed back in or not.
+#[test]
+fn a_new_gateway_leaves_no_redirect_learned_since() {
+    for handed in [false, true] {
+        let mut config = Config::new(1500);
+        config.gateway4 = G1;
+        let mut l = layer_with(config);
+        redirect_for(&mut l, G1, ME, FAR, G2);
+        let taken = l.host.take_redirect4(0);
+        assert!(taken.is_some());
+        redirect_for(&mut l, G1, ME, FAR + 1, G2);
+        assert_eq!(l.host.next_hop4_for(ME, FAR + 1, 0), Some(Address::v4(G2)));
+        l.set_gateway4(0, YOU, if handed { taken } else { None });
+        assert_eq!(
+            l.host.next_hop4_for(ME, FAR + 1, 0),
+            Some(Address::v4(YOU)),
+            "handed the one taken: {handed}"
+        );
+    }
+}
+
+/// A Redirect stays only for a path that goes by a router without it (RFC
+/// 1122 section 3.2.2.2 counts one only from "the current first-hop gateway
+/// for the specified destination"; Linux ends it with its route). Here the
+/// route it came by has ended, no default gateway is set, and the Redirect
+/// handed back in goes: the path has no next hop.
+#[test]
+fn a_redirect_for_a_path_left_without_a_router_goes() {
+    let mut config = Config::new(1500);
+    config.gateway4 = 0;
+    let mut l = layer_with(config);
+    assert!(l.host.add_route4(Route4 {
+        gateway: G1,
+        expires_at: 500,
+        ..NO_ROUTE4
+    }));
+    redirect_for(&mut l, G1, ME, FAR, G2);
+    assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 0), Some(G2));
+    let taken = l.host.take_redirect4(1000);
+    assert!(taken.is_some());
+    l.host.clear_routes4();
+    l.configured();
+    l.set_gateway4(1000, 0, taken);
+    assert_eq!(l.host.next_hop4_for_at(ME, FAR, 0, 1000), None);
+}
+
+// ---- what a held IPv4 Redirect stands on ----
+
+/// A small random source for one seed, carried by value (no shared state).
+struct Draw(u64);
+
+impl Draw {
+    fn next(&mut self) -> u64 {
+        // xorshift64*
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+
+    fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+        of[self.below(of.len() as u64) as usize]
+    }
+}
+
+/// The mask of `prefix` bits, as `rfc/ip`'s `ipMask4` reads it.
+fn plain_mask4(prefix: u8) -> u32 {
+    if prefix == 0 {
+        0
+    } else if prefix >= 32 {
+        u32::MAX
+    } else {
+        u32::MAX << (32 - prefix)
+    }
+}
+
+/// `onNet4` of `hostOf` on `e4`: `a` is under some entry's own mask.
+fn on_net4(e4: &[Cidr4], a: u32) -> bool {
+    e4.iter()
+        .any(|e| a & plain_mask4(e.prefix) == e.address & plain_mask4(e.prefix))
+}
+
+/// `direct4 (hostOf c e4 [] [] [])` on `(src, dst)`, transcribed.
+fn direct4_of(e4: &[Cidr4], src: u32, dst: u32) -> bool {
+    let link_local = |a: u32| a >> 16 == 0xa9fe;
+    let limited = dst == u32::MAX;
+    let multicast = dst >> 28 == 0xe;
+    let local4 = |a: u32| e4.iter().any(|e| e.address == a);
+    // `mask4`: the mask of the first entry holding `a`, else all ones.
+    let mask_of = |a: u32| {
+        e4.iter()
+            .find(|e| e.address == a)
+            .map_or(u32::MAX, |e| plain_mask4(e.prefix))
+    };
+    let same_net = dst & mask_of(src) == src & mask_of(src);
+    let broadcast4 = e4
+        .iter()
+        .any(|e| e.prefix < 31 && dst == (e.address | !plain_mask4(e.prefix)));
+    let broadcast_to = limited || dst == 0 || broadcast4;
+    let connected = (local4(src) && same_net) || broadcast_to;
+    link_local(src) || link_local(dst) || limited || multicast || connected
+}
+
+/// The call kinds the run makes, for the counts.
+const KINDS: [&str; 7] = [
+    "redirect",
+    "set_gateway4 none",
+    "set_gateway4 own taken",
+    "set_gateway4 other's taken",
+    "set_any_ip",
+    "add_route4",
+    "time",
+];
+
+/// Counts of one run.
+#[derive(Default)]
+struct StandsCounts {
+    checks: u64,
+    held: u64,
+    calls: [u64; 7],
+    left_held: [u64; 7],
+    on_net: u64,
+    not_own: u64,
+    remote: u64,
+}
+
+/// Every state with a Redirect held stands on three facts, read as
+/// `rfc/ip`'s host reads its configuration: its gateway is on a connected
+/// network, it is none of the host's addresses, and its path is not direct.
+/// Random sequences of Redirects, gateway changes (with nothing, the host's
+/// own taken Redirect, or another host's), `any_ip`, static routes and time.
+#[test]
+fn a_held_redirect_stands_on_a_connected_gateway_and_a_remote_path() {
+    let limits = Limits::new(1500, 1504);
+    let mut counts = StandsCounts::default();
+    let mut violations: Vec<String> = Vec::new();
+    let seeds = 6000u64;
+    for seed in 1..=seeds {
+        let mut d = Draw(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        // Two hosts on 10.0.0.0/8-ish nets with random masks.
+        let mut hosts: Vec<(Ip<Heap>, Vec<Cidr4>)> = Vec::new();
+        for _ in 0..2 {
+            let mut e4 = Vec::new();
+            let n = 1 + d.below(2) as usize;
+            for i in 0..n {
+                let net = [0x0a00_0000u32, 0x0a00_0100, 0xc0a8_0500][(d.below(3)) as usize];
+                let prefix = d.pick(&[8u8, 16, 23, 24, 25, 28, 30, 31, 32]);
+                let address = net | (1 + i as u32 + 4 * d.below(3) as u32);
+                if !e4.iter().any(|e: &Cidr4| e.address == address) {
+                    e4.push(Cidr4 { address, prefix });
+                }
+            }
+            let mut config = Config::new(1500);
+            config.gateway4 = d.pick(&[0, 0x0a00_00fe, 0x0a00_00fd, 0x0a00_01fe, 0xc0a8_05fe]);
+            let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
+            let mut kept = Vec::new();
+            for e in &e4 {
+                if l.host.add4(*e) {
+                    kept.push(*e);
+                }
+            }
+            hosts.push((l, kept));
+        }
+        let mut now = 0u64;
+        let steps = 40 + d.below(40);
+        for _ in 0..steps {
+            let x = d.below(2) as usize;
+            let kind = d.below(100);
+            let e4 = hosts[x].1.clone();
+            let own = e4[d.below(e4.len() as u64) as usize];
+            let bcast = own.address | !plain_mask4(own.prefix);
+            let pool = [
+                own.address,
+                own.address + 1,
+                own.address ^ 0x80,
+                bcast,
+                u32::MAX,
+                0,
+                0x0a00_00fe,
+                0x0a00_00fd,
+                0x0a00_01fe,
+                0xc0a8_05fe,
+                0xc0a8_0505,
+                0xc633_6405,
+                0xc633_6406,
+                0xa9fe_0101,
+                0xe000_0005,
+                0x0a00_0009,
+                0x0a00_0007,
+            ];
+            let k = if kind < 50 {
+                // A Redirect, often from the current first hop.
+                let src = if d.below(8) == 0 {
+                    d.pick(&pool)
+                } else {
+                    own.address
+                };
+                let dst = d.pick(&pool);
+                let named = d.pick(&pool);
+                let current = hosts[x].0.host.next_hop4_for_at(src, dst, 0, now);
+                let by = match current {
+                    Some(hop) if d.below(4) != 0 => hop,
+                    _ => d.pick(&pool),
+                };
+                let to = if d.below(10) == 0 {
+                    d.pick(&pool)
+                } else {
+                    own.address
+                };
+                let mut m = vec![5, d.below(4) as u8, 0, 0];
+                m.extend(named.to_be_bytes());
+                m.extend(v4(17, src, dst, &[0; 8]));
+                let sum = internet(&m);
+                m[2..4].copy_from_slice(&sum.to_be_bytes());
+                let p = v4(1, by, to, &m);
+                let _ = hosts[x].0.arrive(
+                    now,
+                    ToIp::Packet(IpInput::Ipv4 {
+                        bytes: &p,
+                        link: LinkCast::Unicast,
+                    }),
+                );
+                0
+            } else if kind < 80 {
+                let g = d.pick(&pool);
+                match d.below(3) {
+                    0 => {
+                        hosts[x].0.set_gateway4(now, g, None);
+                        1
+                    }
+                    1 => {
+                        let taken = hosts[x].0.host.take_redirect4(now);
+                        hosts[x].0.set_gateway4(now, g, taken);
+                        2
+                    }
+                    _ => {
+                        let taken = hosts[1 - x].0.host.take_redirect4(now);
+                        hosts[x].0.set_gateway4(now, g, taken);
+                        3
+                    }
+                }
+            } else if kind < 88 {
+                let on = d.below(2) == 0;
+                hosts[x].0.set_any_ip(now, on);
+                4
+            } else if kind < 92 {
+                let gateway = if d.below(2) == 0 {
+                    own.address
+                } else {
+                    d.pick(&pool)
+                };
+                let prefix_len = d.pick(&[0u8, 8, 16, 24, 32]);
+                let _ = hosts[x].0.host.add_route4(Route4 {
+                    prefix: d.pick(&pool) & plain_mask4(prefix_len),
+                    prefix_len,
+                    gateway,
+                    expires_at: now + d.below(5000),
+                });
+                5
+            } else {
+                now += d.below(3000);
+                let _ = hosts[x].0.host.tick(now);
+                6
+            };
+            counts.calls[k] += 1;
+            for (y, (l, e4)) in hosts.iter().enumerate() {
+                counts.checks += 1;
+                let h = &l.host;
+                if !h.redirect4_set {
+                    continue;
+                }
+                counts.held += 1;
+                if y == x {
+                    counts.left_held[k] += 1;
+                }
+                let gw = h.redirect4_gw;
+                let on_net = on_net4(e4, gw);
+                let not_own = !e4.iter().any(|e| e.address == gw);
+                let remote = !direct4_of(e4, h.redirect4_src, h.redirect4_dst);
+                counts.on_net += u64::from(on_net);
+                counts.not_own += u64::from(not_own);
+                counts.remote += u64::from(remote);
+                if !(on_net && not_own && remote) && violations.len() < 5 {
+                    violations.push(format!(
+                        "seed {seed} after {} on host {y}: e4 {:?} gateway4 {:#x} \
+                         redirect src {:#x} dst {:#x} tos {} gw {:#x}: on_net {on_net} \
+                         not_own {not_own} remote {remote}",
+                        KINDS[k],
+                        e4.iter().map(|e| (e.address, e.prefix)).collect::<Vec<_>>(),
+                        h.config.gateway4,
+                        h.redirect4_src,
+                        h.redirect4_dst,
+                        h.redirect4_tos,
+                        gw
+                    ));
+                }
+            }
+        }
+    }
+    println!(
+        "seeds {seeds}, states checked {}, with a Redirect held {}",
+        counts.checks, counts.held
+    );
+    for (k, name) in KINDS.iter().enumerate() {
+        println!(
+            "  {name}: calls {}, left a Redirect held on its host {}",
+            counts.calls[k], counts.left_held[k]
+        );
+    }
+    println!(
+        "  held: gateway on a connected net {}, gateway none of e4 {}, path not direct {}",
+        counts.on_net, counts.not_own, counts.remote
+    );
+    for v in &violations {
+        println!("VIOLATION {v}");
+    }
+    assert!(counts.held > 0, "no state held a Redirect");
+    assert!(violations.is_empty(), "first violations: {violations:#?}");
+}

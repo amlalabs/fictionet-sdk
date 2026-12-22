@@ -7,6 +7,7 @@ import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.Host.RedirStands
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -45,6 +46,51 @@ structure HandleRedirectPost
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run : v4.handle_redirect mem s.host sender msg = ok h'
   reply : ∃ act st' owed', RedirectReply mem c e4 e6 g4 g6 s q t w link h' act st' owed'
+
+/-- IP's invariant after `v4.handle_redirect` takes a Redirect for the path `(qsrc, qdst, qtos)`
+naming `gw`: the cache holds it, the last IPv4 route is forgotten, and the ring owes the frames
+rerouted (`RedirectApplyPost`). The gateway is no broadcast address, on a connected network and no
+address of the host, the default gateway is no broadcast address, and the path is not direct. -/
+theorem redirect_held_inv
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (qsrc qdst : U32) (qtos : U8) (gw : U32)
+    (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (back : Option (PathKey × U32))
+    (hredirPost : RedirectApplyPost mem c e4 e6 g4 g6 s q qsrc qdst qtos gw i21 i22 back)
+    (hgw4 : bcastHop4 e4 c.gateway4 = false) (hgw_nb : bcastHop4 e4 gw = false)
+    (connected : (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 gw.val) = true)
+    (another : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gw.val) = false)
+    (hndir_f : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false)
+    (routes : List RouteEntry)
+    (hp' : PathsInv c (some (qsrc, qdst, qtos, gw)) { q.paths with routes := routes }) :
+    IpInv mem c e4 e6 g4 g6
+      { s with host := { s.host with
+          last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
+          redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
+          redirect4_set := true, redirect4_gw := gw } }
+      { q with
+          paths := { q.paths with routes := routes }
+          owed := q.owed.map (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+            (natBytes 4 gw.val)) } :=
+  IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
+        .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .owed]
+      (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
+      (by ip_frame_same)
+      (by
+        ip_frame_rest
+        case last4 => exact fun _ _ hc => by simp at hc
+        case last4Redir => exact fun _ => rfl
+        case redirGateway => exact fun _ => ⟨hgw4, hgw_nb⟩
+        case redirStands =>
+          exact fun _ => redirStands_of_checks c e4 e6 g4 g6 gw qsrc qdst connected another hndir_f
+        case owed => exact hredirPost.owes
+        case owedOk =>
+          exact fun f' hf' => by
+              obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
+              exact hredirPost.owed_ok f hf
+        case paths => exact hp'
+        case pmtu => exact hinv.pmtu)
 
 theorem handle_redirect_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -543,25 +589,10 @@ theorem handle_redirect_spec
               exact ⟨hgw4_ne0, by simp [HostPaths.route, st', kq]⟩
           have hredir_h' : redirOf h' = some (qsrc, qdst, qtos, gw) := by simp [redirOf, h']
           have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
-            IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
-                  .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .owed]
-                (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
-                (by ip_frame_same)
-                (by
-                  ip_frame_rest
-                  case last4 => exact fun _ _ hc => by simp [h'] at hc
-                  case last4Redir => exact fun _ => rfl
-                  case redirGateway =>
-                    exact fun _ => ⟨gw4_usable_of_hop4For_some c e4 (redirOf s.host) qsrc qdst qtos _
-                      hndir_f hohop_eq.symm (fun rs rd rt rg h => (hinv.redir_usable rs rd rt rg h).1), hgw_nb⟩
-                  case owed => exact howes22
-                  case owedOk =>
-                    exact fun f' hf' => by
-                        obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
-                        rw [hredir_h']
-                        exact hok22 f hf
-                  case paths => exact hp'
-                  case pmtu => exact hinv.pmtu)
+            redirect_held_inv mem c e4 e6 g4 g6 s q hinv qsrc qdst qtos gw i21 i22 back hredirPost
+              (gw4_usable_of_hop4For_some c e4 (redirOf s.host) qsrc qdst qtos _
+                hndir_f hohop_eq.symm (fun rs rd rt rg h => (hinv.redir_usable rs rd rt rg h).1))
+              hgw_nb hbon_spec.symm hown hndir_f [⟨kq, natBytes 4 gw.val⟩] (by rw [← hredir_h']; exact hp')
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             RedirectedFields.spec {
               route_set := by simp [HostPaths.route, st'],

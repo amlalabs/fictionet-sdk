@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionCounts
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 import StackProofs.Top.Glue.PollNativeConfigureOwedReached
 import IpLayer.Lemmas.NativeApply6Owed
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! `Stack::configure` rechecks the owed IPv4 messages at the host it has after the
 IPv4 addresses, the routes and the Redirect, and the owed IPv6 messages at the host
@@ -138,19 +139,19 @@ theorem NativeStackConfigureStages.reading4 {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (clock : U64) :
-    (ipAdmissionView stages.keptRedirect).recheck .V4 clock =
+    (ipAdmissionView stages.gw.kept).recheck .V4 clock =
       (ipAdmissionView out.ip.host).recheck .V4 clock := by
-  have rechecked := revalidate_ring_only stages.recheckV4
+  have rechecked := revalidate_ring_only stages.recheckKept
   have configured := IpLayerDropTo.native_configure6_field_frame (ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
-  have same : ipAdmissionView out.ip.host = { ipAdmissionView stages.keptRedirect with
-      config := { stages.keptRedirect.config with gateway6 := stages.configuredV6.host.config.gateway6 }
+  have same : ipAdmissionView out.ip.host = { ipAdmissionView stages.gw.kept with
+      config := { stages.gw.kept.config with gateway6 := stages.configuredV6.host.config.gateway6 }
       addresses6 := (ipAdmissionView stages.configuredV6.host).addresses6 } := by
     rw [stages.returned_layers.2.1, configured, rechecked]
     rfl
   rw [same]
-  exact (IpAdmissionView.recheck_v4_ignores6 (ipAdmissionView stages.keptRedirect) _
-    (ipAdmissionView stages.keptRedirect).routes6 _ clock).symm
+  exact (IpAdmissionView.recheck_v4_ignores6 (ipAdmissionView stages.gw.kept) _
+    (ipAdmissionView stages.gw.kept).routes6 _ clock).symm
 
 private def lengths (host : StackDifftest.StackHost R MB) : Usize × Usize := (host.v4_len, host.v6_len)
 
@@ -159,8 +160,8 @@ the IPv6 addresses it had before, and at the clock it had before. -/
 theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    stages.keptRedirect.v4_len.val ≤ 4 ∧ stages.keptRedirect.v6_len = before.ip.host.v6_len ∧
-      stages.keptRedirect.now = before.ip.host.now := by
+    stages.gw.kept.v4_len.val ≤ 4 ∧ stages.gw.kept.v6_len = before.ip.host.v6_len ∧
+      stages.gw.kept.now = before.ip.host.now := by
   have took := native_configure_take_redirect4_readback
     (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
     stages.takeRedirect
@@ -171,8 +172,7 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     · have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.v6_len) hostEq
       exact projected
   have added := native_configure_loop1_fits (by exact Nat.zero_le 4) stages.address4
-  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback
-    { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } } routing
+  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback stages.hostV4 routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
   have routed : lengths stages.routed = lengths stages.hostV4 := by rw [routeEq]; rfl
   obtain ⟨_, _, configured⟩ := native_configured_readback
@@ -180,28 +180,27 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
     (after := { before with ip := stages.configured }) stages.configureIp
   have configuredLen : lengths stages.configured.host = lengths stages.routed :=
     congrArg (fun ip : StackEffect.StackIp R MB => lengths ip.host) configured
-  have kept := native_configure_keep_redirect4_readback
-    (before := { before with ip := stages.configured })
-    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
-  have keptLen : lengths stages.keptRedirect = lengths stages.configured.host := by
+  have kept := keep_redirect4_host_readback stages.keepConfigured
+  have keptLen : lengths stages.gw.kept = lengths stages.configured.host := by
     rcases kept with unchanged | ⟨_, _, _, _, _, _, _, updated⟩
     · have projected := congrArg lengths unchanged
       exact projected
     · have projected := congrArg lengths updated
       exact projected
   have same := keptLen.trans (configuredLen.trans routed)
-  have same4 : stages.keptRedirect.v4_len = stages.hostV4.v4_len := congrArg Prod.fst same
-  have same6 : stages.keptRedirect.v6_len = stages.hostV4.v6_len := congrArg Prod.snd same
+  have same4 : stages.gw.kept.v4_len = stages.hostV4.v4_len := congrArg Prod.fst same
+  have same6 : stages.gw.kept.v6_len = stages.hostV4.v6_len := congrArg Prod.snd same
   refine ⟨by rw [same4]; exact added.1, same6.trans (added.2.trans takenLen), ?_⟩
   have returned := (stages.keeps_learned_mtu).2.2.2.2.2
-  have rechecked := revalidate_ring_only stages.recheckV4
-  have clock4 : stages.recheckedV4.now = stages.keptRedirect.now := by
+  have rechecked := revalidate_ring_only stages.recheckKept
+  have clock4 : stages.gatewaySet.host.now = stages.gw.kept.now := by
     have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.now) rechecked
     exact projected
   have configured6 := IpLayerDropTo.native_configure6_field_frame (ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
-  have clock6 : stages.configuredV6.host.now = stages.recheckedV4.now :=
-    congrArg (fun ip : StackEffect.StackIp R MB => ip.host.now) configured6
+  have clock6 : stages.configuredV6.host.now = stages.gatewaySet.host.now := by
+    have e := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.now) configured6
+    exact e
   rw [← returned, stages.returned_layers.2.1, clock6, clock4]
 
 /-- A `configure` that answers true. The ring on return holds exactly the messages the
@@ -218,35 +217,35 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
     let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
     ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
       (routed6 : StackDifftest.StackHost R MB),
-      NativeConfigure6Recheck { stages.configured with host := stages.recheckedV4 } out.ip
+      NativeConfigure6Recheck stages.gatewaySet out.ip
         before.last_now routed6 ∧
-      stages.keptRedirect.icmp = before.ip.host.icmp ∧
-      stages.keptRedirect.now = before.ip.host.now ∧ routed6.now = before.ip.host.now ∧
-      (∀ at_, (ipAdmissionView stages.keptRedirect).recheck .V4 at_ =
+      stages.gw.kept.icmp = before.ip.host.icmp ∧
+      stages.gw.kept.now = before.ip.host.now ∧ routed6.now = before.ip.host.now ∧
+      (∀ at_, (ipAdmissionView stages.gw.kept).recheck .V4 at_ =
         (ipAdmissionView out.ip.host).recheck .V4 at_) ∧
       ipAdmissionView routed6 = ipAdmissionView out.ip.host ∧
-      Owes (ipMem R MB) stages.recheckedV4.icmp ((IpAdmissionView.survivors
+      Owes (ipMem R MB) stages.gatewaySet.host.icmp ((IpAdmissionView.survivors
         ((ipAdmissionView out.ip.host).recheck .V4 clock) pending).map Prod.snd) ∧
       Owes (ipMem R MB) out.ip.host.icmp ((IpAdmissionView.survivors
         ((ipAdmissionView out.ip.host).recheckBoth clock) pending).map Prod.snd) := by
   intro clock
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨routed6, there⟩ := native_configure6_recheck stages.configure6
-  have precheck := stages.keeps_owed_before_recheck
+  have precheck := (stages.keeps_owed_before_recheck stages.gw)
   have reading4 := stages.reading4
   obtain ⟨fits4, len6, clock4⟩ := stages.recheck4_host
-  have rechecked4 := revalidate_ring_only stages.recheckV4
-  have after4 : stages.recheckedV4.now = stages.keptRedirect.now := by
+  have rechecked4 := revalidate_ring_only stages.recheckKept
+  have after4 : stages.gatewaySet.host.now = stages.gw.kept.now := by
     have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.now) rechecked4
     exact projected
-  have count4 : stages.recheckedV4.v4_len = stages.keptRedirect.v4_len := by
+  have count4 : stages.gatewaySet.host.v4_len = stages.gw.kept.v4_len := by
     have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.v4_len) rechecked4
     exact projected
-  have reads4 := ipAdmissionView_reads stages.keptRedirect fits4 (by rw [len6]; exact fits6)
+  have reads4 := ipAdmissionView_reads stages.gw.kept fits4 (by rw [len6]; exact fits6)
   obtain ⟨host4, run4, _, places4, _, _, owes4, _⟩ :=
     reads4.recheck_run laws before.last_now .V4 pending (by rw [precheck]; exact owed)
       (by rw [precheck]; exact countBound)
-  obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckV4)
+  obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckKept)
   rw [clock4, reading4] at owes4
   refine ⟨stages, routed6, ⟨there.ring, there.clock, there.fits, there.count4,
       by rw [stages.returned_layers.2.1]; exact there.returnedCounts,
@@ -267,19 +266,19 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
     · have nothing : IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheck .V4 clock)
           pending = [] := by
         have length := owes4.frames_len
-        rw [show stages.recheckedV4.icmp.len = 0#usize from empty] at length
+        rw [show stages.gatewaySet.host.icmp.len = 0#usize from empty] at length
         exact List.map_eq_nil_iff.mp (List.eq_nil_of_length_eq_zero length)
       rw [stages.returned_layers.2.1] at nothing owes4
       rw [nothing] at owes4 ⊢
       rw [ring, there.ring]
       exact owes4
     · have four6 : routed6.v4_len.val ≤ 4 := by
-        rw [there.count4, show stages.recheckedV4.v4_len = _ from count4]
+        rw [there.count4, show stages.gatewaySet.host.v4_len = _ from count4]
         exact fits4
       have reads6 := ipAdmissionView_reads routed6 four6 there.fits
       obtain ⟨host6, run6, _, _, _, _, owes6, _⟩ :=
         reads6.recheck_run laws before.last_now .V6 _ (by rw [there.ring]; exact owes4)
-          (by rw [there.ring, show stages.recheckedV4.icmp.count = _ from places4, precheck]; exact countBound)
+          (by rw [there.ring, show stages.gatewaySet.host.icmp.count = _ from places4, precheck]; exact countBound)
       obtain rfl := Library.ok_inj (run6.symm.trans recheck)
       rw [clock6, show ipAdmissionView routed6 = ipAdmissionView out.ip.host by
         rw [stages.returned_layers.2.1]; exact there.reading] at owes6

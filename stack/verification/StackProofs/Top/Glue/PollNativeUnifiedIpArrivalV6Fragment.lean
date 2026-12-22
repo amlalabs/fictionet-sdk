@@ -52,7 +52,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
   have host1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold st1 IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase prelude.inv.six prelude.inv.loopback prelude.inv.timeout4
+    exact hostsOfConfig_now atSt.cfgBase prelude.inv.six (prelude.inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) prelude.inv.loopback prelude.inv.timeout4
   have unfinished : ∀ entry ∈ q1.reasm, ¬ ∃ n z, Finished entry.2 n z := by
     rintro ⟨k, entry⟩ mem ⟨n, z, finished⟩
     rw [prelude.reasm] at mem
@@ -168,7 +168,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     have runsNow : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) realHeld :=
       runs_append_list atSt.runsInit (by simpa only [stSh, reached, realHeld, withShadowQSix] using lifted)
     have hostNow : reached.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      exact (IpEvolvedState.hostConfig_of_now receipt.run.six receipt.run.loopback receipt.run.timeout4).trans host1
+      exact (IpEvolvedState.hostConfig_of_now receipt.run.six receipt.run.loopback receipt.run.timeout4
+        receipt.run.gateway4).trans host1
     have sameClock : next.host.now = callNow now := UScalar.eq_of_val_eq time
     have takenHeld : TakenAt6 reached (hostOf c e4 e6 st.groups4 st.groups6) e6 next.host.now address := by
       rw [sameClock]

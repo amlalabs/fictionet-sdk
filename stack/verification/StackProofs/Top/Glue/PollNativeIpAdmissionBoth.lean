@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeConfigureRefused
 import StackProofs.Top.Glue.PollNativeIpAdmissionArrive
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 
 /-! `configure` and `set_any_ip`: the settings of both families change, then every owed
 message is checked again, IPv4 first. Each message left has both decisions from the settings
@@ -187,8 +188,8 @@ return: the two differ only in the IPv6 addresses and router. -/
 theorem NativeStackConfigureStages.settings4 {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    (ipAdmissionView stages.keptRedirect).SameSettings .V4 (ipAdmissionView out.ip.host) := by
-  have rechecked := revalidate_ring_only stages.recheckV4
+    (ipAdmissionView stages.gw.kept).SameSettings .V4 (ipAdmissionView out.ip.host) := by
+  have rechecked := revalidate_ring_only stages.recheckKept
   have configured := IpLayerDropTo.native_configure6_field_frame (ipMem R MB) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
   rw [stages.returned_layers.2.1, configured, rechecked]
@@ -205,7 +206,7 @@ theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
   obtain rfl := Library.ok_inj passes
   have kept : out.ip.host = last := by
     unfold Stack.copied at run
-    iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    iterate 8 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     rw [← Library.ok_inj run]
   let changed : StackDifftest.StackHost R MB :=
     { before.ip.host with config := { before.ip.host.config with any_ip := anyIp } }
@@ -236,11 +237,15 @@ theorem IpCallKeeps.configure {before out : Stack R MB} {v4 : Array Cidr4 8#usiz
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨six, there, last, run6, counted⟩ := native_configure6_recheck_stages stages.configure6
   obtain ⟨fits4, len6, clock4⟩ := stages.recheck4_host
-  have frame4 := revalidate_ring_only stages.recheckV4
+  have frame4 := revalidate_ring_only stages.recheckKept
   have same := stages.returned_layers.2.1
   have view6 : ipAdmissionView six.routed = ipAdmissionView out.ip.host := by rw [same]; exact there.reading
-  have clockMiddle : stages.recheckedV4.now = before.ip.host.now := by rw [frame4]; exact clock4
-  have lenMiddle : stages.recheckedV4.v4_len.val ≤ 4 := by rw [frame4]; exact fits4
+  have clockMiddle : stages.gatewaySet.host.now = before.ip.host.now := by
+    have e := congrArg (fun host : StackDifftest.StackHost R MB => host.now) frame4
+    exact e.trans clock4
+  have lenMiddle : stages.gatewaySet.host.v4_len.val ≤ 4 := by
+    have e := congrArg (fun host : StackDifftest.StackHost R MB => host.v4_len) frame4
+    rw [show stages.gatewaySet.host.v4_len = stages.gw.kept.v4_len from e]; exact fits4
   have fitsOut : out.ip.host.v4_len.val ≤ 4 ∧ out.ip.host.v6_len.val ≤ 4 := by
     rw [same, there.returnedCounts.1, there.returnedCounts.2, there.count4]
     exact ⟨lenMiddle, there.fits⟩
@@ -250,9 +255,9 @@ theorem IpCallKeeps.configure {before out : Stack R MB} {v4 : Array Cidr4 8#usiz
   have ends : { last with six := { last.six with
       changes := core.num.U64.wrapping_add last.six.changes 1#u64 } } = out.ip.host := by rw [same]; exact counted.symm
   have stage6 : IpOwedRecheck ⟨.configure v4 n4 v6 n6 routing true, before.last_now, before.ip, out.ip⟩ .V6
-      stages.recheckedV4 six.routed last before.last_now := .configure6 rfl rfl rfl rfl stages six run6
+      stages.gatewaySet.host six.routed last before.last_now := .configure6 rfl rfl rfl rfl stages six run6
   exact .both (.configure4 rfl rfl rfl rfl stages) stage6 (.inr (.counted stage6 rfl ends))
-    stages.keeps_owed_before_recheck clock4 ⟨fits4, by rw [len6]; exact fits6⟩ stages.recheckV4
+    (stages.keeps_owed_before_recheck stages.gw) clock4 ⟨fits4, by rw [len6]; exact fits6⟩ stages.recheckKept
     there.ring (there.clock.trans clockMiddle) ⟨by rw [there.count4]; exact lenMiddle, there.fits⟩ run6
     stages.settings4 view6 (by rw [← ends]) fitsOut
 

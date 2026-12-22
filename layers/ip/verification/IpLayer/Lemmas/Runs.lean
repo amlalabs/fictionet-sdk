@@ -480,6 +480,7 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hsix : q1.six = q2.six)
     (hlb : q1.loopback = q2.loopback) (hto : q1.timeout4 = q2.timeout4)
+    (hgw : q1.gateway4 = q2.gateway4)
     (h1 : Whole.HostStep H ch q1 e q1') (h2 : Whole.HostStep H ch q2 e q2') :
     q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held ∧ q1'.six = q2'.six ∧
       q1'.loopback = q2'.loopback ∧ q1'.timeout4 = q2'.timeout4 := by
@@ -493,13 +494,20 @@ theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
       first | rw [a1, b1, hreasm] | rw [a2, b2, hheld]
     · have s1 := (Whole.hostStep_iff he).1 h1
       have s2 := (Whole.hostStep_iff he).1 h2
-      have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto]
+      have hnow : H.now q1 = H.now q2 := by simp only [Whole.Hosts.now, hsix, hlb, hto, hgw]
       rw [hnow] at s1
       first | exact (step_det hpw hreasm hheld s1 s2).1 | exact (step_det hpw hreasm hheld s1 s2).2
 
+/-- Two runs of one log reach the same IPv4 default gateway from two states with the same one. -/
+theorem hostStep_gateway4_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
+    (hgw : q1.gateway4 = q2.gateway4)
+    (h1 : Whole.HostStep H ch q1 e q1') (h2 : Whole.HostStep H ch q2 e q2') :
+    q1'.gateway4 = q2'.gateway4 := by
+  rw [h1.gateway4, h2.gateway4, hgw]
+
 theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs H ch l q →
     ∀ q', Runs H ch l q' → q.reasm = q'.reasm ∧ q.held = q'.held ∧ q.six = q'.six ∧
-      q.loopback = q'.loopback ∧ q.timeout4 = q'.timeout4 := by
+      q.loopback = q'.loopback ∧ q.timeout4 = q'.timeout4 ∧ q.gateway4 = q'.gateway4 := by
   intro l q h
   induction h with
   | nil hi =>
@@ -509,13 +517,14 @@ theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs H ch l q 
     have hr' := (runs_nil_inv h').fields.reasm_nil
     have hh' := (runs_nil_inv h').fields.held_none
     have hs' := runs_nil_start h'
-    exact ⟨by rw [hr, hr'], by rw [hh, hh'], by rw [hi.2.1, hs'.1], by rw [hi.2.2.1, hs'.2.1],
-      by rw [hi.2.2.2, hs'.2.2]⟩
+    exact ⟨by rw [hr, hr'], by rw [hh, hh'], by rw [hi.2.1, hs'.1], by rw [hi.2.2.2.1, hs'.2.2.1],
+      by rw [hi.2.2.2.2, hs'.2.2.2], by rw [hi.2.2.1, hs'.2.1]⟩
   | snoc hprev hstep ih =>
     intro q' h'
     obtain ⟨q2, hr2, hs2⟩ := runs_snoc_inv h'
-    obtain ⟨h1, h2, h3, h4, h5⟩ := ih q2 hr2
-    exact hostStep_det (specInv_of_runs hprev).1 h1 h2 h3 h4 h5 hstep hs2
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ih q2 hr2
+    obtain ⟨d1, d2, d3, d4, d5⟩ := hostStep_det (specInv_of_runs hprev).1 h1 h2 h3 h4 h5 h6 hstep hs2
+    exact ⟨d1, d2, d3, d4, d5, hostStep_gateway4_det h6 hstep hs2⟩
 
 /-- The reassembly table, the held key, the IPv6 addresses and router, and the
 loopback setting and IPv4 reassembly timeout of a run are determined by its log. -/
@@ -523,7 +532,8 @@ theorem runs_det {l : List Whole.Ev} {q q' : Whole.State}
     (h : Runs H ch l q) (h' : Runs H ch l q') :
     q.reasm = q'.reasm ∧ q.held = q'.held ∧ q.six = q'.six ∧
       q.loopback = q'.loopback ∧ q.timeout4 = q'.timeout4 :=
-  runs_det_aux h q' h'
+  (runs_det_aux h q' h').imp_right fun h => h.imp_right fun h => h.imp_right fun h =>
+    h.imp_right fun h => h.1
 
 /-! ## `OnTimeLog` and `Overdue` -/
 

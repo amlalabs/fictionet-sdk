@@ -26,7 +26,7 @@ theorem next_config_gen_work (count : U64) : Bounded (next_config_gen count) 2 :
   bound_done
 
 theorem Stack.copied_work {RA MB : Usize} (self : Stack RA MB) :
-    Bounded (Stack.copied self) 12 := by
+    Bounded (Stack.copied self) 13 := by
   unfold Stack.copied
   have first := Stack.first_addresses_work (RA := RA) (MB := MB)
   have all := Stack.all_addresses_work (R := RA) (MB := MB)

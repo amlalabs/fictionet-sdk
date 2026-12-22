@@ -84,10 +84,11 @@ abbrev IpRelCore
   IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
 
 /-- `c` is the configuration `c₀` with an IPv6 gateway of its own (the configured one, else the one
-the link named), and the loopback setting, IPv4 reassembly timeout and `any_ip` last set by
-calls. -/
+the link named), and the IPv4 default gateway, loopback setting, IPv4 reassembly timeout and
+`any_ip` last set by calls. -/
 def GatewayOf (c₀ c : Config) : Prop :=
   c = { c₀ with
+    gateway4 := c.gateway4
     gateway6 := c.gateway6
     loopback := c.loopback
     reassembly_timeout_ms := c.reassembly_timeout_ms
@@ -95,8 +96,8 @@ def GatewayOf (c₀ c : Config) : Prop :=
 
 /-- The relation of the IP layer to the hosts `H` of the configuration `c₀`: related for the
 configuration that differs from `c₀` only in its IPv6 gateway (the configured one, else the one
-the link named), loopback setting, IPv4 reassembly timeout and `any_ip`, with the IPv6 addresses
-IP holds. -/
+the link named), IPv4 default gateway, loopback setting, IPv4 reassembly timeout and `any_ip`,
+with the IPv6 addresses IP holds. -/
 def IpRelHosts
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -129,8 +130,8 @@ theorem controlOnly_of_now {H : Whole.Hosts} {l : List Whole.Ev} {q : Whole.Stat
     {b : Whole.Below} (hrun : IpLayerRuns.Runs H ipChoices l q) (hH : H.now q = cfg)
     (h : Whole.controlOnly cfg l b) : (Whole.whole H ipChoices).controlOnly l b := by
   intro q' hq'
-  obtain ⟨_, _, h6, hlb, ht⟩ := IpLayerRuns.runs_det hq' hrun
-  have hnow : H.now q' = H.now q := by simp only [Whole.Hosts.now, h6, hlb, ht]
+  obtain ⟨_, _, h6, hlb, ht, hgw⟩ := IpLayerRuns.runs_det_aux hq' q hrun
+  have hnow : H.now q' = H.now q := by simp only [Whole.Hosts.now, h6, hlb, ht, hgw]
   rw [hnow, hH]
   exact h
 

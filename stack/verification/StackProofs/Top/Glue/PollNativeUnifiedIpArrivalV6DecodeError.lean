@@ -55,7 +55,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase inv.six inv.loopback inv.timeout4
+    exact hostsOfConfig_now atSt.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv.loopback inv.timeout4
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
@@ -167,7 +167,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       congrArg some (callNow_val now).symm
     have rejected : IpNativeRoutedStep c₀ st2 ev st3 := by
       have hcfg : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-        exact (IpEvolvedState.hostConfig_of_now (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq])).trans (configAt prelude.inv)
+        exact (IpEvolvedState.hostConfig_of_now (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq]) (by rw [q2Eq])).trans (configAt prelude.inv)
       have takingAt d (same : named = some d) : st2.takes6 (callNow now) d = true ∧
           (hostOf c e4 e6 st.groups4 st.groups6).own6 (natBytes 16 d.val) = false := by
         have hit := taking d same

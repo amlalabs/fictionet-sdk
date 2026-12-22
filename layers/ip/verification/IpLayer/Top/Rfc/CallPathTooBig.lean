@@ -77,7 +77,7 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   obtain ⟨s', q', hrunT, hnow', hstepP, hinv', hreasm', haged'⟩ := hfam
   let evp : Whole.Ev := .pathTooBig eff.val (RfcFormIpReading.ipReportOf t)
   have hrunA := runs_snoc_nr hrunC hHq A.step
-    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
+    (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil) (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) A.above_nil)
   have hrunP := runs_snoc_nr hrunA.1 hrunA.2 hstepP id id
   have hrun'C : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
       (l ++ [eva, evp]) q' := by

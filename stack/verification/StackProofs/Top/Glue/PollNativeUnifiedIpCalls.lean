@@ -162,7 +162,8 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     have keeps := takenStep_keeps_host (takenStep_self.2 hStepA) (by simp [Whole.Ev.SetsHost])
-    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) rfl keeps.1 keeps.2).trans atSt.hostConfig_eq
+    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) rfl keeps.1 keeps.2
+      (ipEvolved_takenStep_gateway4 (takenStep_self.2 hStepA))).trans atSt.hostConfig_eq
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
@@ -243,7 +244,7 @@ theorem ipNativeUnifiedRel_call_spec
     obtain ⟨s', es, hcall, _, hrel', hAt, hOn⟩ := ipNativeUnifiedRel_call_pathTooBig now report rel
     exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
       hrel', hAt, hOn⟩
-  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact False.elim adm
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ => exact False.elim adm
 
 end UnifiedIpCoreOps
 

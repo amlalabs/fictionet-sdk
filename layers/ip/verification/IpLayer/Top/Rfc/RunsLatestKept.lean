@@ -236,7 +236,7 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
     | outTooBig _ _ =>
       obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
-    | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ =>
+    | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ | setGateway4 _ _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | setLoopback _ | setAnyIp _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev

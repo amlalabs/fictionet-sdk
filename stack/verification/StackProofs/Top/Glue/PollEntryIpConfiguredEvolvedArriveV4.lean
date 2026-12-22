@@ -346,7 +346,7 @@ theorem ipEvolvedAt_arrive_v4
         exact ⟨hrunP, hkeptP, hAtP, le_of_eq hnowP'.symm, Or.inr hnowP⟩
     obtain ⟨hrunPre, hkeptPre, hAtPre, hnowPre, hagedPre⟩ := hrun0
     have hhc0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six hinv1.loopback hinv1.timeout4
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
     rcases hbody with ⟨rfl, hs1_eq, hstep_d⟩ | ⟨rfl, hnow_t, ev1, q1, hev1, hstep1, hrest⟩ |
         ⟨rfl, hnow_t, ev1, q1, hev1, hstep1, ⟨hhd⟩, hinv6_q1, _, _, _, _⟩ |
         ⟨rfl, hnow_t, q', hstep_ov, hinv', hinv6', _, _, _, _⟩
@@ -507,7 +507,7 @@ theorem ipEvolvedAt_arrive_v4
         have hn := Whole.step_now (H := st0.hosts c₀) hstep1 (by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id)
         rw [← hhc0]; show (({ st0 with q := q1 } : IpEvolvedState).hosts c₀).now q1 = (st0.hosts c₀).now st0.q
         rw [← hn]; simp only [IpEvolvedState.hosts, h6]; rfl
-      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
+      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
         exact .snoc (runs_init_of_ctor hrun1) ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2 (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC), rfl⟩
@@ -558,7 +558,8 @@ theorem ipEvolvedAt_arrive_v4
       have hq6 : q0.six = st.q.six := by conv_lhs => rw [hq0_eq]
       have hlb : q0.loopback = st.q.loopback := by conv_lhs => rw [hq0_eq]
       have hto : q0.timeout4 = st.q.timeout4 := by conv_lhs => rw [hq0_eq]
-      simpa [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, hq6, hlb, hto] using atSt.hostConfig_eq
+      have hgw : q0.gateway4 = st.q.gateway4 := by conv_lhs => rw [hq0_eq]
+      simpa [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, hq6, hlb, hto, hgw] using atSt.hostConfig_eq
     have hinv6_0 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q0.reasm := by
       have hqr : q0.reasm = st.q.reasm := by conv_lhs => rw [hq0_eq]
       rw [hqr]; exact atSt.v6_entries

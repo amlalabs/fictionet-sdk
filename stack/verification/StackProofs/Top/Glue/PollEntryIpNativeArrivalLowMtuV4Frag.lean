@@ -188,7 +188,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
     generalize preE ++ pre2 = pre at hrun0
     obtain ⟨hrunPre, hkeptPre, hAtPre, hnowPre, hsyncPre⟩ := hrun0
     have hhc0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six hinv1.loopback hinv1.timeout4
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
     rcases hbody with ⟨rfl, hs1_eq, hstep_d⟩ | ⟨rfl, hnow_t, ev1, q1, hev1, hstep1, hrest⟩ |
         ⟨rfl, hnow_t, ev1, q1, hev1, hstep1, ⟨hhd⟩, hinv6_q1, _, _, _, _⟩ |
         ⟨rfl, hnow_t, q', hstep_ov, hinv', hinv6', _, _, _, _⟩
@@ -373,7 +373,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         have hn := Whole.step_now (H := st0.hosts c₀) hstep1 (Whole.not_setsHost_of_above_nil habv1)
         rw [← hhc0]; show (({ st0 with q := q1 } : IpEvolvedState).hosts c₀).now q1 = (st0.hosts c₀).now st0.q
         rw [← hn]; simp only [IpEvolvedState.hosts, h6]; rfl
-      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
+      have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
         exact .snoc (runs_init_native_frag hrun1) ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2

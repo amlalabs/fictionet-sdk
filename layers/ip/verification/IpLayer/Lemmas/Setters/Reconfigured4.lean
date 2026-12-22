@@ -24,7 +24,7 @@ theorem inv_reconfigured4
     (hBase : IpInv mem baseC baseE4 baseE6 g4 g6 baseIp q)
     (hReasm : ip'.reasm = baseIp.reasm) (hDef : ip'.deferred_at = baseIp.deferred_at)
     (hNow : ip'.host.now = baseIp.host.now) (hAcq : ip'.host.acquiring4 = baseIp.host.acquiring4)
-    (hCfg : ip'.host.config = { baseC with gateway4 := ip'.host.config.gateway4 })
+    (hCfg : ip'.host.config = baseC)
     (hAddr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip'.host.v4 = ok s4 ∧
       ip'.host.v4_len.val ≤ s4.length ∧ s4.val.take ip'.host.v4_len.val = baseE4') (hV4Ok : ∀ e ∈ baseE4', Addr4Ok baseE4' e)
     (hR4 : ip'.host.routes4_len = 0#usize) (hR6 : ip'.host.routes6_len = 0#usize)
@@ -83,6 +83,7 @@ theorem inv_reconfigured4
   case base.last4 => intro _ _ h; simp [hLast4] at h
   case base.last4Redir => intro h; simp [hRed] at h
   case base.redirGateway => intro h; simp [hRed] at h
+  case base.redirStands => intro h; simp [hRed] at h
   case base.last6 => intro _ _ _ h; simp [hLast6] at h
   case base.reasm =>
     have hr := hBase.reasm; rw [hReasmNil] at hr
@@ -120,6 +121,7 @@ theorem inv_reconfigured4
       by rw [hMtu, ← hBase.cfgEq]; exact locked,
       by rw [hPmtuE, hPmtuExp, ← hBase.cfgEq]; exact times⟩
   case base.loopback => exact hBase.loopback.trans hLoopback.symm
+  case base.gateway4 => rw [hCfg]; exact hBase.gateway4
   case base.timeout4 => rw [hTimeout]; exact hBase.timeout4
   case base.timeoutHalf => rw [hTimeout]; exact hBase.timeoutHalf
   case base.six => rw [hSix, hCfg]; exact hBase.six

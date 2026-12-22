@@ -1,5 +1,6 @@
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollInitialIfaceReadback
+import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 import StackProofs.Top.Glue.PollStandardLinkConstructor
 import StackProofs.Top.Glue.PollStandardStackCopy
 import StackProofs.Lemmas.IpLayerWitness
@@ -128,12 +129,17 @@ theorem standard_stack_constructor
     exact ip6Run
   obtain ⟨copied, copiedRun⟩ := standard_empty_stack_copied ({ before with ip := ip6 } : Stack R0 MB0)
     ipCfgV4 ipCfgV6
-  have gateway : ({ ip.host with config := { ip.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } }) = ip.host := by
+  have gateway : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 =
+      configuredIp.host := by
+    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by
+      unfold fictionet_layer_ip.given.Routing.NONE; rfl
+    rw [cfg.outEq, zero]
+    unfold gatewayWritten
     cases h : ip.host
     simp only [h] at config
-    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-    rw [zero, config]
+    rw [config]
     rfl
+  have unsetCfg : configuredIp.host.redirect4_set = false := by rw [cfg.outEq]; rfl
   have host : ({ ip.host with v4_len := 0#usize }) = ip.host := by
     cases h : ip.host
     simp only [h] at noV4
@@ -182,7 +188,7 @@ theorem standard_stack_constructor
   have setup : ∃ s, Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE = ok (true, s) := by
     refine ⟨out, ?_⟩
-    rw [StackEffect.configure_eq]
+    rw [fictionet_stack.Stack.configure]
     refine runThen initial_address_count (runThen initial_address_count
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
@@ -191,11 +197,9 @@ theorem standard_stack_constructor
     rw [host]
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen noBroadcastChange (runThen hc2 (runThen hc3 ?_)))
-    rw [gateway]
     refine runThen (install_routes_none_id ip.host noR4 noR6 last4 until4 last6 until6)
-      (runThen ipCfgRun (runThen rfl (runThen (revalidate_empty_owed configuredIp now .V4
-        (by rw [cfg.outEq]; exact noOwed))
-        (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl)))))))
+      (runThen ipCfgRun (runThen (set_gateway4_settled unsetCfg (by rw [cfg.outEq]; exact noOwed) gateway)
+        (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))
   obtain ⟨stack, setupRun⟩ := setup
   refine ⟨stack, ?_⟩
   have cast : (UScalar.cast .U32 1500#usize : U32) = 1500#u32 := by

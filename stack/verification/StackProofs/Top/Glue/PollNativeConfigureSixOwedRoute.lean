@@ -55,10 +55,10 @@ theorem NativeStackConfigureStages.owed_six_route
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) stages.recheckedV4.icmp (pending.map Prod.snd))
-    (countBound : stages.recheckedV4.icmp.count.val + stages.recheckedV4.icmp.count.val ≤ Usize.max) :
+    (owed : Owes (ipMem R MB) stages.gatewaySet.host.icmp (pending.map Prod.snd))
+    (countBound : stages.gatewaySet.host.icmp.count.val + stages.gatewaySet.host.icmp.count.val ≤ Usize.max) :
     ∃ routed results,
-      NativeConfigureSixOwedRoute { stages.configured with host := stages.recheckedV4 }
+      NativeConfigureSixOwedRoute stages.gatewaySet
         stages.configuredV6 before.last_now stages.valid6 routing.gateway6 routed ∧
       Owes (ipMem R MB) out.ip.host.icmp (results.map Prod.snd) ∧
       ((routed.icmp.len = 0#usize ∧ results = pending) ∨

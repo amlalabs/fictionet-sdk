@@ -374,8 +374,9 @@ fn ipv6_hop_with_no_link_source_is_refused() {
 #[test]
 fn ipv6_loopback_hop_is_refused() {
     let mut stack = ethernet_v6();
-    stack.ip.host.config.gateway6 = 1;
-    stack.ip.configured();
+    let now = stack.last_now();
+    let six = *stack.ip.host.configured6();
+    stack.ip.configure6(now, &six.addresses[..six.len], 1);
     let destination = Address::v6(0x2001_0db8_0000_0000_0000_0000_0000_0005);
     let mut udp = udp(&stack);
     let now = stack.last_now();
@@ -402,7 +403,7 @@ fn ipv6_loopback_hop_is_refused() {
 fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
     let stack = stack(LinkMedium::Ip, true);
     assert!(stack.ip.host.holds6(ME6));
-    let mtu = u32::try_from(stack.ip.host.config.mtu).unwrap();
+    let mtu = u32::try_from(stack.ip.mtu()).unwrap();
     for (source, destination, header) in [
         (Address::v4(ME4), Address::v4(YOU4), 20),
         (Address::v6(ME6), Address::v6(YOU6), 40),

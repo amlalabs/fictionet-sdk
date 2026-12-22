@@ -37,25 +37,29 @@ private theorem cap_v6_runs_append
   | nil h0 => subst h0; simpa using h1
   | snoc _ hstep ih => rw [← List.append_assoc]; exact .snoc ih hstep
 
-/-- Steps by events that set neither the loopback setting nor the reassembly timeout keep both. -/
+/-- Steps by events that set neither the loopback setting nor the reassembly timeout keep both, and
+the IPv4 default gateway. -/
 private theorem cap_v6_runs_keep {cfg : HostConfig} {q0 q' : Whole.State} {es : List Whole.Ev}
     (runs : Machines.Rfc.Runs (· = q0) (Whole.Step cfg ipChoices) es q')
-    (quiet : ∀ e ∈ es, ¬ e.SetsHost) : q'.loopback = q0.loopback ∧ q'.timeout4 = q0.timeout4 := by
+    (quiet : ∀ e ∈ es, ¬ e.SetsHost) :
+    q'.loopback = q0.loopback ∧ q'.timeout4 = q0.timeout4 ∧ q'.gateway4 = q0.gateway4 := by
   induction runs with
-  | nil same => subst same; exact ⟨rfl, rfl⟩
+  | nil same => subst same; exact ⟨rfl, rfl, rfl⟩
   | @snoc pre qa qb e _ step ih =>
-    obtain ⟨lb, tm⟩ := ih fun x member => quiet x (List.mem_append_left _ member)
+    obtain ⟨lb, tm, gw⟩ := ih fun x member => quiet x (List.mem_append_left _ member)
     have sets := quiet e (List.mem_append_right _ List.mem_cons_self)
     have keeps : e.loopbackAfter qa.loopback = qa.loopback ∧ e.timeout4After qa.timeout4 = qa.timeout4 := by
       cases e <;> first | exact ⟨rfl, rfl⟩ | exact absurd trivial sets
-    exact ⟨(Whole.step_loopback step).trans (keeps.1.trans lb), (Whole.step_timeout4 step).trans (keeps.2.trans tm)⟩
+    exact ⟨(Whole.step_loopback step).trans (keeps.1.trans lb), (Whole.step_timeout4 step).trans (keeps.2.trans tm),
+      (Whole.step_gateway4 step).trans gw⟩
 
-/-- A model state with the six, loopback setting and reassembly timeout of `st.q`
+/-- A model state with the six, loopback setting, reassembly timeout and IPv4 default gateway of `st.q`
 reads the host `st` reads. -/
 private theorem cap_v6_hostConfig_keep {c₀ : Config} {st : IpEvolvedState} {q : Whole.State}
-    (six : q.six = st.q.six) (lb : q.loopback = st.q.loopback) (tm : q.timeout4 = st.q.timeout4) :
+    (six : q.six = st.q.six) (lb : q.loopback = st.q.loopback) (tm : q.timeout4 = st.q.timeout4)
+    (gw : q.gateway4 = st.q.gateway4) :
     ({ st with q := q } : IpEvolvedState).hostConfig c₀ = st.hostConfig c₀ := by
-  simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, six, lb, tm]
+  simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, Whole.Hosts.now, six, lb, tm, gw]
 
 private theorem cap_v6_runs_normal_of_shadow_whole
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
@@ -81,7 +85,7 @@ private theorem cap_v6_runs_normal_of_shadow_whole
         { qa with six := st.q.six } e { qb with six := st.q.six }
       have hhcA : ({ st with q := { qa with six := st.q.six } } : IpEvolvedState).hostConfig c₀ =
           st.hostConfig c₀ :=
-            cap_v6_hostConfig_keep (st := st) (q := { qa with six := st.q.six }) rfl hk.1 hk.2
+            cap_v6_hostConfig_keep (st := st) (q := { qa with six := st.q.six }) rfl hk.1 hk.2.1 hk.2.2
       rw [hhcA, hhc]; exact hstepReal), rfl⟩
 
 private theorem cap_v6_kept_append
@@ -282,8 +286,9 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     obtain ⟨hrunPre, hkeptPre, hAtPre, hlatPre_le, hsyncPre, hq0_6⟩ := hpre_facts
     have hlb0 : q0Sh.loopback = st.q.loopback := hinv1Sh.loopback.trans atSt.inv.shadowInv.loopback.symm
     have hto0 : q0Sh.timeout4 = st.q.timeout4 := hinv1Sh.timeout4.trans atSt.inv.shadowInv.timeout4.symm
+    have hgw0 : q0Sh.gateway4 = st.q.gateway4 := hinv1Sh.gateway4.trans atSt.inv.shadowInv.gateway4.symm
     have hhc0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-      (cap_v6_hostConfig_keep (st := st) (q := st0.q) rfl hlb0 hto0).trans atSt.hostConfig_eq
+      (cap_v6_hostConfig_keep (st := st) (q := st0.q) rfl hlb0 hto0 hgw0).trans atSt.hostConfig_eq
     have hsg6None : sg6 = none := by
       cases hsg : sg6 with
       | none => rfl
@@ -298,7 +303,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     have hk1 := cap_v6_runs_keep (.snoc (.nil rfl) hstepSh0) (fun e he => by
       rw [List.mem_singleton.mp he]; exact Whole.not_setsHost_of_above_nil habv)
     have hhc1 : ({ st0 with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-      (cap_v6_hostConfig_keep (st := st) (q := q') rfl (hk1.1.trans hlb0) (hk1.2.trans hto0)).trans atSt.hostConfig_eq
+      (cap_v6_hostConfig_keep (st := st) (q := q') rfl (hk1.1.trans hlb0) (hk1.2.1.trans hto0) (hk1.2.2.trans hgw0)).trans atSt.hostConfig_eq
     let evE : IpEvolvedEv := .normal ev
     have hstepE : IpNativeEvolvedStep c₀ st0 evE { st0 with q := q' } :=
       ⟨(Whole.not_setsHost_of_above_nil habv), q', (Whole.hostStep_iff hnr).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstepReal), rfl⟩
@@ -360,7 +365,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
           (by simpa [List.append_assoc] using hkept1a) hlat1_le.1 hAt1 hlat1_le.2
         exact ⟨es', (fun _ => ⟨c, e4, e6, [], [], st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
       · have hnrAg : ∀ e ∈ ag, ¬ e.Reconfig := fun e he =>
-          Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1
+          Whole.not_reconfig_of_below_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) (hag.silent e he).1 (hag.silent e he).2.1
         have hrunAg := cap_v6_runs_append hrun1a
           (cap_v6_runs_normal_of_shadow_whole (s_six := s.host.six) (st := { st0 with q := q' })
             hhc1 hnrAg (fun e he => Whole.not_setsHost_of_above_nil (hag.silent e he).2.1) (hq'ShEq ▸ hag.runs))
@@ -380,7 +385,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
           ⟨(Whole.not_setsHost_of_above_nil hsil.above), q2, (Whole.hostStep_iff hsil.not_reconfig).2 (by
             have hkA := cap_v6_runs_keep hag.runs fun e he => Whole.not_setsHost_of_above_nil (hag.silent e he).2.1
             have hhcQa : ({ st0 with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-              (cap_v6_hostConfig_keep (st := { st0 with q := q' }) (q := qa) rfl hkA.1 hkA.2).trans hhc1
+              (cap_v6_hostConfig_keep (st := { st0 with q := q' }) (q := qa) rfl hkA.1 hkA.2.1 hkA.2.2).trans hhc1
             change Whole.Step ({ st0 with q := qa }.hostConfig c₀) _ _ _ _; rw [hhcQa]; exact hstep2Real), rfl⟩
         have hrun2a := Machines.Rfc.Runs.snoc hrunAg hstep2E
         let suf := pre ++ ([evE] ++ ag.map .normal ++ [ev2E])
@@ -521,7 +526,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
       obtain ⟨_, hstepC⟩ := wholeStep_lift_six hstepCSh st.q.six
       let evD : IpEvolvedEv := .normal evC
       have hnrC : ¬ evC.Reconfig :=
-        Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC
+        Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [evE]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
         have hpreD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [evE])) { st0 with q := q' } := by

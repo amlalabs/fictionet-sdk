@@ -231,7 +231,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     input.neighboursUsed rfl (initEmptySlice U32) rfl
   let hG : StackHost R0 MB0 := { h with config := { h.config with gateway4 := routedDefault4 } }
   obtain ⟨table4, count4, table6, count6, installRun, count4Val, count6Val, prefix4, _⟩ :=
-    StackEffect.install_routes_readback hG (routedLoopbackRouting r0 r1)
+    StackEffect.install_routes_readback h (routedLoopbackRouting r0 r1)
   have count4Two : count4 = 2#usize := by
     apply UScalar.eq_of_val_eq
     rw [count4Val]
@@ -245,23 +245,44 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   subst count4Two count6Zero
   let hR : StackHost R0 MB0 :=
     StackEffect.withRoutes6 (StackEffect.withRoutes4 hG table4 2#usize) table6 0#usize
-  let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := hR }
-  obtain ⟨cw, configuredIp, applyConfig⟩ := standard_ip_configured ip
+  let hI : StackHost R0 MB0 :=
+    StackEffect.withRoutes6 (StackEffect.withRoutes4 h table4 2#usize) table6 0#usize
+  let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := hI }
+  obtain ⟨cw, configuredIp0, applyConfig⟩ := standard_ip_configured ip
     mtuIn input.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
+  let configuredIp : StackEffect.StackIp R0 MB0 :=
+    { configuredIp0 with host := gatewayWritten configuredIp0.host routedDefault4 }
+  have configEq : configuredIp =
+      { ip with host := { IpEffect.clearedHost hR with payload_max := (cw.p4, cw.p6) } } := by
+    change ({ configuredIp0 with host := gatewayWritten configuredIp0.host routedDefault4 } :
+      StackEffect.StackIp R0 MB0) = _
+    rw [applyConfig.outEq]
+    rfl
+  have gatewayRun : Ip.set_gateway4 (ipMem R0 MB0) configuredIp0 s.last_now
+      (routedLoopbackRouting r0 r1).gateway4 none = ok configuredIp := by
+    unfold Ip.set_gateway4
+    refine Library.bind_eq_ok.mpr ⟨(none, configuredIp0.host),
+      take_redirect4_unset configuredIp0 _ (by rw [applyConfig.outEq]; rfl), ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨none, rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨gatewayWritten configuredIp0.host routedDefault4, rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨gatewayWritten configuredIp0.host routedDefault4,
+      revalidate_empty_owed configuredIp _ .V4
+        (by change configuredIp0.host.icmp.len = _; rw [applyConfig.outEq]; exact input.icmpEmpty), ?_⟩
+    rfl
   have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6)
       (routedLoopbackRouting r0 r1).gateway6 =
       ok { configuredIp with host := { configuredIp.host with six := { configuredIp.host.six with
         changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } } := by
     apply ip_configure6_empty_on_empty
-    · rw [applyConfig.outEq]; exact input.host6Empty
-    · rw [applyConfig.outEq]; exact input.icmpEmpty
-    · rw [applyConfig.outEq]; exact gateway6In
-    · rw [applyConfig.outEq]; rfl
-    · rw [applyConfig.outEq]; rfl
-    · rw [applyConfig.outEq]; exact input.sixEmpty
-    · rw [applyConfig.outEq]; exact input.sixGateway
-    · rw [applyConfig.outEq]; exact input.sixRouter
+    · rw [configEq]; exact input.host6Empty
+    · rw [configEq]; exact input.icmpEmpty
+    · rw [configEq]; exact gateway6In
+    · rw [configEq]; rfl
+    · rw [configEq]; rfl
+    · rw [configEq]; exact input.sixEmpty
+    · rw [configEq]; exact input.sixGateway
+    · rw [configEq]; exact input.sixRouter
   let ip6Out : StackEffect.StackIp R0 MB0 := { configuredIp with host := { configuredIp.host with six :=
     { configuredIp.host.six with changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } }
   let beforeCopy : Stack R0 MB0 := { s with ip := ip6Out, link }
@@ -269,7 +290,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       payload_max := configuredIp.host.payload_max,
       six := { hR.six with changes := core.num.U64.wrapping_add hR.six.changes 1#u64 } } := by
     change ({ configuredIp.host with six := _ } : StackHost R0 MB0) = _
-    rw [applyConfig.outEq]
+    rw [configEq]
     rfl
   have one : beforeCopy.ip.host.v4_len = 1#usize := by rw [hostOut]; rfl
   have sixEmpty : beforeCopy.ip.host.v6_len = 0#usize := by rw [hostOut]; exact input.host6Empty
@@ -287,7 +308,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     rw [mtu, payloadCall] at limit
     have p4 := congrArg Prod.fst (Result.ok_injective limit).symm
     change configuredIp.host.payload_max.1 = _
-    rw [applyConfig.outEq]
+    rw [configEq]
     exact p4
   obtain ⟨out, copied, source4, copiedAddresses, copiedAddresses6, copiedAny, copyIp, copyLink, copyTurn, copyNow, copiedSizes,
     sixCurrent, generation⟩ :=
@@ -334,7 +355,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   have frameReasm : next.ip.reasm = s.ip.reasm := by
     rw [same]; change out.ip.reasm = _
     rw [copyIp]; change configuredIp.reasm = _
-    rw [applyConfig.outEq]
+    rw [configEq]
   have frameIpNow : next.ip.host.now = s.ip.host.now := by
     rw [same]; change out.ip.host.now = _
     have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
@@ -356,7 +377,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     rw [m6v, payloadCall] at l6
     have p6 : cw.p6 = 1460#u32 := (congrArg Prod.snd (Result.ok_injective l6)).symm
     change configuredIp.host.payload_max = _
-    rw [applyConfig.outEq]
+    rw [configEq]
     change (cw.p4, cw.p6) = _
     rw [p4, p6]
   have frameChanges : next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 := by
@@ -388,7 +409,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
       payload := by rw [← same]; exact framePayload }
   refine ⟨next, linkPlaces, ?_, ?_, restack, frameLink, frameNow, frameReasm, frameIpNow, framePayload,
     frameChanges⟩
-  · rw [StackEffect.configure_eq, n4, n6, routing]
+  · rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
@@ -397,9 +418,8 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     refine thenOk installed ?_
     refine thenOk (empty_prefix broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
     exact thenOk installRun (thenOk configuredRun
-      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s.last_now .V4
-        (by rw [applyConfig.outEq]; exact input.icmpEmpty))
-      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl)))))))
+      (thenOk gatewayRun
+      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   rw [same]
   have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
   have ipMtu : beforeCopy.ip.host.config.mtu = 1500#usize := by
@@ -446,7 +466,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     reassembly := by
       change out.ip.reasm.earliest = _
       rw [copyIp]; change configuredIp.reasm.earliest = _
-      rw [applyConfig.outEq]; exact input.reassembly
+      rw [configEq]; exact input.reassembly
     resolution := by change out.ip.host.want_wake = _; rw [ipOut, hostOut]; exact input.resolution
     noPmtu4 := by change out.ip.host.has_pmtu4 = _; rw [ipOut, hostOut]; exact input.noPmtu4
     noPmtu6 := by change out.ip.host.has_pmtu6 = _; rw [ipOut, hostOut]; exact input.noPmtu6

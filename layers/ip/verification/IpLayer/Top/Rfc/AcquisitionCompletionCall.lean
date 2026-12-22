@@ -1,5 +1,6 @@
 import IpLayer.Top.Rfc.AcquisitionCompletionSteps
 import IpLayer.Top.Rfc.SettersCompletion
+import IpLayer.Top.Rfc.SetGateway4
 
 /-! The exact ordinary call law for the total IP API. -/
 
@@ -42,7 +43,8 @@ theorem ipRelWithCompletion_call
       cases request with
       | maxSizes request => simp [tookAbove, ipReading] at member; simp [member]
       | pathTooBig report => simp [tookAbove, ipReading] at member; simp [member]
-      | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact (show False from admitted).elim)
+      | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ | gateway4 _ _ =>
+        exact (show False from admitted).elim)
     refine ⟨.inl answer, written, events, ?_, extended, ?_, ?_⟩
     · rw [ipTotalApi_call_transport mem ip now request admitted, run]
       exact bind_tc_ok (answer, written) (fun (a, s) => ok ((Sum.inl a : IpAnswerWithCompletion), s))
@@ -69,5 +71,9 @@ theorem ipRelWithCompletion_call
     obtain ⟨written, run, reached, atTime, onTime⟩ :=
       ipRelWithCompletion_set_any_ip configured live now on
     exact ⟨.inr (), written, [.setAnyIp on], run, reached, atTime, onTime⟩
+  | gateway4 g learned =>
+    obtain ⟨written, run, reached, atTime, onTime⟩ :=
+      ipRelWithCompletion_set_gateway4 configured live now g learned
+    exact ⟨.inr (), written, _, run, reached, atTime, onTime⟩
 
 end IpLayerTop

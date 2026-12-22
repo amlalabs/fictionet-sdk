@@ -364,12 +364,27 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     simp
   have reset : ({ ip0.host with v4_len := 0#usize } : StackHost R MB) = ip0.host := by
     rw [← show ip0.host.v4_len = 0#usize from noV4]
-  have sameGateway : ({ ip0.host with config := { ip0.host.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } :
-      StackHost R MB) = ip0.host := by
-    rw [← show ip0.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4 from gateway4]
+  have unset1 : ip1.host.redirect4_set = false := by
+    obtain ⟨_, call⟩ := IpEffect.configured_to_run _ _ _ configuredRun
+    rw [call.outEq]; rfl
+  have written : gatewayWritten ip1.host fictionet_layer_ip.given.Routing.NONE.gateway4 = ip1.host := by
+    obtain ⟨_, call⟩ := IpEffect.configured_to_run _ _ _ configuredRun
+    rw [call.outEq, ← show ip0.host.config.gateway4 = fictionet_layer_ip.given.Routing.NONE.gateway4 from gateway4]
+    rfl
+  have gatewayRun : Ip.set_gateway4 (ipMem R MB) ip1 before.last_now fictionet_layer_ip.given.Routing.NONE.gateway4 learned = ok ip1 := by
+    unfold Ip.set_gateway4
+    refine Library.bind_eq_ok.mpr ⟨(none, ip1.host), take_redirect4_unset ip1 _ unset1, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨learned, by cases learned <;> rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨ip1.host, ?_, ?_⟩
+    · change Host.keep_redirect4 (ipMem R MB) (gatewayWritten ip1.host fictionet_layer_ip.given.Routing.NONE.gateway4)
+        before.last_now learned = _
+      rw [written]
+      exact keep_redirect4_without_address ip1 before.last_now learned noV4First
+    refine Library.bind_eq_ok.mpr ⟨ip1.host, revalidate_empty_owed ip1 before.last_now .V4 noneOwed, ?_⟩
+    rfl
   have run : Stack.configure before (Array.repeat 8#usize NO_CIDR4) 0#usize addrs len fictionet_layer_ip.given.Routing.NONE =
       ok (true, after) := by
-    rw [StackEffect.configure_eq]
+    rw [fictionet_stack.Stack.configure]
     refine then_ok (native_configure_count (by decide))
       (then_ok (native_configure_count bound) (then_ok (native_configure_empty_prefix _)
         (then_ok slice6 (then_ok v6Valid ?_))))
@@ -384,11 +399,9 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     rw [reset, link0]
     refine then_ok (loop1 before.link) ?_
     refine then_ok (native_configure_empty_prefix _) (then_ok broadcasts (then_ok loop2 (then_ok loop3 ?_)))
-    rw [sameGateway]
     exact then_ok routes0 (then_ok configuredRun
-      (then_ok (keep_redirect4_without_address ip1 before.last_now learned noV4First)
-        (then_ok (revalidate_empty_owed ip1 before.last_now .V4 noneOwed) (then_ok slice6
-          (then_ok configure6Run (then_ok copiedRun (then_ok sync rfl)))))))
+      (then_ok gatewayRun (then_ok slice6
+        (then_ok configure6Run (then_ok copiedRun (then_ok sync rfl))))))
   have configuredKeeps : ip1.host.address_limits = before.ip.host.address_limits ∧
       ip1.host.config.mtu = before.ip.host.config.mtu ∧
       ip1.host.config.any_ip = before.ip.host.config.any_ip := by

@@ -1,5 +1,5 @@
 import Library
-import StackProofs.Effect.Stack.Configure
+import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.SetLoopback
@@ -39,7 +39,7 @@ theorem stack_configure_counts {st st' : Stack R MB} {applied : Bool}
     simp only [↓reduceIte] at hCfg
     iterate 2 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
-    iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    iterate 9 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨stCop, hCop, hCfg⟩ := Library.bind_ok_inv hCfg
     have counted := stack_copied_counts hCop
     rw [StackEffect.sync_link_due_eq] at hCfg

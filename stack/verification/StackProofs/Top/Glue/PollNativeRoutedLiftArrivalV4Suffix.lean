@@ -53,11 +53,13 @@ theorem RoutedV4Base.config
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q : Whole.State}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    (gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val) :
     ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [base.addrs4Eq]
-  exact hostsOfConfig_now base.cfgBase six loopback timeout
+  exact hostsOfConfig_now base.cfgBase six
+    (gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 base.cfgBase))) loopback timeout
 
 /-- An ordinary specification step is one routed event. -/
 theorem RoutedV4Base.normal
@@ -65,6 +67,7 @@ theorem RoutedV4Base.normal
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    (gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val)
     (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
     (other : endsReasm4 ev = false := by rfl)
@@ -72,7 +75,7 @@ theorem RoutedV4Base.normal
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
   refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
   change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
-  rw [base.config six loopback timeout]
+  rw [base.config six gateway4 loopback timeout]
   exact step
 
 /-- The exact events a call adds after `st`, all at the call clock `t`. -/
@@ -230,7 +233,7 @@ theorem RoutedV4Suffix.close
       ⟨agedInv, by rw [shape]; exact v6, noStale.imp id fun fresh => ?_, clean6.of_same_routes routes, by rw [shape]⟩⟩
     · have native : IpNativeRoutedStep c₀ { st with q := q }
           (.evolved (.normal (.age s'.host.now.val k4 k6))) { st with q := qa } :=
-        base.normal inv.six inv.loopback inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
+        base.normal inv.six inv.gateway4 inv.loopback inv.timeout4 (by simp [Whole.Ev.Reconfig]) step
       have suffixAge := RoutedV4Suffix.at_clock (n0 := s'.host.now.val) (t := t) native
         (by intro no; cases no) (by rw [← atClock]; rfl)
       rw [← atClock] at suffixAge ⊢

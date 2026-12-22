@@ -50,7 +50,7 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
   rw [fictionet_layer_ip.Host.configured6, Std.bind_ok] at hCopied
   obtain ⟨p, _, hCopied⟩ := Library.bind_ok_inv hCopied
   obtain ⟨a, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  simp only [lift, Std.bind_ok, hMtu, LinkEffect.ipv6_disabled_eq, hDevMtu] at hCopied
+  simp only [fictionet_layer_ip.Ip.mtu, lift, Std.bind_ok, hMtu, LinkEffect.ipv6_disabled_eq, hDevMtu] at hCopied
   have hNotLt : decide (1500#u32 < fictionet_layer_link.nd.MIN_LINK_MTU) = false := by
     unfold fictionet_layer_link.nd.MIN_LINK_MTU; decide
   simp only [hNotLt, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hCopied
@@ -221,9 +221,6 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link1 hLinkAdv.2.2.2.2.2.2.2.2.1
     hLinkAdv.2.2.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.2.1 rfl (initEmptySlice U32) rfl
-  have hDefaultRouter4 : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-    rw [zero, ← show h.config.gateway4 = 0#u32 by change s0.stack.ip.host.config.gateway4 = _; rw [cfgEq]; rfl]
   have emptyRoutes := install_routes_none_id h r4 r6 l4 l4u l6 l6u
   let ip1 : StackEffect.StackIp R0 MB0 := { s0.stack.ip with host := h }
   obtain ⟨wCfg, configuredIp, applyConfig⟩ := standard_ip_configured ip1
@@ -308,7 +305,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have stackCfg : Stack.configure s0.stack bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
       bareIpLoopbackAddressing.v6 bareIpLoopbackAddressing.n6 bareIpLoopbackAddressing.routing =
       ok (true, nextStack) := by
-    rw [StackEffect.configure_eq, n4, n6, routing]
+    rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within_8 _ (by decide)) (thenOk (count_within_8 _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix_arr _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
@@ -318,11 +315,14 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     have installedOne := installed; rw [n4] at installedOne
     refine thenOk installedOne ?_
     refine thenOk (empty_prefix_arr broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
-    rw [hDefaultRouter4]
+    have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
+      have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
+      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s0.stack.ip.host.config.gateway4 = _; rw [cfgEq]; rfl]
+      rfl
+    have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s0.stack.last_now .V4
-        (by rw [applyConfig.outEq]; exact quietIcmp))
-      (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl)))))))
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp) written)
+      (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   let next : iface.InterfaceOf R0 MB0 :=
     { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
   have ifaceCfg : iface.InterfaceOf.configure s0 bareIpLoopbackAddressing = ok (true, next) := by

@@ -18,7 +18,6 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
     {e : Whole.Ev} (step : Whole.Step cfg ch q e q') (none_ : (Whole.whole H ch).below e = []) :
     ∀ kr ∈ q'.reasm, kr ∈ q.reasm := by
   have hstep := step
-  have hre : ¬ e.Reconfig := Whole.not_reconfig_of_below_nil (H := H) (ch := ch) none_
   cases e with
   | frag4 | frag6 | evictReasm4 | evictReasm6 | discardOverlap4 => cases none_
   | completeReasm4 _ _ _ _ =>
@@ -108,7 +107,8 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
   | outTooBig _ _ =>
     obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact hm
-  | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | setAnyIp _ | linkMtu _ | linkAddress _ =>
+  | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | setAnyIp _ | linkMtu _ | linkAddress _
+    | setGateway4 _ _ =>
     intro kr hm; rw [hstep] at hm; exact hm
   | setReassemblyTimeout _ _ =>
     obtain ⟨_, ⟨_, hq1⟩ | ⟨_, hq1⟩⟩ := hstep <;> intro kr hm <;> rw [hq1] at hm <;> exact hm

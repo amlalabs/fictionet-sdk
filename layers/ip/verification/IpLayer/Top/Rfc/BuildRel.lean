@@ -28,6 +28,7 @@ theorem ip_built_rel
     (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀)
     (hH : HostsOf H config addrs4.val g4' g6')
     (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+    (hgw : H.gateway4₀ = RfcFormIpReading.ipGateway4 config.gateway4)
     (hlb : H.loopback₀ = config.loopback) (hto : H.timeout4₀ = config.reassembly_timeout_ms.val) :
     IpRelCore mem H config addrs4.val addrs6.val g4' g6' ct s₀ [] [] := by
   have hinv0 := hb.inv
@@ -39,16 +40,17 @@ theorem ip_built_rel
     { initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val
         s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
         (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) with
-      loopback := config.loopback, timeout4 := config.reassembly_timeout_ms.val }
+      gateway4 := RfcFormIpReading.ipGateway4 config.gateway4, loopback := config.loopback,
+      timeout4 := config.reassembly_timeout_ms.val }
   have hstart : IpLayerRuns.Start H q₀ :=
     ⟨initialWholeState_initial (pmtu4 := s₀.host.path_mtu_entries.1.val)
         (pmtu6 := s₀.host.path_mtu_entries.2.val) (arenaData4 := some s₀.reasm.data_max.val)
         (six := RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
         hslots_pos hicmp_pos,
-      hsix.symm, hlb.symm, hto.symm⟩
+      hsix.symm, hgw.symm, hlb.symm, hto.symm⟩
   refine ⟨q₀,
     { runs := .nil ⟨hstart, hct _ rfl rfl⟩
-      host := ⟨hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.loopback hinv0.timeout4,
+      host := ⟨hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.gateway4 hinv0.loopback hinv0.timeout4,
         fun _ member => by cases member⟩
       inv := hinv0
       v6_entries := hinv6_0

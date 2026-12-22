@@ -227,10 +227,6 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     arp_due := core.num.U64.MAX }
   have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link fresh.noBroadcasts fresh.neighbours
     fresh.neighboursUsed rfl (initEmptySlice U32) rfl
-  have gateway : ({ h with config := { h.config with gateway4 := fictionet_layer_ip.given.Routing.NONE.gateway4 } } : StackHost R0 MB0) = h := by
-    have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
-    have config : h.config = initStackIpConfig 1500#usize true := fresh.config
-    rw [zero, ← show h.config.gateway4 = 0#u32 by rw [config]; rfl]
   have emptyRoutes := install_routes_none_id h fresh.routes4Empty fresh.routes6Empty
     fresh.last4 fresh.last4Until fresh.last6 fresh.last6Until
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := h }
@@ -340,7 +336,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
   refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, nextLater, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [StackEffect.configure_eq, n4, n6, routing]
+  · rw [fictionet_stack.Stack.configure, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
@@ -351,11 +347,14 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     rw [n4] at installedOne
     refine thenOk installedOne ?_
     refine thenOk (empty_prefix broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
-    rw [gateway]
+    have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by
+      have zero : fictionet_layer_ip.given.Routing.NONE.gateway4 = 0#u32 := by unfold fictionet_layer_ip.given.Routing.NONE; rfl
+      rw [applyConfig.outEq, zero, ← show h.config.gateway4 = 0#u32 by change s.ip.host.config.gateway4 = _; rw [fresh.config]; rfl]
+      rfl
+    have unsetCfg : configuredIp.host.redirect4_set = false := by rw [applyConfig.outEq]; rfl
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s.last_now .V4
-        (by rw [applyConfig.outEq]; exact fresh.icmpEmpty))
-      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl)))))))
+      (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact fresh.icmpEmpty) written)
+      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
   · dsimp only [next]; split <;> exact source4
   · dsimp only [next]; split <;> (change out.link.medium = _; rw [copyLink]; exact fresh.medium)
   · dsimp only [next]; split <;> (change out.ip.host.v4_len = _; rw [copyIp]; exact one)

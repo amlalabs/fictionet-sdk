@@ -92,28 +92,29 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
     (.recv6 (wire p.val) mc out) s1.host.now (takenFor6 s1.host (wire p.val)).v6 none
   have untimed : ipNativeRoutedTime c₀ ev = none := readTime
   have config {q : Whole.State} (six : q.six = q0.six) (loopback : q.loopback = q0.loopback)
-      (timeout : q.timeout4 = q0.timeout4) :
+      (timeout : q.timeout4 = q0.timeout4) (gateway : q.gateway4 = q0.gateway4) :
       ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    refine (IpEvolvedState.hostConfig_of_now six loopback timeout).trans ?_
+    refine (IpEvolvedState.hostConfig_of_now six loopback timeout gateway).trans ?_
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
+    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have normal {q q' : Whole.State} {e : Whole.Ev}
       (six : q.six = q0.six) (loopback : q.loopback = q0.loopback) (timeout : q.timeout4 = q0.timeout4)
-      (ordinary : ¬ e.Reconfig)
+      (gateway : q.gateway4 = q0.gateway4) (ordinary : ¬ e.Reconfig)
       (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q')
       (other : endsReasm4 e = false := by rfl) (quiet : ¬ e.SetsHost := by not_sets_host) :
       IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
     refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
     change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q e q'
-    rwa [config six loopback timeout]
+    rwa [config six loopback timeout gateway]
   have agedNow : q1.aged = s1.host.now.val := by
     rcases prelude with ⟨_, hs1, hq1⟩ | ⟨_, _, _, clock, age, _, _⟩
     · rw [hq1, hs1]; exact atSt.aged
     · rw [age, clock]
   have recv : IpNativeRoutedStep c₀ { st with q := q1 } ev { st with q := q1 } :=
     arrivalEv6_step (config modelSix (inv.loopback.trans atSt.inv.shadowRouted.loopback.symm)
-      (inv.timeout4.trans atSt.inv.shadowRouted.timeout4.symm)) (by simp [Whole.Ev.Reconfig]) (.inl agedNow.symm)
+      (inv.timeout4.trans atSt.inv.shadowRouted.timeout4.symm) (inv.gateway4.trans atSt.inv.shadowRouted.gateway4.symm))
+      (by simp [Whole.Ev.Reconfig]) (.inl agedNow.symm)
       (fun no => absurd rfl no)
       (fun _ named => takenFor6_taking inv (by rw [atSt.cfgBase]) atSt.routes6Eq named)
       (fun _ none => by cases none) step
@@ -136,7 +137,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
       · rw [hq1, hs1]
         exact atSt.aged
     · let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
-      have ageRun := normal rfl rfl rfl (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.age (callNow now).val k4 k6).Reconfig) ageStep
+      have ageRun := normal rfl rfl rfl rfl (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.age (callNow now).val k4 k6).Reconfig) ageStep
       have initial : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [] st0 := .nil rfl
       have agedRun : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [ageEv] { st with q := q1 } := by
         simpa only [List.nil_append] using initial.snoc ageRun

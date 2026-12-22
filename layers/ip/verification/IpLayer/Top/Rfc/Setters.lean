@@ -38,7 +38,7 @@ theorem IpRelPre.snoc_sets_host
     Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧
       HostIs H q' (hostOf c' e4 e6 g4 g6) :=
   ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host.now]; exact st)),
-    hostsOf_now hH hc' inv'.six inv'.loopback inv'.timeout4,
+    hostsOf_now hH hc' inv'.six inv'.gateway4 inv'.loopback inv'.timeout4,
     (IpLayerOwedSource.step_owedSource st r.host.owed : ∀ f ∈ q'.owed,
       IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)⟩
 

@@ -76,7 +76,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hgw : GatewayOf c₀ { c with gateway6 := IpLayerSix.gatewayOf six1 } := by
     unfold GatewayOf at hc ⊢
     conv_lhs => rw [hc]
-  have hH3 := hostsOf_now hH hgw hinv3.six hinv3.loopback hinv3.timeout4
+  have hH3 := hostsOf_now hH hgw hinv3.six hinv3.gateway4 hinv3.loopback hinv3.timeout4
   have hkept := IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
     (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
     (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })

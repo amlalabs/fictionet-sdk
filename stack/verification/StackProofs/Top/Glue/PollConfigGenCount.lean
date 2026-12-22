@@ -53,12 +53,7 @@ theorem next_config_gen_spec (g : U64) :
 theorem stack_copied_counts {st st' : Stack R MB} (hCopied : Stack.copied st = ok st') :
     next_config_gen st.config_gen = ok st'.config_gen := by
   unfold Stack.copied at hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
-  obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
+  iterate 7 obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
   obtain ⟨_, counted, hCopied⟩ := Library.bind_ok_inv hCopied
   rw [counted, ← Library.ok_inj hCopied]
 

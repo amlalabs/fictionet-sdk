@@ -111,7 +111,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     simpa [hostConfigWithStatic] using step
   · have here : ({ st with q := { q with held := some k } } : IpEvolvedState) = st := by rw [← start]
     have hostQ : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start])
+      rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start]) (by rw [start])
     have taking : ({ st with q := { q with held := some k } } : IpEvolvedState).Taking c₀ s.host.now address
         (arrivingDatagram ev) := by
       rw [post.quiet]
@@ -707,7 +707,7 @@ theorem v4_reassembled_routed
                     { q with paths := st', owed := owed', reasm := qrRest }, {
                       step := fun st host anyIp addresses routes4 routes6 start => by
                         have hostQ : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-                          rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start])
+                          rw [← host]; exact IpEvolvedState.hostConfig_of_now (q := st.q) (by rw [start]) (by rw [start]) (by rw [start]) (by rw [start])
                         have all := takenFor4_taking hinv hostQ anyIp addresses routes4 (p := wire unit1.val)
                           (some (wire unit1.val)) fun _ is => ⟨(Option.some.inj is).symm, hwf1.1⟩
                         have taking : st.Taking c₀ s.host.now (asTaken4 s.host (wire unit1.val)) (some (wire unit1.val)) :=
