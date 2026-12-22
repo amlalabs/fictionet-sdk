@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SocketBind
 import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Bind
@@ -54,20 +55,6 @@ theorem first_free (t : R)
   refine ⟨F, hFn, hFf, fun j hj hjf => ?_⟩
   have := Nat.find_min hP (m := j.val) (by omega)
   exact this ⟨j, rfl, by omega, hjf⟩
-
-theorem socket_bind_bound
-    (s : Socket M P)
-    (req : fictionet_interface_datagrams_with_ports.BindRequest) (h0 : req.port ≠ 0#u16) :
-    Socket.bind refM mutM refP mutP s req =
-      ok (.Bound (UdpBuild.receivePort req.port (address := req.address) (remote := req.remote)),
-        { s with
-          port := req.port
-          address := req.address
-          checked4 := SourceCheck.Unchecked
-          checked6 := SourceCheck.Unchecked
-          remote := req.remote
-          bootstrap := Bootstrap.Off }) := by
-  simp [Socket.bind, UdpEffect.socket_receive_port_eq, h0]
 
 /-- A source among the host's other addresses passes the source check. -/
 theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)

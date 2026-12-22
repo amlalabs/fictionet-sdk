@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SocketBind
 import LayerUdpAcceptance.Net
 import UdpLayer.Top.Rfc.Send
 import UdpLayer.Effect.SocketReceivePort
@@ -33,8 +34,7 @@ theorem init_bind53 :
   have h53ne0 : (53#u16 : U16) ≠ 0#u16 := by decide
   have hsb : Socket.bind (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 (UdpBuild.bindRequest 53#u16) =
       ok (.Bound (UdpBuild.receivePort 53#u16), sock53Bound) := by
-    unfold Socket.bind
-    simp only [sock0, sock53Bound, h53ne0, ↓reduceIte, UdpEffect.socket_receive_port_eq, bind_ok]
+    exact UdpLayerSim.socket_bind_bound _ _ _ _ sock0 (UdpBuild.bindRequest 53#u16) h53ne0
   have hck : Socket.check_source (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd sock53Bound 167772161#u32
       0#u128 noAddrs = ok sock53Top := by
     have hq : Queue.check_sources (refS Meta) (mutS Meta) (refS U8) (mutS U8) listAd netQueue8192 167772161#u32

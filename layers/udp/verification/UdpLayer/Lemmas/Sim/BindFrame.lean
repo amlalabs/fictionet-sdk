@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SocketBind
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Effect.BindAt
 
@@ -78,12 +79,7 @@ theorem BindRowRun.refused_zero (rows : RowsOk mem.fictionet_corelayerRowsSelf_R
     cases Library.ok_inj write
   | wrote _ bind _ =>
     subst answer
-    unfold Socket.bind at bind
-    split at bind
-    · cases Library.ok_inj bind
-      rfl
-    · simp only [UdpEffect.socket_receive_port_eq, Std.bind_ok] at bind
-      cases Library.ok_inj bind
+    exact socket_bind_refused bind
 
 /-- A refused bind leaves the layer as it was; `NoEphemeralPort` keeps the
 draw. -/

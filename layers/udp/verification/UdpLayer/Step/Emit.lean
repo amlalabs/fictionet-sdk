@@ -170,11 +170,11 @@ theorem emit_sim_from_rows
       (if bt then ok m.local else resolved m.local s1.source4 s1.source6) = ok addrR := by
     rcases hcase with ⟨-, h2, h3⟩ | ⟨-, h2, h3, h4, h5⟩
     · refine ⟨false, ?_, by simpa using h3⟩
-      unfold Udp.first_boots; rw [hfirst]; simp only [bind_ok]
+      refine first_boots_of mem hfirst ?_
       apply boots_false_of
       rw [← UdpLayerMemory.with_boot mem hs.boot.mode, unspecified_source_spec mem c.boot m _ hs.bootstrapMode, h2 c.boot hs.boot.mode]
     · refine ⟨true, ?_, by simp [h2]⟩
-      unfold Udp.first_boots; rw [hfirst]; simp only [bind_ok]
+      refine first_boots_of mem hfirst ?_
       have hrow1 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok o := fun i => by
         obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s1.rows i; exact ⟨o, hrowAt.row⟩
       have capable : c.boot = .Acquiring := Result.ok_injective (hs.boot.1.symm.trans h4)

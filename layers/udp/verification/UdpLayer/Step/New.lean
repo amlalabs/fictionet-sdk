@@ -1,3 +1,4 @@
+import UdpLayer.Effect.BootstrapModeConfigured
 import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
@@ -198,11 +199,8 @@ theorem new_sim
     rw [hloop, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
         mem =
-        ok (UdpBuild.bootstrapMode b) := by
-      unfold BootstrapMode.configured
-      change (mem.BOOTSTRAP >>= _) = _
-      rw [hBOOT]
-      simp only [Bind.bind, bind_ok]
+        ok (UdpBuild.bootstrapMode b) :=
+      (UdpEffect.bootstrap_mode_configured_iff mem _).2 ⟨b, hBOOT, rfl⟩
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
     have ready : ∀ i sock, i.val < n.val →

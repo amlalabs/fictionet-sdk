@@ -154,20 +154,7 @@ theorem prepare_spec
     obtain ⟨o, _, hrowAt⟩ := hlaw.agree self.rows i
     have h := hrowAt.row
     exact ⟨o, h⟩
-  set a0 : Usize := if self.turn < n then self.turn else 0#usize with ha0
-  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) ({ mem with BOOTSTRAP := ok b }) self.rows n a0.val hrow n.val a0 0#usize
-    (by simp) (by simp) (fun h => by
-      simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-      rw [Nat.mod_eq_of_lt]
-      rw [ha0]; split
-      · scalar_tac
-      · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-  dsimp only at hm
-  have hns : Udp.next_sender { mem with BOOTSTRAP := ok b } self = ok r := by
-    unfold Udp.next_sender
-    simp only [hn, bind_ok]
-    rw [show (if self.turn < n then ok self.turn else ok 0#usize : Result Usize) = ok a0 by
-      rw [ha0]; split <;> rfl, bind_ok, hr]
+  obtain ⟨r, hns, hm⟩ := next_sender_spec ({ mem with BOOTSTRAP := ok b }) self n hn hrow
   rcases r with _ | at'
   · refine ⟨none, { self with chosen := core.num.Usize.MAX }, {
       call := ?_, rows := rfl, turn := rfl,
@@ -175,9 +162,7 @@ theorem prepare_spec
       send_error_at := rfl, addresses := rfl, bootstrap := rfl, result := Or.inl ?_ }⟩
     · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       simp [hse, hdef, hns]
-    · intro i s hi hs
-      obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
-      exact hm k (by simp) hk i hkv.symm s hs
+    · exact hm
   · have hatn := hm.below
     obtain ⟨s, hs, hne⟩ := hm.queued
     obtain ⟨met, hmet⟩ := lawful_ref hM s.tx.meta

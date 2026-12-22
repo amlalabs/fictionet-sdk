@@ -100,26 +100,11 @@ theorem wake_sim
       | cons _ _ => have hfa := htq.sends; rw [hge] at hfa; cases hfa
     exact UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl)
   by_cases hdef : s.deferred_at = core.num.U64.MAX
-  · set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
-    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) mem s.rows n a0.val
-      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-        rw [Nat.mod_eq_of_lt]
-        rw [ha0]; split
-        · scalar_tac
-        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-    have hns : Udp.next_sender mem s = ok r := by
-      unfold Udp.next_sender
-      simp only [hs.count, bind_ok]
-      rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
-        rw [ha0]; split <;> rfl, bind_ok, hr]
+  · obtain ⟨r, hns, hm⟩ := next_sender_spec mem s n hs.count hrow
     cases r with
     | none =>
       have hall0 : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-          sock.tx.len = 0#usize := by
-        intro i sock hi hsi
-        obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
-        exact hm k (by simp) hk i hkv.symm sock hsi
+          sock.tx.len = 0#usize := hm
       refine ⟨core.num.U64.MAX,
         { call := (by
             unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake

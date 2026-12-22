@@ -1,3 +1,4 @@
+import UdpLayer.Effect.FitsFamily
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
 import UdpLayer.Record.Clause.Host
@@ -16,48 +17,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp
 set_option autoImplicit false
 
 namespace UdpLayerSend
-
-theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
-theorem length4_val : LENGTH4_MAX.val = 65515 := by unfold LENGTH4_MAX; rfl
-theorem length6_val : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
-
-theorem fits_spec (len lm sm : Usize) (h8 : 8 ≤ lm.val) :
-    ∃ b, fits len lm sm = ok b ∧ (b = true ↔ len.val + 8 ≤ lm.val ∧ len.val + 8 ≤ sm.val) := by
-  unfold fits
-  have hH : HEADER.val = 8 := header_val
-  obtain ⟨i, hi, hiv⟩ : ∃ i : Usize, lm - HEADER = ok i ∧ i.val = lm.val - 8 := by
-    have := Usize.sub_spec (x := lm) (y := HEADER) (by rw [hH]; exact h8)
-    obtain ⟨i, hi, hv⟩ := ok_of_spec this
-    exact ⟨i, hi, by rw [hv.1, hH]⟩
-  rw [hi, bind_ok]
-  by_cases hg : len > i
-  · refine ⟨false, by simp [hg], ?_⟩
-    have : i.val < len.val := hg
-    simp only [Bool.false_eq_true, false_iff, not_and]
-    intro h
-    omega
-  · have hle : len.val ≤ lm.val - 8 := by
-      have : ¬ i.val < len.val := hg
-      omega
-    have hb : len.val + 8 ≤ Usize.max := by
-      have := lm.hBounds
-      scalar_tac
-    obtain ⟨j, hj, hjv⟩ : ∃ j : Usize, HEADER + len = ok j ∧ j.val = len.val + 8 := by
-      have := Usize.add_spec (x := HEADER) (y := len) (by rw [hH]; omega)
-      obtain ⟨j, hj, hv⟩ := ok_of_spec this
-      exact ⟨j, hj, by rw [hv, hH]; omega⟩
-    refine ⟨decide (j ≤ sm), by simp [hg, hj], ?_⟩
-    simp only [decide_eq_true_eq]
-    constructor
-    · intro h
-      have : j.val ≤ sm.val := h
-      omega
-    · intro ⟨_, h⟩
-      show j.val ≤ sm.val
-      omega
 
 /-- RFC 768 Fields, RFC 791 3.1, RFC 8200 3 and RFC 1122 3.3.3: the layer
 finds that a queued datagram of `len` data octets to `remote` fits exactly
@@ -82,14 +41,12 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
     simp [Udp.Host.effectiveOptionLen, Udp.Host.paddedOptionLen, Udp.Host.routingHeaderLen, hopt,
       hroute]
   rw [UdpClause.sendFits_iff]
-  unfold fits_family
   cases remote with
   | V4 a =>
     simp only at hfam hmms
-    obtain ⟨b, hb, hbv⟩ := fits_spec len LENGTH4_MAX size4 (by rw [length4_val]; omega)
+    obtain ⟨b, hb, hbv⟩ := fits_family_v4 a len size4 size6
     refine ⟨b, hb, ?_⟩
-    have h4 : LENGTH4_MAX.val = 65515 := length4_val
-    rw [hbv, h4]
+    rw [hbv]
     constructor
     · rintro ⟨h1, h2⟩
       exact {
@@ -104,10 +61,9 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
       omega
   | V6 a =>
     simp only at hfam hmms
-    obtain ⟨b, hb, hbv⟩ := fits_spec len LENGTH6_MAX size6 (by rw [length6_val]; omega)
+    obtain ⟨b, hb, hbv⟩ := fits_family_v6 a len size4 size6
     refine ⟨b, hb, ?_⟩
-    have h6 : LENGTH6_MAX.val = 65535 := length6_val
-    rw [hbv, h6]
+    rw [hbv]
     constructor
     · rintro ⟨h1, h2⟩
       exact {

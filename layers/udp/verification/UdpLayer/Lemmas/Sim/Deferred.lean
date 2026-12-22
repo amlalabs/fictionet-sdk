@@ -426,27 +426,11 @@ theorem select_sender_spec
     intro u hucnt
     have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok o := fun i => by
       obtain ⟨o, _, hrowAt⟩ := hRows.law.agree u.rows i; exact ⟨o, hrowAt.row⟩
-    set a0 : Usize := if u.turn < n then u.turn else 0#usize with ha0
-    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) mem u.rows n a0.val
-      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
-        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
-        rw [Nat.mod_eq_of_lt]
-        rw [ha0]; split
-        · scalar_tac
-        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
-    have hns : ∀ u' : Udp X M P R AD, u'.rows = u.rows → u'.turn = u.turn →
-        Udp.next_sender mem u' = ok r := by
-      intro u' hr' ht'
-      unfold Udp.next_sender
-      simp only [hr', ht', hucnt, bind_ok]
-      rw [show (if u.turn < n then ok u.turn else ok 0#usize : Result Usize) = ok a0 by
-        rw [ha0]; split <;> rfl, bind_ok]
-      exact hr
-    refine ⟨r, { answer := hns u rfl rfl, stable := hns, found := ?_ }⟩
+    obtain ⟨r, hr, hm⟩ := next_sender_spec mem u n hucnt hrow
+    refine ⟨r, { answer := hr, found := ?_
+                 stable := fun u' rows turn => (next_sender_congr mem rows turn).trans hr }⟩
     rcases r with _ | at'
-    · intro i sock hi hsi
-      obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
-      exact hm k (by simp) hk i hkv.symm sock hsi
+    · exact hm
     · exact ⟨hm.below, hm.queued⟩
   by_cases hdef : s.deferred_at = core.num.U64.MAX
   · obtain ⟨r, hno⟩ := hnext_of s hs.count

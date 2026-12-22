@@ -226,13 +226,10 @@ theorem bind_at_sim_from_rows
         · simpa [Udp.Host.nextEphemeralBinds, reqZero, boundHandle] using sim
         · simpa [Udp.Host.nextEphemeralBinds, reqZero, boundHandle, BindQueues, drewPort] using sends
     · have reqNamed : (bindOf req).port ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
-      obtain ⟨b, loop, clash⟩ := port_overlaps_loop_spec (X := X) mem s.rows req n hR n.val
-        0#usize (by simp) (by simp)
-      have overlap : Udp.port_overlaps mem s req = ok b := by
-        unfold Udp.port_overlaps; simp [hs.count, loop]
+      obtain ⟨b, overlap, clash⟩ := port_overlaps_spec mem s req n hs.count hR
       cases b
       · obtain ⟨s', write⟩ := bind_row_sim mem hM hRows hs rowView req out zero free
-          (fun j inside hit => by cases clash.2 ⟨j, by simp, inside, hit⟩)
+          (fun j inside hit => by cases clash.2 ⟨j, inside, hit⟩)
         obtain ⟨fresh, sim, sends⟩ := write.after
         refine ⟨_, s', { returns := (bind_at_effect mem _ _ _ _ _).mpr
                           (.named invalid row unbound zero overlap
@@ -246,7 +243,7 @@ theorem bind_at_sim_from_rows
                             answer := rfl, sim := ?_ }, ?_⟩ }⟩
         · simpa [Udp.Host.nextEphemeralBinds, reqNamed, boundHandle] using sim
         · simpa [Udp.Host.nextEphemeralBinds, reqNamed, boundHandle] using sends
-      · obtain ⟨j, -, inside, socket, read, bound, hits⟩ := clash.1 rfl
+      · obtain ⟨j, inside, socket, read, bound, hits⟩ := clash.1 rfl
         refine ⟨_, s, { returns := (bind_at_effect mem _ _ _ _ _).mpr
                           (.inUse invalid row unbound zero overlap)
                         after := ⟨.refused .inUse, q.host,

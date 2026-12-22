@@ -284,3 +284,23 @@ structure Dropped (unsendable : Meta → Prop)
       unsendable m
 
 end UdpLayerRfc
+
+namespace UdpLayerSim
+
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
+/-- `boots` of an entry without the mark, or in a memory whose sockets may
+not hold the permission: no. -/
+theorem boots_false_of (s : Udp X M P R AD)
+    (m : Meta) (h : unspecified_source mem m s.bootstrap = ok false) : Udp.boots mem s m = ok false := by
+  unfold Udp.boots; simp [h]
+
+/-- `first_boots` is `boots` of the first queued entry. -/
+theorem first_boots_of {s : Udp X M P R AD} {at_ : Usize} {m : Meta} {b : Bool}
+    (first : Udp.first mem s at_ = ok (some m)) (boots : Udp.boots mem s m = ok b) :
+    Udp.first_boots mem s at_ = ok b := by
+  unfold Udp.first_boots
+  rw [first, bind_ok]
+  exact boots
+
+end UdpLayerSim

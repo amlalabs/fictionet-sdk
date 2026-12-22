@@ -1,3 +1,4 @@
+import UdpLayer.Effect.SocketBind
 import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Lemmas.Rfc.OtherAddr
@@ -39,13 +40,6 @@ def Clash (t : R)
     (portOfSock s).Overlaps (bindOf req).receivePort
 
 theorem max_val : core.num.Usize.MAX.val = Usize.max := UScalar.ofNatCore_val_eq _
-
-theorem socket_bind_ok
-    (s : Socket M P)
-    (req : fictionet_interface_datagrams_with_ports.BindRequest) :
-    ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') := by
-  unfold Socket.bind
-  split <;> simp [UdpEffect.socket_receive_port_eq]
 
 theorem usize_succ (at' count : Usize) (h : at'.val < count.val) :
     ∃ at1 : Usize, at' + 1#usize = ok at1 ∧ at1.val = at'.val + 1 := by
@@ -524,6 +518,21 @@ theorem port_overlaps_loop_spec
           have hclash : Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst t req at' := ⟨s, hro, hp0, hovv.1 rfl⟩
           exact ⟨at', le_refl _, hltv, hclash⟩
 
+/-- `port_overlaps` tells whether a bound socket's receive port overlaps the
+one asked for. -/
+theorem port_overlaps_spec (s : Udp X M P R AD)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) (n : Usize)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) :
+    ∃ b, Udp.port_overlaps mem s req = ok b ∧
+      (b = true ↔ ∃ j : Usize, j.val < n.val ∧
+        Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows req j) := by
+  obtain ⟨b, loop, clash⟩ := port_overlaps_loop_spec (X := X) mem s.rows req n hR n.val 0#usize
+    (by simp) (by simp)
+  refine ⟨b, ?_, by simpa using clash⟩
+  unfold Udp.port_overlaps
+  simp only [count, bind_ok, loop]
+
 theorem select_ephemeral_loop_spec
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n)
@@ -558,17 +567,14 @@ theorem select_ephemeral_loop_spec
     intro port remaining hrem hk hport
     have hgt : remaining > 0#u32 := by
       show (0#u32).val < remaining.val; rw [hrem]; simp
-    obtain ⟨b, hb, hbv⟩ := port_overlaps_loop_spec (X := X) mem s.rows
-      (UdpBuild.bindRequest port (address := addr) (remote := rem)) n hR n.val 0#usize (by simp) (by simp)
-    have hpov : Udp.port_overlaps mem
-        s (UdpBuild.bindRequest port (address := addr) (remote := rem)) = ok b := by
-      unfold Udp.port_overlaps; simp [hs.count, hb]
+    obtain ⟨b, hpov, hbv⟩ := port_overlaps_spec mem s
+      (UdpBuild.bindRequest port (address := addr) (remote := rem)) n hs.count hR
     have hclash_iff : (b = true) ↔ ¬ Udp.Host.ReceivePort.Unique q.host.ports
         ({ address := addr.map toAddress, port := 0, remote := remoteOf rem : Udp.Host.BindRequest }.withPort port.val) := by
       rw [hbv]
       simp only [Udp.Host.ReceivePort.Unique, not_forall, not_not]
       constructor
-      · rintro ⟨j, -, hj, hcl⟩
+      · rintro ⟨j, hj, hcl⟩
         obtain ⟨sj, hsj, hpj, hov⟩ := hcl
         exact ⟨portOfSock sj, (hs.ports _).2 ⟨j, sj, { lt := hj, row := hsj, bound := hpj }, rfl⟩, hov⟩
       · rintro ⟨p, hpm, hov⟩
@@ -576,7 +582,7 @@ theorem select_ephemeral_loop_spec
         have hj := hb_j.lt
         have hsj := hb_j.row
         have hpj := hb_j.bound
-        refine ⟨j, by simp, hj, ?_⟩
+        refine ⟨j, hj, ?_⟩
         exact ⟨sj, hsj, hpj, hov⟩
     have hrange_succ : ((List.range (k + 1)).map fun j =>
         1024 + (start + (64512 - (k + 1) + j)) % 64512) =
@@ -602,7 +608,7 @@ theorem select_ephemeral_loop_spec
       intro p hp
       rw [Option.some.injEq] at hp; subst hp
       refine ⟨by omega, fun j hj hcl => ?_⟩
-      have := hbv.2 ⟨j, by simp, hj, hcl⟩; cases this
+      have := hbv.2 ⟨j, hj, hcl⟩; cases this
     · have hnuniq : ¬ Udp.Host.ReceivePort.Unique q.host.ports
           ({ address := addr.map toAddress, port := 0, remote := remoteOf rem : Udp.Host.BindRequest }.withPort port.val) :=
         hclash_iff.1 rfl

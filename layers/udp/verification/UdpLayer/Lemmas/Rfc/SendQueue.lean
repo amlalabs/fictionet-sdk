@@ -190,6 +190,42 @@ theorem next_sender_loop_spec
           rw [hlenv]
           rfl
 
+/-- `next_sender` answers a row with a queued datagram, or none when every send
+queue is empty. -/
+theorem next_sender_spec (s : Udp X M P R AD) (n : Usize)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o) :
+    ∃ r, Udp.next_sender mem s = ok r ∧
+      match r with
+      | some j => QueuedAt mem s.rows n j
+      | none => ∀ (i : Usize) sock, i.val < n.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize := by
+  set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
+  obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) mem s.rows n a0.val hrow n.val a0 0#usize
+    (by simp) (by simp) (fun h => by
+      simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+      rw [Nat.mod_eq_of_lt]
+      rw [ha0]; split
+      · scalar_tac
+      · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+  refine ⟨r, ?_, ?_⟩
+  · unfold Udp.next_sender
+    simp only [count, bind_ok]
+    rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
+      rw [ha0]; split <;> rfl, bind_ok, hr]
+  · rcases r with _ | j
+    · intro i sock hi hsi
+      obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+      exact hm k (by simp) hk i hkv.symm sock hsi
+    · exact hm
+
+/-- `next_sender` reads the rows and the turn alone. -/
+theorem next_sender_congr {s u : Udp X M P R AD} (rows : u.rows = s.rows) (turn : u.turn = s.turn) :
+    Udp.next_sender mem u = Udp.next_sender mem s := by
+  unfold Udp.next_sender
+  rw [rows, turn]
+
 /-- A send queue's integrity: its positions lie in its entries, and every
 queued entry lies inside its octets. -/
 def TxInv

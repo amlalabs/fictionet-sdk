@@ -1,3 +1,4 @@
+import UdpLayer.Effect.BootstrapModeConfigured
 import LayerUdpAcceptance.Base
 import UdpLayer.Inv.Sim
 import UdpLayer.Record.Build.Arenas
@@ -218,10 +219,8 @@ theorem udp_new_net_default :
       (some sock0) (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true from hqf]
   have hs4 : source4_of memOne.AddressListInst 167772161#u32 noAddrs = ok 167772161#u32 := by
     rw [UdpEffect.source4_of_eq hreads]; simp [UdpEffect.source4Of]
-  have bootstrap : BootstrapMode.configured memOne = ok (UdpBuild.bootstrapMode .Off) := by
-    unfold BootstrapMode.configured
-    change ((ok Bootstrap.Off : Result Bootstrap) >>= fun b => ok ((UdpBuild.bootstrapMode b) : BootstrapMode Unit)) = _
-    simp only [Bind.bind, bind_ok]
+  have bootstrap : BootstrapMode.configured memOne = ok (UdpBuild.bootstrapMode .Off) :=
+    (UdpEffect.bootstrap_mode_configured_iff memOne _).2 ⟨.Off, rfl, rfl⟩
   simp only [bind_ok, ↓reduceIte, hnl0, hs4, bootstrap]
   rfl
 

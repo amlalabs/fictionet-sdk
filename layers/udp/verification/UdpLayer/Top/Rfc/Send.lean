@@ -328,8 +328,8 @@ theorem send_rfc_core
           · exact Or.inl h1
           · exact Or.inr ((otherAddr_any_ip_off rfl _ _).2 (by revert h1; cases m.local <;> cases m.remote <;> exact id))
         have hbo : Udp.boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
-            { self1 with chosen := core.num.Usize.MAX } m = ok false := by
-          unfold Udp.boots; simp [hus]
+            { self1 with chosen := core.num.Usize.MAX } m = ok false :=
+          UdpLayerSim.boots_false_of _ _ m hus
         refine ⟨addrR, false, hrq.symm, Or.inr haddrR,
           Or.inl ⟨hbo, by rw [hs4, hs6]; exact haddrR⟩, ?_⟩
         · rcases hsrc0 with hsok | hoth
@@ -457,9 +457,7 @@ theorem send_rfc_core
           have hfirst : Udp.first ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
               { self1 with chosen := core.num.Usize.MAX } at' = ok (some m) :=
             (UdpLayerSim.first_effect _ _ _ _).mpr (.socket hs hfront)
-          unfold Udp.first_boots
-          rw [hfirst, bind_ok]
-          exact hbb
+          exact UdpLayerSim.first_boots_of _ hfirst hbb
         obtain ⟨boot, firstBoots, localAddress⟩ : ∃ boot,
             Udp.first_boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
               { self1 with chosen := core.num.Usize.MAX } at' = ok boot ∧

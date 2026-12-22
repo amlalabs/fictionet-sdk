@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Length6Max
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
 import UdpLayer.Effect.Octet
@@ -54,7 +55,7 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     split <;> rfl
   have hfix_run : UdpEffect.OptionsFixed dg fixed := .mk
   have hpl := slice_len_val dg.packet
-  have hL6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
+  have hL6 : LENGTH6_MAX.val = 65535 := UdpLayerSend.length6_val
   by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
   · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
         (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||

@@ -196,12 +196,6 @@ theorem bootstrap_of_bootsNow
   refine ⟨portOfSock sj, (hs.boot.ports _).2 ⟨j, sj, { lt := hat.below, row := hat.row, bound := (by rw [hp]; exact hat.port_ne), acquiring := hat.acquiring, boot := hcb }, rfl⟩, ?_⟩
   simp [portOfSock, hp, ho.entry, portOfEntry, ho.src_port]
 
-/-- `boots` of an entry without the mark, or in a memory whose sockets may
-not hold the permission: no. -/
-theorem boots_false_of (s : Udp X M P R AD)
-    (m : Meta) (h : unspecified_source mem m s.bootstrap = ok false) : Udp.boots mem s m = ok false := by
-  unfold Udp.boots; simp [h]
-
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
 def Ready
     (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=

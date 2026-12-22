@@ -1,3 +1,4 @@
+import UdpLayer.Effect.FitsFamily
 import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.Resolved
 import UdpLayer.Lemmas.Rfc.Sources
@@ -162,19 +163,10 @@ theorem bootSendOf_true {bs : Bootstrap} {l r : fictionet_core.addresses.Address
 theorem fits_family_ok (r : fictionet_core.addresses.Address) (len s4 s6 : Usize) :
     ∃ b, fits_family r len s4 s6 = ok b ∧
       (b = true → len.val + 8 ≤ Udp.maxLength) := by
-  unfold fits_family
   rcases r with y | y
-  · obtain ⟨b, hb, hbv⟩ := UdpLayerSend.fits_spec len LENGTH4_MAX s4
-      (by rw [UdpLayerSend.length4_val]; omega)
-    refine ⟨b, hb, fun h => ?_⟩
-    have := (hbv.1 h).1
-    rw [UdpLayerSend.length4_val] at this
-    show _ ≤ 65535; omega
-  · obtain ⟨b, hb, hbv⟩ := UdpLayerSend.fits_spec len LENGTH6_MAX s6
-      (by rw [UdpLayerSend.length6_val]; omega)
-    refine ⟨b, hb, fun h => ?_⟩
-    have := (hbv.1 h).1
-    rw [UdpLayerSend.length6_val] at this
-    show _ ≤ 65535; omega
+  · obtain ⟨b, hb, hbv⟩ := UdpLayerSend.fits_family_v4 y len s4 s6
+    exact ⟨b, hb, fun h => by have := (hbv.1 h).1; show _ ≤ 65535; omega⟩
+  · obtain ⟨b, hb, hbv⟩ := UdpLayerSend.fits_family_v6 y len s4 s6
+    exact ⟨b, hb, fun h => (hbv.1 h).1⟩
 
 end UdpLayerRfc
