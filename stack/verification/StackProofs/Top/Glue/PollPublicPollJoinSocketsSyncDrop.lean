@@ -16,27 +16,27 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 
 /-- `PublicSourceDraining.drop` with the ordinary queue it leaves. -/
-theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr}
     {u u' : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {lookups : ColdWildcardLookups} {gone : Usize → Nat} {d : PublicSourceDrop}
     {err : Option fictionet_interface_datagrams.SendRefusal} {at_ : Usize}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
     (drop : PublicSourceHeadDrop mem n u.rows u'.rows gone entries lookups d)
     (limits : ∀ live limit, d.cause = .size live limit → live.z4 = u.size4_max ∧ live.z6 = u.size6_max)
     (frame : u' = { u with rows := u'.rows, send_error := err, send_error_at := at_ }) :
-    ∃ es q' tagged', PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u' (l ++ es) (h ++ d.log.model) q' tagged'
+    ∃ es q' tagged', PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u' (l ++ es) (h ++ d.log.model) q' tagged'
         (publicSourceLeft entries d.slot) (lookups.set d.slot .none) ∧
       q'.live = q.live ∧ PublicSourceFrontLeft entries tagged d.slot tagged' := by
   obtain ⟨sock, tx', es, met, pay, read, after, view, view', cause, _⟩ := drop.head
   let s : UdpState := { u with source4 := s4, source6 := s6, addresses := ad, send_error := none }
-  have b : PublicSourceBody mem (cfgWithLive c₀ q.live) s q.res (publicUdpPortHistory h) n tagged entries lookups
+  have b : PublicSourceBody mem c s q.res (publicUdpPortHistory h) n tagged entries lookups
     none := st.body
   have w : UdpSendRowWritten mem s { s with rows := u'.rows } d.slot sock
       { sock with tx := tx', wait_v6 := .None } :=
     ⟨rfl, drop.count, read, after, drop.other, rfl, rfl, rfl, rfl, rfl⟩
-  have checks : UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u' :=
+  have checks : UdpTableChecksTrue mem c u' :=
     UdpTableChecksTrue.written (u := s) (u' := { s with rows := u'.rows }) st.checks w
       (show UdpRowChecksTrue _ sock from st.checks _ _ read)
   -- The slot's fields are no part of this state.
@@ -48,7 +48,7 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
   cases front : publicSourceAt entries d.slot 0 with
   | true =>
     have some_ : (publicSourceOccAt entries d.slot 0).isSome := (publicSourceOccAt_isSome ..).trans front
-    refine ⟨[], q, tagged, ⟨?_, ?_, checks⟩, rfl, .inl (by
+    refine ⟨[], q, tagged, ⟨?_, st.near, ?_, checks⟩, rfl, .inl (by
       obtain ⟨e, here, row, first⟩ := publicSourceAt_iff.mp front
       exact ⟨e, here, row, first, rfl⟩)⟩ <;>
       rw [show (publicSourceOccAt entries d.slot 0).isNone = false by
@@ -96,11 +96,11 @@ theorem PublicSourceDraining.drop_tags {mem : memory.Memory UM U P Rows Addr} {c
           | failed _ => exact (notFailed rfl).elim
           | _ => rfl
         · have yes := (sent.fits_family_iff (UdpRing.layout_bounds view.layout (UdpQueue.run d.entry)
-            (List.mem_map.2 ⟨d.entry, List.mem_cons_self, rfl⟩))).mpr fits
+            (List.mem_map.2 ⟨d.entry, List.mem_cons_self, rfl⟩))).mpr (st.near.fits fits)
           rw [← b.config.size4_max, ← b.config.size6_max, ← (limits live limit eq).1, ← (limits live limit eq).2,
             unfit] at yes
           cases Library.ok_inj yes
-    refine ⟨events, publicSourceRunLeft q (earlier ++ later), earlier ++ later, ⟨ran, ?_, checks⟩, rfl,
+    refine ⟨events, publicSourceRunLeft q (earlier ++ later), earlier ++ later, ⟨ran, st.near, ?_, checks⟩, rfl,
       .inr ⟨front, earlier, packet, later, split, rfl⟩⟩
     exact left.with_ups (handlePort_report h d.report)
 

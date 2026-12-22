@@ -96,17 +96,19 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
   have laws := udpRowsOkOfLawful storage.rows
   have sendFacts : m.base.udpFacts.sendFacts = sendFactsOf m.base.udpCfg := m.base.udpLayer.send_facts
   have rows : next.OnRows p.udp m.base.udpCfg m.base.udpFacts m.base.udpRows ss := ⟨at_.lookups, q, tagged, at_.state⟩
-  obtain ⟨pre, post, _, _, _, native⟩ := publicSource_sync_sockets_slow_on_rows storage p.storage.setAddresses sendFacts
+  obtain ⟨pre, post, _, _, native⟩ := publicSource_sync_sockets_slow_on_rows storage p.storage.setAddresses sendFacts
     sources rows run
   obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, first, later, entries₁, entries₂, entries₃, lookups₂,
     receipt, drain₁, _, _, clean₁, scan, drain₃, rfl, _, table, cleared⟩ := native.stages
   have steps := receipt.steps
   let live := udpSyncLive s.stack
+  let told := udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max
   -- The four stages, with the numbers.
   obtain ⟨es₀, q₀, accepted₀, ends₀, items₀, point₀, live₀, shown₀⟩ :=
-    at_.sync_start s.stack.sources.1 s.stack.sources.2 addrs'
+    at_.sync_start s.stack.sources.1 s.stack.sources.2 addrs' told rfl rfl
   obtain ⟨es₁, q₁, tagged₁, accepted₁, ends₁, items₁, point₁, live₁, shown₁⟩ := point₀.drained sendFacts drain₁
-  have sized : UdpSyncPoint p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows
+  have sized : UdpSyncPoint p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg
+      { cfgWithLive m.base.udpCfg q.live with z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } m.base.udpFacts m.base.udpRows
       ss.udp.udp.source4 ss.udp.udp.source6 ss.udp.udp.addresses (accepted.map (·.accepted))
       { uPre with size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 } _ _ _ tagged₁ entries₁ _ accepted₁ _ :=
     { point₁ with state := point₁.state.with_sizes s.stack.sizes.1 s.stack.sizes.2 }
@@ -132,8 +134,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     have target := sources.targetCfgOk at_.state.body.config.cfg_ok.min_receive_buffer
     unfold nativeUdpSourceTarget at target
     cases eq : q.live <;> rw [eq] at target <;> exact { target with }
-  have before := point₃.settled steps.postDrainEmpty clean₃
-  have checked := before.check_sources storage drainedReads installedOk steps.checkSources
+  have checked := point₃.state.check_sources storage steps.postDrainEmpty clean₃ drainedReads installedOk steps.checkSources
   rw [checkedLive] at checked
   have done := (checked.framed laws (u' := ss'.udp.udp) ⟨by rw [cleared.fields], cleared.count, fun i _ =>
     ⟨fun none => by rw [cleared.row i, none, Std.bind_ok]; rfl, fun sock some_ =>
@@ -159,7 +160,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     rw [addedEq]
     simp only [PublicUdpLog.model_append, publicSourceSyncRechecks_model, List.append_nil]
   obtain ⟨named, plain⟩ := checked_reads live.s4 live.s6 live.addrs accepted₃
-  refine ⟨_, shown.above, next.next (es₀ ++ es₁ ++
+  refine ⟨_, shown.above, next.next (.refresh told :: es₀ ++ es₁ ++
         [.configured (.configure (publicSourceSized (cfgWithLive m.base.udpCfg q₁.live) s.stack.sizes.1 s.stack.sizes.2))] ++
           es₂ ++ es₃ ++ [.refresh live]) added
       (entries₃.map (·.rechecked live.s4 live.s6 live.addrs)) none
@@ -185,7 +186,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
       (entries₃.map (·.rechecked live.s4 live.s6 live.addrs))
       (next.lookups.left (publicSourceGone (pre ++ (first ++ later)))) none
     rw [PublicUdpLog.model_append, model]
-    simpa only [List.append_assoc] using done
+    simpa only [List.append_assoc, List.cons_append, List.nil_append] using done
   · refine ⟨?_, ?_, ?_, ?_⟩
     · rw [named, point₃.named]; rfl
     · rw [plain]; exact point₃.plain

@@ -98,8 +98,7 @@ theorem PublicSourceSynced.ordinary_drop_ordinal_unique
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : iface.InterfaceOf R MB} {ss ss' : Sockets} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : PublicSourceHistory} {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
-    {oldAddrs : UdpEffect.AddressLists}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost oldAddrs)
+    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
     {ledger : List PublicUdpOrdinalEntry}
     {a b : Usize} {asock bsock : Socket U P} {aes bes : List Meta}
     {amet bmet : Slice Meta} {apay bpay : Slice U8} {i j id : Nat} {da db : PublicSourceDrop}

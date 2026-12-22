@@ -20,17 +20,17 @@ private abbrev uRowsDn (mem : memory.Memory UM U P Rows Addr) :=
 /-- Pulls until the slot is empty. What they answered is the report the slot held,
 then one for each entry taken, in order. -/
 theorem PublicSourceDraining.drain {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsDn mem))
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    {c₀ c : Cfg} {facts₀ : Udp.Host.Facts} (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u last : UdpState} {now : U64}
     (native : UdpSendErrorDrain mem now u last) {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups) {live : UdpLiveCfg}
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups) {live : UdpLiveCfg}
     (z4 : live.z4 = u.size4_max) (z6 : live.z6 = u.size6_max) (gone : Usize → Nat) :
     ∃ drops entries' lookups' es q' tagged',
       PublicSourceDrain mem now n u gone entries lookups drops last entries' lookups' ∧
       UdpSendErrorDrainReports mem now u last (udpSlotReports u ++ drops.map (·.report)) ∧
-      PublicSourceDraining mem c₀ facts₀ n s4 s6 ad last (l ++ es)
+      PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad last (l ++ es)
         (h ++ PublicUdpLog.model (drops.flatMap (·.log))) q' tagged' entries' lookups' ∧
       q'.live = q.live ∧ ((∀ d ∈ drops, d.occ.isSome) → es = []) ∧
       ∀ d ∈ drops, (∃ token, d.cause = .lookup token) ∨
@@ -64,11 +64,11 @@ theorem PublicSourceDraining.drain {mem : memory.Memory UM U P Rows Addr} (laws 
       rfl
 
 /-- With no failed lookup left, neither the run nor the history owes one. -/
-theorem PublicSourceDraining.sound {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+theorem PublicSourceDraining.sound {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
     (clean : NoFailedLookupBelow mem u.rows n.val) :
     q.res.ReportSlotSound ∧ ∀ i hop, lookups i ≠ .failed hop := by
   have b := st.body

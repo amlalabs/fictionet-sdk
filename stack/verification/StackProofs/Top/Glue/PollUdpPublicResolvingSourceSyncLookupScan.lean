@@ -24,22 +24,22 @@ private abbrev uRowsSn (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- The state says nothing of the report slot. -/
-theorem PublicSourceDraining.slot {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+theorem PublicSourceDraining.slot {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
     (err : Option fictionet_interface_datagrams.SendRefusal) :
-    PublicSourceDraining mem c₀ facts₀ n s4 s6 ad { u with send_error := err } l h q tagged entries lookups :=
-  ⟨st.base, st.body, st.checks⟩
+    PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad { u with send_error := err } l h q tagged entries lookups :=
+  ⟨st.base, st.near, st.body, st.checks⟩
 
 /-- Native `refuse` of the nonempty row `i`, for the cause `cause`. -/
 theorem PublicSourceDraining.head_drop {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsSn mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    (laws : RowsOk (uRowsSn mem)) {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n i : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u popped : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups} {sock : Socket U P} {gone : Usize → Nat}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups) (inside : i.val < n.val)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups) (inside : i.val < n.val)
     (read : (uRowsSn mem).row u.rows i = ok (some sock)) (live : sock.tx.len ≠ 0#usize)
     (refuse : Udp.refuse mem u i = ok popped) :
     ∃ m, Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -68,11 +68,11 @@ theorem PublicSourceDraining.head_drop {mem : memory.Memory UM U P Rows Addr}
 /-- `queue_failed_v6` with the slot empty. `fit` is what an earlier look at the
 size limits found in the same call. -/
 theorem PublicSourceDraining.scan_failed {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsSn mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    (laws : RowsOk (uRowsSn mem)) {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u u' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups) {sized : Prop}
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups) {sized : Prop}
     (free : u.send_error = none) (fit : sized → AllFrontsFitBelow mem u.rows u.size4_max u.size6_max n)
     (run : Udp.queue_failed_v6 mem u = ok u') (gone : Usize → Nat) :
     ∃ first entries' lookups',
@@ -103,11 +103,11 @@ theorem PublicSourceDraining.scan_failed {mem : memory.Memory UM U P Rows Addr}
 
 /-- `drop_unfit` with the slot empty, at the limits of `live`. -/
 theorem PublicSourceDraining.scan_unfit {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsSn mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    (laws : RowsOk (uRowsSn mem)) {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u u' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups) {sized : Prop} (asked : sized)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups) {sized : Prop} (asked : sized)
     (free : u.send_error = none) {live : UdpLiveCfg} (z4 : live.z4 = u.size4_max) (z6 : live.z6 = u.size6_max)
     (run : Udp.drop_unfit mem u = ok u') (gone : Usize → Nat) :
     (u' = u ∧ AllFrontsFitBelow mem u.rows u.size4_max u.size6_max n) ∨
@@ -138,11 +138,11 @@ theorem PublicSourceDraining.scan_unfit {mem : memory.Memory UM U P Rows Addr}
 /-- Native `pull` while the slot holds `why`: its literal answer, and the scan the
 same call runs. -/
 theorem PublicSourceDraining.pull_owed {mem : memory.Memory UM U P Rows Addr}
-    (laws : RowsOk (uRowsSn mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    (laws : RowsOk (uRowsSn mem)) {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u u' : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
     {why : fictionet_interface_datagrams.SendRefusal} (owed : u.send_error = some why) {now : U64}
     {p : layer.Pulled Ab} (run : udpPull mem u now = ok (p, u')) {live : UdpLiveCfg}
     (limits : u.send_error_at = UNFIT → live.z4 = u.size4_max ∧ live.z6 = u.size6_max) (gone : Usize → Nat) :
@@ -172,14 +172,14 @@ theorem PublicSourceDraining.pull_owed {mem : memory.Memory UM U P Rows Addr}
     exact ⟨first, entries', lookups', scan, fun d hd => .inl (causes d hd)⟩
 
 /-- The state after a scan. -/
-theorem PublicSourceDraining.scanned {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+theorem PublicSourceDraining.scanned {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr}
     {u u' : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries entries' : List PublicSourceEntry}
     {lookups lookups' : ColdWildcardLookups} {gone : Usize → Nat} {sized : Prop} {first : List PublicSourceDrop}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
     (scan : PublicSourceScan mem n sized u u' gone entries lookups first entries' lookups') :
-    ∃ es q' tagged', PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u' (l ++ es)
+    ∃ es q' tagged', PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u' (l ++ es)
         (h ++ (PublicUdpLog.model (first.flatMap (·.log)))) q' tagged' entries' lookups' ∧
       q'.live = q.live ∧ ((∀ d ∈ first, d.occ.isSome) → es = []) := by
   cases scan with

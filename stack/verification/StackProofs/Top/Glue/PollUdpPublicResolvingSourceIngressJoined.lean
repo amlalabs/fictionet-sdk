@@ -24,12 +24,11 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 def PublicSourceSyncedTo (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s : iface.InterfaceOf R MB) (history : PublicSourceHistory)
     (before : Socks) (final : PublicSourceHistory) (after : Socks) : Prop :=
-  ∃ pre post esPre esPost oldAddrs,
-    PublicSourceSynced tcp udp s before after c₀ facts₀ n history pre post esPre esPost oldAddrs ∧
+  ∃ pre post esPre esPost,
+    PublicSourceSynced tcp udp s before after c₀ facts₀ n history pre post esPre esPost ∧
     final = history.next
-      (esPre ++ [.configured (.configure
-          { s4 := before.udp.udp.source4, s6 := before.udp.udp.source6, addrs := oldAddrs
-            z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 })] ++
+      (.refresh (udpSyncTold s.stack before.udp.udp.size4_max before.udp.udp.size6_max) :: esPre ++
+        [.configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2))] ++
         esPost ++ [.refresh (udpSyncLive s.stack)])
       (publicSourceSyncLog (udpSyncLive s.stack) before.udp.udp history.refusal pre post history.entries)
       ((publicSourceAfterDrops (publicSourceGone (pre ++ post)) history.entries).map
@@ -58,9 +57,9 @@ theorem publicSource_local_laws
     PublicSourceLocalLaws tcp udp c₀ facts₀ n (publicSourceReceipts R MB tcp udp c₀ facts₀ n) :=
   publicSource_local_laws_of_pull_all storage layerFacts.send_facts
     (fun sources initial run => by
-      obtain ⟨pre, post, esPre, esPost, oldAddrs, synced⟩ :=
+      obtain ⟨pre, post, esPre, esPost, synced⟩ :=
         publicSource_sync_sockets_slow_on_rows storage addresses layerFacts.send_facts sources initial run
-      exact ⟨_, ⟨pre, post, esPre, esPost, oldAddrs, synced, rfl⟩, synced.at_, _, _, rfl, rfl⟩)
+      exact ⟨_, ⟨pre, post, esPre, esPost, synced, rfl⟩, synced.at_, _, _, rfl, rfl⟩)
     (publicSource_socket_failed_v6 tcp udp storage entries)
 
 /-- One native public `poll_ingress_single` from any reached history, on owned

@@ -64,21 +64,17 @@ theorem PublicSourceBody.with_sizes {mem : memory.Memory UM U P Rows Addr} {c : 
         es, met, pay, tx.view, tx.cap, tx.tracked, tx.ordinary.imp fun _ _ sent => sent.with_sizes, tx.plain⟩ }
 
 /-- The new limits are written. -/
-theorem PublicSourceDraining.with_sizes {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+theorem PublicSourceDraining.with_sizes {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr} {u : UdpState} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
-    (st : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups) (z4 z6 : Usize) :
-    PublicSourceDraining mem c₀ facts₀ n s4 s6 ad { u with size4_max := z4, size6_max := z6 }
+    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups) (z4 z6 : Usize) :
+    PublicSourceDraining mem c₀ { c with z4 := z4, z6 := z6 } facts₀ n s4 s6 ad { u with size4_max := z4, size6_max := z6 }
       (l ++ [.configured (.configure (publicSourceSized (cfgWithLive c₀ q.live) z4 z6))]) h
       { q with live := some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6) } tagged entries lookups := by
-  refine ⟨st.base.configured _, ?_, ?_⟩
-  · rw [show ({ q with live := some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6) } : RunWithConfig).live =
-      some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6) from rfl, cfgWithLive_sized]
-    exact st.body.with_sizes z4 z6
-  · rw [show ({ q with live := some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6) } : RunWithConfig).live =
-      some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6) from rfl, cfgWithLive_sized]
-    exact st.checks
+  refine ⟨st.base.configured _, ?_, st.body.with_sizes z4 z6, st.checks⟩
+  change SameButSources _ (cfgWithLive c₀ (some (publicSourceSized (cfgWithLive c₀ q.live) z4 z6)))
+  rw [cfgWithLive_sized]; exact st.near.with_sizes z4 z6
 
 /-- With no report owed no first entry of a row has a failed lookup. -/
 theorem PublicSourceState.none_failed {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}

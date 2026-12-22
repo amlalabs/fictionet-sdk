@@ -80,8 +80,7 @@ theorem PublicSourceSynced.original_drop_row
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : iface.InterfaceOf R MB} {ss ss' : Sockets} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : PublicSourceHistory} {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
-    {oldAddrs : UdpEffect.AddressLists}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost oldAddrs)
+    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
     {d : PublicSourceDrop} (member : d ∈ pre ++ post) :
     d.slot.val < n.val ∧ ∃ sock, (udpRowsOf udp).row ss.udp.udp.rows d.slot = ok (some sock) := by
   obtain ⟨_, _, _, _, _, _, first, later, _, _, _, _, _, before, _, _, _, sized, after, rfl, _⟩ := synced.stages
@@ -100,8 +99,7 @@ theorem PublicSourceSynced.ordinary_drop_on_rows
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : iface.InterfaceOf R MB} {ss ss' : Sockets} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : PublicSourceHistory} {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
-    {oldAddrs : UdpEffect.AddressLists}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost oldAddrs)
+    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
     {ledger : List PublicUdpOrdinalEntry} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (state : PublicSourceState (udpMemOf udp) c₀ facts₀ n ss.udp.udp history.ordinary history.log.model
       q tagged history.entries history.lookups history.refusal)

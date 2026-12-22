@@ -40,25 +40,28 @@ theorem PublicSourceBody.settled_of_owed {mem : memory.Memory UM U P Rows Addr} 
     | prepared _ => exact (owed phase.2.2.1).elim
     | _ => rfl
 
-/-- The state once the report it owes, if any, is handed up. -/
-theorem PublicSourceState.draining {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+/-- The state once the report it owes, if any, is handed up. The run `l'` it goes on from is at
+the same point, but may already have other sources and addresses, `live`. -/
+theorem PublicSourceState.draining_at {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {u : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {lookups : ColdWildcardLookups}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) :
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) {live : Option UdpLiveCfg}
+    {l' : List RetainedUdpEvent} (base : PublicSourceRunKept c₀ facts₀ l' h { q with live := live })
+    (near : SameButSources (cfgWithLive c₀ q.live) (cfgWithLive c₀ live)) :
     (u.send_error = none → refusal = none ∧
-      PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups) ∧
+      PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u l' h { q with live := live } tagged entries lookups) ∧
     ∀ why, u.send_error = some why → u.send_error_at ≠ UNFIT ∧
       (∀ r, refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot) ∧
-      ∃ q', PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses u
-          (l ++ publicSourceDeliverEvents refusal why)
+      ∃ q', PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u
+          (l' ++ publicSourceDeliverEvents refusal why)
           (h ++ (publicSourceHandedLog (refusal.map Prod.fst) why
             (.IpResult (some u.send_error_at) (.Refused why))).model) q' tagged entries lookups ∧
-        q'.live = q.live := by
+        q'.live = live := by
   refine ⟨fun free => ?_, fun why owed => ?_⟩
   · obtain ⟨rfl, _⟩ := st.body.free free
-    refine ⟨rfl, ⟨st.run, st.kept⟩, ?_, st.checks⟩
+    refine ⟨rfl, base, near, ?_, st.checks⟩
     have same_ : ({ u with send_error := none } : UdpState) = u := by rw [← free]
     change PublicSourceBody mem _ { u with send_error := none } _ _ _ _ _ _ _
     rw [same_]; exact st.body
@@ -70,11 +73,11 @@ theorem PublicSourceState.draining {mem : memory.Memory UM U P Rows Addr} {c₀ 
       obtain ⟨occ, reason⟩ := r
       obtain ⟨same_, row, noErrors, _⟩ := report
       obtain rfl : reason = why := Option.some.inj (same_.symm.trans owed)
-      refine ⟨atRow, fun _ eq => by cases eq; exact ⟨rfl, row⟩, q, ⟨?_, ?_, st.checks⟩, rfl⟩
+      refine ⟨atRow, fun _ eq => by cases eq; exact ⟨rfl, row⟩, { q with live := live }, ⟨?_, near, ?_, st.checks⟩, rfl⟩
       · have quiet : (publicSourceHandedLog ((some (occ, reason)).map Prod.fst) reason
             (.IpResult (some u.send_error_at) (.Refused reason))).model = [] := by cases occ <;> rfl
         rw [quiet]
-        simpa [publicSourceDeliverEvents] using (⟨st.run, st.kept⟩ : PublicSourceRunKept c₀ facts₀ l h q)
+        simpa [publicSourceDeliverEvents] using base
       · have quiet : (publicSourceHandedLog ((some (occ, reason)).map Prod.fst) reason
             (.IpResult (some u.send_error_at) (.Refused reason))).model = [] := by cases occ <;> rfl
         have b := st.body.with_owed settled u.turn u.chosen u.send_error_at none (.inl rfl) (errors := [])
@@ -87,7 +90,7 @@ theorem PublicSourceState.draining {mem : memory.Memory UM U P Rows Addr} {c₀ 
         unfold PublicSourceReport at report; rw [owed] at report; exact report
       have sent : 0 < q.res.udp.host.sent := by
         have := st.body.sentBound; rw [errors, List.length_singleton] at this; omega
-      have base := PublicSourceRunKept.deliver ⟨st.run, st.kept⟩ st.body.agrees errors sent u.send_error_at
+      have base := PublicSourceRunKept.deliver base st.body.agrees errors sent u.send_error_at
       have items : (publicSourceHandedLog (Option.map Prod.fst
           (none : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))) why
             (.IpResult (some u.send_error_at) (.Refused why))).model =
@@ -95,9 +98,52 @@ theorem PublicSourceState.draining {mem : memory.Memory UM U P Rows Addr} {c₀ 
             PublicUdpHistoryItem.layerEvent := (publicLayerLog_model _).1
       have b := st.body.with_owed settled u.turn u.chosen u.send_error_at none (.inl rfl) (errors := [])
         (sent := q.res.udp.host.sent - 1) (Nat.zero_le _) rfl
-      refine ⟨atRow, (fun _ no => nomatch no), coldWildcardDelivered q, ⟨?_, ?_, st.checks⟩, rfl⟩
+      refine ⟨atRow, (fun _ no => nomatch no), coldWildcardDelivered { q with live := live }, ⟨?_, near, ?_, st.checks⟩, rfl⟩
       · rw [items]; exact base
       · rw [items]; exact b.with_ups (handlePort_report h _)
+
+/-- The state once the report it owes, if any, is handed up. -/
+theorem PublicSourceState.draining {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    {n : Usize} {u : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {lookups : ColdWildcardLookups}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) :
+    (u.send_error = none → refusal = none ∧
+      PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups) ∧
+    ∀ why, u.send_error = some why → u.send_error_at ≠ UNFIT ∧
+      (∀ r, refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot) ∧
+      ∃ q', PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u
+          (l ++ publicSourceDeliverEvents refusal why)
+          (h ++ (publicSourceHandedLog (refusal.map Prod.fst) why
+            (.IpResult (some u.send_error_at) (.Refused why))).model) q' tagged entries lookups ∧
+        q'.live = q.live :=
+  st.draining_at (live := q.live) ⟨st.run, st.kept⟩ (.refl _)
+
+/-- The same with the new sources and addresses logged first, as native code writes them before
+it hands the owed report up. -/
+theorem PublicSourceState.draining_told {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+    {n : Usize} {u : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {lookups : ColdWildcardLookups}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) (live : UdpLiveCfg)
+    (z4 : live.z4 = u.size4_max) (z6 : live.z6 = u.size6_max) :
+    (u.send_error = none → refusal = none ∧
+      PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u
+        (l ++ [.refresh live]) h { q with live := some live } tagged entries lookups) ∧
+    ∀ why, u.send_error = some why → u.send_error_at ≠ UNFIT ∧
+      (∀ r, refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot) ∧
+      ∃ q', PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u
+          (l ++ [.refresh live] ++ publicSourceDeliverEvents refusal why)
+          (h ++ (publicSourceHandedLog (refusal.map Prod.fst) why
+            (.IpResult (some u.send_error_at) (.Refused why))).model) q' tagged entries lookups ∧
+        q'.live = some live :=
+  st.draining_at (live := some live) (PublicSourceRunKept.told ⟨st.run, st.kept⟩ live) (by
+    have a : u.size4_max = (cfgWithLive c₀ q.live).z4 := st.body.config.size4_max
+    have b : u.size6_max = (cfgWithLive c₀ q.live).z6 := st.body.config.size6_max
+    unfold SameButSources
+    cases eq : q.live <;> rw [eq] at a b <;> simp only [cfgWithLive] at a b ⊢ <;> simp only [z4, z6, a, b])
 
 /-- The state after one scan of rows for a failed lookup, with the report of the
 entry it took owed. -/
@@ -105,7 +151,7 @@ theorem PublicSourceDraining.owes {mem : memory.Memory UM U P Rows Addr} {c₀ :
     {n : Usize} {u u' : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries entries' : List PublicSourceEntry}
     {lookups lookups' : ColdWildcardLookups} {gone : Usize → Nat} {sized : Prop} {first : List PublicSourceDrop}
-    (st : PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups)
     (free : u.send_error = none)
     (scan : PublicSourceScan mem n sized u u' gone entries lookups first entries' lookups')
     (causes : ∀ d ∈ first, ∃ token, d.cause = .lookup token) :

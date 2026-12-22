@@ -52,7 +52,7 @@ variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Hos
 
 /-- `PublicSourceDraining.owes` with the ordinary queue named. -/
 theorem PublicSourceDraining.owes_tags {gone : Usize → Nat} {sized : Prop} {first : List PublicSourceDrop}
-    (st : PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups)
+    (st : PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u l h q tagged entries lookups)
     (free : u.send_error = none)
     (scan : PublicSourceScan mem n sized u u' gone entries lookups first entries' lookups')
     (causes : ∀ d ∈ first, ∃ token, d.cause = .lookup token) :
@@ -132,18 +132,18 @@ theorem PublicSourceDraining.owes_tags {gone : Usize → Nat} {sized : Prop} {fi
 theorem PublicSourceState.recorded_report {why : fictionet_interface_datagrams.SendRefusal}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
     (owed : u.send_error = some why) :
-    ∃ q', PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses u
+    ∃ q', q'.live = q.live ∧ PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses u
       (l ++ publicSourceRecordEvents refusal why)
       (h ++ (publicSourceRecordItems refusal (.IpResult (some u.send_error_at) (.Refused why))).map
         PublicUdpHistoryItem.layerEvent) q' tagged entries lookups := by
   cases refusal with
   | some r =>
-    obtain ⟨_, _, q', draining, _⟩ := st.draining.2 why owed
+    obtain ⟨_, _, q', draining, live⟩ := st.draining.2 why owed
     obtain ⟨occ, reason⟩ := r
     have quiet : (publicSourceHandedLog ((some (occ, reason)).map Prod.fst) why
         (.IpResult (some u.send_error_at) (.Refused why))).model = [] := by cases occ <;> rfl
     rw [quiet] at draining
-    exact ⟨q', draining⟩
+    exact ⟨q', live, draining⟩
   | none =>
     have settled := st.body.settled_of_owed (by rw [owed]; simp)
     have report := st.body.report
@@ -162,9 +162,9 @@ theorem PublicSourceState.recorded_report {why : fictionet_interface_datagrams.S
         (.inl (.result (.sendError (.passedUp (ipSendRefusalOf why))))) := by cases why <;> rfl
     have b := st.body.with_owed settled u.turn u.chosen u.send_error_at none (.inl rfl) (errors := [])
       (sent := q.res.udp.host.sent - 1) (Nat.zero_le _) rfl
-    refine ⟨coldWildcardDelivered q, ⟨ran, publicUdpReading_append_layer
+    refine ⟨coldWildcardDelivered q, rfl, ⟨ran, publicUdpReading_append_layer
       (step := [.up (.record (.IpResult (some u.send_error_at) (.Refused why)))]) st.kept ⟨_, ran⟩ rfl rfl
-      (.cons reads .nil) .nil⟩, b.with_ups fun i => ?_, st.checks⟩
+      (.cons reads .nil) .nil⟩, .refl _, b.with_ups fun i => ?_, st.checks⟩
     rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]
     exact handlePort_append _ _ _
 
@@ -203,16 +203,18 @@ theorem PublicSourceState.failed_v6 (laws : RowsOk (rowsTg mem)) {now token : U6
     rw [clear] at body ⊢
     have same_ : ({ u with rows := marked, send_error := none } : Udp UM U P Rows Addr) =
         { u with rows := marked } := by rw [← owed]
-    have draining : PublicSourceDraining mem c₀ facts₀ n u.source4 u.source6 u.addresses { u with rows := marked }
+    have draining : PublicSourceDraining mem c₀ (cfgWithLive c₀ q.live) facts₀ n u.source4 u.source6 u.addresses { u with rows := marked }
         (l ++ [retainedFailedV6 token]) (h ++ [PublicUdpHistoryItem.layerEvent (.failed token.val)])
         { q with res := { q.res with pending := Udp.Host.recordResolutionFailure token.val q.res.pending } }
         (tagged.map (pendingAfterFailedV6 token)) entries (fun i => (lookups i).fail token) := by
-      refine ⟨base, ?_, checks⟩
+      refine ⟨base, .refl _, ?_, checks⟩
       change PublicSourceBody _ _ { u with rows := marked, send_error := none } _ _ _ _ _ _ _
       rw [same_]; exact body
     obtain ⟨first, entries', lookups', took, causes⟩ := draining.scan_failed laws (sized := False) owed
       (fun no => no.elim) scan fun _ => 0
-    obtain ⟨q', tagged', tags, next⟩ := PublicSourceDraining.owes_tags (u := { u with rows := marked }) draining
+    obtain ⟨q', tagged', tags, next⟩ := PublicSourceDraining.owes_tags (c₀ := c₀)
+      (q := { q with res := { q.res with pending := Udp.Host.recordResolutionFailure token.val q.res.pending } })
+      (u := { u with rows := marked }) draining
       owed took causes
     refine ⟨marked, first, entries', lookups', q', tagged', all, took, causes, tags, ?_⟩
     simpa only [List.append_assoc, List.singleton_append] using next
@@ -234,14 +236,15 @@ theorem PublicSourceState.pull_owed (laws : RowsOk (rowsTg mem)) {now : U64}
             PublicUdpHistoryItem.layerEvent) q' tagged' (entries'.map (·.settled)) lookups'
           (publicSourceRefusalAfter none first) := by
   obtain ⟨row, owner, _⟩ := st.draining.2 why owed
-  obtain ⟨q₁, draining⟩ := st.recorded_report owed
+  obtain ⟨q₁, live₁, draining⟩ := st.recorded_report owed
+  rw [← live₁] at draining
   have empty := draining.slot none
   have ran := (pull_ip_refusal_effect mem u now owed row).symm.trans run
   obtain ⟨_, failed, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   obtain ⟨first, entries', lookups', took, causes⟩ := empty.scan_failed laws (sized := False) rfl
     (fun no => no.elim) failed fun _ => 0
-  obtain ⟨q', tagged', tags, next⟩ := PublicSourceDraining.owes_tags (u := { u with send_error := none }) empty rfl
+  obtain ⟨q', tagged', tags, next⟩ := PublicSourceDraining.owes_tags (c₀ := c₀) (q := q₁) (u := { u with send_error := none }) empty rfl
     took causes
   exact ⟨rfl, owner, first, entries', lookups', q', tagged', took, causes, tags, next⟩
 

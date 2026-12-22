@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupCheck
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupSizes
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryCheck
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLiftCalls
@@ -81,8 +82,8 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) (sources : StackUdpSourcesValid s.stack)
     (initial : history.OnRows udp c₀ facts₀ n ss)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    ∃ pre post esPre esPost oldAddrs,
-      PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost oldAddrs := by
+    ∃ pre post esPre esPost,
+      PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost := by
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨logged, q, tagged, st⟩ := initial
   obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
@@ -98,29 +99,31 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
   obtain rfl : released = ss'.udp.udp :=
     congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
   let live := udpSyncLive s.stack
+  let told := udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max
   let owedLog : PublicUdpLog := match ss.udp.udp.send_error with
     | none => []
     | some why => publicSourceHandedLog (history.refusal.map Prod.fst) why (udpSlotReport ss.udp.udp why)
-  -- The report owed on entry, and the sources written before the first pull.
-  obtain ⟨esOwed, q₀, st₀, live₀, quiet₀⟩ : ∃ es q₀, PublicSourceDraining (udpMemOf udp) c₀ facts₀ n
+  -- The sources and addresses written first, then the report owed on entry.
+  have start := st.draining_told told rfl rfl
+  obtain ⟨esOwed, q₀, st₀, live₀, quiet₀⟩ : ∃ es q₀, PublicSourceDraining (udpMemOf udp) c₀ (cfgWithLive c₀ q.live) facts₀ n
       ss.udp.udp.source4 ss.udp.udp.source6 ss.udp.udp.addresses
       { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' }
-      (history.ordinary ++ es) (history.log.model ++ owedLog.model) q₀ tagged history.entries history.lookups ∧
-      q₀.live = q.live ∧ (ss.udp.udp.send_error = none ∨ history.refusal.isSome → es = []) := by
+      (history.ordinary ++ [.refresh told] ++ es) (history.log.model ++ owedLog.model) q₀ tagged history.entries history.lookups ∧
+      q₀.live = some told ∧ (ss.udp.udp.send_error = none ∨ history.refusal.isSome → es = []) := by
     cases owed : ss.udp.udp.send_error with
     | none =>
-      have out := (st.draining.1 owed).2
-      refine ⟨[], q, ?_, rfl, fun _ => rfl⟩
+      have out := (start.1 owed).2
+      refine ⟨[], { q with live := some told }, ?_, rfl, fun _ => rfl⟩
       rw [show owedLog = [] by simp only [owedLog, owed], show PublicUdpLog.model [] = [] from rfl, List.append_nil,
         List.append_nil]
-      exact ⟨out.base, out.body, out.checks⟩
+      exact ⟨out.base, out.near, out.body, out.checks⟩
     | some why =>
-      obtain ⟨row, _, q₀, out, same_⟩ := st.draining.2 why owed
+      obtain ⟨row, _, q₀, out, same_⟩ := start.2 why owed
       refine ⟨publicSourceDeliverEvents history.refusal why, q₀, ?_, same_, fun none_ => ?_⟩
       · rw [show owedLog = publicSourceHandedLog (history.refusal.map Prod.fst) why
             (.IpResult (some ss.udp.udp.send_error_at) (.Refused why)) by
           simp only [owedLog, owed]; unfold udpSlotReport; rw [ite_eq_right row]]
-        exact ⟨out.base, out.body, out.checks⟩
+        exact ⟨out.base, out.near, out.body, out.checks⟩
       · have some_ := none_.resolve_left (by simp)
         unfold publicSourceDeliverEvents
         cases eq : history.refusal with
@@ -204,37 +207,15 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
     rw [source4, installed]; rfl
   have drainedReads : UdpEffect.ReadsAs (udpMemOf udp).AddressListInst uDrained.addresses live.addrs := by
     rw [addrs]; exact reads
-  have liveEq : q₃.live = some (publicSourceSized (cfgWithLive c₀ q.live) s.stack.sizes.1 s.stack.sizes.2) := by
-    rw [live₃, live₂]
-    change some (publicSourceSized (cfgWithLive c₀ q₁.live) _ _) = _
-    rw [live₁, live₀]
   have installedOk : CfgOk (cfgWithLive c₀ (some (udpCheckedLive uDrained live.addrs))) := by
     rw [checkedLive]
     have target := sources.targetCfgOk st.body.config.cfg_ok.min_receive_buffer
     unfold nativeUdpSourceTarget at target
     cases eq : q.live <;> rw [eq] at target <;> exact { target with }
   -- The source check, then `unblocked`.
-  have sound₃ := st₃.sound clean₃
-  have before : PublicSourceState (udpMemOf udp) c₀ facts₀ n
-      { uDrained with source4 := ss.udp.udp.source4, source6 := ss.udp.udp.source6, addresses := ss.udp.udp.addresses }
-      (history.ordinary ++ esOwed ++ esPre ++ [.configured (.configure
-        (publicSourceSized (cfgWithLive c₀ q₁.live) s.stack.sizes.1 s.stack.sizes.2))] ++ esFirst ++ esLater)
-      (history.log.model ++ owedLog.model ++ PublicUdpLog.model (pre.flatMap (·.log)) ++
-        PublicUdpLog.model (first.flatMap (·.log)) ++ PublicUdpLog.model (later.flatMap (·.log)))
-      q₃ tagged₃ entries₃ lookups₃ none := by
-    refine ⟨st₃.base.run, st₃.base.kept, .inl steps.postDrainEmpty, ?_, fun _ => sound₃.1, fun _ => sound₃.2,
-      st₃.checks⟩
-    have body := st₃.body
-    have same_ : ({ uDrained with send_error := none } : Udp UM U P Rows Addr) = uDrained := by
-      rw [← steps.postDrainEmpty]
-    change PublicSourceBody _ _ { ({ uDrained with send_error := none } : Udp UM U P Rows Addr) with
-      source4 := ss.udp.udp.source4, source6 := ss.udp.udp.source6, addresses := ss.udp.udp.addresses } _ _ _ _ _ _ _
-      at body
-    rw [same_] at body
-    exact body
   have checkedTable := udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows drainedReads
     steps.checkSources
-  have checkedState := before.check_sources storage drainedReads installedOk steps.checkSources
+  have checkedState := st₃.check_sources storage steps.postDrainEmpty clean₃ drainedReads installedOk steps.checkSources
   rw [checkedLive] at checkedState
   have physical : UdpSyncedTable (udpMemOf udp) live ((pre ++ (first ++ later)).map (·.plain)) ss.udp.udp
       ss'.udp.udp := by
@@ -252,14 +233,8 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
     rw [← List.map_append] at done
     exact done
   have cleared := (udp_unblocked_of_run laws (checkedTable.count.trans st₃.body.count) unblocked).1
-  have config : publicSourceSized (cfgWithLive c₀ q.live) s.stack.sizes.1 s.stack.sizes.2 =
-      { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := (cfgWithLive c₀ q.live).addrs
-        z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } := by
-    unfold publicSourceSized
-    rw [st.body.config.source4, st.body.config.source6]; rfl
   have configured : publicSourceSized (cfgWithLive c₀ q₁.live) s.stack.sizes.1 s.stack.sizes.2 =
-      { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := (cfgWithLive c₀ q.live).addrs
-        z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } := by rw [live₁, live₀, config]
+      udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2 := by rw [live₁, live₀]; rfl
   have postSize : ∀ d ∈ first ++ later, d.cause = .size live (udpSlotLimit s.stack.sizes d.entry.remote) := by
     intro d hd
     rcases List.mem_append.mp hd with hd | hd
@@ -267,7 +242,7 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
     · rcases causes₃ d hd with ⟨token, eq⟩ | eq
       · exact (allSize d hd token eq).elim
       · exact eq
-  refine ⟨pre, first ++ later, esOwed ++ esPre, esFirst ++ esLater, (cfgWithLive c₀ q.live).addrs,
+  refine ⟨pre, first ++ later, esOwed ++ esPre, esFirst ++ esLater,
     { ret := sync_sockets_slow_return run
       stages := ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, first, later, entries₁, entries₂, entries₃, lookups₂,
         ⟨run, steps, reads, reports₁, ?_, unblocked⟩, left₁.2 ▸ drain₁, by rw [frame₁], by rw [frame₁], clean₁,
@@ -276,7 +251,6 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
       postSize := postSize
       table := physical
       waits := fun i sock sock' read after => ?_
-      oldReads := st.body.config.addresses
       preQuiet := fun none_ all => by rw [quiet₀ none_, quiet₁ all]; rfl
       postQuiet := fun all => by
         rw [quiet₂ fun d hd => all d (List.mem_append_left _ hd),
@@ -299,9 +273,8 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
   · have middle : (history.next _ _ _ none _).OnRows udp c₀ facts₀ n
         { ss with udp := { ss.udp with udp := uChecked } } :=
       PublicSourceHistory.recorded_at (udp := udp) (c₀ := c₀) (facts₀ := facts₀) (n := n) (history := history)
-        (ordinary := (esOwed ++ esPre) ++ [.configured (.configure
-            { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := (cfgWithLive c₀ q.live).addrs
-              z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 })] ++ (esFirst ++ esLater) ++ [.refresh live])
+        (ordinary := .refresh told :: (esOwed ++ esPre) ++
+          [.configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2))] ++ (esFirst ++ esLater) ++ [.refresh live])
         (log := publicSourceSyncLog live ss.udp.udp history.refusal pre (first ++ later) history.entries)
         (entries := entries₃.map (·.rechecked live.s4 live.s6 live.addrs)) (lookups := lookups₃)
         (by
@@ -317,7 +290,7 @@ theorem publicSource_sync_sockets_slow_on_rows {history : PublicSourceHistory}
             simp only [List.append_nil, List.append_assoc]; rfl
           rw [model]
           rw [configured] at checkedState
-          simpa only [List.append_assoc] using checkedState)
+          simpa only [List.append_assoc, List.cons_append, List.nil_append] using checkedState)
     rw [entriesEq, lookupsEq] at middle
     exact (publicSource_unblocked_on_rows laws middle unblocked).2
 

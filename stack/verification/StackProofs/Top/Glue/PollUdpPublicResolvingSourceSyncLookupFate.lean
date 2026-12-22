@@ -90,8 +90,8 @@ variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicS
 /-- Every entry queued before the sync, at its own row and index, went exactly one
 way. -/
 theorem PublicSourceSynced.fate {s : iface.InterfaceOf R MB} {ss ss' : Sockets}
-    {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent} {oldAddrs : UdpEffect.AddressLists}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost oldAddrs)
+    {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
+    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
     (initial : history.OnRows udp c₀ facts₀ n ss) {e : PublicSourceEntry} (queued : e ∈ history.entries) :
     PublicSourceEntryFate (udpSyncLive s.stack) history pre post e := by
   obtain ⟨_, _, _, st⟩ := initial

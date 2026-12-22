@@ -62,32 +62,33 @@ private theorem reported_numbers {accepted : List PublicUdpOrdinalEntry} {ended 
 
 variable {p : PublicProfile} {m : PublicModel p}
 
-/-- The point the sync starts its pulls from: the slot's report is handed up, and the new
-sources are written. -/
+/-- The point the sync starts its pulls from: the new sources and addresses, `told`, are written
+and logged, and then the slot's report is handed up. -/
 theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} (at_ : PublicUdpAt m u h next log accepted ends owing q tagged)
-    (s4 : U32) (s6 : U128) (ad : p.Addr) :
+    (s4 : U32) (s6 : U128) (ad : p.Addr) (told : UdpLiveCfg) (z4 : told.z4 = u.size4_max)
+    (z6 : told.z6 = u.size6_max) :
     ∃ es q₀ accepted₀ ends₀ items,
-      UdpSyncPoint p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u.source4
+      UdpSyncPoint p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg (cfgWithLive m.base.udpCfg q.live) m.base.udpFacts m.base.udpRows u.source4
         u.source6 u.addresses (accepted.map (·.accepted)) { u with source4 := s4, source6 := s6, addresses := ad }
-        (next.ordinary ++ es) (next.log.model ++ (publicSourceOwedLog u next.refusal).model) q₀ tagged next.entries
-        next.lookups accepted₀ (m.ended ++ ends ++ ends₀) ∧ q₀.live = q.live ∧
+        (next.ordinary ++ [.refresh told] ++ es) (next.log.model ++ (publicSourceOwedLog u next.refusal).model) q₀ tagged next.entries
+        next.lookups accepted₀ (m.ended ++ ends ++ ends₀) ∧ q₀.live = some told ∧
       UdpSyncShown (accepted.map (·.accepted)) (publicSourceOwedLog u next.refusal) ends₀ items := by
   cases slot : u.send_error with
   | none =>
-    obtain ⟨clear, out⟩ := at_.state.draining.1 slot
+    obtain ⟨clear, out⟩ := (at_.state.draining_told told z4 z6).1 slot
     have none_ : owing = none := by
       have := at_.owing.slot; rw [slot] at this; simpa using this
-    refine ⟨[], q, accepted, [], [], ?_, rfl, ?_⟩
+    refine ⟨[], { q with live := some told }, accepted, [], [], ?_, rfl, ?_⟩
     · rw [show publicSourceOwedLog u next.refusal = [] by unfold publicSourceOwedLog; rw [slot],
         show PublicUdpLog.model [] = [] from rfl, List.append_nil, List.append_nil, List.append_nil]
-      refine ⟨⟨out.base, out.body, out.checks⟩, at_.aligned.sources, at_.aligned.ordinary, ?_, rfl, none_ ▸ at_.ledger⟩
+      refine ⟨⟨out.base, out.near, out.body, out.checks⟩, at_.aligned.sources, at_.aligned.ordinary, ?_, rfl, none_ ▸ at_.ledger⟩
       have := at_.aligned.owed; rw [clear] at this; exact this
     · rw [show publicSourceOwedLog u next.refusal = [] by unfold publicSourceOwedLog; rw [slot]]; exact .nil
   | some why =>
-    obtain ⟨row, owner, q₀, out, live⟩ := at_.state.draining.2 why slot
+    obtain ⟨row, owner, q₀, out, live⟩ := (at_.state.draining_told told z4 z6).2 why slot
     have logged : publicSourceOwedLog u next.refusal = publicSourceHandedLog (next.refusal.map Prod.fst) why
         (.IpResult (some u.send_error_at) (.Refused why)) := by
       unfold publicSourceOwedLog udpSlotReport; rw [slot]; dsimp only; rw [ite_eq_right row]
@@ -102,7 +103,7 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
         have := at_.aligned.owed; rw [refusal] at this; exact this
       obtain ⟨sources, ordinary, owed, sent, ledger⟩ := reported_numbers at_.ledger read queued fresh (.inr owes) why
         fun j other there some_ => absurd (List.filterMap_eq_nil_iff.mp nobody other (List.mem_of_getElem? there)) some_
-      refine ⟨_, q₀, _, [(id, .reported why)], _, ⟨⟨out.base, out.body, out.checks⟩, sources.trans at_.aligned.sources,
+      refine ⟨_, q₀, _, [(id, .reported why)], _, ⟨⟨out.base, out.near, out.body, out.checks⟩, sources.trans at_.aligned.sources,
         ordinary.trans at_.aligned.ordinary, owed, sent, ledger⟩, live,
         ⟨.layer .nil (pullHistoryOfReports [.IpResult (some u.send_error_at) (.Refused why)]), fun e here => ?_,
           publicLayerLog_sends _, UdpSyncShown.one read (finish := .result u.send_error_at why) ?_ rfl⟩⟩
@@ -139,7 +140,7 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
             rw [List.getElem?_append_right (Nat.le_of_lt gt), more, List.getElem?_cons_succ] at there
             exact (after (List.mem_of_getElem? there)).elim
       refine ⟨_, q₀, _, [(first.length, .reported reason)], [.up (.record (.IpResult (some u.send_error_at) (.Refused reason)))],
-        ⟨⟨out.base, out.body, out.checks⟩, sources.trans at_.aligned.sources, ordinary.trans at_.aligned.ordinary, owedNone,
+        ⟨⟨out.base, out.near, out.body, out.checks⟩, sources.trans at_.aligned.sources, ordinary.trans at_.aligned.ordinary, owedNone,
           sent, ledger⟩, live, ⟨?_, fun e here => ?_, by cases occ <;> rfl,
           UdpSyncShown.one read (finish := .result u.send_error_at reason) ?_ rfl⟩⟩
       · cases occ with

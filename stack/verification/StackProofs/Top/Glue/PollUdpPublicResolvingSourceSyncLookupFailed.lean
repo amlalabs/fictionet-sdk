@@ -221,17 +221,19 @@ theorem publicSource_failed_v6_on_rows (storage : UdpStorageLaws (udpMemOf udp))
     rw [clear] at body
     have same_ : ({ set.udp.udp with rows := marked, send_error := none } : UdpState) =
         { set.udp.udp with rows := marked } := by rw [← owed]
-    have draining : PublicSourceDraining (udpMemOf udp) c₀ facts₀ n set.udp.udp.source4 set.udp.udp.source6
+    have draining : PublicSourceDraining (udpMemOf udp) c₀ (cfgWithLive c₀ q.live) facts₀ n set.udp.udp.source4 set.udp.udp.source6
         set.udp.udp.addresses { set.udp.udp with rows := marked } (history.ordinary ++ [retainedFailedV6 token])
         (history.log.model ++ [PublicUdpHistoryItem.layerEvent (.failed token.val)])
         { q with res := { q.res with pending := Udp.Host.recordResolutionFailure token.val q.res.pending } }
         (tagged.map (pendingAfterFailedV6 token)) history.entries lost := by
-      refine ⟨base, ?_, checks⟩
+      refine ⟨base, .refl _, ?_, checks⟩
       change PublicSourceBody _ _ { set.udp.udp with rows := marked, send_error := none } _ _ _ _ _ _ _
       rw [same_]; exact body
     obtain ⟨first, entries', lookups', took, causes⟩ := draining.scan_failed laws (sized := False) owed
       (fun no => no.elim) scan fun _ => 0
-    obtain ⟨q', tagged', next⟩ := PublicSourceDraining.owes (u := { set.udp.udp with rows := marked }) draining
+    obtain ⟨q', tagged', next⟩ := PublicSourceDraining.owes (c₀ := c₀)
+      (q := { q with res := { q.res with pending := Udp.Host.recordResolutionFailure token.val q.res.pending } })
+      (u := { set.udp.udp with rows := marked }) draining
       owed took causes
     refine ⟨marked, first, entries', lookups', all, took,
       PublicSourceHistory.recorded_at (q := q') (tagged := tagged') ?_ ?_⟩
@@ -249,14 +251,15 @@ theorem publicSource_pull_owed_on_rows (storage : UdpStorageLaws (udpMemOf udp))
       PublicSourceOwedPulled udp c₀ facts₀ n history set u' why p first entries' lookups' := by
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨logged, q, tagged, st⟩ := initial
-  obtain ⟨row, owner, q₁, draining, _⟩ := st.draining.2 why owed
+  obtain ⟨row, owner, q₁, draining, live₁⟩ := st.draining.2 why owed
+  rw [← live₁] at draining
   have empty := draining.slot none
   have ran := (pull_ip_refusal_effect (udpMemOf udp) set.udp.udp now owed row).symm.trans run
   obtain ⟨_, failed, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   obtain ⟨first, entries', lookups', took, causes⟩ := empty.scan_failed laws (sized := False) rfl
     (fun no => no.elim) failed fun _ => 0
-  obtain ⟨q', tagged', next⟩ := PublicSourceDraining.owes (u := { set.udp.udp with send_error := none }) empty rfl
+  obtain ⟨q', tagged', next⟩ := PublicSourceDraining.owes (c₀ := c₀) (q := q₁) (u := { set.udp.udp with send_error := none }) empty rfl
     took causes
   -- Nothing here had a chosen source: a report was owed.
   have settled : entries'.map (·.settled) = entries' := by

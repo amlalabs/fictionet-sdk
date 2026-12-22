@@ -87,6 +87,12 @@ structure PublicSourceOwedPulled (udp : sockets.UdpMemory UM UE U P Rows Addr) (
     entries' (publicSourceRefusalAfter none first) lookups').OnRows udp c₀ facts₀ n
       { set with udp := { set.udp with udp := u' } }
 
+/-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
+stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
+addresses. -/
+def udpSyncTold {R MB : Usize} (st : Stack R MB) (z4 z6 : Usize) : UdpLiveCfg :=
+  { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6 }
+
 /-- What one native `sync_sockets_slow` from `ss` returned in `ss'`. `pre` are the
 entries the pulls before the size change took, `post` those taken after it, each in
 native order. `esPre` and `esPost` are the ordinary run's events for them. -/
@@ -94,7 +100,7 @@ structure PublicSourceSynced
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : iface.InterfaceOf R MB) (ss ss' : Sockets) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (history : PublicSourceHistory) (pre post : List PublicSourceDrop)
-    (esPre esPost : List RetainedUdpEvent) (oldAddrs : UdpEffect.AddressLists) : Prop where
+    (esPre esPost : List RetainedUdpEvent) : Prop where
   ret : SyncSocketsSlowReturn tcp udp s ss ss'
   /-- The native stages. The report owed goes first. Then each entry whose lookup
   had failed, at the old limits. Then the new limits are written and each entry
@@ -128,14 +134,19 @@ structure PublicSourceSynced
       ok (some sock) →
     (udpMemOf udp).fictionet_corelayerRowsSelf_RowsSocketInst.row ss'.udp.udp.rows i = ok (some sock') →
     sock'.wait_v6 = if publicSourceGone (pre ++ post) i = 0 then sock.wait_v6 else .None
-  oldReads : UdpEffect.ReadsAs (udpMemOf udp).AddressListInst ss.udp.udp.addresses oldAddrs
   /-- Entries of the public history alone are no event of the ordinary run. -/
   preQuiet : (ss.udp.udp.send_error = none ∨ history.refusal.isSome) → (∀ d ∈ pre, d.occ.isSome) → esPre = []
   postQuiet : (∀ d ∈ post, d.occ.isSome) → esPost = []
+  /-- The settings are logged where native code writes them, three times.
+  1. The new addresses and the stack's sources, at the old sizes. Under them the report owed
+     is handed up and each entry whose lookup failed goes. Neither reads a source or a size.
+  2. The same at the new sizes. Under them each entry that does not fit goes.
+  3. The IPv4 source filled in from the addresses, when the stack's is zero. Under it each
+     entry still queued has its source checked.
+  Until the third, an entry keeps the source check it had before the sync. -/
   at_ : (history.next
-    (esPre ++ [.configured (.configure
-        { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := oldAddrs
-          z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 })] ++
+    (.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max) :: esPre ++
+      [.configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2))] ++
       esPost ++ [.refresh (udpSyncLive s.stack)])
     (publicSourceSyncLog (udpSyncLive s.stack) ss.udp.udp history.refusal pre post history.entries)
     ((publicSourceAfterDrops (publicSourceGone (pre ++ post)) history.entries).map

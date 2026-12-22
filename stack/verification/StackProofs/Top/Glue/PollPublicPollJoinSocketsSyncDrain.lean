@@ -17,12 +17,12 @@ namespace StackGlue.Poll
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 
-structure UdpSyncPoint (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+structure UdpSyncPoint (mem : memory.Memory UM U P Rows Addr) (c₀ c : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (s4 : U32) (s6 : U128) (ad : Addr) (sends : List PublicUdpSend) (u : UdpState) (l : List RetainedUdpEvent)
     (h : List PublicUdpHistoryItem) (q : RunWithConfig) (tagged : List (Usize × Udp.Host.PendingSend))
     (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups) (accepted : List PublicUdpOrdinalEntry)
     (ended : List (Nat × UdpOutcome)) : Prop where
-  state : PublicSourceDraining mem c₀ facts₀ n s4 s6 ad u l h q tagged entries lookups
+  state : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups
   named : accepted.filterMap PublicUdpOrdinalEntry.sourceEntry = entries
   plain : accepted.filterMap PublicUdpOrdinalEntry.ordinaryEntry = tagged
   owed : accepted.filterMap (·.reportOwed) = []
@@ -82,25 +82,25 @@ theorem UdpSyncShown.one {accepted : List PublicUdpOrdinalEntry} {id : Nat} {ent
   rw [item]
   exact .cons ⟨entry, read, shown⟩ .nil
 
-variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s4 : U32}
+variable {mem : memory.Memory UM U P Rows Addr} {c₀ c : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s4 : U32}
   {s6 : U128} {ad : Addr} {sends : List PublicUdpSend} {u u' : Udp UM U P Rows Addr} {l : List RetainedUdpEvent}
   {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
   {entries entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups}
   {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
 
 /-- The native slot is no part of the point. -/
-theorem UdpSyncPoint.slot (at_ : UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended)
+theorem UdpSyncPoint.slot (at_ : UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended)
     (err : Option fictionet_interface_datagrams.SendRefusal) :
-    UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends { u with send_error := err } l h q tagged entries lookups accepted
+    UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends { u with send_error := err } l h q tagged entries lookups accepted
       ended := { at_ with state := at_.state.slot err }
 
 /-- One scan. The datagram it took, if any, has ended. -/
 theorem UdpSyncPoint.scanned (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {gone : Usize → Nat} {sized : Prop}
     {first : List PublicSourceDrop}
-    (at_ : UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended)
+    (at_ : UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended)
     (scan : PublicSourceScan mem n sized u u' gone entries lookups first entries' lookups') :
     ∃ es q' tagged' accepted' ends items,
-      UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends u' (l ++ es) (h ++ (PublicUdpLog.model (first.flatMap (·.log)))) q'
+      UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends u' (l ++ es) (h ++ (PublicUdpLog.model (first.flatMap (·.log)))) q'
         tagged' entries' lookups' accepted' (ended ++ ends) ∧ q'.live = q.live ∧
       UdpSyncShown sends (first.flatMap (·.log)) ends items := by
   cases scan with
@@ -128,9 +128,9 @@ theorem UdpSyncPoint.scanned (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
 theorem UdpSyncPoint.drained (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {now : U64} {gone : Usize → Nat}
     {drops : List PublicSourceDrop} {last : UdpState}
     (drain : PublicSourceDrain mem now n u gone entries lookups drops last entries' lookups')
-    (at_ : UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended) :
+    (at_ : UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended) :
     ∃ es q' tagged' accepted' ends items,
-      UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends last (l ++ es) (h ++ (PublicUdpLog.model (drops.flatMap (·.log)))) q'
+      UdpSyncPoint mem c₀ c facts₀ n s4 s6 ad sends last (l ++ es) (h ++ (PublicUdpLog.model (drops.flatMap (·.log)))) q'
         tagged' entries' lookups' accepted' (ended ++ ends) ∧ q'.live = q.live ∧
       UdpSyncShown sends (drops.flatMap (·.log)) ends items := by
   induction drain generalizing l h q tagged accepted ended with
@@ -143,19 +143,6 @@ theorem UdpSyncPoint.drained (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
       simpa only [List.append_assoc] using done
     · rw [List.flatMap_append]; exact shown₁.append shown₂
 
-/-- With the slot empty and no failed lookup left, the point is a state of the table. -/
-theorem UdpSyncPoint.settled
-    (at_ : UdpSyncPoint mem c₀ facts₀ n s4 s6 ad sends u l h q tagged entries lookups accepted ended)
-    (free : u.send_error = none) (clean : NoFailedLookupBelow mem u.rows n.val) :
-    PublicSourceState mem c₀ facts₀ n { u with source4 := s4, source6 := s6, addresses := ad } l h q tagged entries
-      lookups none := by
-  have sound := at_.state.sound clean
-  refine ⟨at_.state.base.run, at_.state.base.kept, .inl free, ?_, fun _ => sound.1, fun _ => sound.2, at_.state.checks⟩
-  have body := at_.state.body
-  rw [← free] at body
-  exact body
-
-#print axioms UdpSyncPoint.settled
 #print axioms UdpSyncPoint.drained
 
 end StackGlue.Poll
