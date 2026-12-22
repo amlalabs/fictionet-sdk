@@ -1927,7 +1927,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Meaning 10845999936677105785
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhFragment 2499308623426571136
@@ -2071,7 +2071,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize 18389953136963361377
 spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhFragment 2499308623426571136
@@ -2230,7 +2230,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize 18389953136963361377
 spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhFragment 2499308623426571136
@@ -2345,7 +2345,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Meaning 10845999936677105785
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhFragment 2499308623426571136
@@ -2480,7 +2480,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize 18389953136963361377
 spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhFragment 2499308623426571136
@@ -2619,7 +2619,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Meaning 10845999936677105785
-spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 16823666666799488367
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.natBytes 12803945949596345581
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872

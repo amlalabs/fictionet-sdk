@@ -582,7 +582,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 17673835013041410345)
+  (pin := 15508718250400324437)
 
 
 end IpLayerAcceptance

@@ -62,7 +62,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 7251548530416125399)
+  (pin := 12291312281222395441)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -218,7 +218,7 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 14574602913648422281)
+  (pin := 18002733673640464804)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
@@ -293,7 +293,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 13857558795870994554)
+  (pin := 15800100768898979163)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -306,7 +306,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 2743461512676449825)
+  (pin := 6577410449907333795)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -560,7 +560,7 @@ def zeroPacket6 : ipv6.Packet :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 16695367569297040378)
+  (pin := 11487258515918477700)
 
 #rfc_acceptance Ipv4Deliver.ipv4_deliver_decode
   (witness := ⟨sl [], trivial⟩)
@@ -631,7 +631,7 @@ def fragmentPacket6 (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 14376807877606558155)
+  (pin := 3731809224830960913)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6
