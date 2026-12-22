@@ -3315,8 +3315,7 @@ def ipv6TransitErrors (cfg : Ipv6Config) (inspectHopByHop : Bool) (b : Bytes) : 
   else if b.length < 40 + v6PacketPayloadLength b then [.truncated]
   else if inspectHopByHop ∧ v6NextHeader b = nhHopByHop then
     let l := if v6PayloadLength b = 0 ∧ v6ValidJumboField b = none then b.drop 40 else v6Payload b
-    if v6PayloadLength b = 0 ∧ v6ValidJumboField b = none ∧ l.length < 8 then [.jumboMalformed 4]
-    else if l.length < 2 then [.extOverrun 6]
+    if l.length < 2 then [.extOverrun 6]
     else if 8 + 8 * byteAt l 1 > l.length then [.extOverrun 41]
     else
       let w := walkOptions cfg true 40 (v6PayloadLength b) 42 (slice l 2 (6 + 8 * byteAt l 1))
@@ -3324,7 +3323,9 @@ def ipv6TransitErrors (cfg : Ipv6Config) (inspectHopByHop : Bool) (b : Bytes) : 
         (if v6PayloadLength b = 0 ∧ v6ValidJumboField b = none ∧ w.stop = none then
           [.jumboMalformed 4] else [])
   else if v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none then
-    [.jumboMalformed 4]
+    if b.length < 42 then [.extOverrun 6]
+    else if b.length < 48 + 8 * byteAt b 41 then [.extOverrun 41]
+    else [.jumboMalformed 4]
   else []
 
 /- RFC text (verbatim):

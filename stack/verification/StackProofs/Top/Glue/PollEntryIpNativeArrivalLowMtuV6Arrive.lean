@@ -312,14 +312,17 @@ theorem v6_arrive_native_of_lt_576
           v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = nhHopByHop ∧
           v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
       unfold ipv6Meaning ipv6Walk at hmean; rw [ite_eq_left hcond', ite_eq_left hmj'] at hmean
-      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-      · rw [ite_eq_left h48] at hmean; dsimp only at hmean
-        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-          (rw [hws] at hmean; cases hmean)
-      · rw [ite_eq_right h48] at hmean; cases hmean
+      by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
+      · rw [ite_eq_left h42] at hmean; cases hmean
+      · rw [ite_eq_right h42] at hmean
+        by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
+            48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
+        · rw [ite_eq_left h48] at hmean; cases hmean
+        · rw [ite_eq_right h48] at hmean; dsimp only at hmean
+          cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+              true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
+              (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
+            (rw [hws] at hmean; cases hmean)
     have hcw_ok : (ipv6Walk Ipv6Walk.C (wire p.val)).result =
         .ok (match h.tail with
              | .Upper pr a => .upper pr.val a.val | .Ipsec pr a => .ipsec pr.val a.val

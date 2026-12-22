@@ -759,41 +759,45 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
   step as ⟨i1, hi1⟩
   split
   · rename_i hs
-    have : ¬ (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
-      have : p.length < 48 := by scalar_tac
+    have hlt : (wire p.val).length < 42 := by
+      have : p.length < 42 := by scalar_tac
       omega
-    simp only [this, ↓reduceIte] at hcw
+    simp only [hlt, ↓reduceIte] at hcw
     rw [WP.spec_ok, ← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
   rename_i hs
+  have hge42 : ¬ (wire p.val).length < 42 := by
+    have : 42 ≤ p.length := by scalar_tac
+    omega
+  simp only [hge42, ↓reduceIte] at hcw
   step as ⟨i2, hi2⟩
-  step with idx_spec p i2 (by scalar_tac) as ⟨l41, hl41⟩
+  step as ⟨i3, hi3⟩
+  step with idx_spec p i3 (by scalar_tac) as ⟨l41, hl41⟩
   step as ⟨c, hc⟩
-  step as ⟨i5, hi5⟩
+  step as ⟨i6, hi6⟩
   step as ⟨e, he⟩
   have ev : e.val = 48 + 8 * byteAt (wire p.val) 41 := by
-    rw [he, hi5, hc, U8.cast_Usize_val_eq, hl41, hi2, hi1]
+    rw [he, hi6, hc, U8.cast_Usize_val_eq, hl41, hi3, hi2]
   split
   · rename_i hs2
-    have : ¬ (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
+    have hlt2 : (wire p.val).length < 48 + 8 * byteAt (wire p.val) 41 := by
       have : p.length < e.val := by scalar_tac
       omega
-    simp only [this, ↓reduceIte] at hcw
-    rw [WP.spec_ok, ← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6])
+    simp only [hlt2, ↓reduceIte] at hcw
+    rw [WP.spec_ok, ← hcw]; exact refuses_one _ _ (by simp [spec6]) (by simp [spec6, hi3])
   rename_i hs2
-  have hfit : (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
+  have hfit : ¬ (wire p.val).length < 48 + 8 * byteAt (wire p.val) 41 := by
     have : e.val ≤ p.length := by scalar_tac
     omega
   simp only [hfit, ↓reduceIte] at hcw
   rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = e.val by omega] at hcw
-  step as ⟨i7, hi7⟩
   unfold ipv6.options
   simp only [bind_ok]
-  have h := options_loop_spec hrep p e 0#usize true 40 (by scalar_tac) (e.val - i7.val) i7 (le_refl _) (by scalar_tac)
+  have h := options_loop_spec hrep p e 0#usize true 40 (by scalar_tac) (e.val - i1.val) i1 (le_refl _) (by scalar_tac)
   apply WP.spec_bind h
   intro r hr
   have hn := wo_ne (cfg := cfg) true 40 0 (e.val - 42) 42 (seg (wire p.val) 42 e.val)
     (by rw [seg_length _ _ _ (by omega)])
-  rw [hi7] at hr
+  rw [hi1] at hr
   simp only [show (0#usize : Usize).val = 0 from rfl] at hr
   cases r with
   | Ok u =>

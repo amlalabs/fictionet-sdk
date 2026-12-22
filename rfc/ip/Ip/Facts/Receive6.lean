@@ -39,14 +39,16 @@ theorem ipv6Walk_props (cfg : Ipv6Config) (b : Bytes) :
   unfold ipv6Walk
   split
   · split
-    · dsimp only
-      split
-      · rename_i e stop
-        exact ⟨walkOptions_soft_all _ _ _ _ _ _, fun es h => by
-          cases h; simp [walkOptions_stop _ _ _ _ _ _ e stop]⟩
-      · exact ⟨walkOptions_soft_all _ _ _ _ _ _, fun es h => by
-          cases h; simp [hardOk, walkKind, Ipv6Error.mandatory]⟩
     · exact ⟨rfl, fun es h => by cases h; simp [hardOk, walkKind, Ipv6Error.mandatory]⟩
+    · split
+      · exact ⟨rfl, fun es h => by cases h; simp [hardOk, walkKind, Ipv6Error.mandatory]⟩
+      · dsimp only
+        split
+        · rename_i e stop
+          exact ⟨walkOptions_soft_all _ _ _ _ _ _, fun es h => by
+            cases h; simp [walkOptions_stop _ _ _ _ _ _ e stop]⟩
+        · exact ⟨walkOptions_soft_all _ _ _ _ _ _, fun es h => by
+            cases h; simp [hardOk, walkKind, Ipv6Error.mandatory]⟩
   · exact walkChain_props _ _ _ _ _ _ _ _
 
 theorem v6EarlyHbhError_hard {cfg : Ipv6Config} {b : Bytes} {e : Ipv6Error}

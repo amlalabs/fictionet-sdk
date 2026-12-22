@@ -577,7 +577,7 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
     rw [v6_if_f hne59, v6_if_f hne0f, v6_if_f hne44, v6_if_t hisext, hmj_t] at hwalk_u
     dsimp only at hwalk_u; rw [v6_if_t rfl] at hwalk_u
     by_cases h48 : b.length < 40 + (8 + 8 * byteAt b (40 + 1))
-    · rw [v6_if_t h48] at hwalk_u; cases hwalk_u
+    · rw [v6_if_t h48] at hwalk_u; split at hwalk_u <;> cases hwalk_u
     · rw [v6_if_f h48, v6_if_f hne43] at hwalk_u
       cases ho : options (hostOf c e4 e6 g4 g6) b (multicast6 (destination6 b))
           (byteAt b 6 == 0) (8 + 8 * byteAt b (40 + 1) - 2) (40 + 2)

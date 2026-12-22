@@ -1419,9 +1419,9 @@ def walk (cfg : HostConfig) (p : List UInt8) (limit : Nat) (multicastDestination
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
         let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone
-        if (if missingJumbo then p.length else limit) < position + length then
-          if missingJumbo then .problem 0 4 false
-          else if limit < position + 2 then .problem 0 field false
+        let bound := if missingJumbo then p.length else limit
+        if bound < position + length then
+          if bound < position + 2 then .problem 0 field false
           else .problem 0 (position + 1) false
         else if nh = 43 then
           if byteAt p (position + 3) = 0 then

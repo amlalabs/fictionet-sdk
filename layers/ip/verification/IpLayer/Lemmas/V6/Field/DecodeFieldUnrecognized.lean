@@ -52,15 +52,17 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
         v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
     unfold ipv6Meaning ipv6Walk at hmean
     rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-    by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-        48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-    · rw [v6_if_t h48] at hmean
-      dsimp only at hmean
-      cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-          true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-          (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-        (rw [hws] at hmean; cases hmean)
-    · rw [v6_if_f h48] at hmean; cases hmean
+    by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
+    · rw [v6_if_t h42] at hmean; cases hmean
+    · rw [v6_if_f h42] at hmean
+      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
+          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
+      · rw [v6_if_t h48] at hmean; cases hmean
+      · rw [v6_if_f h48] at hmean; dsimp only at hmean
+        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
+            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
+          (rw [hws] at hmean; cases hmean)
   -- Show `h.field` came from `ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd`:
   have hwalk_ok : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
       bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
@@ -362,14 +364,17 @@ theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
         v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
     unfold ipv6Meaning ipv6Walk at hmean
     rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-    by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-        48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-    · rw [v6_if_t h48] at hmean; dsimp only at hmean
-      cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-          true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-          (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-        (rw [hws] at hmean; cases hmean)
-    · rw [v6_if_f h48] at hmean; cases hmean
+    by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
+    · rw [v6_if_t h42] at hmean; cases hmean
+    · rw [v6_if_f h42] at hmean
+      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
+          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
+      · rw [v6_if_t h48] at hmean; cases hmean
+      · rw [v6_if_f h48] at hmean; dsimp only at hmean
+        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
+            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
+          (rw [hws] at hmean; cases hmean)
   refine
     { length_ge_40 := hcond.1
       length_ge_payload := hcond.2.1

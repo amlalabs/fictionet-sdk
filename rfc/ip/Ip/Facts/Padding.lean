@@ -186,11 +186,13 @@ theorem encodes6_declares_length :
     unfold ipv6Walk
     rw [ite_eq_left_of_eq_true _ _ (eq_true special)]
     split
-    · dsimp only
-      split
-      · exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
+    · split
+      · exact ⟨_, rfl⟩
+      · dsimp only
+        split
+        · exact ⟨_, rfl⟩
+        · exact ⟨_, rfl⟩
   obtain ⟨es, err⟩ := stops
   obtain ⟨nonempty, kinds⟩ := (ipv6Walk_props cfg b).2 es err
   obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil es nonempty

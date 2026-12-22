@@ -238,15 +238,16 @@ const fn payload_length(p: &[u8], base: usize) -> usize {
 
 /// The octets of `p` from forty, a packet whose Payload Length is zero and
 /// whose first extension header is Hop-by-Hop Options with no Jumbo Payload
-/// option of a length greater than 65,535 (RFC 2675 section 3): the error
-/// of its options, or the missing option.
+/// option of a length greater than 65,535 (RFC 2675 section 3): an overrun
+/// when the Hop-by-Hop header is absent or cut short, else the error of its
+/// options, or the missing option.
 fn missing_jumbo<R: Recognizes>(p: &[u8]) -> Error {
-    if p.len() < HEADER + 8 {
-        return Error::JumboMalformed(4);
+    if p.len() < HEADER + 2 {
+        return Error::ExtOverrun(6);
     }
     let end = HEADER + 8 + 8 * (p[HEADER + 1] as usize);
     if p.len() < end {
-        return Error::JumboMalformed(4);
+        return Error::ExtOverrun(HEADER + 1);
     }
     match options::<R>(p, HEADER + 2, end, Carrier::HopByHop, 0) {
         Ok(()) => Error::JumboMalformed(4),
@@ -1880,6 +1881,27 @@ mod tests {
         empty[4] = 0;
         empty[5] = 0;
         assert_eq!(decode(&empty), Err(Error::JumboMalformed(4)));
+        // Payload Length zero with Next Header Hop-by-Hop and an absent or
+        // cut-short Hop-by-Hop header is an extension-header overrun, not a
+        // missing Jumbo Payload option.
+        let mut bare = packet(0, &[]);
+        bare[4] = 0;
+        bare[5] = 0;
+        assert_eq!(decode(&bare), Err(Error::ExtOverrun(6)));
+        let mut one = bare.clone();
+        one.push(59);
+        assert_eq!(decode(&one), Err(Error::ExtOverrun(6)));
+        for pad in [0x00u8, 0xffu8] {
+            for extra in 2..=7 {
+                let mut short = bare.clone();
+                short.resize(40 + extra, pad);
+                assert_eq!(decode(&short), Err(Error::ExtOverrun(41)));
+            }
+        }
+        let mut cut = packet(0, &eight(&[59, 1, 1, 4]));
+        cut[4] = 0;
+        cut[5] = 0;
+        assert_eq!(decode(&cut), Err(Error::ExtOverrun(41)));
         // A Jumbo Payload option in Destination Options.
         let mut dest = vec![17, 0, 194, 4];
         dest.extend_from_slice(&70_000u32.to_be_bytes());

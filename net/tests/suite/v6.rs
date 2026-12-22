@@ -1225,3 +1225,110 @@ fn the_poll_that_fails_a_lookup_says_its_socket_changed() {
         }
     }
 }
+
+/// Builds an IPv6 packet from `B` to `A` with Payload Length 0, Next Header 0
+/// (Hop-by-Hop Options), and `tail` following the 40-octet fixed header.
+fn v6_zero_payload_hbh(tail: &[u8]) -> Vec<u8> {
+    let mut p = Vec::with_capacity(40 + tail.len());
+    p.extend_from_slice(&[0x60, 0, 0, 0, 0, 0, 0, 64]);
+    p.extend_from_slice(&B.to_be_bytes());
+    p.extend_from_slice(&A.to_be_bytes());
+    p.extend_from_slice(tail);
+    p
+}
+
+/// Wraps an IPv6 packet in an Ethernet frame from B's MAC to A's MAC.
+fn eth_v6_b_to_a(ipv6: &[u8]) -> Vec<u8> {
+    let mut f = Vec::with_capacity(14 + ipv6.len());
+    f.extend_from_slice(&[2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x86, 0xdd]);
+    f.extend_from_slice(ipv6);
+    f
+}
+
+/// An IPv6 packet with Payload Length 0 and Next Header 0 whose Hop-by-Hop
+/// Options header is absent or cut short is discarded silently (both on bare
+/// IP and in unpadded 54-octet or padded 60-octet Ethernet frames), while a
+/// complete Hop-by-Hop header without a Jumbo Payload option still receives an
+/// ICMPv6 Parameter Problem (code 0, pointer 4; RFC 2675 section 3).
+#[test]
+fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_silently() {
+    // (a) Medium::Ip, 40B (pl=0, nh=0) -> silent drop.
+    {
+        let mut w = World::new(Medium::Ip);
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.log.borrow_mut().clear();
+        let pkt = v6_zero_payload_hbh(&[]);
+        assert_eq!(pkt.len(), 40);
+        w.da.rx.borrow_mut().push_back(pkt);
+        w.a.poll(Instant::from_millis(100), &mut w.da);
+        assert!(
+            w.log.borrow().is_empty(),
+            "40B IPv6 (pl=0, nh=0) on Medium::Ip must be dropped silently, got {:?}",
+            w.log.borrow().len()
+        );
+    }
+
+    // (b) Medium::Ethernet, 54B unpadded (pl=0, nh=0) -> silent drop.
+    // (c) Medium::Ethernet, 60B padded (pl=0, nh=0, 0x00 and 0xff pad) -> silent drop.
+    for (label, tail) in [
+        ("54B unpadded Ethernet", Vec::new()),
+        ("60B Ethernet 0x00 pad", vec![0x00; 6]),
+        ("60B Ethernet 0xff pad", vec![0xff; 6]),
+    ] {
+        let mut w = World::new(Medium::Ethernet);
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Instant::from_millis(1000), &mut w.da);
+        w.log.borrow_mut().clear();
+        let t = Instant::from_millis(1100);
+        let frame = eth_v6_b_to_a(&v6_zero_payload_hbh(&tail));
+        assert_eq!(frame.len(), 54 + tail.len());
+        w.da.rx.borrow_mut().push_back(frame);
+        w.a.poll(t, &mut w.da);
+        let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+        na.extend_from_slice(&B.to_be_bytes());
+        na.extend_from_slice(&[2, 1, 2, 0, 0, 0, 0, 2]);
+        let na = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, na);
+        w.da.rx.borrow_mut().push_back(na);
+        w.a.poll(t, &mut w.da);
+        assert!(
+            w.log.borrow().is_empty(),
+            "{label} (pl=0, nh=0) must be dropped silently, got {} frames",
+            w.log.borrow().len()
+        );
+    }
+
+    // (d) Medium::Ip, 48B (pl=0, nh=0, 8B HBH with HdrExtLen=1 needing 16B) -> silent drop.
+    {
+        let mut w = World::new(Medium::Ip);
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.log.borrow_mut().clear();
+        let pkt = v6_zero_payload_hbh(&[59, 1, 1, 4, 0, 0, 0, 0]);
+        assert_eq!(pkt.len(), 48);
+        w.da.rx.borrow_mut().push_back(pkt);
+        w.a.poll(Instant::from_millis(100), &mut w.da);
+        assert!(
+            w.log.borrow().is_empty(),
+            "48B cut HBH (HdrExtLen=1) on Medium::Ip must be dropped silently, got {}",
+            w.log.borrow().len()
+        );
+    }
+
+    // (e) Control: Medium::Ip, 48B (pl=0, nh=0, complete 8B HBH HdrExtLen=0, PadN(4),
+    // no Jumbo Payload option) -> ICMPv6 Parameter Problem (code 0, pointer 4).
+    {
+        let mut w = World::new(Medium::Ip);
+        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.log.borrow_mut().clear();
+        let pkt = v6_zero_payload_hbh(&[59, 0, 1, 4, 0, 0, 0, 0]);
+        assert_eq!(pkt.len(), 48);
+        w.da.rx.borrow_mut().push_back(pkt);
+        w.a.poll(Instant::from_millis(100), &mut w.da);
+        let answered = w.log.borrow().iter().any(|p| {
+            p.len() >= 48 && p[6] == 58 && p[40..42] == [4, 0] && p[44..48] == [0, 0, 0, 4]
+        });
+        assert!(
+            answered,
+            "complete 8B HBH without Jumbo Payload option must answer Parameter Problem (0, 4)"
+        );
+    }
+}

@@ -446,14 +446,17 @@ theorem v6_reassembled_taking
               v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) = nhHopByHop ∧
               v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) = none := hmj
           unfold ipv6Meaning ipv6Walk at hmean1; rw [v6_if_t hcond', v6_if_t hmj'] at hmean1
-          by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val).length ≥
-              48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 41
-          · rw [v6_if_t h48] at hmean1; dsimp only at hmean1
-            cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-                true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 42
-                (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 41))).stop <;>
-              (rw [hws] at hmean1; cases hmean1)
-          · rw [v6_if_f h48] at hmean1; cases hmean1
+          by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val).length < 42
+          · rw [v6_if_t h42] at hmean1; cases hmean1
+          · rw [v6_if_f h42] at hmean1
+            by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val).length <
+                48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 41
+            · rw [v6_if_t h48] at hmean1; cases hmean1
+            · rw [v6_if_f h48] at hmean1; dsimp only at hmean1
+              cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+                  true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 42
+                  (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val) 41))).stop <;>
+                (rw [hws] at hmean1; cases hmean1)
         have hcw1_eq : (ipv6Walk Ipv6Walk.C (wire unit1.val)).result = .ok m1.tail := by
           unfold ipv6Meaning at hmean1
           have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit1.val).length ≥ 40 ∧

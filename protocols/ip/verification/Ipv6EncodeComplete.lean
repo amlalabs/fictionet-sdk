@@ -341,8 +341,10 @@ theorem sendable_of_encodes (cfg : Ipv6Config) (q : Ipv6Packet) (b : Bytes)
     unfold ipv6Walk at hres
     rw [if_t hc] at hres
     split at hres
-    · dsimp only at hres; split at hres <;> simp at hres
     · simp at hres
+    · split at hres
+      · simp at hres
+      · dsimp only at hres; split at hres <;> simp at hres
   have hW : ipv6Walk cfg b = walkChain cfg pl (v6NextHeader b) 6 true 40 (v6Payload b) base := by
     unfold ipv6Walk; rw [if_f hspecial]
   -- the reserved fields of the Fragment headers, over the payload

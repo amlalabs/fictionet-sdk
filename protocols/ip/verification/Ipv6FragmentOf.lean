@@ -239,9 +239,11 @@ theorem ipv6Walk_fragment_fields (cfg : Ipv6Config) (B : Bytes) (e : Ipv6ExtEntr
   unfold ipv6Walk at he
   split at he
   · split at he
-    · dsimp only at he
-      split at he <;> simp at he
     · simp at he
+    · split at he
+      · simp at he
+      · dsimp only at he
+        split at he <;> simp at he
   · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := walkChain_fragment_fields cfg _ _ _ _ _ _ _ e he o m i hext
     have hlen : (v6Payload B).length ≤ v6PacketPayloadLength B := by
       unfold v6Payload slice; simp
@@ -265,9 +267,11 @@ theorem ipv6Walk_frag_end (cfg : Ipv6Config) (B : Bytes) (q : Nat)
   unfold ipv6Walk at h ⊢
   split at h
   · split at h
-    · dsimp only at h
-      split at h <;> simp at h
     · simp at h
+    · split at h
+      · simp at h
+      · dsimp only at h
+        split at h <;> simp at h
   · rename_i hc
     rw [Ipv6Fragment.if_f hc]
     exact walkChain_frag_end cfg _ _ q _ _ _ _ _ h

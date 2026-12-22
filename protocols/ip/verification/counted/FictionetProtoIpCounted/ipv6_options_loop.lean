@@ -69,22 +69,22 @@ def ipv6.missing_jumbo
   := counted_do
   _root_.Counted.tick.{0}
   let i := Slice.len p
-  let i1 ← _root_.Counted.lift (ipv6.HEADER + 8#usize)
+  let i1 ← _root_.Counted.lift (ipv6.HEADER + 2#usize)
   if i < i1
-  then _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
+  then _root_.Counted.C.pure (ipv6.Error.ExtOverrun 6#usize)
   else
-    let i2 ← _root_.Counted.lift (ipv6.HEADER + 1#usize)
-    let i3 ← _root_.Counted.lift (Slice.index_usize p i2)
-    let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
-    let i5 ← 8#usize * i4
-    let «end» ← _root_.Counted.lift (i1 + i5)
-    let i6 := Slice.len p
-    if i6 < «end»
-    then _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
+    let i2 ← _root_.Counted.lift (ipv6.HEADER + 8#usize)
+    let i3 ← _root_.Counted.lift (ipv6.HEADER + 1#usize)
+    let i4 ← _root_.Counted.lift (Slice.index_usize p i3)
+    let i5 ← _root_.Counted.lift (lift (UScalar.cast .Usize i4))
+    let i6 ← 8#usize * i5
+    let «end» ← _root_.Counted.lift (i2 + i6)
+    let i7 := Slice.len p
+    if i7 < «end»
+    then _root_.Counted.C.pure (ipv6.Error.ExtOverrun i3)
     else
-      let i7 ← _root_.Counted.lift (ipv6.HEADER + 2#usize)
       let r ←
-        ipv6.options RecognizesInst p i7 «end» ipv6.Carrier.HopByHop 0#usize
+        ipv6.options RecognizesInst p i1 «end» ipv6.Carrier.HopByHop 0#usize
       match r with
       | core.result.Result.Ok _ => _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
       | core.result.Result.Err error => _root_.Counted.C.pure error

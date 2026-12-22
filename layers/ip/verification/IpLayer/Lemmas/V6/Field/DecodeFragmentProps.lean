@@ -531,8 +531,18 @@ theorem ipv6HasError_optionUnrec_action (cfg : Ipv6Config) (pkt : Bytes) (pos a 
   · unfold ipv6Walk at hwalk
     by_cases hmj : v6PayloadLength pkt = 0 ∧ v6NextHeader pkt = nhHopByHop ∧ v6ValidJumboField pkt = none
     · rw [v6_if_t hmj] at hwalk
-      by_cases h48 : pkt.length ≥ 48 + 8 * byteAt pkt 41
-      · rw [v6_if_t h48] at hwalk; dsimp only at hwalk
+      by_cases h42 : pkt.length < 42
+      · rw [v6_if_t h42] at hwalk
+        rcases hwalk with hsm | ⟨es, heq, hm⟩
+        · simp at hsm
+        · simp only [Except.error.injEq] at heq; subst heq; simp at hm
+      rw [v6_if_f h42] at hwalk
+      by_cases h48 : pkt.length < 48 + 8 * byteAt pkt 41
+      · rw [v6_if_t h48] at hwalk
+        rcases hwalk with hsm | ⟨es, heq, hm⟩
+        · simp at hsm
+        · simp only [Except.error.injEq] at heq; subst heq; simp at hm
+      · rw [v6_if_f h48] at hwalk; dsimp only at hwalk
         obtain ⟨hsoft, hstop⟩ := walkOptions_unrec_action cfg true 40 0 (slice pkt 42 (6 + 8 * byteAt pkt 41)) 42
         cases hws : (walkOptions cfg true 40 0 42 (slice pkt 42 (6 + 8 * byteAt pkt 41))).stop with
         | some e =>
@@ -553,10 +563,7 @@ theorem ipv6HasError_optionUnrec_action (cfg : Ipv6Config) (pkt : Bytes) (pos a 
           rcases hwalk with hsm | ⟨es, heq, hm⟩
           · exact False.elim (hsoft _ hsm pos a rfl)
           · simp only [Except.error.injEq] at heq; subst heq; simp at hm
-      · rw [v6_if_f h48] at hwalk
-        rcases hwalk with hsm | ⟨es, heq, hm⟩
-        · simp at hsm
-        · simp only [Except.error.injEq] at heq; subst heq; simp at hm
+
     · rw [v6_if_f hmj] at hwalk
       obtain ⟨hsoft, hres⟩ := walkChain_unrec_action cfg (v6PacketPayloadLength pkt) (v6PayloadLength pkt)
         (v6Payload pkt) (v6NextHeader pkt) 6 40 true

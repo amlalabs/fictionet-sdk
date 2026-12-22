@@ -82,22 +82,22 @@ def ipv6.missing_jumbo
   Result ipv6.Error
   := do
   let i := Slice.len p
-  let i1 ← ipv6.HEADER + 8#usize
+  let i1 ← ipv6.HEADER + 2#usize
   if i < i1
-  then ok (ipv6.Error.JumboMalformed 4#usize)
+  then ok (ipv6.Error.ExtOverrun 6#usize)
   else
-    let i2 ← ipv6.HEADER + 1#usize
-    let i3 ← Slice.index_usize p i2
-    let i4 ← lift (UScalar.cast .Usize i3)
-    let i5 ← 8#usize * i4
-    let «end» ← i1 + i5
-    let i6 := Slice.len p
-    if i6 < «end»
-    then ok (ipv6.Error.JumboMalformed 4#usize)
+    let i2 ← ipv6.HEADER + 8#usize
+    let i3 ← ipv6.HEADER + 1#usize
+    let i4 ← Slice.index_usize p i3
+    let i5 ← lift (UScalar.cast .Usize i4)
+    let i6 ← 8#usize * i5
+    let «end» ← i2 + i6
+    let i7 := Slice.len p
+    if i7 < «end»
+    then ok (ipv6.Error.ExtOverrun i3)
     else
-      let i7 ← ipv6.HEADER + 2#usize
       let r ←
-        ipv6.options RecognizesInst p i7 «end» ipv6.Carrier.HopByHop 0#usize
+        ipv6.options RecognizesInst p i1 «end» ipv6.Carrier.HopByHop 0#usize
       match r with
       | core.result.Result.Ok _ => ok (ipv6.Error.JumboMalformed 4#usize)
       | core.result.Result.Err error => ok error

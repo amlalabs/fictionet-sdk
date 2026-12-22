@@ -785,8 +785,9 @@ theorem ipv6Walk_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
     ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) b = ipv6Walk Ipv6Walk.C b := by
   unfold ipv6Walk
   split_ifs
-  · rw [walkOptions_hostOf]
   · rfl
+  · rfl
+  · rw [walkOptions_hostOf]
   · rw [walkChain_hostOf]
 
 theorem earlyHbhError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (b : Bytes) :

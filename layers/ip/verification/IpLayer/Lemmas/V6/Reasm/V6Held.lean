@@ -77,14 +77,17 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
           v6NextHeader (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = nhHopByHop ∧
           v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) = none := hmj
       unfold ipv6Meaning ipv6Walk at hmean; rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥
-          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41
-      · rw [v6_if_t h48] at hmean; dsimp only at hmean
-        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 42
-            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41))).stop <;>
-          (rw [hws] at hmean; cases hmean)
-      · rw [v6_if_f h48] at hmean; cases hmean
+      by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length < 42
+      · rw [v6_if_t h42] at hmean; cases hmean
+      · rw [v6_if_f h42] at hmean
+        by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length <
+            48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41
+        · rw [v6_if_t h48] at hmean; cases hmean
+        · rw [v6_if_f h48] at hmean; dsimp only at hmean
+          cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+              true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 42
+              (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val) 41))).stop <;>
+            (rw [hws] at hmean; cases hmean)
     have hcw_eq : (ipv6Walk Ipv6Walk.C (wire unit.val)).result = .ok m.tail := by
       unfold ipv6Meaning at hmean
       have hcond' : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) unit.val).length ≥ 40 ∧

@@ -166,3 +166,19 @@
   follow it here.
 - **Goes away** No.
 
+## IPv6 zero Payload Length with a complete Hop-by-Hop header and no Jumbo Payload option
+
+- **Does** For an IPv6 packet with Payload Length 0, Next Header 0, a complete
+  Hop-by-Hop Options header, and no Jumbo Payload option, the host discards the
+  packet and sends ICMPv6 Parameter Problem (code 0, pointer 4). When the
+  Hop-by-Hop header is absent or cut short, the packet is discarded silently as
+  an extension-header overrun.
+- **RFC 2675 section 3** Requires nodes that understand the Jumbo Payload option
+  to report Payload Length 0 with Next Header 0 and no Jumbo Payload option by
+  sending ICMPv6 Parameter Problem (code 0, pointer 4).
+- **Kind** Follows RFC 2675 section 3 (differs from Linux 7.2.6, which delivers
+  the packet to the next header when a complete Hop-by-Hop header lacks a Jumbo
+  Payload option).
+- **Why** Keep RFC 2675 section 3's required error check while dropping absent
+  or cut-short Hop-by-Hop headers silently.
+- **Goes away** No.

@@ -89,7 +89,7 @@ theorem v6_arrive_carried_spec
         rw [v6_if_f hne59, v6_if_f hne0f, v6_if_f hne44, v6_if_t hisext, hmj_t] at hwalk_u
         dsimp only at hwalk_u; rw [v6_if_t rfl] at hwalk_u
         by_cases h48 : (wire p.val).length < 40 + (8 + 8 * byteAt (wire p.val) (40 + 1))
-        · rw [v6_if_t h48] at hwalk_u; cases hwalk_u
+        · rw [v6_if_t h48] at hwalk_u; split at hwalk_u <;> cases hwalk_u
         · rw [v6_if_f h48, v6_if_f hne43] at hwalk_u
           cases ho : options (hostOf c e4 e6 g4 g6) (wire p.val) (multicast6 (destination6 (wire p.val)))
               (byteAt (wire p.val) 6 == 0) (8 + 8 * byteAt (wire p.val) (40 + 1) - 2) (40 + 2)
@@ -371,14 +371,17 @@ theorem v6_arrive_carried_spec
           v6ValidJumboField (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = none := hmj
       unfold ipv6Meaning ipv6Walk at hmean
       rw [v6_if_t hcond', v6_if_t hmj'] at hmean
-      by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-          48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
-      · rw [v6_if_t h48] at hmean; dsimp only at hmean
-        cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
-            true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
-            (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
-          (rw [hws] at hmean; cases hmean)
-      · rw [v6_if_f h48] at hmean; cases hmean
+      by_cases h42 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length < 42
+      · rw [v6_if_t h42] at hmean; cases hmean
+      · rw [v6_if_f h42] at hmean
+        by_cases h48 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length <
+            48 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41
+        · rw [v6_if_t h48] at hmean; cases hmean
+        · rw [v6_if_f h48] at hmean; dsimp only at hmean
+          cases hws : (walkOptions { recognizesOption := fun _ => false, recognizesUpper := fun _ => true, upperHeaderLen := fun _ => 0 }
+              true 40 0 42 (slice (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 42
+              (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
+            (rw [hws] at hmean; cases hmean)
     have hcw_ok : (ipv6Walk Ipv6Walk.C (wire p.val)).result =
         .ok (match h.tail with
              | .Upper pr a => .upper pr.val a.val

@@ -4620,12 +4620,13 @@ error points at the Payload Length or at the invalid Jumbo Payload Length
 (RFC 2675 3). -/
 def ipv6Walk (cfg : Ipv6Config) (b : Bytes) : ChainWalk :=
   if v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none then
-    if b.length ≥ 48 + 8 * byteAt b 41 then
+    if b.length < 42 then { exts := [], soft := [], result := .error [.extOverrun 6] }
+    else if b.length < 48 + 8 * byteAt b 41 then { exts := [], soft := [], result := .error [.extOverrun 41] }
+    else
       let w := walkOptions cfg true 40 0 42 (slice b 42 (6 + 8 * byteAt b 41))
       match w.stop with
       | some e => { exts := [], soft := w.soft, result := .error [e] }
       | none => { exts := [], soft := w.soft, result := .error [.jumboMalformed 4] }
-    else { exts := [], soft := [], result := .error [.jumboMalformed 4] }
   else walkChain cfg (v6PacketPayloadLength b) (v6NextHeader b) 6 true 40 (v6Payload b)
     (v6PayloadLength b)
 

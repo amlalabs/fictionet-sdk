@@ -174,9 +174,11 @@ theorem ipv6Walk_fragment_ident (cfg : Ipv6Config) (B : Bytes) (e : Ipv6ExtEntry
   unfold ipv6Walk at he
   split at he
   · split at he
-    · dsimp only at he
-      split at he <;> simp at he
     · simp at he
+    · split at he
+      · simp at he
+      · dsimp only at he
+        split at he <;> simp at he
   · obtain ⟨h1, h2, h3⟩ := walkChain_fragment_ident cfg _ _ _ _ _ _ _ e he o m i hext
     refine ⟨h1, ?_⟩
     rw [h3]
