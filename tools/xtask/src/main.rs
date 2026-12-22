@@ -843,6 +843,22 @@ fn used_files(
 /// printer) and `ascii::trim_ows_str` (the `str` twin of `trim_ows`). A
 /// caller of a left-out item must be left out too: Aeneas stops on a call to
 /// an item it does not have.
+///
+/// In net, no theorem covers what is left out here, for four reasons:
+/// - `iface::fixed`, and `Builder::build_in`, which calls it, cut a caller's
+///   arenas into rows of borrowed buffers inside a borrow, which Aeneas does
+///   not support;
+/// - the calls that hand a caller's closure a `&mut` (`listen_with` and the
+///   others below): Aeneas's `FnOnce` gives back the closure's answer and
+///   loses what it wrote;
+/// - `phy::Loopback`, alone in its module, keeps its frames in a `VecDeque`, which Aeneas's library
+///   does not model: it would translate to axioms;
+/// - `Hash`, `Ord` and `PartialOrd` of every type, and `==` of `Route` and
+///   `IpListenEndpoint`, call `core`'s own on integers, arrays and options,
+///   which would translate to axioms too.
+///
+/// The bodies of the exported macro `net_storage!` expand in a caller's
+/// crate, so no translation of net has them.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -853,6 +869,31 @@ fn left_out(name: &str) -> Vec<String> {
     if name == "codec" {
         items.push(format!("{krate}::view::text"));
         items.push(format!("{krate}::ascii::trim_ows_str"));
+    }
+    if name == "net" {
+        items.push(format!("{krate}::iface::fixed"));
+        items.push(format!("{krate}::net::builder::_::build_in"));
+        items.push(format!("{krate}::phy::loopback"));
+        for compared in ["hash::Hash", "cmp::Ord", "cmp::PartialOrd<_>"] {
+            items.push(format!("{{impl core::{compared} for {krate}}}"));
+        }
+        for compared in ["iface::types::Route", "wire::IpListenEndpoint"] {
+            items.push(format!(
+                "{{impl core::cmp::PartialEq<_> for {krate}::{compared}}}"
+            ));
+            items.push(format!("{{impl core::cmp::Eq for {krate}::{compared}}}"));
+        }
+        for call in [
+            "_::listen_with",
+            "_::connect_with",
+            "_::bind_udp_with",
+            "_::send_broadcast_with",
+            "view::_::send_with",
+            "view::_::send_to_with",
+            "view::udp_send_with",
+        ] {
+            items.push(format!("{krate}::net::{call}"));
+        }
     }
     items
 }
@@ -949,6 +990,10 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
         for item in left_out(used) {
             extract.args(["--exclude", &item]);
         }
+    }
+    // net's addresses are `core::net`'s.
+    if name == "net" {
+        extract.args(["--include", "core::net::ip_addr"]);
     }
     // Translate the same Rust target on every host, including standard-library MIR.
     extract.args(["--", "--lib", "--target", RUST_TARGET]);

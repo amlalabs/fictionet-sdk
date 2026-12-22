@@ -13,7 +13,7 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{CookieKey, IsnKey, PortSource};
+use fictionet_core::PortSource;
 use fictionet_layer_link::Sources;
 
 use crate::time::Instant;
@@ -30,11 +30,6 @@ pub struct Config {
     /// The longest frame the interface takes, link header included and the
     /// Ethernet FCS left out; longer frames are dropped.
     pub receive_limit: usize,
-    /// The key of TCP's initial sequence numbers (RFC 6528).
-    pub isn_key: IsnKey,
-    /// The secret key of TCP's SYN cookies (RFC 4987 section 3.6). `None`:
-    /// no cookies.
-    pub cookie_key: Option<CookieKey>,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of

@@ -129,9 +129,9 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         device: &mut D,
         now: Instant,
     ) -> Result<Net<OwnedTcp, OwnedUdp<ACQUIRE>, R, MB>, Error> {
-        let (iface, ports) = interface(self.config, &self.limits, device, now)?;
-        let sockets = owned_on(&self.limits.config(), &iface, ports)?;
-        Ok(Net { iface, sockets })
+        let (on, keys) = interface(self.config, &self.limits, device, now)?;
+        let sockets = owned_on(&self.limits.config(), keys)?;
+        Ok(Net { iface: on, sockets })
     }
 
     /// The network on `device`, at `now`, on `arenas`, each at least as
@@ -147,8 +147,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         device: &mut D,
         now: Instant,
     ) -> Result<Net<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>, R, MB>, Error> {
-        let (iface, ports) = interface(self.config, &self.limits, device, now)?;
-        let sockets = set_on(&self.limits.config(), arenas, &iface, ports)?;
-        Ok(Net { iface, sockets })
+        let (on, keys) = interface(self.config, &self.limits, device, now)?;
+        let sockets = set_on(&self.limits.config(), arenas, keys)?;
+        Ok(Net { iface: on, sockets })
     }
 }
