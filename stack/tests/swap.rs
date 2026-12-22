@@ -101,8 +101,9 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
         fictionet_layer_link::MTU,
     )
     .expect("link arenas");
-    link.addresses[0] = v4_bits(last);
-    link.addresses_len = 1;
+    link.address4(fictionet_interface_packets::Address4Request::Install(
+        v4_bits(last),
+    ));
     link
 }
 

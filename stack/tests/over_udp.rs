@@ -107,8 +107,9 @@ fn ethernet_link(address: [u8; 4], mac_last: u8, mtu: usize) -> Link<LinkArrays>
         u32::try_from(mtu).unwrap(),
     )
     .expect("link arenas");
-    link.addresses[0] = u32::from_be_bytes(address);
-    link.addresses_len = 1;
+    link.address4(fictionet_interface_packets::Address4Request::Install(
+        u32::from_be_bytes(address),
+    ));
     link
 }
 

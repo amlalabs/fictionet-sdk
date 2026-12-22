@@ -112,7 +112,7 @@ mod direct {
     use std::collections::VecDeque;
 
     use fictionet_core::Address;
-    use fictionet_core::layer::{Chain, Layer, Pair, Places, Rows, Takes};
+    use fictionet_core::layer::{Chain, Layer, Pair, Places, Pulled, Rows, Takes};
     use fictionet_interface_datagrams::DfMode;
     use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
     use fictionet_interface_frames::Wire;
@@ -273,8 +273,9 @@ mod direct {
             fictionet_layer_link::MTU,
         )
         .expect("default link arenas");
-        link.addresses[0] = v4_bits(last);
-        link.addresses_len = 1;
+        link.address4(fictionet_interface_packets::Address4Request::Install(
+            v4_bits(last),
+        ));
 
         let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
         let need = fictionet_layer_ip::layout(&limits);
@@ -299,11 +300,26 @@ mod direct {
             address: v4_bits(last),
             prefix: 24,
         }));
-        assert!(ip.host.add6(Cidr6 {
-            address: v6_bits(last),
-            prefix: 64,
-        }));
         ip.configured();
+        // The IPv6 address as the stack's `configure` gives it: IP is told
+        // the address, the link tests it (RFC 4862) and reports it assigned.
+        ip.configure6(
+            0,
+            &[Cidr6 {
+                address: v6_bits(last),
+                prefix: 64,
+            }],
+            0,
+        );
+        link.request(
+            0,
+            fictionet_interface_packets::AddressRequest::Install {
+                address: v6_bits(last),
+                anycast: false,
+                preferred_lifetime: None,
+                valid_lifetime: None,
+            },
+        );
 
         let mut rows = Vec::with_capacity(tcp_flows);
         for _ in 0..tcp_flows {
@@ -466,10 +482,26 @@ mod direct {
                 frag1,
                 frag2,
             };
+            world.assign_v6();
             if connect {
                 world.connect_all(10000);
             }
             world
+        }
+
+        /// Runs both hosts until each link has found its IPv6 address
+        /// unique and IP holds it.
+        fn assign_v6(&mut self) {
+            while !(self.a.lower.upper.host.holds6(v6_bits(1))
+                && self.b.lower.upper.host.holds6(v6_bits(2)))
+            {
+                assert!(self.now < 10_000, "the IPv6 addresses were never assigned");
+                self.now += 100;
+                self.poll_until_quiet();
+                for stack in [&mut self.a, &mut self.b] {
+                    while !matches!(stack.pull(self.now), Pulled::Nothing) {}
+                }
+            }
         }
 
         fn connect_all(&mut self, base_local_port: u16) {
