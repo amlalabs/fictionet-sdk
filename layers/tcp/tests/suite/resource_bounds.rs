@@ -164,6 +164,38 @@ fn unacceptable_and_challenge_acks_share_pacing() {
     assert_eq!(b.rows[0].incarnation.state, State::Established);
 }
 
+/// The peer's first SYN arriving again on an ESTABLISHED connection draws at
+/// most one ACK a pace of 500 ms, however many copies come (RFC 9293
+/// 3.10.7.4, RFC 5961 4.2 and 7; Linux `syn_challenge` through
+/// `__tcp_oow_rate_limited`). Each answer can draw the SYN again.
+#[test]
+fn an_old_syn_again_in_established_is_answered_at_most_once_per_pace() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    let syn = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext.wrapping_sub(1), 0, F_SYN, Summary::absent()),
+        &[],
+    );
+    for (from, copies) in [(1000, 5), (1500, 5)] {
+        let mut answers = 0;
+        for ms in from..from + copies {
+            let _ = b.take(&to_b(X), &syn, Syns::Taken, ms);
+            answers += drain(&mut b, ms).len();
+        }
+        assert_eq!(answers, 1, "{copies} copies from {from} ms");
+    }
+    // The connection is still open: the peer's next octets are acknowledged.
+    let data = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
+        b"next",
+    );
+    let _ = b.take(&to_b(X), &data, Syns::Taken, 3000);
+    let sent = drain(&mut b, 4000);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0.fields.acknowledgment, xnext.wrapping_add(4));
+}
+
 /// The ACK range's low edge is capped at what was ever acknowledged, as
 /// Linux's `tcp_ack` (`min(max_window, bytes_acked)`): on a fresh connection
 /// a segment whose ACK lies 30000 octets before anything this end sent is
