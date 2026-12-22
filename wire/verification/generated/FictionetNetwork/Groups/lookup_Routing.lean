@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetNetwork.Groups.heap_Ranked
+public import FictionetNetwork.Groups.Due
 public import FictionetNetwork.Groups.Counts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,5 +63,58 @@ structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   taken : Std.U64
   delivered : Std.U64
   drops : Counts
+
+/-- [fictionet_network::{impl core::clone::Clone for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::clone]:
+    Source: 'wire/src/lib.rs'
+    Visibility: public -/
+def Network.Insts.CoreCloneClone.clone
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
+  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
+  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
+  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
+  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times) (corecloneCloneConfigInst : core.clone.Clone (setup.Config M
+  Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes
+  Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
+  (corecloneCloneInst : core.clone.Clone Clause0_Lanes) (corecloneCloneInst1 :
+  core.clone.Clone Clause0_Order) (corecloneCloneInst2 : core.clone.Clone
+  Clause0_Places) (corecloneCloneInst3 : core.clone.Clone Clause0_Times)
+  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) :
+  Result (Network M Clause0_Packet Clause0_Links Clause0_Gateways
+    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+    Clause0_Places Clause0_Times)
+  := do
+  let c ← corecloneCloneConfigInst.clone self.config
+  let t ← corecloneCloneInst.clone self.lanes
+  let r ←
+    heap.Ranked.Insts.CoreCloneClone.clone corecloneCloneInst1
+      corecloneCloneInst2 corecloneCloneInst3 self.firsts
+  ok { self with config := c, lanes := t, firsts := r }
+
+/-- Trait implementation: [fictionet_network::{impl core::clone::Clone for fictionet_network::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}]
+    Source: 'wire/src/lib.rs' -/
+@[reducible]
+def Network.Insts.CoreCloneClone {M : Type _} {Clause0_Packet : Type _}
+  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
+  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
+  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
+  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
+  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
+  Clause0_Places Clause0_Times) (corecloneCloneConfigInst : core.clone.Clone
+  (setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
+  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
+  Clause0_Times)) (corecloneCloneInst : core.clone.Clone Clause0_Lanes)
+  (corecloneCloneInst1 : core.clone.Clone Clause0_Order) (corecloneCloneInst2 :
+  core.clone.Clone Clause0_Places) (corecloneCloneInst3 : core.clone.Clone
+  Clause0_Times) : core.clone.Clone (Network M Clause0_Packet Clause0_Links
+  Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes
+  Clause0_Order Clause0_Places Clause0_Times) := {
+  clone := Network.Insts.CoreCloneClone.clone MemoryInst
+    corecloneCloneConfigInst corecloneCloneInst corecloneCloneInst1
+    corecloneCloneInst2 corecloneCloneInst3
+}
 
 end fictionet_network

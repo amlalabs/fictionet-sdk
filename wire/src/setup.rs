@@ -77,6 +77,7 @@ pub struct Setup<M: Memory> {
 ///
 /// A port is the position of its link. Routes and gateways name only ports
 /// already attached, so every configuration is valid.
+#[derive(Clone)]
 pub struct Config<M: Memory> {
     links: M::Links,
     ports: usize,

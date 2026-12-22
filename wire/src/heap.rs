@@ -101,6 +101,7 @@ pub fn vacate<T>(rows: &mut [Option<T>], count: usize) -> bool {
 /// `len` rows; `rows` holds each id's row in `order` while it has a time,
 /// and `times` each id's time. All three are memory the caller provides,
 /// at least `n` rows each.
+#[derive(Clone)]
 pub struct Ranked<O, R, S> {
     order: O,
     len: usize,

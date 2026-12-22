@@ -84,6 +84,26 @@ pub struct Flight<E> {
     retry_fin: bool,
 }
 
+impl<E: Clone> Clone for Flight<E> {
+    fn clone(&self) -> Self {
+        Self {
+            arena: match &self.arena {
+                Some(arena) => Some(arena.clone()),
+                None => None,
+            },
+            capacity: self.capacity,
+            head: self.head,
+            len: self.len,
+            tail: self.tail,
+            retry_at: self.retry_at,
+            retry_end: self.retry_end,
+            pending_packet_end: self.pending_packet_end,
+            fin_packet_len: self.fin_packet_len,
+            retry_fin: self.retry_fin,
+        }
+    }
+}
+
 impl<E> Flight<E> {
     pub const fn new(arena: Option<E>) -> Self {
         let capacity = if arena.is_some() { usize::MAX } else { 0 };

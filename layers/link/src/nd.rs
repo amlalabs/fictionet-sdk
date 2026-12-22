@@ -977,6 +977,7 @@ const fn claim_most(claim: Claim) -> u8 {
 
 /// A host's Neighbor Discovery state on one interface, its tables in the
 /// arenas `M` names.
+#[derive(Clone)]
 pub struct Nd<M: Memory> {
     /// The interface's addresses, first `own_len`.
     pub own: M::Own,

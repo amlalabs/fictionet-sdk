@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

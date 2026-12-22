@@ -32,6 +32,31 @@ structure Queue (M : Type _) (P : Type _) where
   len : Std.Usize
   tail : Std.Usize
 
+/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Queue<M, P>}::clone]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def Queue.Insts.CoreCloneClone.clone
+  {M : Type _} {P : Type _} (corecloneCloneInst : core.clone.Clone M)
+  (corecloneCloneInst1 : core.clone.Clone P) (self : Queue M P) :
+  Result (Queue M P)
+  := do
+  let t ← corecloneCloneInst.clone self.meta
+  let t1 ← corecloneCloneInst1.clone self.payload
+  let i ← lift (core.clone.impls.CloneUsize.clone self.start)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  let i2 ← lift (core.clone.impls.CloneUsize.clone self.tail)
+  ok { «meta» := t, payload := t1, start := i, len := i1, tail := i2 }
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Queue<M, P>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def Queue.Insts.CoreCloneClone {M : Type _} {P : Type _} (corecloneCloneInst :
+  core.clone.Clone M) (corecloneCloneInst1 : core.clone.Clone P) :
+  core.clone.Clone (Queue M P) := {
+  clone := Queue.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
+
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Queue<M, P>}::new]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/

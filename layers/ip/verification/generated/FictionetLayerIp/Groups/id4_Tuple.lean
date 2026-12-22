@@ -119,6 +119,23 @@ def id4.EMPTY : id4.Entry :=
 structure id4.Identifications where
   entries : Array id4.Entry 64#usize
 
+/-- [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}::clone]:
+    Source: 'layers/ip/src/id4.rs'
+    Visibility: public -/
+def id4.Identifications.Insts.CoreCloneClone.clone
+  (self : id4.Identifications) : Result id4.Identifications := do
+  let a ←
+    core.array.CloneArray.clone id4.Entry.Insts.CoreCloneClone self.entries
+  ok { entries := a }
+
+/-- Trait implementation: [fictionet_layer_ip::id4::{impl core::clone::Clone for fictionet_layer_ip::id4::Identifications}]
+    Source: 'layers/ip/src/id4.rs' -/
+@[reducible]
+def id4.Identifications.Insts.CoreCloneClone : core.clone.Clone
+  id4.Identifications := {
+  clone := id4.Identifications.Insts.CoreCloneClone.clone
+}
+
 /-- [fictionet_layer_ip::id4::{fictionet_layer_ip::id4::Identifications}::new]:
     Source: 'layers/ip/src/id4.rs' -/
 def id4.Identifications.new : Result id4.Identifications := do

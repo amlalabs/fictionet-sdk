@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.BootstrapMode
+public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,5 +45,36 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   deferred_at : Std.U64
   bootstrap : BootstrapMode M
   too_big : Option fictionet_interface_datagrams.TooBig
+
+/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::clone]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def Udp.Insts.CoreCloneClone.clone
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (corecloneCloneInst : core.clone.Clone Clause0_Rows) (corecloneCloneInst1 :
+  core.clone.Clone Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
+  Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  := do
+  let t ← corecloneCloneInst.clone self.rows
+  let t1 ← corecloneCloneInst1.clone self.addresses
+  let bm ← BootstrapMode.Insts.CoreCloneClone.clone self.bootstrap
+  ok { self with rows := t, addresses := t1, bootstrap := bm }
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def Udp.Insts.CoreCloneClone {M : Type _} {Clause0_Meta : Type _}
+  {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses :
+  Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows Clause0_Addresses) (corecloneCloneInst : core.clone.Clone
+  Clause0_Rows) (corecloneCloneInst1 : core.clone.Clone Clause0_Addresses) :
+  core.clone.Clone (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) := {
+  clone := Udp.Insts.CoreCloneClone.clone memoryMemoryInst corecloneCloneInst
+    corecloneCloneInst1
+}
 
 end fictionet_layer_udp

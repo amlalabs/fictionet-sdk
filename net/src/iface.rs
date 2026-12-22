@@ -103,6 +103,7 @@ pub(crate) struct AddressRefused;
 /// [`arena_mtu(R, MB)`][arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
+#[derive(Clone)]
 pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<R, MB>,
 }

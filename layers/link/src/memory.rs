@@ -217,6 +217,7 @@ impl<M: Memory> Arenas<M> {
 }
 
 /// A memory of arrays, each of [`Config::DEFAULT`]'s size.
+#[derive(Clone)]
 pub struct Arrays;
 
 impl Memory for Arrays {

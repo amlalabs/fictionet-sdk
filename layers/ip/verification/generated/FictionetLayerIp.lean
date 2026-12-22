@@ -26,11 +26,11 @@ public import FictionetLayerIp.Groups.given_GivenRoutes
 public import FictionetLayerIp.Groups.icmp_MESSAGE_MAX
 public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.icmp_Message
-public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
@@ -324,6 +324,7 @@ public import FictionetLayerIp.Groups.reasm_Placed_Insts_CoreCmpPartialEqPlaced_
 public import FictionetLayerIp.Groups.reasm_Overlaps_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.reasm_Overlaps_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.reasm_Overlaps_Insts_CoreCmpPartialEqOverlaps_eq
+public import FictionetLayerIp.Groups.reasm_Reassembly_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.reasm_Reassembly_held
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreMarkerCopy
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreMarkerStructuralPartialEq

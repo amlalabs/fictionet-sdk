@@ -606,6 +606,62 @@ pub struct Host<M: Memory> {
     route_limits: (usize, usize),
 }
 
+impl<M: Memory> Clone for Host<M>
+where
+    Icmp<M>: Clone,
+    M::Addresses4: Clone,
+    M::Addresses6: Clone,
+    M::Routes4: Clone,
+    M::Routes6: Clone,
+    M::PathMtu4: Clone,
+    M::PathMtu6: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            config: self.config,
+            v4: self.v4.clone(),
+            v4_len: self.v4_len,
+            v6: self.v6.clone(),
+            v6_len: self.v6_len,
+            last4: self.last4,
+            last6: self.last6,
+            limit: self.limit,
+            limit4: self.limit4,
+            icmp: self.icmp.clone(),
+            payload_max: self.payload_max,
+            routes4_len: self.routes4_len,
+            routes6_len: self.routes6_len,
+            now: self.now,
+            last4_until: self.last4_until,
+            last6_until: self.last6_until,
+            routes4: self.routes4.clone(),
+            routes6: self.routes6.clone(),
+            want_wake: self.want_wake,
+            redirect4_src: self.redirect4_src,
+            redirect4_dst: self.redirect4_dst,
+            redirect4_tos: self.redirect4_tos,
+            redirect4_set: self.redirect4_set,
+            redirect4_gw: self.redirect4_gw,
+            groups4_len: self.groups4_len,
+            groups6_len: self.groups6_len,
+            groups4: self.groups4,
+            groups6: self.groups6,
+            pmtu6: self.pmtu6.clone(),
+            path_mtu_entries: self.path_mtu_entries,
+            has_pmtu4: self.has_pmtu4,
+            has_pmtu6: self.has_pmtu6,
+            ident4: self.ident4.clone(),
+            ident4_wake: self.ident4_wake,
+            link_mtu6: self.link_mtu6,
+            six: self.six,
+            acquiring4: self.acquiring4,
+            pmtu4: self.pmtu4.clone(),
+            address_limits: self.address_limits,
+            route_limits: self.route_limits,
+        }
+    }
+}
+
 /// Whether the host takes a unicast IPv4 datagram to an address it does
 /// not hold because a binding of its own is acquiring its address.
 ///
@@ -1966,6 +2022,22 @@ pub struct Ip<M: Memory> {
     pub deferred_at: u64,
     retry: Option<(Address, Retry)>,
     failed_v6: u64,
+}
+
+impl<M: Memory> Clone for Ip<M>
+where
+    Host<M>: Clone,
+    Reasm<M>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            host: self.host.clone(),
+            reasm: self.reasm.clone(),
+            deferred_at: self.deferred_at,
+            retry: self.retry,
+            failed_v6: self.failed_v6,
+        }
+    }
 }
 
 impl<M: Memory> Ip<M> {

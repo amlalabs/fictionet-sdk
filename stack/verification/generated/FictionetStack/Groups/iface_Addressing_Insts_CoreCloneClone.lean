@@ -19,13 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Addressing}::clone]:
-    Source: 'stack/src/iface.rs'
-    Visibility: public -/
-def iface.Addressing.Insts.CoreCloneClone.clone
-  (self : iface.Addressing) : Result iface.Addressing := do
-  ok self
-
 /-- Trait implementation: [fictionet_stack::iface::{impl core::clone::Clone for fictionet_stack::iface::Addressing}]
     Source: 'stack/src/iface.rs' -/
 @[reducible]

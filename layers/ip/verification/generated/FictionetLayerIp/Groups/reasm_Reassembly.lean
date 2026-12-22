@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Retry
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -57,5 +58,58 @@ structure Ip (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   retry : Option (fictionet_core.addresses.Address ×
     fictionet_core.layer.Retry)
   failed_v6 : Std.U64
+
+/-- [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::clone]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Ip.Insts.CoreCloneClone.clone
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (corecloneCloneHostInst : core.clone.Clone (Host M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6)) (corecloneCloneReassemblyInst :
+  core.clone.Clone (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  := do
+  let h ← corecloneCloneHostInst.clone self.host
+  let r ← corecloneCloneReassemblyInst.clone self.reasm
+  ok { self with host := h, reasm := r }
+
+/-- Trait implementation: [fictionet_layer_ip::{impl core::clone::Clone for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
+    Source: 'layers/ip/src/lib.rs' -/
+@[reducible]
+def Ip.Insts.CoreCloneClone {M : Type _} {Clause0_Addresses4 : Type _}
+  {Clause0_Addresses6 : Type _} {Clause0_Routes4 : Type _} {Clause0_Routes6 :
+  Type _} {Clause0_Slots : Type _} {Clause0_Reassembly : Type _}
+  {Clause0_Messages : Type _} {Clause0_MessageBytes : Type _} {Clause0_PathMtu4
+  : Type _} {Clause0_PathMtu6 : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6) (corecloneCloneHostInst : core.clone.Clone
+  (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+  Clause0_PathMtu4 Clause0_PathMtu6)) (corecloneCloneReassemblyInst :
+  core.clone.Clone (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
+  Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
+  Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)) :
+  core.clone.Clone (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) := {
+  clone := Ip.Insts.CoreCloneClone.clone memoryMemoryInst
+    corecloneCloneHostInst corecloneCloneReassemblyInst
+}
 
 end fictionet_layer_ip

@@ -17,7 +17,7 @@ pub use loopback::Loopback;
 /// A fixed-capacity, `no_std`, heap-free loopback device holding up to
 /// `PACKETS` frames of at most `MTU` octets each. A received frame is read
 /// in its slot; a sent frame is written in its slot.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
     medium: Medium,
     slots: [[u8; MTU]; PACKETS],

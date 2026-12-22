@@ -25,6 +25,29 @@ namespace fictionet_layer_tcp
 structure cookie.CookieCodec where
   key : Array Std.U8 32#usize
 
+/-- [fictionet_layer_tcp::cookie::{impl core::clone::Clone for fictionet_layer_tcp::cookie::CookieCodec}::clone]:
+    Source: 'layers/tcp/src/cookie.rs'
+    Visibility: public -/
+def cookie.CookieCodec.Insts.CoreCloneClone.clone
+  (self : cookie.CookieCodec) : Result cookie.CookieCodec := do
+  ok self
+
+/-- Trait implementation: [fictionet_layer_tcp::cookie::{impl core::clone::Clone for fictionet_layer_tcp::cookie::CookieCodec}]
+    Source: 'layers/tcp/src/cookie.rs' -/
+@[reducible]
+def cookie.CookieCodec.Insts.CoreCloneClone : core.clone.Clone
+  cookie.CookieCodec := {
+  clone := cookie.CookieCodec.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_layer_tcp::cookie::{impl core::marker::Copy for fictionet_layer_tcp::cookie::CookieCodec}]
+    Source: 'layers/tcp/src/cookie.rs' -/
+@[reducible]
+def cookie.CookieCodec.Insts.CoreMarkerCopy : core.marker.Copy
+  cookie.CookieCodec := {
+  cloneInst := cookie.CookieCodec.Insts.CoreCloneClone
+}
+
 /-- [fictionet_layer_tcp::cookie::{fictionet_layer_tcp::cookie::CookieCodec}::new]:
     Source: 'layers/tcp/src/cookie.rs'
     Visibility: public -/

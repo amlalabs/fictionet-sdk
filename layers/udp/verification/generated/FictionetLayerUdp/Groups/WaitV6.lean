@@ -40,6 +40,26 @@ inductive WaitV6 where
 | Resolving : Std.U64 → WaitV6
 | Failed : WaitV6
 
+/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}::clone]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def WaitV6.Insts.CoreCloneClone.clone (self : WaitV6) : Result WaitV6 := do
+  ok self
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::WaitV6}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def WaitV6.Insts.CoreCloneClone : core.clone.Clone WaitV6 := {
+  clone := WaitV6.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::marker::Copy for fictionet_layer_udp::WaitV6}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def WaitV6.Insts.CoreMarkerCopy : core.marker.Copy WaitV6 := {
+  cloneInst := WaitV6.Insts.CoreCloneClone
+}
+
 /-- [fictionet_layer_udp::Socket]
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
@@ -54,6 +74,32 @@ structure Socket (M : Type _) (P : Type _) where
   bootstrap : Bootstrap
   rx : Queue M P
   tx : Queue M P
+
+/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}::clone]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def Socket.Insts.CoreCloneClone.clone
+  {M : Type _} {P : Type _} (corecloneCloneInst : core.clone.Clone M)
+  (corecloneCloneInst1 : core.clone.Clone P) (self : Socket M P) :
+  Result (Socket M P)
+  := do
+  let q ←
+    Queue.Insts.CoreCloneClone.clone corecloneCloneInst corecloneCloneInst1
+      self.rx
+  let q1 ←
+    Queue.Insts.CoreCloneClone.clone corecloneCloneInst corecloneCloneInst1
+      self.tx
+  ok { self with rx := q, tx := q1 }
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::Socket<M, P>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def Socket.Insts.CoreCloneClone {M : Type _} {P : Type _} (corecloneCloneInst :
+  core.clone.Clone M) (corecloneCloneInst1 : core.clone.Clone P) :
+  core.clone.Clone (Socket M P) := {
+  clone := Socket.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1
+}
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::receive_port]:
     Source: 'layers/udp/src/lib.rs'

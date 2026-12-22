@@ -175,6 +175,7 @@ public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
 public import FictionetLayerLink.Groups.Sources
+public import FictionetLayerLink.Groups.NeighbourHint_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NeighbourHint_EMPTY
 public import FictionetLayerLink.Groups.neighbour_matches
 public import FictionetLayerLink.Groups.same_origin
@@ -346,6 +347,7 @@ public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCmpEq_assert_fields_a
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Claim_Insts_CoreCmpPartialEqClaim_eq
+public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Nd_own_in
 public import FictionetLayerLink.Groups.nd_Nd_first_hop
 public import FictionetLayerLink.Groups.ndwire_Envelope_Insts_CoreCloneClone_clone

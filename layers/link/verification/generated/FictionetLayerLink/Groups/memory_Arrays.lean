@@ -39,6 +39,20 @@ namespace fictionet_layer_link
 @[reducible]
 def memory.Arrays := Unit
 
+/-- [fictionet_layer_link::memory::{impl core::clone::Clone for fictionet_layer_link::memory::Arrays}::clone]:
+    Source: 'layers/link/src/memory.rs'
+    Visibility: public -/
+def memory.Arrays.Insts.CoreCloneClone.clone
+  (self : memory.Arrays) : Result memory.Arrays := do
+  ok ()
+
+/-- Trait implementation: [fictionet_layer_link::memory::{impl core::clone::Clone for fictionet_layer_link::memory::Arrays}]
+    Source: 'layers/link/src/memory.rs' -/
+@[reducible]
+def memory.Arrays.Insts.CoreCloneClone : core.clone.Clone memory.Arrays := {
+  clone := memory.Arrays.Insts.CoreCloneClone.clone
+}
+
 /-- Trait implementation: [fictionet_layer_link::memory::{impl fictionet_layer_link::memory::Memory<[u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::nd::Dest6; 8usize], [fictionet_layer_link::Owed; 8usize], [fictionet_layer_link::OwedUp; 32usize]> for fictionet_layer_link::memory::Arrays}]
     Source: 'layers/link/src/memory.rs' -/
 @[reducible]

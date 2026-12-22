@@ -1102,6 +1102,32 @@ pub struct Conn<B, E> {
     pub(crate) early: Runs<E>,
 }
 
+impl<B: Clone, E: Clone> Clone for Conn<B, E> {
+    fn clone(&self) -> Self {
+        Self {
+            incarnation: self.incarnation,
+            recovery_exit: self.recovery_exit,
+            settings: self.settings,
+            next_rtt_config: self.next_rtt_config,
+            orphaned: self.orphaned,
+            owes: self.owes,
+            changed: self.changed,
+            now: self.now,
+            bound: self.bound,
+            listener_port: self.listener_port,
+            reset: self.reset,
+            generation: self.generation,
+            reports: self.reports,
+            reopen: self.reopen,
+            sacked: self.sacked.clone(),
+            flight: self.flight.clone(),
+            send_buffer: self.send_buffer.clone(),
+            recv_buffer: self.recv_buffer.clone(),
+            early: self.early.clone(),
+        }
+    }
+}
+
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
 /// SACK blocks, or non-Reno congestion control).
 pub const COLD_TX: u8 = 0x01;

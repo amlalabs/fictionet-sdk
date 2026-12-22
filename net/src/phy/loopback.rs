@@ -13,7 +13,7 @@ use crate::time::Instant;
 /// Packet storage given back is kept and used again, and each frame's
 /// length is kept apart from its storage, so a warm loopback neither
 /// allocates nor clears storage.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Loopback {
     mtu: usize,
     /// Frames sent and not yet released: storage and length.

@@ -47,6 +47,25 @@
 //! and no reset leave, so a peer learns of it only by its own timeouts.
 //! Close the streams and poll until they have closed first.
 //!
+//! # A copy of a network
+//!
+//! `net.clone()` copies a network on memory it owns ([`OwnedNet`]), at any
+//! moment, open connections included. The two are separate: nothing done to
+//! one changes the other, and the same calls give the same results on both.
+//! A handle made before the copy names the same socket in each. The clone
+//! allocates memory of its own.
+//!
+//! - **Randomness.** The keys and random streams are copied too, so both
+//!   draw the same values next: sequence numbers, ephemeral ports, neighbour
+//!   discovery's delays. Put both on one real network and an outsider who
+//!   sees one can predict the other.
+//! - **Frames outside the network.** Frames the device holds are not the
+//!   network's. A [`Loopback`](crate::phy::Loopback) has `clone` as well:
+//!   copy it at the same moment and the frames on their way are in both.
+//!
+//! A network on memory the program hands it ([`BorrowedNet`]) has no
+//! `clone`: there is no second memory to copy into.
+//!
 //! # Errors
 //!
 //! Every call returns [`Error`] (or [`SocketError`], which `?` turns into
@@ -356,6 +375,18 @@ pub struct Net<
 > {
     iface: InterfaceOf<R, MB>,
     sockets: SocketSet<TM, UM>,
+}
+
+impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Clone for Net<TM, UM, R, MB>
+where
+    SocketSet<TM, UM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            iface: self.iface.clone(),
+            sockets: self.sockets.clone(),
+        }
+    }
 }
 
 /// A network on memory it owns: [`Builder::build`].

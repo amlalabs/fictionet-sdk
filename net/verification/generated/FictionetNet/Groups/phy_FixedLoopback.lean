@@ -30,6 +30,32 @@ structure phy.FixedLoopback (PACKETS : Std.Usize) (MTU : Std.Usize) where
   head : Std.Usize
   len : Std.Usize
 
+/-- [fictionet_net::phy::{impl core::clone::Clone for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::clone]:
+    Source: 'net/src/phy.rs'
+    Visibility: public -/
+def phy.FixedLoopback.Insts.CoreCloneClone.clone
+  {PACKETS : Std.Usize} {MTU : Std.Usize}
+  (self : phy.FixedLoopback PACKETS MTU) :
+  Result (phy.FixedLoopback PACKETS MTU)
+  := do
+  let m ←
+    fictionet_stack.device.Medium.Insts.CoreCloneClone.clone self.medium
+  let a ←
+    core.array.CloneArray.clone (core.clone.CloneArray MTU core.clone.CloneU8)
+      self.slots
+  let a1 ← core.array.CloneArray.clone core.clone.CloneUsize self.lens
+  let i ← lift (core.clone.impls.CloneUsize.clone self.head)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  ok { medium := m, slots := a, lens := a1, head := i, len := i1 }
+
+/-- Trait implementation: [fictionet_net::phy::{impl core::clone::Clone for fictionet_net::phy::FixedLoopback<PACKETS, MTU>}]
+    Source: 'net/src/phy.rs' -/
+@[reducible]
+def phy.FixedLoopback.Insts.CoreCloneClone (PACKETS : Std.Usize) (MTU :
+  Std.Usize) : core.clone.Clone (phy.FixedLoopback PACKETS MTU) := {
+  clone := phy.FixedLoopback.Insts.CoreCloneClone.clone
+}
+
 /-- [fictionet_net::phy::{fictionet_net::phy::FixedLoopback<PACKETS, MTU>}::new]:
     Source: 'net/src/phy.rs'
     Visibility: public -/

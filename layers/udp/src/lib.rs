@@ -218,6 +218,7 @@ impl Clone for Meta {
 
 /// A queue of datagrams: their entries in a ring of `M`, their data, each
 /// in one run, in a ring of octets `P`.
+#[derive(Clone)]
 pub struct Queue<M, P> {
     /// The entries.
     pub meta: M,
@@ -641,6 +642,7 @@ pub enum BootstrapRefusal {
 }
 
 /// IPv6 neighbour resolution for the datagram at the head of a send queue.
+#[derive(Clone, Copy)]
 pub enum WaitV6 {
     /// The datagram has no outstanding neighbour resolution.
     None,
@@ -679,6 +681,23 @@ pub struct Socket<M, P> {
     pub rx: Queue<M, P>,
     /// Datagrams to send.
     pub tx: Queue<M, P>,
+}
+
+impl<M: Clone, P: Clone> Clone for Socket<M, P> {
+    fn clone(&self) -> Self {
+        Self {
+            port: self.port,
+            deferred: self.deferred,
+            wait_v6: self.wait_v6,
+            address: self.address,
+            checked4: self.checked4,
+            checked6: self.checked6,
+            remote: self.remote,
+            bootstrap: self.bootstrap,
+            rx: self.rx.clone(),
+            tx: self.tx.clone(),
+        }
+    }
 }
 
 impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P> {
@@ -891,6 +910,15 @@ pub struct BootstrapMode<M> {
     memory: core::marker::PhantomData<<M as BootstrapMarker>::Empty>,
 }
 
+impl<M> Clone for BootstrapMode<M> {
+    fn clone(&self) -> Self {
+        Self {
+            mode: self.mode,
+            memory: self.memory,
+        }
+    }
+}
+
 impl<M: Memory> BootstrapMode<M> {
     /// Reads the permission from this memory's configuration.
     #[must_use]
@@ -951,6 +979,32 @@ pub struct Udp<M: Memory> {
     /// Fragmentation Needed or Packet Too Big about a datagram one of its
     /// sockets sent ([`Learns`]), until the layer below is told.
     pub too_big: Option<TooBig>,
+}
+
+impl<M: Memory> Clone for Udp<M>
+where
+    M::Rows: Clone,
+    M::Addresses: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+            turn: self.turn,
+            chosen: self.chosen,
+            source4: self.source4,
+            source6: self.source6,
+            addresses: self.addresses.clone(),
+            size4_max: self.size4_max,
+            size6_max: self.size6_max,
+            send_error: self.send_error,
+            send_error_at: self.send_error_at,
+            ephemeral_key: self.ephemeral_key,
+            ephemeral_binds: self.ephemeral_binds,
+            deferred_at: self.deferred_at,
+            bootstrap: self.bootstrap.clone(),
+            too_big: self.too_big,
+        }
+    }
 }
 
 impl<M: Memory> Udp<M> {

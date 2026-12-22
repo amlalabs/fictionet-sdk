@@ -30,4 +30,19 @@ structure BootstrapMode (M : Type _) where
   mode : Bootstrap
   memory : core.marker.PhantomData Unit
 
+/-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapMode<M>}::clone]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def BootstrapMode.Insts.CoreCloneClone.clone
+  {M : Type _} (self : BootstrapMode M) : Result (BootstrapMode M) := do
+  ok self
+
+/-- Trait implementation: [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapMode<M>}]
+    Source: 'layers/udp/src/lib.rs' -/
+@[reducible]
+def BootstrapMode.Insts.CoreCloneClone (M : Type _) : core.clone.Clone
+  (BootstrapMode M) := {
+  clone := BootstrapMode.Insts.CoreCloneClone.clone
+}
+
 end fictionet_layer_udp

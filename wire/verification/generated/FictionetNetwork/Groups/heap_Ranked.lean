@@ -28,6 +28,32 @@ structure heap.Ranked (O : Type _) (R : Type _) (S : Type _) where
   rows : R
   times : S
 
+/-- [fictionet_network::heap::{impl core::clone::Clone for fictionet_network::heap::Ranked<O, R, S>}::clone]:
+    Source: 'wire/src/heap.rs'
+    Visibility: public -/
+def heap.Ranked.Insts.CoreCloneClone.clone
+  {O : Type _} {R : Type _} {S : Type _} (corecloneCloneInst : core.clone.Clone
+  O) (corecloneCloneInst1 : core.clone.Clone R) (corecloneCloneInst2 :
+  core.clone.Clone S) (self : heap.Ranked O R S) :
+  Result (heap.Ranked O R S)
+  := do
+  let t ← corecloneCloneInst.clone self.order
+  let i ← lift (core.clone.impls.CloneUsize.clone self.len)
+  let t1 ← corecloneCloneInst1.clone self.rows
+  let t2 ← corecloneCloneInst2.clone self.times
+  ok { order := t, len := i, rows := t1, times := t2 }
+
+/-- Trait implementation: [fictionet_network::heap::{impl core::clone::Clone for fictionet_network::heap::Ranked<O, R, S>}]
+    Source: 'wire/src/heap.rs' -/
+@[reducible]
+def heap.Ranked.Insts.CoreCloneClone {O : Type _} {R : Type _} {S : Type _}
+  (corecloneCloneInst : core.clone.Clone O) (corecloneCloneInst1 :
+  core.clone.Clone R) (corecloneCloneInst2 : core.clone.Clone S) :
+  core.clone.Clone (heap.Ranked O R S) := {
+  clone := heap.Ranked.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1 corecloneCloneInst2
+}
+
 /-- [fictionet_network::heap::{fictionet_network::heap::Ranked<O, R, S>}::clear_all]:
     Source: 'wire/src/heap.rs' -/
 def heap.Ranked.clear_all

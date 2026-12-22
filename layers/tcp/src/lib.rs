@@ -411,6 +411,37 @@ pub struct Tcp<M: Memory> {
     pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
 }
 
+impl<M: Memory> Clone for Tcp<M>
+where
+    M::Rows: Clone,
+    M::Owed: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+            owed: self.owed.clone(),
+            owed_start: self.owed_start,
+            owed_len: self.owed_len,
+            key: self.key,
+            cookies: self.cookies,
+            cookie_sent_at: self.cookie_sent_at,
+            cookie_ack_mtu: self.cookie_ack_mtu,
+            generation: self.generation,
+            turn: self.turn,
+            prepared: self.prepared,
+            built: self.built,
+            reports_owed: self.reports_owed,
+            advice_owed: self.advice_owed,
+            too_big: self.too_big,
+            device_mtu: self.device_mtu,
+            deferred_mask: self.deferred_mask,
+            deferred_at: self.deferred_at,
+            clock: self.clock,
+            flows: self.flows,
+        }
+    }
+}
+
 /// The ends of a segment that arrived over `network` (remote source),
 /// with its ports, seen from this host.
 #[must_use]
