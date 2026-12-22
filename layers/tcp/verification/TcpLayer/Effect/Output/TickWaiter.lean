@@ -15,7 +15,7 @@ import TcpLayer.Effect.User.QueueActiveReset
 import TcpLayer.Effect.Output.RetransmitTimeout
 
 /-! The row's generation, resolution marker and release survive a timer tick,
-including ticks that close the connection or return it to LISTEN. -/
+including ticks that return the connection to LISTEN; a tick that closes it ends its wait. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -79,6 +79,12 @@ private theorem idle_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool ×
     have kept := close_row_waiter close
     exact kept
 
+theorem refresh_cold_mask_same_waiter {row out : conn.Conn B E}
+    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : waiter out = waiter row := by
+  obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
+  obtain rfl := Library.ok_inj (run.symm.trans shaped)
+  rfl
+
 theorem refresh_cold_mask_waiter {row out : conn.Conn B E}
     (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : Keeps out row := by
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
@@ -98,13 +104,12 @@ theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
   have noFin : row.incarnation.send.fin = .None := by
     rw [TcpLayerReturnsToListen.returns_to_listen_eq] at back
     exact ((TcpLayerReturnsToListen.returnsToListen_iff row).mp (Library.ok_inj back)).2
-  refine .of_unshut ?_ fun over => (over.resolve_left live).2 noFin
   cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM row out).mp run with
   | mk listen =>
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     unfold TcpLayerPassiveBackToListen.abandon
-    split <;> rfl
+    split <;> exact .of_unshut rfl nofun fun over => (over.resolve_left live).2 noFin
 
 private theorem owe_keep_alive_waiter {row out : conn.Conn B E} {now : U64}
     (run : alive.Conn.owe_keep_alive iR iM eR eM row now = ok out) :

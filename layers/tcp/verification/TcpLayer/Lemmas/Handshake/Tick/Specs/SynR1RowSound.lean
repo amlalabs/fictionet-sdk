@@ -271,22 +271,13 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         (c.state = .SynSent ∨ ¬ (c.opened = .Passive ∧ c.send.fin = .None) →
           ∃ rs : conn.ReopenState,
             rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
-            c' = { synR1Row c with
-              incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
-              incarnation.keep_alive_owed := conn.KeepAlive.No,
-              incarnation.cold_mask := (synR1Row c).cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-              incarnation.timers := conn.Timers.NONE,
-              incarnation.send := { c.send with fin := .None },
-              incarnation.retrans.first_handoff := .None,
+            c' = { TcpLayerTopCloseSpec.closedRow { synR1Row c with
               send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-              incarnation.ended := some .ConnectionTimedOut,
               early := { c.early with len := 0#usize, dropped := 0#u64 },
-              incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-              incarnation.tw_at_far := false,
-              reports := { synR1Reports c with close := conn.CloseReport.Aborted, pending := true },
-              reopen := rs,
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-              flight := TcpEffect.flightCleared (TcpEffect.flightCancelled c.flight) })) ∧
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { synR1Reports c with close := conn.CloseReport.Aborted, pending := true } } with
+            owes := false, reopen := rs })) ∧
       (¬ SynR2Due c now → c.send.max = c.send.una →
         ∃ (rtt1 : fictionet_core.rtt.Tcp) (rto : U64),
           RttProofs.tcp rtt1 =
@@ -445,10 +436,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         (TcpLayerReturnsToListen.returnsToListen_iff c).mpr hp] at stayed
       exact absurd stayed (by decide)
     · rw [shape, hadv]
-      split
-      · rfl
-      · rename_i heq
-        nomatch hrst'.symm.trans heq
+      have owes : TcpLayerTopCloseSpec.resetOwes c.reset = false := by rw [hrst']; rfl
+      have named (r : conn.Conn B E) (h : TcpLayerTopCloseSpec.resetOwes r.reset = false) :
+          ({ TcpLayerTopCloseSpec.closedRow r with reopen := rs } : conn.Conn B E) =
+            { TcpLayerTopCloseSpec.closedRow r with owes := false, reopen := rs } :=
+        congrArg (fun o => ({ TcpLayerTopCloseSpec.closedRow r with owes := o, reopen := rs } : conn.Conn B E)) h
+      exact named _ owes
   | waitingFirst clear elapsed notR2 waiting backoff =>
     -- No R2, nothing past the SYN in flight: the timer backs off.
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)

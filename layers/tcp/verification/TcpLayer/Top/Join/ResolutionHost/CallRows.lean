@@ -38,7 +38,7 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (others : RowsKeptBut mem who.row before after)
       (prior : SlotSome mem before who.row old) (named : old.generation = who.generation)
       (slot : SlotSome mem after who.row row)
-      (holder : TcpEffect.waiter row = (old.generation.val, old.incarnation.wait_v6, true))
+      (holder : row.orphaned = true ∧ TcpEffect.Keeps { row with orphaned := old.orphaned } old)
       (shut : TcpEffect.SendSide old → (old.orphaned = true → TcpEffect.SendShut old) →
         TcpEffect.SendShut row)
 
@@ -71,8 +71,8 @@ theorem WaiterKept.of_callRows {before after : Tcp M Bf Rn Rw Ow} {call answer}
     obtain rfl := SlotSome.unique present slot
     exact (marked (congrArg (·.2.1) holder)).elim
   | released _ _ others prior _ slot holder _ =>
-    refine .of_but others fun found present _ => ?_
+    refine .of_but others fun found present marked => ?_
     obtain rfl := SlotSome.unique present slot
-    exact ⟨_, prior, UScalar.eq_of_val_eq (congrArg (·.1) holder), congrArg (·.2.1) holder⟩
+    exact ⟨_, prior, UScalar.eq_of_val_eq holder.2.generation, holder.2.same_wait marked⟩
 
 end TcpLayerTopJoin

@@ -315,10 +315,7 @@ theorem close_row_fields {B E : Type}
     c'.incarnation.state = .Closed ∧
     c'.incarnation.retrans = { c.incarnation.retrans with first_handoff := .None } ∧
     c'.reports = c.reports := by
-  unfold arrive.Conn.close_row at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.close_row_eq] at h
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl⟩
 

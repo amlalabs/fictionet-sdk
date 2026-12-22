@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
+import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # `arrive.Conn.close_row` keeps the row's bound address and listener port
 
@@ -22,7 +23,7 @@ theorem arrive_Conn_close_row_out
     (self : conn.Conn B E)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (arrive.Conn.close_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
-  unfold arrive.Conn.close_row
+  rw [TcpEffect.close_row_eq]
   outer_run []
 
 end TcpLayerOuter

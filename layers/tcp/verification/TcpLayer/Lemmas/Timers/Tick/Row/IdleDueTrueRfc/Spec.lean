@@ -59,21 +59,7 @@ theorem close_row_spec {B E : Type}
     (row : conn.Conn B E) :
     ∃ rs row', conn.ReopenState.NONE = rs ∧
       arrive.Conn.close_row bR bM eR eM row = ok row' ∧
-      row' = { row with
-        incarnation.state := conn.State.Closed,
-        owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-        incarnation.ack_owed := false,
-        changed := true,
-        incarnation.keep_alive_owed := conn.KeepAlive.No,
-        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-        incarnation.timers := conn.Timers.NONE,
-        incarnation.send := { row.incarnation.send with fin := conn.Fin.None },
-        incarnation.retrans.first_handoff := .None,
-        incarnation.keep_alive_at := seq.FAR,
-        incarnation.user_timeout_at := seq.FAR,
-        incarnation.tw_at_far := false,
-        reopen := rs,
-        flight := TcpEffect.flightCleared row.flight } ∧
+      row' = { TcpLayerTopCloseSpec.closedRow row with reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       rs.prev_max = seq.CYCLE ∧
       rs.from_tw = false ∧
@@ -93,23 +79,9 @@ theorem close_row_spec {B E : Type}
     rw [hval]
     have hnat := congrArg BitVec.toNat hbv
     simpa [BitVec.toNat_and] using hnat
-  refine ⟨rs, { row with
-        incarnation.state := conn.State.Closed,
-        owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-        incarnation.ack_owed := false,
-        changed := true,
-        incarnation.keep_alive_owed := conn.KeepAlive.No,
-        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-        incarnation.timers := conn.Timers.NONE,
-        incarnation.send := { row.incarnation.send with fin := conn.Fin.None },
-        incarnation.retrans.first_handoff := .None,
-        incarnation.keep_alive_at := seq.FAR,
-        incarnation.user_timeout_at := seq.FAR,
-        incarnation.tw_at_far := false,
-        reopen := rs,
-        flight := TcpEffect.flightCleared row.flight }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
-  rw [TcpEffect.close_row_eq, ← hrs_eq, reopenState_NONE_lit]
-  cases hr : row.reset <;> simp [TcpEffect.closeRowOwes, hr]
+  refine ⟨rs, { TcpLayerTopCloseSpec.closedRow row with reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
+  rw [TcpLayerTopCloseSpec.close_row_spec, ← hrs_eq, ← reopenState_NONE_lit]
+  rfl
 
 
 namespace IdleDueTrueRfcInternal
@@ -451,31 +423,18 @@ theorem keep_alive_abort_row_spec {B E : Type}
         then (TcpEffect.emptySeqOf row.incarnation.send).val % 4294967296 else 0) ∧
       UInt32.ofNat tv.val = UInt32.ofNat row.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
       (closed.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      closed = { row with
-        incarnation.state := conn.State.Closed,
-        owes := true,
-        incarnation.ack_owed := false,
-        changed := true,
-        incarnation.keep_alive_owed := conn.KeepAlive.No,
-        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-        incarnation.timers := conn.Timers.NONE,
-        incarnation.send.fin := conn.Fin.None,
-        incarnation.retrans.first_handoff := .None,
-        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-        incarnation.ended := some .ConnectionTimedOut,
-        early := { row.early with len := 0#usize, dropped := 0#u64 },
-        sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
-        reports := { row.reports with close := conn.CloseReport.Aborted, pending := true },
-        incarnation.keep_alive_at := seq.FAR,
-        incarnation.user_timeout_at := seq.FAR,
-        incarnation.tw_at_far := false,
-        reopen := rs,
-        flight := TcpEffect.flightCleared row.flight,
-        reset := conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
-          row.settings.hop_limit
-          (match row.incarnation.agreed.stamps with | .On => true | .Off => false)
-          (match row.incarnation.agreed.stamps with | .On => tv | .Off => 0#u32)
-          0#u32 } := by
+      closed = { TcpLayerTopCloseSpec.closedRow { row with
+              send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+              early := { row.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { row.reports with close := conn.CloseReport.Aborted, pending := true },
+              reset := conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
+                row.settings.hop_limit
+                (match row.incarnation.agreed.stamps with | .On => true | .Off => false)
+                (match row.incarnation.agreed.stamps with | .On => tv | .Off => 0#u32)
+                0#u32 } with
+            reopen := rs } := by
   obtain ⟨w, tv, hwv, htvv, hq⟩ :=
     TcpLayerTopCloseSpec.queue_active_reset_spec bR bM eR eM row
   let queued : conn.Conn B E := { row with
@@ -551,27 +510,14 @@ theorem idle_due_spec {B E : Type}
               (match row.incarnation.agreed.stamps with | .On => tv | .Off => 0#u32)
               0#u32)) ∧
         (∃ rs, conn.ReopenState.NONE = rs ∧
-          row' = { row with
-            incarnation.state := conn.State.Closed,
-            owes := match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-            incarnation.ack_owed := false,
-            changed := true,
-            incarnation.keep_alive_owed := conn.KeepAlive.No,
-            incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-            incarnation.timers := conn.Timers.NONE,
-            incarnation.send.fin := conn.Fin.None,
-            incarnation.retrans.first_handoff := .None,
-            send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-            incarnation.ended := some .ConnectionTimedOut,
-            early := { row.early with len := 0#usize, dropped := 0#u64 },
-            sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
-            reports := { row.reports with close := row'.reports.close, pending := true },
-            incarnation.keep_alive_at := seq.FAR,
-            incarnation.user_timeout_at := seq.FAR,
-            incarnation.tw_at_far := false,
-            reopen := rs,
-            flight := TcpEffect.flightCleared row.flight,
-            reset := row'.reset })) ∧
+          row' = { TcpLayerTopCloseSpec.closedRow { row with
+              send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+              early := { row.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { row.reports with close := row'.reports.close, pending := true },
+              reset := row'.reset } with
+            reopen := rs })) ∧
       (closed = false →
         (¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∧
          ¬ idleUtAtFar row now ∧

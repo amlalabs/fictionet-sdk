@@ -80,6 +80,7 @@ def arrive.Conn.close_row
               cold_mask := i2,
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
+              wait_v6 := 0#u64,
               tw_at_far := false,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,

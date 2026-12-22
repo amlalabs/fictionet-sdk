@@ -316,25 +316,11 @@ theorem call_close_early_subcase2a
     rwa [hhost_eq, show toHostLog l ++ [x1, x2, x3].map (HostEv.conn nmId) =
       ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]) ++ [HostEv.conn nmId x3] by simp]
   -- `r1` field facts
-  have hr1_eq' : r1 = { r with
-      now := X,
-      owes := false,
-      changed := true,
-      reopen := TcpLayerTopCloseSpec.reopenStateNoneVal,
-      flight := TcpEffect.flightCleared r.flight,
-      reports := { r.reports with close := conn.CloseReport.Closing, pending := true },
-      send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
-      incarnation := { r.incarnation with
-        state := conn.State.Closed,
-        ack_owed := false,
-        cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { r.send with fin := conn.Fin.None },
-        retrans := { r.retrans with first_handoff := .None },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        keep_alive_owed := conn.KeepAlive.No,
-        tw_at_far := false } } := by
+  have hr1_eq' : r1 = { TcpLayerTopCloseSpec.closedRow { r with
+              now := X,
+              reports := { r.reports with close := conn.CloseReport.Closing, pending := true },
+              send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize } } with
+            owes := false } := by
     simpa [hlen_pos, hlive_nr, TcpLayerTopCloseSpec.resetOwes, TcpLayerTopCloseSpec.closedRow, conn.Conn.cold_mask] using hr1_eq
   have hb_true : b = true := by rw [hb, hr1_eq']; rfl
   have hgen1 : r1.generation = r.generation := by rw [hr1_eq']

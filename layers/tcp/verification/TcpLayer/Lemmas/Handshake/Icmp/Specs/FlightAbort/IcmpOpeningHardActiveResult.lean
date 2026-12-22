@@ -181,24 +181,11 @@ theorem icmpPathMtuOk_snoc_of_outside_flight {M : Type} {cfg : LocalConfig} {a :
 cleared; the octets received in order stay. -/
 def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     (reopen : conn.ReopenState) : conn.Conn B E :=
-  { row with
-    incarnation.state := .Closed
-    owes := false
-    incarnation.ack_owed := false
-    changed := true
-    incarnation.keep_alive_owed := .No
-    incarnation.cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
-    incarnation.timers := conn.Timers.NONE
-    incarnation.send := { row.send with fin := .None }
-    incarnation.retrans.first_handoff := .None
-    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
-    incarnation.ended := some .ConnectionRefused
-    early := { row.early with len := 0#usize, dropped := 0#u64 }
-    incarnation.keep_alive_at := seq.FAR
-    incarnation.user_timeout_at := seq.FAR
-    incarnation.tw_at_far := false
-    flight := TcpEffect.flightCleared row.flight
-    reopen := reopen }
+  { TcpLayerTopCloseSpec.closedRow { row with
+        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+        early := { row.early with len := 0#usize, dropped := 0#u64 },
+        incarnation.ended := some .ConnectionRefused } with
+      owes := false, reopen }
 
 /-- A hard ICMP error on a row that does not return to LISTEN closes the row and
 clears its send queues, then refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
@@ -220,7 +207,8 @@ theorem hard_icmp_close_active_exact {B E : Type}
   obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
   have frame : cleared = synSentAbortedRow row rs := by
-    simp only [cleared, shape, synSentAbortedRow, TcpLayerHardIcmpClose.refusedRow, reset]
+    simp only [cleared, shape, synSentAbortedRow, TcpLayerHardIcmpClose.refusedRow,
+      TcpLayerTopCloseSpec.closedRow, TcpLayerTopCloseSpec.resetOwes, reset]
   have run := (TcpLayerHardIcmpClose.hard_icmp_close_effect bR bM eR eM row _).mpr
     (.close ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM row).trans (congrArg ok stays))
       close (TcpEffect.ring_clear_eq _ _ _)

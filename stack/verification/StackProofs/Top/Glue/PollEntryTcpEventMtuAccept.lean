@@ -598,8 +598,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     apply accounted.of_waiterKept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-    · have kept := TcpEffect.accept_syn_with_mtu_waiter hacc hlis
-      exact ⟨row, hslot, (SameHolder.of_waiter kept).generation, congrArg (·.2.1) kept.waiter⟩
+    · have kept := SameHolder.of_waiter (TcpEffect.accept_syn_with_mtu_waiter hacc hlis)
+      exact ⟨row, hslot, kept.generation, kept.marker.resolve_left hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]
   have hmore_ip : more = segIn.ip := by

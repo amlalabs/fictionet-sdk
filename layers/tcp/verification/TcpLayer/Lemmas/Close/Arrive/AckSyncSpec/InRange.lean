@@ -351,7 +351,7 @@ theorem accept_ack_sync_detail_spec
             exact Or.inr (by rw [same]; exact cleared)
           · by_cases isLast : r.state = .LastAck
             · obtain ⟨_, same⟩ := last isLast
-              exact Or.inr (by rw [same]; simp [conn.Timers.NONE_eq])
+              exact Or.inr (by rw [same]; change conn.Timers.NONE.persist = seq.FAR; rw [conn.Timers.NONE_eq])
             · obtain ⟨_, same⟩ := other isWait isClosing isLast
               exact Or.inl (by rw [same]; exact basePersist)
       · obtain ⟨_, same⟩ := hna fin

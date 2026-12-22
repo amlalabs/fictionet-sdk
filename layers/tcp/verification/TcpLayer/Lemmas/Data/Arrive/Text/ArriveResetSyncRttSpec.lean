@@ -92,20 +92,9 @@ theorem arrive_close_row_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ c', arrive.Conn.close_row bR bM eR eM c = ok c' ∧
-      c' = { c with
-        incarnation.state := .Closed
+      c' = { TcpLayerTopCloseSpec.closedRow c with
         owes := c'.owes
-        incarnation.ack_owed := false
-        changed := true
-        incarnation.keep_alive_owed := .No
         incarnation.cold_mask := c'.cold_mask
-        incarnation.timers := conn.Timers.NONE
-        incarnation.keep_alive_at := seq.FAR
-        incarnation.user_timeout_at := seq.FAR
-        incarnation.tw_at_far := false
-        incarnation.send := { c.send with fin := .None }
-        incarnation.retrans.first_handoff := .None
-        flight := TcpEffect.flightCleared c.flight
         reopen := c'.reopen } ∧
       c'.owes = (match c.reset with | .None => false | .Owed .. => true) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by

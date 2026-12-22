@@ -93,9 +93,10 @@ theorem arrive_syn_sent_waiter_of_text
       ok (reply, next)) (opening : row.incarnation.state = .SynSent) : Keeps next row := by
   have moved {shaken input : conn.Conn B E} {ack : Bool}
       (handshake : SynSentHandshake iR iM eR eM row mss scaling sack seg shift ack shaken)
-      (waiter : waiter input = waiter shaken) (past : input.incarnation.state ≠ .Listen)
+      (waiter : waiter input = waiter shaken) (opened : input.incarnation.state ≠ .Closed)
+      (past : input.incarnation.state ≠ .Listen)
       (fin : input.incarnation.send.fin = shaken.incarnation.send.fin) : Keeps input row :=
-    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) past fin).trans
+    (Keeps.of_live waiter (by rw [syn_handshake_state handshake, opening]; nofun) opened past fin).trans
       (syn_handshake_waiter handshake)
   cases (arrive_syn_sent_effect iR iM eR eM row mss scaling sack seg bytes shift _).mp run with
   | unacceptable_ack | unsent_echo | rst_ignored | no_syn | zero_mss_keep => keeps_row
@@ -106,16 +107,16 @@ theorem arrive_syn_sent_waiter_of_text
     have first := fun {input} => moved (input := input) handshake
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
-    exact third.trans (second.trans (first rfl (by intro past; cases past) rfl))
+    exact third.trans (second.trans (first rfl nofun nofun rfl))
   | established_text _ _ _ _ _ handshake _ syn offer _ text =>
     have first := fun {input} => moved (input := input) handshake
     have second := syn_acked_waiter syn
     have third := offer_window_waiter offer
-    exact (textKeeps text).trans (third.trans (second.trans (first rfl (by intro past; cases past) rfl)))
+    exact (textKeeps text).trans (third.trans (second.trans (first rfl nofun nofun rfl)))
   | syn_received _ _ _ _ _ handshake refresh _ =>
     have first := fun {input} => moved (input := input) handshake
     have second := refresh_cold_mask_waiter refresh
-    exact second.trans (first rfl (by intro past; cases past) rfl)
+    exact second.trans (first rfl nofun nofun rfl)
 
 #print axioms arrive_syn_sent_waiter_of_text
 

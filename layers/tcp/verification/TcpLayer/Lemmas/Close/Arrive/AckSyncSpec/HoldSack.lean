@@ -81,7 +81,7 @@ private theorem after_ack_hold_sack {r c' : conn.Conn B E} {step : arrive.Step}
       · by_cases isLast : r.state = .LastAck
         · obtain ⟨_, same⟩ := last isLast
           rw [same]
-          exact ⟨rfl, rfl, Or.inr (by rewrite [conn.Timers.NONE_eq]; rfl), rfl, rfl, rfl, Or.inr sent⟩
+          exact ⟨rfl, rfl, Or.inr (by change conn.Timers.NONE.retransmit = seq.FAR; rewrite [conn.Timers.NONE_eq]; rfl), rfl, rfl, rfl, Or.inr sent⟩
         · rw [(other isWait isClosing isLast).2]
           exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inl rfl⟩
   · rw [(normal fin).2]

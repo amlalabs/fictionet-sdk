@@ -87,25 +87,12 @@ private theorem retransmit_timeout_r2 {B E : Type}
       (¬ (row.incarnation.state = .SynReceived ∧
           TcpLayerReturnsToListen.returnsToListen row = true) →
         ∃ rs, conn.ReopenState.NONE = rs ∧
-          row' = { rowR1 with
-            incarnation.state := conn.State.Closed,
-            owes := match rowR1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-            incarnation.ack_owed := false,
-            changed := true,
-            incarnation.keep_alive_owed := conn.KeepAlive.No,
-            incarnation.cold_mask := rowR1.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-            incarnation.timers := conn.Timers.NONE,
-            incarnation.send := { rowR1.send with fin := conn.Fin.None },
-            incarnation.retrans.first_handoff := .None,
-            send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
-            incarnation.ended := some .ConnectionTimedOut,
-            early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
-            sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
-            flight := TcpEffect.flightCleared rowR1.flight,
-            reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
-            incarnation.keep_alive_at := seq.FAR,
-            incarnation.user_timeout_at := seq.FAR,
-            incarnation.tw_at_far := false,
+          row' = { TcpLayerTopCloseSpec.closedRow { rowR1 with
+              send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
+              early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true } } with
             reopen := rs }) := by
   intro syn zwp zwpAnswered since r1Hit rowR1
   have hadv : TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)) = rowR1 := advised_clear (retransmitCancelled row)
@@ -191,26 +178,13 @@ theorem retransmit_timeout_spec {B E : Type}
         (¬ (row.incarnation.state = .SynReceived ∧
             TcpLayerReturnsToListen.returnsToListen row = true) →
           ∃ rs, conn.ReopenState.NONE = rs ∧
-            row' = { rowR1 with
-              incarnation.state := conn.State.Closed,
-              owes := match rowR1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-              incarnation.ack_owed := false,
-              changed := true,
-              incarnation.keep_alive_owed := conn.KeepAlive.No,
-              incarnation.cold_mask := rowR1.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-              incarnation.timers := conn.Timers.NONE,
-              incarnation.send := { rowR1.send with fin := conn.Fin.None },
-              incarnation.retrans.first_handoff := .None,
+            row' = { TcpLayerTopCloseSpec.closedRow { rowR1 with
               send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
-              incarnation.ended := some .ConnectionTimedOut,
               early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
               sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
-              flight := TcpEffect.flightCleared rowR1.flight,
-              reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
-              incarnation.keep_alive_at := seq.FAR,
-              incarnation.user_timeout_at := seq.FAR,
-              incarnation.tw_at_far := false,
-              reopen := rs })) ∧
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true } } with
+            reopen := rs })) ∧
       (¬ r2Hit →
         (row.send.max = row.send.una ∧ WaitingBackoff bR bM eR eM rowR1 row' now) ∨
         (row.send.max ≠ row.send.una ∧

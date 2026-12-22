@@ -88,16 +88,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
         (c.incarnation.state = .LastAck → step = .Drop ∧
-          c' = { c with
-            incarnation.state := .Closed, owes := resetOwes c.reset, incarnation.ack_owed := false, changed := true,
-            incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), incarnation.timers := conn.Timers.NONE,
-            incarnation.send := { c.incarnation.send with fin := .None },
-            incarnation.retrans.first_handoff := .None,
-            incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-            incarnation.keep_alive_owed := conn.KeepAlive.No,
-            reopen := reopenStateNoneVal, incarnation.tw_at_far := false,
-            flight := TcpEffect.flightCleared c.flight,
-            reports := { c.reports with close := .Normal, pending := true } }) ∧
+          c' = closedRow { c with reports := { c.reports with close := .Normal, pending := true } }) ∧
         (c.incarnation.state ≠ .FinWait1 → c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
   cases hfin : c.incarnation.send.fin with
   | None =>

@@ -932,6 +932,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tw_at_far = false;
         self.incarnation.ack_owed = false;
         self.incarnation.send.fin = Fin::None;
+        self.incarnation.wait_v6 = 0;
         self.incarnation.cold_mask &= !(crate::conn::COLD_DEFERRED | COLD_IW);
         self.owes = !matches!(self.reset, crate::conn::Reset::None);
         self.changed = true;

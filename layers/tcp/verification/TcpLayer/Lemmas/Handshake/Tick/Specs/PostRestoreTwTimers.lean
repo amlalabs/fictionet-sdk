@@ -230,24 +230,15 @@ theorem idle_due_syn_spec {B E : Type}
         b = true ∧
         ∃ rs : conn.ReopenState,
           rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
-          c' = { c with
-            incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
-            incarnation.keep_alive_owed := conn.KeepAlive.No,
-            incarnation.cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-            incarnation.timers := conn.Timers.NONE,
-            incarnation.send := { c.send with fin := .None },
-            incarnation.retrans.first_handoff := .None,
-            send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-            incarnation.ended := some .ConnectionTimedOut,
-            early := { c.early with len := 0#usize, dropped := 0#u64 },
-            incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-            incarnation.tw_at_far := false,
-            reports := { c.reports with
-              close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
-              pending := true },
-            reopen := rs,
-            sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-            flight := TcpEffect.flightCleared c.flight }) ∧
+          c' = { TcpLayerTopCloseSpec.closedRow { c with
+              send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+              early := { c.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+              incarnation.ended := some .ConnectionTimedOut,
+              reports := { c.reports with
+                close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
+                pending := true } } with
+            owes := false, reopen := rs }) ∧
       (¬ UtDueSyn c now →
         (c.timers.idle = seq.FAR ∨ now.val < c.timers.idle.val → b = false ∧ c' = c) ∧
         (c.timers.idle ≠ seq.FAR ∧ c.timers.idle.val ≤ now.val →

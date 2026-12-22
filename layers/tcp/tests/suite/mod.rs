@@ -4,6 +4,7 @@ mod active_open_device_mtu;
 mod adv_sack_entry;
 mod advancing_ack;
 mod build_near_max_mtu;
+mod close_ends_address_wait;
 mod closed_window_empty_segments;
 mod closed_window_rto;
 mod closing_ack_classes;

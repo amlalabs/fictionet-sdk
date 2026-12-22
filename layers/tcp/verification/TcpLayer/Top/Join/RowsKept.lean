@@ -44,9 +44,9 @@ theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : Sa
   shut := fun over => second.shut (first.shut over)
 
 theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
-  generation := UScalar.eq_of_val_eq (congrArg (·.1) same.waiter)
-  orphaned := congrArg (·.2.2) same.waiter
-  marker := .inr (congrArg (·.2.1) same.waiter)
+  generation := UScalar.eq_of_val_eq same.generation
+  orphaned := same.orphaned
+  marker := (em _).imp_right same.same_wait
   shut := same.shut
 
 theorem SameHolder.id_eq (same : SameHolder a b) (i : Usize) : slotRecordId i b = slotRecordId i a := by

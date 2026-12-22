@@ -44,16 +44,17 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
     obtain ⟨refreshed, refresh, run⟩ := Library.bind_ok_inv run
     have kept := refresh_cold_mask_waiter refresh
     have moved (live : refreshed.incarnation.state ≠ .Closed) {next : conn.Conn B E}
-        (waiter : waiter next = waiter refreshed) (past : next.incarnation.state ≠ .Listen)
+        (waiter : waiter next = waiter refreshed) (opened : next.incarnation.state ≠ .Closed)
+        (past : next.incarnation.state ≠ .Listen)
         (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin) : Keeps next row :=
-      (Keeps.of_live waiter live past fin).trans kept
+      (Keeps.of_live waiter live opened past fin).trans kept
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
-      · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun rfl)
+      · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl)
       · obtain rfl := Library.ok_inj run
-        exact moved (by rw [state]; nofun) rfl nofun rfl
+        exact moved (by rw [state]; nofun) rfl nofun nofun rfl
     case FinWait1 =>
       obtain ⟨⟨fin, acked⟩, chosen, run⟩ := Library.bind_ok_inv run
       have sameFin : refreshed.incarnation.send.fin = fin := by
@@ -63,9 +64,9 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
       cases acked
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         split at run
-        · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun rfl)
+        · exact (arm_idle_waiter run).trans (moved (by rw [state]; nofun) rfl nofun nofun rfl)
         · obtain rfl := Library.ok_inj run
-          exact moved (by rw [state]; nofun) rfl nofun rfl
+          exact moved (by rw [state]; nofun) rfl nofun nofun rfl
       · exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run
         (by change refreshed.incarnation.state ≠ _; rw [state]; nofun)).trans kept
     case FinWait2 => exact (enter_time_wait_waiter (iR := iR) (iM := iM) (eR := eR) (eM := eM) run

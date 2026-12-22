@@ -216,26 +216,12 @@ theorem call_close_early_subcase2b
       (entries inc2.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
     rw [hinc2_ent]; exact hno2_zero hq_zero
   have hres_r1 : res = .Ok () ∧
-      r1 = { r with
-        now := X,
-        owes := false,
-        changed := true,
-        reopen := TcpLayerTopCloseSpec.reopenStateNoneVal,
-        flight := TcpEffect.flightCleared r.flight,
-        send_buffer := match r.state with
-          | conn.State.SynSent => { r.send_buffer with start := 0#usize, len := 0#usize }
-          | _ => r.send_buffer,
-        incarnation := { r.incarnation with
-          state := conn.State.Closed,
-          ack_owed := false,
-          cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          send := { r.send with fin := conn.Fin.None },
-          retrans := { r.retrans with first_handoff := .None },
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
-          tw_at_far := false } } := by
+      r1 = { TcpLayerTopCloseSpec.closedRow { r with
+              now := X,
+              send_buffer := match r.state with
+                | conn.State.SynSent => { r.send_buffer with start := 0#usize, len := 0#usize }
+                | _ => r.send_buffer } with
+            owes := false } := by
     rcases hearly with hst | hst
     · obtain ⟨hres_ok, hr1_eq⟩ := hlisten_sp hfin_none hst
       exact ⟨hres_ok, by rw [hst]; simpa [hlive_nr, TcpLayerTopCloseSpec.resetOwes, TcpLayerTopCloseSpec.closedRow, conn.Conn.cold_mask] using hr1_eq⟩

@@ -321,7 +321,7 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
     · by_cases here : i = who.row
       · subst here
         obtain rfl := SlotSome.unique there slot
-        exact given_of_old prior (UScalar.eq_of_val_eq (congrArg (·.1) holder)) given
+        exact given_of_old prior (UScalar.eq_of_val_eq holder.2.generation) given
       · obtain ⟨old, earlier, same⟩ := others.back i found here there
         exact given_of_old earlier same.generation given
     rcases ok.names nm with gone | gone | ⟨i, held, heldSlot, name_, owned⟩

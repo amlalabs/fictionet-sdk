@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
-import FictionetLayerTcp.Groups.conn_Timers_NONE
+import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # `arrive.Conn.close_row` keeps the path MSS
 
@@ -20,8 +20,7 @@ theorem arrive_Conn_close_row_pf {B E : Type} (iR : core.convert.AsRef B (Slice 
     (pm : U64) (self : conn.Conn B E)  :
     arrive.Conn.close_row iR iM eR eM (setPath pm self) =
       setPath pm <$> arrive.Conn.close_row iR iM eR eM self := by
-  unfold arrive.Conn.close_row
-  repeat frame_sim pm
+  rw [TcpEffect.close_row_eq, TcpEffect.close_row_eq, map_ok']
 
 theorem arrive_Conn_close_row_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}

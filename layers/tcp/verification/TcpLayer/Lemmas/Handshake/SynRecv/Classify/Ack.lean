@@ -77,26 +77,14 @@ def passiveResetRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenS
 (`reset_syn_recv_spec`): CLOSED, its send queues and flight table flushed, the
 octets received in order kept, a "connection refused" report. -/
 def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
-  { c with
-    incarnation.state := .Closed
-    owes := match c.reset with | .None => false | .Owed .. => true
-    incarnation.ack_owed := false
-    changed := true
-    incarnation.keep_alive_owed := .No
+  { TcpLayerTopCloseSpec.closedRow { c with
+      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
+      early := { c.early with len := 0#usize, dropped := 0#u64 }
+      sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
+      incarnation.ended := some (TcpLayerReset.endReason c)
+      reports := { c.reports with close := .Refused, pending := true } } with
     incarnation.cold_mask := m
-    incarnation.timers := conn.Timers.NONE
-    incarnation.send := { c.incarnation.send with fin := .None }
-    incarnation.retrans.first_handoff := .None
-    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
-    incarnation.ended := some (TcpLayerReset.endReason c)
-    early := { c.early with len := 0#usize, dropped := 0#u64 }
-    incarnation.keep_alive_at := seq.FAR
-    incarnation.user_timeout_at := seq.FAR
-    incarnation.tw_at_far := false
-    reports := { c.reports with close := .Refused, pending := true }
-    reopen := rs
-    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
-    flight := TcpEffect.flightCleared c.flight }
+    reopen := rs }
 
 end TcpLayerTopHandshakeSynRecvClassifyEnv
 

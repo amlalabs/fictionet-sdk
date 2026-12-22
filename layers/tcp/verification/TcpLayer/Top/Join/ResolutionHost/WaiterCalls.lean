@@ -43,30 +43,13 @@ theorem WaitersAccounted.of_row_write (laws : TcpStorageLaws mem) {before after 
     WaitersAccounted (mem := mem) after waits :=
   accounted.of_waiterKept (.of_token laws select written marker)
 
-/-- A SYN taken by any row leaves its generation and its token. `accept_syn_with_mtu_waiter`
-also says that a send side stays shut, and asks for a listener. -/
-theorem _root_.TcpEffect.accept_syn_with_mtu_keeps_waiter {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row next : conn.Conn B E} {mss : Option U16}
-    {scaling : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32}
-    (run : user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu = ok next) :
-    TcpEffect.waiter next = TcpEffect.waiter row := by
-  match (TcpEffect.accept_syn_with_mtu_effect iR iM eR eM row mss scaling sack seg ends now mtu next).mp run with
-  | .accepted (startSending := start) (agree := agree) (refreshColdMask := refresh) (offerSynWindow := offer) .. =>
-    have started := TcpEffect.start_sending_waiter start
-    have agreed := (TcpEffect.agree_waiter agree).waiter
-    have refreshed := (TcpEffect.refresh_cold_mask_waiter refresh).waiter
-    have offered := (TcpEffect.offer_syn_window_waiter offer).waiter
-    exact offered.trans (refreshed.trans (agreed.trans started))
-
 theorem waiterKept_named_mut (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {slot : fictionet_interface_streams.tcp.TcpName} {o : Option (conn.Conn Bf Rn)}
     {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow}
     (run : stream.Tcp.named_mut mem s slot = ok (o, restore)) (r : Option (conn.Conn Bf Rn))
     (same : ∀ row r', o = some row → r = some r' →
-      r'.generation = row.generation ∧ r'.incarnation.wait_v6 = row.incarnation.wait_v6) :
+      r'.generation = row.generation ∧ (r'.incarnation.wait_v6 ≠ 0#u64 →
+        r'.incarnation.wait_v6 = row.incarnation.wait_v6)) :
     WaiterKept mem s (restore r) := by
   cases (TcpEffect.named_mut_effect mem s slot o restore).mp run with
   | missing lookup => exact .of_vacant laws lookup rfl
@@ -74,7 +57,9 @@ theorem waiterKept_named_mut (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
   | live lookup _ =>
     cases r with
     | none => exact .of_token laws lookup rfl (.inl ⟨rfl, rfl⟩)
-    | some r' => exact .of_token laws lookup rfl (.inl (same _ _ rfl rfl))
+    | some r' =>
+      have ⟨generation, wait⟩ := same _ _ rfl rfl
+      exact .of_token laws lookup rfl ((em _).symm.imp_left fun waiting => ⟨generation, wait waiting⟩)
 
 theorem waiter_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
@@ -132,7 +117,7 @@ theorem waiterKept_host_release (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
     refine (waiterKept_named_mut laws named (some closed) fun _ _ hrow hr => ?_).trans (.of_rows rfl)
     cases hrow; cases hr
     have kept := TcpEffect.release_application_waiter released
-    exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) kept), congrArg (·.2.1) kept⟩
+    exact ⟨UScalar.eq_of_val_eq kept.2.generation, kept.2.same_wait⟩
 
 theorem host_call_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {c : fictionet_interface_streams.tcp.TcpHostCall}

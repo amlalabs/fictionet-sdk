@@ -97,26 +97,13 @@ RST whose effective send MSS would be zero is answered with
 
 /-- The row `arrive.Conn.reset` leaves (`reset_sync_spec`), with its cold mask `cm`. -/
 abbrev resetRow {B E : Type} (c : conn.Conn B E) (cm : U8) : conn.Conn B E :=
-  { c with
-    incarnation.state := conn.State.Closed,
-    owes := TcpLayerTopCloseSpec.resetOwes c.reset,
-    incarnation.ack_owed := false,
-    changed := true,
-    incarnation.cold_mask := cm,
-    incarnation.timers := conn.Timers.NONE,
-    incarnation.send.fin := conn.Fin.None,
-    incarnation.retrans.first_handoff := .None,
-    incarnation.tw_at_far := false,
-    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-    incarnation.ended := some (TcpLayerReset.endReason c),
-    early := { c.early with len := 0#usize, dropped := 0#u64 },
-    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-    flight := TcpEffect.flightCleared c.flight,
-    incarnation.keep_alive_at := seq.FAR,
-    incarnation.user_timeout_at := seq.FAR,
-    incarnation.keep_alive_owed := conn.KeepAlive.No,
-    reopen := TcpLayerTopCloseSpec.reopenStateNoneVal,
-    reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+  { TcpLayerTopCloseSpec.closedRow { c with
+      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+      early := { c.early with len := 0#usize, dropped := 0#u64 },
+      sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+      incarnation.ended := some (TcpLayerReset.endReason c),
+      reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } with
+    incarnation.cold_mask := cm }
 
 /-- The row `arrive.Conn.reset` leaves is a well-formed closed slot. -/
 theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}

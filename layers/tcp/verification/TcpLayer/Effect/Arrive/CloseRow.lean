@@ -7,7 +7,8 @@ import TcpLayer.Effect.Flight.Clear
 `ack_owed`, `keep_alive_owed`, `COLD_DEFERRED` and `COLD_IW` in `cold_mask`,
 `timers` (`Timers::NONE`), `send.fin`, `tw_at_far`, and `retrans.first_handoff`,
 sets the keep-alive and user timeout deadlines to `FAR`, and clears the reopen
-marker, tracked flight, and any active path retry. It marks the row changed
+marker, tracked flight, and any active path retry. The row waits for no
+IPv6 address resolution any more (`wait_v6` is 0). It marks the row changed
 and sets `owes` according to whether a reset is pending (`closeRowOwes`).
 
 `close_row_eq` states this exact output and is the only proof that unfolds
@@ -46,6 +47,7 @@ theorem close_row_eq (self : conn.Conn B E) :
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
               tw_at_far := false,
+              wait_v6 := 0#u64,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
               retrans :=
