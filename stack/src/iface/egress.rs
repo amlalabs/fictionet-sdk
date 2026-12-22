@@ -76,7 +76,11 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Sends TCP's segment `plan` on Ethernet; `false` when the device
     /// takes no frame.
-    #[inline(never)]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the Ethernet send fused in the poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_tcp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         stack: &mut Stack<R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
