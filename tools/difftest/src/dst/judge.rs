@@ -2667,6 +2667,14 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
 
 /// What `sender` does after the peer refused its window probe (one octet at
 /// SND.UNA, answered by an ACK of SND.UNA): the octet is not in the window.
+/// An empty probe at SND.UNA - 1 (Linux `tcp_xmit_probe_skb`), answered by
+/// an ACK of SND.UNA with window 0, is judged the same way.
+///
+/// The peer's window is the one RFC 9293 3.10.7.4 keeps: a segment updates
+/// it only if SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK,
+/// so an older segment arriving late does not close the window again. An
+/// ACK of data the sender never sent (past SND.MAX and past every ACK
+/// before it) changes nothing (RFC 9293 3.10.7.4: such an ACK is dropped).
 ///
 /// An ACK sent from the octet after it is past the closed window, and the
 /// peer may take nothing from it (Linux `tcp_sequence`). When the window
@@ -2679,10 +2687,14 @@ fn refused_probe(
     item: &str,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
-    // The peer's last ACK and window, as they came.
+    // The peer's highest ACK and its window by the SND.WL1/SND.WL2 rule.
     let mut last: Option<(u32, u16)> = None;
-    // The probe's sequence number, whether it was refused, and since when
-    // the window is open again.
+    // SND.WL1 and SND.WL2: the segment the window was last taken from.
+    let mut wl: Option<(u32, u32)> = None;
+    // SND.MAX: the end of what the sender sent.
+    let mut snd_max: Option<u32> = None;
+    // SND.UNA at the probe (the ACK that refuses it), whether it was
+    // refused, and since when the window is open again.
     let mut probe: Option<(u32, bool, Option<i64>)> = None;
     let (mut unused, mut past) = (false, false);
     for (at, d, sent, _, t) in segs {
@@ -2690,21 +2702,48 @@ fn refused_probe(
             if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
-            last = Some((t.ack, t.window));
+            let beyond = |m: u32| (t.ack.wrapping_sub(m) as i32) > 0;
+            if snd_max.is_some_and(beyond) && last.is_none_or(|(a, _)| beyond(a)) {
+                continue;
+            }
+            let newer = wl.is_none_or(|(wl1, wl2)| {
+                let ahead = t.seq.wrapping_sub(wl1) as i32;
+                ahead > 0 || (ahead == 0 && t.ack.wrapping_sub(wl2) as i32 >= 0)
+            });
+            let window = match last {
+                Some((_, w)) if !newer => w,
+                _ => {
+                    wl = Some((t.seq, t.ack));
+                    t.window
+                }
+            };
+            let ack = match last {
+                Some((a, _)) if (t.ack.wrapping_sub(a) as i32) < 0 => a,
+                _ => t.ack,
+            };
+            last = Some((ack, window));
             if let Some((seq, refused, open)) = &mut probe {
-                if t.ack == *seq {
+                if ack == *seq {
                     *refused = true;
-                    *open = (t.window > 0).then(|| open.unwrap_or(*at));
+                    *open = (window > 0).then(|| open.unwrap_or(*at));
                 } else {
                     probe = None;
                 }
             }
         } else if *d == sender && *sent && (t.sport, t.dport) == (sport, dport) {
+            let end = t.seq.wrapping_add(t.len());
+            if snd_max.is_none_or(|m| (end.wrapping_sub(m) as i32) > 0) {
+                snd_max = Some(end);
+            }
             if t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
             if t.payload.len() == 1 && last == Some((t.seq, 0)) {
                 probe = Some((t.seq, false, None));
+                continue;
+            }
+            if t.is_empty() && last == Some((t.seq.wrapping_add(1), 0)) {
+                probe = Some((t.seq.wrapping_add(1), false, None));
                 continue;
             }
             let Some((seq, true, open)) = probe else {
@@ -5427,10 +5466,101 @@ mod tests {
         assert_eq!(found(vec![closed(), past]), ["ack-past-closed-window"]);
         let within = seg(1_020_000, out, true, 100, 456, 500, 0);
         assert_eq!(found(vec![closed(), within]), Vec::<&str>::new());
+        // Seed 300005868149 (ours>ours): the window opened to 272, then a
+        // retransmission sent before that update came with window 0. Its
+        // SEG.SEQ is below SND.WL1, so it updates nothing (RFC 9293
+        // 3.10.7.4): the window is still 272 and the ACK is in it.
+        let update = seg(1_070_000, inn, false, 2000, 100, 272, 0);
+        let older = seg(1_070_050, inn, false, 600, 100, 0, 1400);
+        let in_open = seg(1_070_050, out, true, 101, 2000, 500, 0);
+        assert_eq!(
+            found(vec![closed(), update, older, in_open]),
+            Vec::<&str>::new()
+        );
         // Control: the peer took the octet.
         let took = seg(1_010_000, inn, false, 7, 101, 0, 0);
         let next = seg(1_020_000, out, true, 101, 456, 500, 0);
         assert_eq!(found(vec![took, next]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_empty_window_probe_below_snd_una_is_judged_like_the_octet() {
+        // The probe Linux sends (tcp_xmit_probe_skb) and way c's: an empty
+        // segment at SND.UNA - 1 while the window is 0. The peer's ACK of
+        // SND.UNA answers it; no octet is outstanding.
+        let (us, peer) = (1000, 2000);
+        let seg = |at: i64, d: Direction, sent, seq, ack, window, len: usize| -> Segment {
+            let (sport, dport) = if d == Direction::Out {
+                (us, peer)
+            } else {
+                (peer, us)
+            };
+            let t = Tcp {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags: flag::ACK,
+                window,
+                options: wire::TcpOptions::default(),
+                options_len: 0,
+                payload: vec![0; len],
+                checksum_ok: true,
+            };
+            (at, d, sent, false, t)
+        };
+        let (out, inn) = (Direction::Out, Direction::In);
+        let found = |before: Vec<Segment>, after: Vec<Segment>| {
+            let mut segs = before;
+            segs.extend(after);
+            refused_probe(&segs, (us, peer), out, "conn 0")
+                .into_iter()
+                .map(|f| f.rule)
+                .collect::<Vec<_>>()
+        };
+        let probed = || {
+            vec![
+                seg(0, inn, false, 7, 100, 0, 0),
+                seg(1_000_000, out, true, 99, 7, 500, 0),
+            ]
+        };
+        let opened = || seg(1_010_000, inn, false, 7, 100, 1444, 0);
+        let closed = || seg(1_010_000, inn, false, 7, 100, 0, 0);
+        let late = seg(2_100_000, out, true, 100, 7, 500, 1444);
+        assert_eq!(
+            found(probed(), vec![opened(), late]),
+            ["window-unused-after-probe"]
+        );
+        let soon = seg(1_210_000, out, true, 100, 7, 500, 1444);
+        assert_eq!(found(probed(), vec![opened(), soon]), Vec::<&str>::new());
+        let hole = seg(1_011_000, out, true, 101, 7, 500, 1443);
+        assert_eq!(
+            found(probed(), vec![opened(), hole]),
+            ["hole-after-refused-probe"]
+        );
+        let past = seg(1_020_000, out, true, 101, 456, 500, 0);
+        assert_eq!(
+            found(probed(), vec![closed(), past]),
+            ["ack-past-closed-window"]
+        );
+        let within = seg(1_020_000, out, true, 100, 456, 500, 0);
+        assert_eq!(found(probed(), vec![closed(), within]), Vec::<&str>::new());
+        // Seed 300005860001 (ours>ours): an ACK of data never sent, with an
+        // open window, is dropped; the refusal after it still counts.
+        let bogus = seg(1_005_000, inn, false, 7, 100_100, 1024, 0);
+        let past = seg(1_020_000, out, true, 101, 456, 500, 0);
+        assert_eq!(
+            found(probed(), vec![bogus, closed(), past]),
+            ["ack-past-closed-window"]
+        );
+        // Control: with the window open the segment at SND.UNA - 1 probes
+        // nothing (a keep-alive), so text from SND.UNA + 1 is not judged here.
+        let open = vec![
+            seg(0, inn, false, 7, 100, 500, 0),
+            seg(1_000_000, out, true, 99, 7, 500, 0),
+        ];
+        let skip = seg(1_011_000, out, true, 101, 7, 500, 100);
+        assert_eq!(found(open, vec![opened(), skip]), Vec::<&str>::new());
     }
 
     #[test]
