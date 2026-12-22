@@ -1533,6 +1533,12 @@ input_file protoX509AcceptancePins where
   globs := #[.submodules `StackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
+-- The running network on the layers. `StackTop.NetRuns` rests on `StackProofs` modules that open the layers (open, named there).
+@[default_target] lean_lib stackTop where
+  srcDir := "stack/verification"
+  globs := #[.submodules `StackTop]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 input_file stackAcceptancePins where
   path := "stack/verification/StackAcceptance.pins"
   text := true
