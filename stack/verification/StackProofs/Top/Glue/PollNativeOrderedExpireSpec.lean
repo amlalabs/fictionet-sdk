@@ -75,11 +75,11 @@ def IpNativeOrderedEvolvedStep (c₀ : Config)
   | ev, st' => IpNativeEvolvedStep c₀ st ev st'
 
 abbrev IpOrderedEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpOrderedEvolvedStep c₀) l st
 
 abbrev IpNativeOrderedEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeOrderedEvolvedStep c₀) l st
 
 /-- Every `IpOrderedEvolvedStep` embeds unconditionally into `IpNativeOrderedEvolvedStep`. -/
@@ -148,7 +148,7 @@ theorem ipOrderedEvolvedStep_nil_iff {c₀ : Config}
     IpOrderedEvolvedStep c₀ st ev st' ↔ IpEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
-    unfold IpOrderedEvolvedStep IpEvolvedStep
+    unfold IpOrderedEvolvedStep IpEvolvedStep IpEvolvedMove
     rw [hnil]
     constructor <;>
     · rintro ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩
@@ -180,7 +180,7 @@ theorem ipNativeOrderedEvolvedStep_nil_iff {c₀ : Config}
     IpNativeOrderedEvolvedStep c₀ st ev st' ↔ IpNativeEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
-    unfold IpNativeOrderedEvolvedStep IpNativeEvolvedStep
+    unfold IpNativeOrderedEvolvedStep IpNativeEvolvedStep NativeExpire4Over
     rw [hnil]
     constructor <;>
     · rintro ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩

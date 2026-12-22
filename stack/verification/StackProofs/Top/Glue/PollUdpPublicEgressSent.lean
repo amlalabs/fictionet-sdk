@@ -28,7 +28,7 @@ variable {driver : device.Device D} {now : time.Instant} {isIp : Bool}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 /-- What the step `start → final` that sent left. `unit` is the SEND UDP
@@ -36,7 +36,7 @@ prepared, `wire` its datagram and `packet` the IP packet. -/
 structure UdpPublicSentReturn (driver : device.Device D) (now : time.Instant) (isIp : Bool)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (history : ColdWildcardResolvingHistory) (ll : List E) (lh : List PollLinkEv)
     (il : List IpNativeRoutedEv) (ih : List IpEv) (start final : State)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -98,7 +98,7 @@ the poll clock, the caches, and on Ethernet a Link that can resolve. The incomin
 histories stay fixed. -/
 structure PublicSendLowerAt (isIp : Bool) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)
+    (six : StartSix) (ctor : Whole.State → Prop) (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)
     (state : State) (linkHistory : List PollLinkEv) : Prop where
   lower : ∃ le ie ihe, ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor state.ifaceState.stack
     (ll ++ le) linkHistory (il ++ ie) (ih ++ ihe)

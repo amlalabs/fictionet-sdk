@@ -195,7 +195,7 @@ theorem admitted_joined_seed_of_new
 #print axioms admitted_joined_seed_of_new
 
 
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Assemble the admitted-clock seed for the concrete native IP constructor.
 The IP spec builder receives the relation at the actual constructor readback. -/

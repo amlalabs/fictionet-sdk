@@ -37,7 +37,7 @@ private theorem cap_forall₂_append {α β : Type} {P : α → β → Prop}
 
 theorem ipNativeCap_kept_snoc
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l : List IpEvolvedEv} {h xs : List IpEv} {ev : IpEvolvedEv} {st' : IpEvolvedState}
+    {six₀ : StartSix} {l : List IpEvolvedEv} {h xs : List IpEv} {ev : IpEvolvedEv} {st' : IpEvolvedState}
     (hrun : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st')
     (hkept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hbel : tookBelow RfcFormIpReading.ipReading h xs = ipEvolvedBelow c₀ ev)
@@ -60,7 +60,7 @@ theorem ipNativeCap_kept_snoc
 the native clock moved ahead of `q.aged`. -/
 theorem ipNativeCap_close_le
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h xs : List IpEv}
@@ -76,7 +76,8 @@ theorem ipNativeCap_close_le
     (hnow_le : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
     (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
     (hsync : (st'.q.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
-      s'.host.now.val = t) :
+      s'.host.now.val = t)
+    (places : IpPlaces six₀ s' := by ip_places) :
     ∃ es' st'',
       IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
@@ -87,7 +88,7 @@ theorem ipNativeCap_close_le
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
   rcases hsync with ⟨haged, hnow_eq⟩ | hnow_t
   · exact ⟨es, st', {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
       now_eq := hnow_eq, aged := haged }, hAt,
       ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.shadowInv.heldNone
@@ -108,9 +109,9 @@ theorem ipNativeCap_close_le
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
-        rw [hhc]; exact hStep), rfl⟩
+        rw [hhc]; exact hStep))
     have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
     have hAtA : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
@@ -132,7 +133,7 @@ theorem ipNativeCap_close_le
     have hInvQaCap : IpNativeCapInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' qa :=
       hinv'.of_shadowStep rfl rfl hQaSix hInvQaSh
     exact ⟨es ++ [evA], { st' with q := qa }, {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hrunsA, inv := hInvQaCap
       v6_entries := by change ReasmV6Inv _ qaSh.reasm; rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by change qaSh.aged = _; rw [hShape] },
@@ -143,7 +144,7 @@ theorem ipNativeCap_close_le
 `576 ≤ c₀.mtu.val`, preserving `s''.host.six = s.host.six`. -/
 theorem ipNativeCapEvolvedRel_refused_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -266,7 +267,7 @@ theorem ipNativeCapEvolvedRel_refused_v4
 `576 ≤ c₀.mtu.val`, preserving `s''.host.six = s.host.six`. -/
 theorem ipNativeCapEvolvedRel_refused_v6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -403,7 +404,7 @@ theorem ipNativeCapEvolvedRel_refused_v6
 across the full `68..65535` range, leaving `s` and `s.host.six` unchanged. -/
 theorem ipNativeCapEvolvedRel_notice_failure
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (f : fictionet_interface_packets.LinkFailure)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -444,7 +445,7 @@ theorem ipNativeCapEvolvedRel_notice_failure
 across `68..65535`, preserving `host.six`. -/
 theorem ipNativeCapEvolvedRel_notice_unreachable
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -516,9 +517,8 @@ theorem ipNativeCapEvolvedRel_notice_unreachable
                ok (fictionet_core.layer.Arrival.Done, s2')) = ok (fictionet_core.layer.Arrival.Done, s')
     rw [hunr, bind_ok, hlower, bind_ok]), trivial,
     Or.inl ⟨[.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))],
-      fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, {
-        cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-        routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInvCap', v6_entries := atSt.v6_entries
+      fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+        places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInvCap'
         kept := hKept'
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by change st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,

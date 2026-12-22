@@ -50,7 +50,7 @@ private theorem wholeState_restore_staticRoutePathView (q : Whole.State)
 unmodified `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_later_clause
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -65,7 +65,7 @@ extends the still-operative `IpNativeEvolvedRel` trace across `68..65535` and
 arbitrary installed route tables `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {most6 : U32}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
@@ -84,7 +84,7 @@ extends the still-operative `IpNativeEvolvedRel` trace across `68..65535` and
 arbitrary installed route tables `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
@@ -120,10 +120,10 @@ theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
         (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
         (fun _ _ _ bad => by cases bad)⟩
     exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute),
-      ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
         rw [atSt.hostConfig_eq]
-        exact hStep), rfl⟩,
+        exact hStep)),
       rfl, rfl, rfl, rfl, rfl⟩
   · cases bad
 
@@ -135,7 +135,7 @@ unreachable variants `.LocalNetwork`, `.AddressUnreachable6`), any IPv6
 installed `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_never_v6_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     {f : fictionet_interface_datagrams.SendRefusal}
@@ -196,7 +196,7 @@ theorem IpNativeV4RefusalOperativeReady.of_empty_r4 {c : Config} {e4 : List Cidr
 `IpNativeEvolvedRel` across `68..65535` and arbitrary `r4`/`r6`. -/
 theorem ipNativeEvolvedAt_header_tooLarge_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -256,7 +256,7 @@ static route in `r4` matches `dst`, and under the exact stale-default exclusion
 when a broadcast static route matches. -/
 theorem ipNativeEvolvedAt_header_noRoute_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -313,7 +313,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4
 static route in `r4` matches `dst` (even when `r4` is nonempty). -/
 theorem ipNativeEvolvedAt_header_noRoute_v4_of_no_static_match
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -332,7 +332,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_of_no_static_match
 under `IpNativeV4RefusalOperativeReady c e4 r4 st rq f`. -/
 theorem ipNativeEvolvedAt_header_never_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -360,10 +360,10 @@ theorem ipNativeEvolvedAt_header_never_v4
         exact ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => unbuilt ⟨dg, sendable.1⟩⟩,
           Or.inl ⟨rfl, unbuilt⟩⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
-          exact hStep), rfl⟩,
+          exact hStep)),
         rfl, rfl, rfl, rfl, rfl⟩
     · cases bad
     · cases bad
@@ -415,7 +415,7 @@ def IpNativeProvisionalRefusalReplay (c₀ : Config)
 installed `r4`/`r6` with zero route-cache or default-gateway premise. -/
 theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -470,7 +470,7 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
 `r4`/`r6` with zero stale-cache premise. -/
 theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -523,7 +523,7 @@ variants) into `IpNativeHeaderClause` on unmodified `IpNativeEvolvedRel` across
 IPv4 `.Never` only) `IpNativeV4RefusalOperativeReady`. -/
 theorem ipNativeEvolvedAt_header_non_now_operative_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -555,7 +555,7 @@ operative relation) for the residual IPv4 static-route `.TooLarge`/`.NoRoute`
 case. -/
 theorem ipNativeEvolvedRel_header_non_now_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     {o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal}

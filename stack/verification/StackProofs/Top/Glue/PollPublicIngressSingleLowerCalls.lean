@@ -28,7 +28,7 @@ variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32
 clocks. Link may stand behind the stack's clock. -/
 structure IngressLowerLive (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (log : IngressLowerLog E) (stack : Stack R MB) : Prop where
+    (six : StartSix) (ctor : Whole.State → Prop) (log : IngressLowerLog E) (stack : Stack R MB) : Prop where
   lower : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor stack log.target log.link log.linkCrossed log.ip
     log.ipCrossed
   sources : StackUdpSourcesValid stack
@@ -47,7 +47,7 @@ structure IngressLowerGained (frames : List (Slice U8)) (before after : IngressL
 
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- A frame at a Link that stands behind the clock is taken as at one that does
 not, so a law for the second is enough. -/

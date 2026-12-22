@@ -42,7 +42,7 @@ variable {R MB : Usize}
 theorem ipNativeEvolvedAt_wrap4_operative
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -189,7 +189,7 @@ cache entry (`st.q.paths.route (sendKey req) = none`):
 theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

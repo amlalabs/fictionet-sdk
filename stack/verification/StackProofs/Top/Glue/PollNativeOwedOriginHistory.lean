@@ -20,7 +20,7 @@ private def originatedWires (log : List IpNativeRoutedEv) : List (List UInt8 × 
 step. The frames sent and still owed read back the same native step. -/
 inductive OwedOriginHistory
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) : List IpNativeRoutedEv → IpEvolvedState →
+    (six₀ : StartSix) : List IpNativeRoutedEv → IpEvolvedState →
       List OwedWireOrigin → List OwedWireOrigin → Prop where
   | start {state} (initial : ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) state) :
       OwedOriginHistory c₀ e4₀ g4 g6 six₀ [] state [] []
@@ -35,7 +35,7 @@ inductive OwedOriginHistory
 
 theorem OwedOriginHistory.wire_readback
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending) :
     sent.map Prod.fst = (log.flatMap owedSent).map owedWire ∧
@@ -50,7 +50,7 @@ theorem OwedOriginHistory.wire_readback
 an earlier step remains fixed as the execution continues. -/
 theorem ipNativeRoutedRuns_owed_origins
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     (run : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log state) :
     ∃ sent pending, OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending := by
   induction run with
@@ -77,7 +77,7 @@ private theorem originatedWires_snoc (log : List IpNativeRoutedEv) (event : IpNa
 The sent prefix is never selected by another step. -/
 theorem OwedOriginHistory.selection
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending) :
     (sent ++ pending).Sublist (originatedWires log).zipIdx := by
@@ -93,7 +93,7 @@ theorem OwedOriginHistory.selection
 byte-identical frames. -/
 theorem OwedOriginHistory.distinct
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending) :
     ((sent ++ pending).map Prod.snd).Nodup := by
@@ -125,7 +125,7 @@ private theorem owedMade_at_event
 and frame in the same history. Identical bytes do not identify occurrences. -/
 theorem OwedOriginHistory.origin_of_mem
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending)
     {entry : OwedWireOrigin} (member : entry ∈ sent ++ pending) :
@@ -144,7 +144,7 @@ theorem OwedOriginHistory.origin_of_mem
 prefix state and the suffix to the same final state. -/
 theorem OwedOriginHistory.step_of_split
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending)
     {prior later : List IpNativeRoutedEv} {event : IpNativeRoutedEv}
@@ -178,7 +178,7 @@ theorem OwedOriginHistory.step_of_split
 step from the origin history. -/
 theorem OwedOriginHistory.creation_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
     {sent pending : List OwedWireOrigin}
     (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending)
     {entry : OwedWireOrigin} (member : entry ∈ sent ++ pending) :

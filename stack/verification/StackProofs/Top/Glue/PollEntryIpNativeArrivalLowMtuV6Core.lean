@@ -302,7 +302,7 @@ theorem runs_normal_of_whole_native
 /-- Append a relative `IpNativeEvolvedStep` run onto a rooted run. -/
 theorem ipNativeEvolved_runs_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
     (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st)
     (h2 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') :
@@ -315,7 +315,7 @@ theorem ipNativeEvolved_runs_append
 silent `.normal (.age t k4 k6)` event to synchronize `q.aged` and `r.latest`. -/
 theorem ipNativeEvolved_close_le
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h xs : List IpEv}
@@ -331,7 +331,8 @@ theorem ipNativeEvolved_close_le
     (hnow_le : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
     (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
     (hsync : (st'.q.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
-      s'.host.now.val = t) :
+      s'.host.now.val = t)
+    (places : IpPlaces six₀ s' := by ip_places) :
     ∃ es' st'',
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
@@ -342,7 +343,7 @@ theorem ipNativeEvolved_close_le
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
   rcases hsync with ⟨haged, hnow_eq⟩ | hnow_t
   · exact ⟨es, st', {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
       now_eq := hnow_eq, aged := haged },
       hAt, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
@@ -354,9 +355,9 @@ theorem ipNativeEvolved_close_le
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
-        rw [hhc]; exact hStep), rfl⟩
+        rw [hhc]; exact hStep))
     have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
     have hAtA : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
@@ -374,7 +375,7 @@ theorem ipNativeEvolved_close_le
     have hnowA : s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [evA])) := by
       rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ s'.host.now.val rfl]; omega
     exact ⟨es ++ [evA], { st' with q := qa }, {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hrunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by rw [hShape] },
       hAtA, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQa.heldNone
@@ -385,7 +386,7 @@ is deterministic, `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the
 current state lifts directly to `(ipNativeEvolvedRfc ...).controlOnly l b`. -/
 theorem controlOnly_of_nativeEvolvedAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

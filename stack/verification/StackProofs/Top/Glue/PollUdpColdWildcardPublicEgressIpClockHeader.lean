@@ -91,7 +91,7 @@ theorem LastRoute6Settled.ended_entry_reads_table {tick : U64}
 pair, so every native IPv6 answer is the route table's at the poll clock. -/
 theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+    {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
     (fresh : IpLast6FreshAtPollClock s) (source destination : U128) :
@@ -118,7 +118,7 @@ theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
 /-- The header, wrap and refusals of any IPv6 send, in the reached IP model. -/
 theorem IpNativeUnifiedRel.header_v6_at_poll_clock {s : Stack R MB}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+    {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
     (request : IpSend U32 Unit) {da : Array U8 16#usize}

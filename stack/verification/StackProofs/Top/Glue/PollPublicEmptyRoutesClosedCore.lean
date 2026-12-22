@@ -45,7 +45,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Shared four-layer configured RFC outcome produced by the closed empty-route
 six-fit headlines, carrying `IpNativeEmptyRoutesSixFitRel`,
@@ -214,7 +214,7 @@ theorem closed_core_poll_sequence_native_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (lowOb ipCfg ipCtor ipStart)
@@ -315,7 +315,7 @@ theorem closed_core_poll_sequence_exact_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (lowOb ipCfg ipCtor ipStart)
@@ -415,7 +415,7 @@ theorem closed_core_interleaved_then_poll_native_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (lowOb ipCfg ipCtor ipStart)
@@ -517,7 +517,7 @@ theorem closed_core_interleaved_then_poll_exact_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (lowOb ipCfg ipCtor ipStart)

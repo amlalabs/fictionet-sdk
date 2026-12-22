@@ -21,7 +21,7 @@ variable {tagged : List (Usize × Udp.Host.PendingSend)}
 variable {R MB : Usize} {D : Type}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- The literal finite `receive_frames`, from a Link state at its clock or behind
 it. `frames` are the frames the device gave. -/

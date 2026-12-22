@@ -293,7 +293,7 @@ and refutes `Routes4NoBcastTie` on BOTH accepted tables. -/
 theorem orderWitness_configure_both_orders_accepted
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before outA outB : Stack R MB} {appliedA appliedB : Bool}
     {addrs6 : Array Cidr6 8#usize} {exp : U64}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -367,7 +367,7 @@ returns `ok (.Never .NoRoute)` with full operative `IpNativeHeaderClause` (ZERO
 explicitly by `.hopRefused` (distinct from oversize silence and ring full). -/
 theorem orderWitness_bcast_first_native_effects
     {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64} (hnow : s.host.now.val < exp.val)
     (hredir : s.host.redirect4_set = false) (hpaths : st.q.paths.routes = [])
@@ -484,7 +484,7 @@ and `(ipLayer R MB).wrap` emits the exact packet preserving payload bytes, and
 exact wire length `28 + data.length`, `Carries4`, `Icmp4Encodes`, and `OrderedFirstHopWithStatic`. -/
 theorem orderWitness_unicast_first_native_effects
     {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64} (hnow : s.host.now.val < exp.val)
     (hredir : s.host.redirect4_set = false) (hpaths : st.q.paths.routes = [])

@@ -18,7 +18,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize}
 
 /-- From the exact first native sync to the same egress input, on the normal

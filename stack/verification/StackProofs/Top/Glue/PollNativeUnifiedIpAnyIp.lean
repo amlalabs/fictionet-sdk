@@ -80,16 +80,14 @@ theorem IpNativeUnifiedAt.any_ip_step
       exact whole.owedWire old inside)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .anyIp on reading)
     (st' := reading.state c₀ st on) ⟨fits, rfl⟩ (fun _ _ same => by cases same)
-  exact {
+  exact { atSt with
     cfgBase := by
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
-    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    places := atSt.places.kept (by rw [kept.ip])
     runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    clean6 := atSt.clean6
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
-    v6_entries := atSt.v6_entries
     kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

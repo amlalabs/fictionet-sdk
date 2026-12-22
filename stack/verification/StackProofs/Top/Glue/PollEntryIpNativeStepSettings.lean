@@ -56,7 +56,7 @@ theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st'
 /-- Two runs of one log read the same host. -/
 theorem ipNativeEvolvedRuns_hostConfig_det
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
+    {six₀ : StartSix} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   obtain ⟨g, a4, -, -, -, -, six, lb, t4, qg⟩ := ipNativeEvolvedRuns_det h1 h2

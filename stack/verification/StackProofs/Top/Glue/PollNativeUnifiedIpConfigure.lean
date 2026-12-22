@@ -28,7 +28,7 @@ any static routes, IPv6 table and Redirect. The route cache then holds the stand
 Redirect's path alone. -/
 theorem IpNativeUnifiedAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -68,7 +68,7 @@ theorem IpNativeUnifiedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits returned)
     runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := Or.inr fun entry member _ => by rw [redirect]; exact mem_redirectRoutes member
     clean6 := fun _ _ member => redirectRoutes_ipv4 member
@@ -89,7 +89,7 @@ theorem IpNativeUnifiedAt.commit_step
 
 theorem ipNativeUnifiedRel_configure_commit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpNativeRoutedEv} {h : List IpEv}
@@ -104,7 +104,7 @@ theorem ipNativeUnifiedRel_configure_commit
 
 theorem ipNativeUnifiedRel_commitReadback
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     IpNativeLiveBounds ip ∧ ∃ frames, IpLayerQueue.Owes (ipMem R MB) ip.host.icmp frames := by

@@ -88,7 +88,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- The sweep at the end of a call writes TCP only. -/
 private theorem finish_poll_udp {before after : Socks} {now : U64} {changed : Bool}

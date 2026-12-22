@@ -55,7 +55,7 @@ theorem iface_advance_time_stack
 IP relation and leaves valid cached UDP sources. -/
 theorem IpNativeUnifiedRel.stack_configure_sources
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
@@ -79,7 +79,7 @@ theorem IpNativeUnifiedRel.stack_configure_sources
 unified IP relation and reach a stack with valid cached UDP sources. -/
 theorem IpNativeUnifiedRel.first_poll_sources
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s s1 s2 : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip log history)
@@ -109,7 +109,7 @@ theorem IpNativeUnifiedRel.first_poll_sources
 the first poll reads. -/
 theorem IpNativeUnifiedRel.iface_configure_first_poll_ready
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s out : iface.InterfaceOf R MB} {addressing : iface.Addressing} {applied : Bool}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip log history)
@@ -136,10 +136,10 @@ theorem ipNativeUnifiedRel_first_poll_ready_of_new {D : Type}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
     (new : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen ∧ StackUdpSourcesValid s.stack ∧
-      ∃ c₀ six₀ ctor, IpNativeUnifiedRel c₀ [] [] [] six₀ ctor s.stack.ip [] [] := by
+      ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := by
   obtain ⟨_, _, _, _, _, _, _, _, ip⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address linkSources ports dev dev' now s new
-  exact ⟨iface_new_config_gen_marked new, iface_new_udpSourcesValid new, _, _, _, ip⟩
+  exact ⟨iface_new_config_gen_marked new, iface_new_udpSourcesValid new, _, _, ip⟩
 
 #print axioms iface_advance_time_stack
 #print axioms IpNativeUnifiedRel.stack_configure_sources

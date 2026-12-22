@@ -111,9 +111,9 @@ theorem ipNativeRoutedInv_header_never4_event
           ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length ⟨dg, sendable.1⟩⟩,
             Or.inl ⟨rfl, invalid pay length⟩⟩, inv.sent4Ids.unique, rfl⟩
       exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
-        ⟨id, st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        (IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
-          rw [host]; exact step), rfl⟩,
+          rw [host]; exact step)),
         by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
     · cases bad
     · cases bad

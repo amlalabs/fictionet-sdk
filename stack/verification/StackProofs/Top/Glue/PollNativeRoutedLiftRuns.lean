@@ -21,7 +21,7 @@ section RoutedRunTheory
 
 open scoped Classical
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
 
 theorem ipNativeRoutedRuns_nil_inv {st : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ [] st) :
@@ -140,7 +140,7 @@ theorem ipNativeRoutedRuns_settings {l : List IpNativeRoutedEv} {st : IpEvolvedS
       st.timeout4 = l.foldl IpNativeRoutedEv.timeout4After c₀.reassembly_timeout_ms := by
   induction h with
   | nil hi =>
-    obtain ⟨_, a, b, c, d⟩ := hi.1
+    obtain ⟨_, a, b, c, d, _⟩ := hi.1
     exact ⟨a, b, c, d⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d⟩ := ipNativeRoutedStep_settings hs
@@ -325,7 +325,7 @@ private theorem drain_routed_reasm :
                           held := if st.q.held = some k then none else st.q.held } :=
             ⟨r, hmem, ⟨s, dst, id, hk⟩, le_refl _, hunf (k, r) hmem, trivial, by simp [Whole.State.owe]⟩
           exact ⟨.evolved (.normal (.expireReasm6 d k none)), _,
-            ⟨⟨(fun no => no), _, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩,
+            ⟨(IpEvolvedStep.normal (by exact fun no => no) _ (by intro h; cases h) hStep6), IpEvolvedEv.noEnd4 rfl⟩,
             ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
           have silent (quiet : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
@@ -420,7 +420,7 @@ private theorem drain_routed_owed :
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
       · exact ⟨.evolved (.normal (.outTooBig T f)), { st with q := { st.q with owed := rest } },
-          ⟨⟨id, _, (Whole.hostStep_iff (by intro h; cases h)).2 ⟨rest, hcons, hBig.1, hBig.2, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩,
+          ⟨(IpEvolvedStep.normal id _ (by intro h; cases h) ⟨rest, hcons, hBig.1, hBig.2, rfl⟩), IpEvolvedEv.noEnd4 rfl⟩,
           ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
       · refine ⟨.evolved (.configuredOut T f), _,
           ⟨⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩

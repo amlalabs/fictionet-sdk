@@ -35,7 +35,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- IPv6-capable Ethernet (`LinkConfigRel`) specialization of any
 constructor-selected public poll outcome. -/
@@ -239,7 +239,7 @@ variable {D : Type} {driver : device.Device D}
 
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- With 1,024 bytes in each IP arena, no device can yield a successful
 `InterfaceOf.new`. The reassembly arena cannot meet the IPv4 minimum. -/

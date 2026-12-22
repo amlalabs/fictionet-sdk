@@ -214,7 +214,7 @@ clock, supplying the route and time evidence for the candidate routed event. -/
 theorem IpNativeEvolvedAt.static_route4_firstHop
     {s : StackDriven.IpState R MB} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {events : List IpEvolvedEv} {history : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {events : List IpEvolvedEv} {history : List IpEv}
     {st : IpEvolvedState} {src dst gateway hop : U32} {tos : U8}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s events history st)
     (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now = ok (some gateway))

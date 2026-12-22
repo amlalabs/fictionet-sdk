@@ -57,7 +57,7 @@ variable {driver : device.Device D} {now : time.Instant} {isIp : Bool}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 theorem PublicSourceSent.length {tick : U64} {history : PublicSourceHistory} {set set' : Sockets}
@@ -74,7 +74,7 @@ prepared, `wire` its datagram and `packet` the IP packet. -/
 structure PublicSourceSentReturn (driver : device.Device D) (now : time.Instant) (isIp : Bool)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (history : PublicSourceHistory) (ll : List E) (lh : List PollLinkEv)
     (il : List IpNativeRoutedEv) (ih : List IpEv) (start final : State)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -134,7 +134,7 @@ theorem publicSource_udp_step_sent_of_run (storage : UdpStorageLaws (udpMemOf ud
 structure PublicSourceRetryReturn (driver : device.Device D) (now : time.Instant) (isIp : Bool)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (history : PublicSourceHistory) (ll : List E) (lh : List PollLinkEv)
     (il : List IpNativeRoutedEv) (ih : List IpEv) (start final : State)
     (ready : fictionet_layer_udp.Udp UM U P Rows Addr)

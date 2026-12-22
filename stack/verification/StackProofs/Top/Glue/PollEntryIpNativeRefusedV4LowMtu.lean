@@ -302,7 +302,7 @@ theorem native_v4_refused_of_lt_576
 
 private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -376,9 +376,9 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
   have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [evr, eva]) { st with q := qa } := by
     rw [show l ++ [evr, eva] = (l ++ [evr]) ++ [eva] by simp]
-    exact .snoc hRunsR ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsR (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA), rfl⟩
+      rw [hHost0]; exact hStepA))
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evr, eva]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [evr, eva]) (h ++ [.above (.refusal why)]) :=
@@ -391,8 +391,8 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
     intro x hx tx htx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl <;> (change some eff.val = some tx at htx; injection htx with htx; omega)
   exact ⟨s', [evr, eva], hRefRun,
-    ⟨c, e4, e6, r4, r6, { st with q := qa }, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    ⟨c, e4, e6, r4, r6, { st with q := qa }, { atSt with
+      places := atSt.places.kept (by keeps_places)
       runs := hRunsA, inv := hInvA, v6_entries := by rw [hShapeA]; exact atSt.v6_entries, kept := hKeptR
       now_eq := by
         rw [clock]
@@ -406,7 +406,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
 and its timed hand-back, including any ICMP reply. -/
 theorem ipNativeEvolvedRel_refused_v4_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

@@ -56,7 +56,7 @@ structure OwedControlOutputAt
 The prefix determines the reached routing and source state. -/
 def IpNativeOwedOutputsValid
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (log : List IpNativeRoutedEv) : Prop :=
+    (six₀ : StartSix) (log : List IpNativeRoutedEv) : Prop :=
   ∀ before after state now frame,
     log = before ++ (.evolved (.configuredOut now frame)) :: after →
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ before state →
@@ -64,7 +64,7 @@ def IpNativeOwedOutputsValid
 
 theorem IpNativeOwedOutputsValid.empty
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) : IpNativeOwedOutputsValid c₀ e4₀ g4 g6 six₀ [] := by
+    (six₀ : StartSix) : IpNativeOwedOutputsValid c₀ e4₀ g4 g6 six₀ [] := by
   intro before after state now frame runs _
   have length := congrArg List.length runs
   simp at length
@@ -74,7 +74,7 @@ emits an owed frame. The state supplied to the clause is the reached
 state before that event. -/
 theorem IpNativeOwedOutputsValid.snoc
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {event : IpNativeRoutedEv}
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {event : IpNativeRoutedEv}
     (prior : IpNativeOwedOutputsValid c₀ e4₀ g4 g6 six₀ log)
     (output : ∀ now frame, event = .evolved (.configuredOut now frame) →
       ∀ state, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log state →

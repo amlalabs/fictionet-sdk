@@ -56,7 +56,7 @@ private theorem set_now_keeps_redirect {h h' : StackDifftest.StackHost R MB} {no
 
 private theorem v4_enter_core
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -92,7 +92,7 @@ the call found; with them the clock was set to the later of itself and the call'
 one `.age` step. -/
 theorem ipNativeEvolvedAt_v4_enter
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -114,7 +114,7 @@ theorem ipNativeEvolvedAt_v4_enter
 one untimed `.recv4` that changes nothing, after the steps `pre` of entering. -/
 theorem ipNativeEvolved_v4_done_close
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -143,9 +143,9 @@ theorem ipNativeEvolved_v4_done_close
     · rw [show l ++ ([.normal (.age (max (callNow now).val s.host.now.val) k4 k6)] ++ [ev4]) =
           (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) ++ [ev4] by simp]
       exact .snoc (atSt.snoc_normal hStepA (by intro hr; cases hr))
-        ⟨id, q1, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+        (IpEvolvedStep.normal id q1 (by intro hr; cases hr) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
-          rw [hHost1]; exact hstep4), rfl⟩
+          rw [hHost1]; exact hstep4))
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev4])) { st with q := q1 } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
   have hKept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [ev4]))
@@ -177,8 +177,8 @@ theorem ipNativeEvolved_v4_done_close
         latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, latest_singleton_none _ _ rfl,
         Nat.max_zero, ← atSt.now_eq, hs1n]
       omega
-  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨pre ++ [ev4], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨pre ++ [ev4], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, { atSt with
+    places := atSt.places.kept (by keeps_places)
     runs := hRuns1, inv := hinv1, v6_entries := by rw [hq1Reasm]; exact atSt.v6_entries
     kept := hKept1, now_eq := hNowAged.1, aged := hNowAged.2 }⟩,
     hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
@@ -190,7 +190,7 @@ entering: the layer `s'` it leaves stands for the log grown by `pre` and the ste
 on time. -/
 theorem ipNativeEvolvedAt_v4_entered_untimed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -211,7 +211,8 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
     (hA : [IpEvolvedEv.normal ev].flatMap (ipEvolvedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs)
     (hU : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedUp c₀)))
     (hD : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedDown c₀)))
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
+    (quiet : ¬ ev.SetsHost := by not_sets_host)
+    (limits : s'.host.address_limits = s.host.address_limits := by keeps_places) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (pre ++ [.normal ev])) (h ++ xs) { st with q := q' } ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) (pre ++ [.normal ev]) ∧
       Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l (pre ++ [.normal ev])
@@ -228,9 +229,9 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
   have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ (pre ++ [.normal ev])) { st with q := q' } := by
     rw [← List.append_assoc]
-    exact .snoc hRunsP ⟨quiet, q', (Whole.hostStep_iff hnr).2 (by
+    exact .snoc hRunsP (IpEvolvedStep.normal quiet q' hnr (by
       change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q'
-      rw [hHost1]; exact hstep), rfl⟩
+      rw [hHost1]; exact hstep))
   have hRunInitP : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ pre) { st with q := q1 } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsP
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [.normal ev])) { st with q := q' } :=
@@ -261,8 +262,8 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
     · rw [List.append_nil, ← atSt.now_eq]
     · rw [IpLayerTop.latest_append, latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, ← atSt.now_eq, hs1n]
       omega
-  exact ⟨{
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+  exact ⟨{ atSt with
+    places := atSt.places.kept limits
     runs := hRuns1, inv := hinv', v6_entries := by rw [hq'Reasm]; exact atSt.v6_entries
     kept := hKept1, now_eq := hNow1, aged := haged' },
     hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
@@ -272,7 +273,7 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
 which happen at the later of the clock and the call's time and leave the call's time unchanged. -/
 theorem ipNativeEvolvedAt_v4_enter_at
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -310,8 +311,12 @@ theorem ipNativeEvolvedAt_v4_enter_at
       rw [IpLayerTop.latest_append, latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, ← atSt.now_eq]; omega
     have hNow : s1.host.now.val = r.latest (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) := by
       rw [hlatest, hs1n]
-    refine ⟨s1, q1, _, hset, hs1, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    have limits : s1.host.address_limits = s.host.address_limits := by
+      split at hset
+      · exact (host_set_now_keeps_six_fit hset).2.1
+      · rw [Library.ok_inj hset]
+    refine ⟨s1, q1, _, hset, hs1, { atSt with
+      places := atSt.places.kept limits
       runs := hRuns, inv := hinv1, v6_entries := by rw [hreasm]; exact atSt.v6_entries
       kept := hKept, now_eq := hNow, aged := by rw [hq1ag, hs1n] }, ?_, ?_, hroutes, hredir, hredir4⟩
     · intro x hx tx htx
@@ -335,7 +340,7 @@ at the entered layer (clock set when IPv4 routes are installed) with a single un
 `.recv4 ... .none` step after entering. -/
 theorem ipNativeEvolvedAt_arrive_v4_malformed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -366,7 +371,7 @@ across low-MTU `68..575` states and arbitrary live routes: uses
 `NativeConfigOk.liftConfigOk_576` without modifying `ConfigOk`. -/
 theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -450,7 +455,7 @@ since `e6 = []`), preserving exact native `Host.set_now` clock semantics when
 `r6 ≠ []`: the clock becomes the later of itself and the call's time. -/
 theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -574,9 +579,9 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
     · rw [show l ++ ([.normal (.age (max (callNow now).val s.host.now.val) k4 k6)] ++ [ev6]) =
           (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) ++ [ev6] by simp]
       exact .snoc (atSt.snoc_normal hStepA (by intro hr; cases hr))
-        ⟨id, q1, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+        (IpEvolvedStep.normal id q1 (by intro hr; cases hr) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
-          rw [hHost1]; exact hstep6), rfl⟩
+          rw [hHost1]; exact hstep6))
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev6])) { st with q := q1 } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
   have hKept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [ev6]))
@@ -608,8 +613,8 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
         latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, latest_singleton_none _ _ rfl,
         Nat.max_zero, ← atSt.now_eq, hs1n]
       omega
-  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨pre ++ [ev6], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨pre ++ [ev6], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, { atSt with
+    places := atSt.places.kept (by keeps_places)
     runs := hRuns1, inv := hinv1, v6_entries := by rw [hq1Reasm]; exact atSt.v6_entries
     kept := hKept1, now_eq := hNowAged.1, aged := hNowAged.2 }⟩,
     hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
@@ -634,7 +639,7 @@ remain:
    and `v6.report`/`v6.refused` are already proved silent). -/
 structure IpNativeLowMtuPacketObligation (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
   v4Addressed : ∀ {c e4 e6 r4 r6 s l h st} (now : U64) (p : Slice U8)
       (link : fictionet_interface_packets.LinkCast),
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
@@ -659,7 +664,7 @@ structure IpNativeLowMtuPacketObligation (R MB : Usize)
   are routed to `IpNativeLowMtuPacketObligation`. -/
 theorem ipNativeEvolvedRel_arrive_full_range
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -696,7 +701,7 @@ obligations, and for `68..575` delegates only `IpNativeLowMtuPacketObligation`
 while wiring native `header` and `prepare` across the entire `68..65535` range. -/
 theorem ipNativeAdmittedOperations_full_range_empty_routes
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (hEmpty : ∀ {s l h}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s)
     (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :

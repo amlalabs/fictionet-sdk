@@ -26,7 +26,7 @@ variable {R MB : Usize}
 /-- Exact header specification clause on `IpNativeRoutedRel` / `ipNativeRoutedRfc`. -/
 def IpNativeRoutedHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   let m := ipTakes R MB
@@ -59,7 +59,7 @@ def IpNativeRoutedHeaderClause
 `IpAdmittedClockSpec.headerDecision` (`PollCursorFreshIpSpec.lean`). -/
 theorem ipNativeRoutedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {log : List IpNativeRoutedEv} {hist : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s log hist) :
@@ -76,7 +76,7 @@ theorem ipNativeRoutedRel_header_decision
 /-- Unconditional totality of `Host.header_for` on `IpNativeRoutedRel`. -/
 theorem ipNativeRoutedRel_header_totality
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -86,7 +86,7 @@ theorem ipNativeRoutedRel_header_totality
 /-- Unconditional `Sending.Later` clause on `IpNativeRoutedRel`. -/
 theorem ipNativeRoutedRel_header_later
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -109,7 +109,7 @@ private theorem routed_forall₂_snoc {α β : Type} {P : α → β → Prop}
 theorem IpNativeRoutedAt.hostConfig_eq
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -119,7 +119,7 @@ theorem IpNativeRoutedAt.hostConfig_eq
 theorem IpNativeRoutedAt.runsInit
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
@@ -130,7 +130,7 @@ preserving `IpNativeRoutedInv` and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedRel_header_of_rfcPost
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -158,15 +158,15 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       let eva : IpNativeRoutedEv := .evolved (.normal (.age (r.clock l now) keep4 keep6))
       let es : List IpNativeRoutedEv := [ev1, eva]
       have hStep1R : IpNativeRoutedStep c₀ st ev1 { st with q := q1 } :=
-        ⟨⟨(by cases e <;> first | exact id | cases hAbv1), q1, (Whole.hostStep_iff hNr1).2 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e q1; rw [atSt.hostConfig_eq]; exact hStep1), rfl⟩,
+        ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv1) q1 hNr1 (by
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q e q1; rw [atSt.hostConfig_eq]; exact hStep1)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv1.trans rfl))⟩
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
       have hStep2R : IpNativeRoutedStep c₀ { st with q := q1 } eva { st with q := q2 } :=
-        ⟨⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        ⟨(IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+          rw [hHost1]; exact hStep2)), IpEvolvedEv.noEnd4 rfl⟩
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev1]) ++ [eva] by simp [es]]; exact (atSt.runs.snoc hStep1R).snoc hStep2R
@@ -213,8 +213,8 @@ theorem ipNativeRoutedRel_header_of_rfcPost
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA, Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
       refine ⟨s', out', es, hwrap, hdrop,
-        ⟨c, e4, e6, r4, r6, { st with q := q2 }, {
-          cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+        ⟨c, e4, e6, r4, r6, { st with q := q2 }, { atSt with
+          places := atSt.places.kept (by keeps_places)
           runs := hRuns2, inv := hInv2
           clean6 := (hClean1 atSt.clean6).of_same_routes (by rw [hq2Eq])
           v6_entries := by rw [hq2Eq]; dsimp only; rw [hq1Reasm]; exact atSt.v6_entries
@@ -228,8 +228,8 @@ theorem ipNativeRoutedRel_header_of_rfcPost
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       let ev : IpNativeRoutedEv := .evolved (.normal e)
       have hStepR : IpNativeRoutedStep c₀ st ev st :=
-        ⟨⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩,
+        ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
       have hRuns' := atSt.runs.snoc hStepR
       have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
@@ -267,8 +267,8 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f ho (r.clock l now)
     let ev : IpNativeRoutedEv := .evolved (.normal e)
     have hStepR : IpNativeRoutedStep c₀ st ev st :=
-      ⟨⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 (by
-        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep), rfl⟩,
+      ⟨(IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr (by
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q; rw [atSt.hostConfig_eq]; exact hStep)),
           IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (c₀ := c₀) (hAbv.trans rfl))⟩
     have hRuns' := atSt.runs.snoc hStepR
     have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
@@ -304,7 +304,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
 /-- Exact `IpNativeRoutedHeaderClause` for any IPv4 request when `liveRoutes4 s = []`. -/
 theorem ipNativeRoutedRel_header_v4_of_empty_r4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -319,7 +319,7 @@ theorem ipNativeRoutedRel_header_v4_of_empty_r4
 and `liveRoutes4 s = []` (full empty-route projection). -/
 theorem ipNativeRoutedRel_header_of_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -348,7 +348,7 @@ theorem ipNativeRoutedRel_header_of_empty_routes
 from `IpNativeRoutedAt` + `IpNativeRoutedHeaderPost`. -/
 structure IpNativeRoutedStaticHeaderObligation
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop where
   routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
@@ -367,7 +367,7 @@ families unconditionally and reducing nonempty static-route families to
 `IpNativeRoutedStaticHeaderObligation`. -/
 theorem ipNativeRoutedRel_header_of_static_obligation
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

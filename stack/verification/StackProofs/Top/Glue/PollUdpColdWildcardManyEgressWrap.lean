@@ -69,7 +69,7 @@ theorem coldWildcard_wrap_emitted_of_run
     {before picked selected next : UdpState} {occ : ColdWildcardOccurrence}
     {stack : Stack R MB} {udpHeader : layer.Header (IpSend U32 Unit)} {ipHeader : layer.Header (Frame U32)}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
     {input body wire : Slice U8} {put : Slice U8 → Slice U8}
     (prepared : ColdWildcardPrepared mem n before picked selected stack.last_now occ udpHeader)
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor stack.ip l h)
@@ -163,7 +163,7 @@ theorem coldWildcardMany_wrap_prepared_of_run
     {udpLog : List RetainedUdpEvent} {pullHistory : List UdpPullHistoryItem}
     {stack : Stack R MB} {udpHeader : layer.Header (IpSend U32 Unit)} {ipHeader : layer.Header (Frame U32)}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
     {input body wire : Slice U8} {put : Slice U8 → Slice U8}
     (storage : UdpStorageLaws mem)
     (prepared : ColdWildcardPrepared mem n before picked selected stack.last_now occ udpHeader)

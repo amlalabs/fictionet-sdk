@@ -55,7 +55,7 @@ theorem public_resolving_whole_poll
     (addresses : UdpAddressesLawful udp)
     {linkBase : StackDriven.LinkState} {mtu : U32}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     (pack : LinkBundlePack linkBase mtu LinkConfigEv) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     {linkCfg : _root_.Link.Calls.Config} {medium : fictionet_layer_link.Medium}
     (rel : pack.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium)

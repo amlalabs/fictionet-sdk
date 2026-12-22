@@ -359,7 +359,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
 handlers retain the native receive, age and upper-layer callback history. -/
 theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -465,9 +465,9 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
         (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev, age]) { st with q := qa } := by
       rw [show (l ++ preN) ++ [ev, age] = ((l ++ preN) ++ [ev]) ++ [age] by simp]
-      exact .snoc runsRecv ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact .snoc runsRecv (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (({ st with q := qE } : IpEvolvedState).hostConfig c₀) ipChoices qE _ qa
-        rw [cfgEq]; exact stepAge), rfl⟩
+        rw [cfgEq]; exact stepAge))
     have runsInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ ((l ++ preN) ++ [ev, age]) { st with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
     have kept : Kept r RfcFormIpReading.ipReading ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) := by
@@ -487,6 +487,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     have arrived : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s'
         ((l ++ preN) ++ [ev, age]) (h ++ .below b :: answer a) { st with q := qa } :=
       { atE with
+        places := atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1
         runs := runs, inv := agedInv, kept := kept
         v6_entries := by rw [agedEq]; exact atE.v6_entries
         aged := by rw [agedEq]; exact clock.symm

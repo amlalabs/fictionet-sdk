@@ -30,7 +30,7 @@ theorem set_any_ip_copies {R MB : Usize} {before out : Stack R MB} {on : Bool}
 
 /-- The relation the trace reads takes it as one event. -/
 theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Config}
-    {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv} {before out : Stack R MB} {on : Bool}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (run : Stack.set_any_ip before on = ok out) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip

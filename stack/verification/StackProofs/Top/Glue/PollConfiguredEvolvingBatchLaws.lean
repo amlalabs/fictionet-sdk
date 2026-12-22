@@ -18,7 +18,7 @@ variable {R MB : Usize}
 IP commit replay. -/
 theorem ipConfigureCommitStep_of_evolvedRel
     (c : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) :
+    (six : StartSix) (ctor : Whole.State → Prop) :
     IpConfigureCommitStep (R := R) (MB := MB) (IpEvolvedRel c e4 g4 g6 six ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   exact ⟨_, (related.configure_result returned).2.2.2.2⟩
@@ -34,7 +34,7 @@ def NativeConfigBatchLaws.of_evolving
     (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (linkCfg : _root_.Link.Calls.Config)
     (ipCfg : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop)
+    (six : StartSix) (ctor : Whole.State → Prop)
     {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ → List UdpPullHistoryItem → Prop}
     (udpSync : StagedUdpSyncBatchStep (R := R) (MB := MB) tcp udp Rel₄) :
     NativeConfigBatchLaws R MB tcp udp deviceMtu false

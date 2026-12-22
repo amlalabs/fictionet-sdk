@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 
 /-- What the stack is after `routes_due` took `timed` to `cfg`: Link and IP went on
@@ -23,7 +23,7 @@ the clocks and the medium hold. Nothing is said of the sockets or their lookups,
 which the call does not take. -/
 structure ColdWildcardConfigured (pack : LinkBundlePack linkBase mtu E)
     (laws : LinkStagedClockLaws R MB pack.Rel₁) (ipCfg : fictionet_layer_ip.Config)
-    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : Whole.Six)
+    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : Whole.State → Prop) (timed cfg : iface.InterfaceOf R MB)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) : Prop where
   lower : ∃ target le lhe ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor cfg.stack target

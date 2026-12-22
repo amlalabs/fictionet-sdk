@@ -182,9 +182,9 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         { q with owed := q.owed ++ [], reasm := qr' }),
       IpNativeEvolvedStep c₀ st (.normal (.expireReasm4 eff.val k []))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
-    ⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    (IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (st.hostConfig c₀) ipChoices q _ _
-      rw [hHost]; exact hStep), rfl⟩
+      rw [hHost]; exact hStep))
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
     obtain ⟨hb1_t, hhd_pos⟩ := hsend

@@ -385,7 +385,7 @@ theorem v4_frag_past_last_routed
     exact Or.inr (Or.inl ⟨rfl, heff_val, ev1, q1x, hev1, hstep1x,
       Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
         step := fun st host _ _ _ _ start => by
-          refine ⟨⟨id, _, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+          refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
           rw [host, start]; exact hdrop_lift _ hdrop_ev
         below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl

@@ -100,8 +100,8 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
     (calls : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu firstOut tailOut)
     (finalPoll : iface.InterfaceOf.poll driver tcp udp tailOut.ifaceState finalTime tailOut.dev tailOut.sockets =
       ok (finalAnswer, out.toTuple)) :
-    ∃ (cfg : fictionet_layer_ip.Config) (six : Whole.Six) (ctor : Whole.State → Prop),
-    IpNativeUnifiedRel (R := R) (MB := MB) cfg [] [] [] six ctor s.stack.ip [] [] ∧
+    ∃ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
+    IpNativeUnifiedRel (R := R) (MB := MB) cfg [] [] [] publicInitialSix ctor s.stack.ip [] [] ∧
     ∃ (c₀ : Cfg) (n : Usize) (facts₀ : Udp.Host.Facts)
       (linkCfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (linkPack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
@@ -111,8 +111,8 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
       linkPack.r₁ _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor s.cx.device_ip_mtu)
       RfcFormIpReading.ipBack linkPack.Rel₁ _root_.Link.Calls.linkSized
       (_root_.Link.Calls.linkSizedDownFor s.cx.device_ip_mtu)
-      (ipNativeRoutedRfc cfg [] [] [] six) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen TcpProtoSpec.HostCalls.tcpBack
-      (IpNativeUnifiedRel cfg [] [] [] six ctor) (fun rq n => n = rq.payload.val) true
+      (ipNativeRoutedRfc cfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen TcpProtoSpec.HostCalls.tcpBack
+      (IpNativeUnifiedRel cfg [] [] [] publicInitialSix ctor) (fun rq n => n = rq.payload.val) true
       (some (linkSixNoticeMtuOk s.cx.device_ip_mtu))
       (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg s.cx.device_ip_mtu tcpKey cookieKey)
       TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -140,22 +140,21 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, start⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address linkSources ports dev dev' now s cold.ifaceNew
   let cfg := initStackIpConfig mtu loopback
-  let six := RfcFormIpReading.ipSixOf 0#u128 []
   let ctor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) six with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
   have cfgMtu : cfg.mtu.val = s.cx.device_ip_mtu.val := mtuEq.symm
   have retained := retainedUdpPackFromNew_of_storage UdpMem udpLaws udpCfg udpHost udpArenas udpState
-  refine ⟨cfg, six, ctor, start, ?_⟩
+  refine ⟨cfg, ctor, start, ?_⟩
   exact admitted_cold_recorded_routed_application_of_retained_new tcpLaws udpLaws udpAddresses tcpEntriesLaw tcpBufInj entries
     cold retained
     (fun mtu => configuredLinkRelForMedium_hands_six_notice_mtu _ mtu)
-    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] six ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
+    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] publicInitialSix ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
     (by intro _ _ _ _ _ _ _ _ live handed endpoints; exact live.v6_transport_from_below handed endpoints)
     (fun active => .evolved (.normal (.setAcquiring4 active)))
-    (ipNativeUnifiedRel_acquireStep cfg [] [] [] six ctor) ipNativeUnifiedRel_configureStep
+    (ipNativeUnifiedRel_acquireStep cfg [] [] [] publicInitialSix ctor) ipNativeUnifiedRel_configureStep
     IpNativeUnifiedRel.commit_readback IpNativeUnifiedRel.stack_copied_udpSourcesValid
     (fun rel => rel.egressMtu.payload)
     (fun rel => (congrArg UScalar.val rel.egressMtu.device).trans cfgMtu)
@@ -191,8 +190,8 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
     (calls : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ tailOut)
     (finalPoll : iface.InterfaceOf.poll driver tcp udp tailOut.ifaceState finalTime tailOut.dev tailOut.sockets =
       ok (finalAnswer, out.toTuple)) :
-    ∃ (cfg : fictionet_layer_ip.Config) (six : Whole.Six) (ctor : Whole.State → Prop),
-    IpNativeUnifiedRel (R := R) (MB := MB) cfg [] [] [] six ctor s.stack.ip [] [] ∧
+    ∃ (cfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop),
+    IpNativeUnifiedRel (R := R) (MB := MB) cfg [] [] [] publicInitialSix ctor s.stack.ip [] [] ∧
     ∃ (c₀ : Cfg) (n : Usize) (facts₀ : Udp.Host.Facts)
       (linkCfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (linkPack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
@@ -202,8 +201,8 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
       linkPack.r₁ _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor s.cx.device_ip_mtu)
       RfcFormIpReading.ipBack linkPack.Rel₁ _root_.Link.Calls.linkSized
       (_root_.Link.Calls.linkSizedDownFor s.cx.device_ip_mtu)
-      (ipNativeRoutedRfc cfg [] [] [] six) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen TcpProtoSpec.HostCalls.tcpBack
-      (IpNativeUnifiedRel cfg [] [] [] six ctor) (fun rq n => n = rq.payload.val) true
+      (ipNativeRoutedRfc cfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen TcpProtoSpec.HostCalls.tcpBack
+      (IpNativeUnifiedRel cfg [] [] [] publicInitialSix ctor) (fun rq n => n = rq.payload.val) true
       (some (linkSixNoticeMtuOk s.cx.device_ip_mtu))
       (TcpLayerTopJoin.openResolutionFormWithSettle tcpCfg s.cx.device_ip_mtu tcpKey cookieKey)
       TcpLayerTopJoin.tcpReadingWithSettle TcpProtoSpec.maxIpPayload
@@ -229,22 +228,21 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, start⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let cfg := initStackIpConfig mtu loopback
-  let six := RfcFormIpReading.ipSixOf 0#u128 []
   let ctor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) six with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
   have cfgMtu : cfg.mtu.val = s.cx.device_ip_mtu.val := mtuEq.symm
   have retained := retainedUdpPackFromNew_of_storage UdpMem udpLaws udpCfg udpHost udpArenas udpState
-  refine ⟨cfg, six, ctor, start, ?_⟩
+  refine ⟨cfg, ctor, start, ?_⟩
   exact admitted_warm_recorded_routed_application_of_retained_new tcpLaws udpLaws udpAddresses tcpEntriesLaw tcpBufInj entries
     ifaceNew startTcp installed onDevice startUdp sockNew retained
     (fun mtu => configuredLinkRelForMedium_hands_six_notice_mtu _ mtu)
-    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] six ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
+    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] publicInitialSix ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
     (by intro _ _ _ _ _ _ _ _ live handed endpoints; exact live.v6_transport_from_below handed endpoints)
     (fun active => .evolved (.normal (.setAcquiring4 active)))
-    (ipNativeUnifiedRel_acquireStep cfg [] [] [] six ctor) ipNativeUnifiedRel_configureStep
+    (ipNativeUnifiedRel_acquireStep cfg [] [] [] publicInitialSix ctor) ipNativeUnifiedRel_configureStep
     IpNativeUnifiedRel.commit_readback IpNativeUnifiedRel.stack_copied_udpSourcesValid
     (fun rel => rel.egressMtu.payload)
     (fun rel => (congrArg UScalar.val rel.egressMtu.device).trans cfgMtu)

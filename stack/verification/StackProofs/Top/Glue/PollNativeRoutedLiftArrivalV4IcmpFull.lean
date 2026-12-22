@@ -20,7 +20,7 @@ variable {R MB : Usize}
 without modifying the reached routed IP state. -/
 theorem ipNativeRoutedAt_refused_icmp_error
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8))
@@ -38,7 +38,7 @@ theorem ipNativeRoutedAt_refused_icmp_error
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
     simp [refusal_of]
   have step : IpNativeRoutedStep c₀ st ev st :=
-    ⟨⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    ⟨(IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) rfl), IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs

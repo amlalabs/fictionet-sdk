@@ -155,7 +155,7 @@ theorem tcp_step_ethernet_sent_lower_of_run (driver : device.Device D)
     {linkBase : StackDriven.LinkState} {mtu : U32} (pack : LinkBundlePack linkBase mtu E)
     {ll : List E} {lh : List PollLinkEv}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
     (step : iface.egress.InterfaceOf.tcp_step false driver tcp udp s ts dev set = ok (.Sent, s', dev', set'))
     (link : pack.Rel₁ s.stack.link ll lh)
     (medium : s.stack.link.medium = .Ethernet)
@@ -212,7 +212,7 @@ theorem tcp_step_ip_sent_lower_of_run (driver : device.Device D)
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
     (step : iface.egress.InterfaceOf.tcp_step true driver tcp udp s ts dev set = ok (.Sent, s', dev', set'))
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip li hi)
     (admitted : s.stack.ip.host.now.val ≤ callTime s.stack.last_now)

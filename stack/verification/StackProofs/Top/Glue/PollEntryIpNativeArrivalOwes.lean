@@ -19,7 +19,7 @@ variable {R MB : Usize}
 after unblocking the previous lower-layer deferral. -/
 theorem ipNativeEvolvedAt_owes_of_fits
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -58,7 +58,7 @@ theorem ipNativeEvolvedAt_owes_of_fits
 prepare premise. The native settle check supplies it when a response remains. -/
 theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)

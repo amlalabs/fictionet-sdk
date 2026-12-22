@@ -147,13 +147,10 @@ theorem IpNativeUnifiedAt.group_step
     (st' := change.state st) ⟨tables, by rw [whole.six.held, ← live6]; rfl,
       groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
     (fun _ _ same => by cases same)
-  exact {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := runs, inv := IpNativeRoutedInv.toUnified inv
+  exact { atSt with
+    places := atSt.places.kept (by rw [kept]), runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    clean6 := atSt.clean6
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
-    v6_entries := atSt.v6_entries
     kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

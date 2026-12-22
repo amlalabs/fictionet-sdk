@@ -414,7 +414,7 @@ theorem public_poll_egress_header_sites_clock_fresh
 theorem nativeHeaderReadSite_v6_header_clause
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {site : NativeHeaderReadSite R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {da : Array U8 16#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 site.stack.ip l h st)
@@ -427,7 +427,7 @@ theorem nativeHeaderReadSite_v6_header_clause
 `routedV6`) at a reached egress cursor `site`, from `(v4Clean, v6Clean)` alone. -/
 theorem nativeHeaderReadSite_static_header_obligation
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {site : NativeHeaderReadSite R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (v4Clean : ∀ c e4 e6 r4 r6 st,
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6
@@ -457,7 +457,7 @@ theorem public_poll_header_sites_routed_obligations
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
       (∀ r ∈ reads, r.pollClock = out.ifaceState.stack.last_now) ∧
       (∀ r ∈ reads, ∀ {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-        {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpEvolvedEv} {h : List IpEv},
+        {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpEvolvedEv} {h : List IpEv},
         (∀ c e4 e6 r4 r6 st,
           IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6
             r.stack.ip l h st →
@@ -479,7 +479,7 @@ theorem public_poll_header_sites_routed_obligations
 /-- Unmodified empty-route IPv6 header projection (`liveRoutes6 s = []`). -/
 theorem ipNativeEvolvedRel_header_v6_empty_routes_projection
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -492,7 +492,7 @@ theorem ipNativeEvolvedRel_header_v6_empty_routes_projection
 theorem ipNativeEvolvedAt_header_v6_established_fresh_projection
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

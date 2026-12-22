@@ -33,7 +33,7 @@ private theorem routed_step_reasm_entry
 
 private theorem routed_runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
+    {six : StartSix} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
     (run : IpNativeRoutedRuns c e4 g4 g6 six log s) :
     ∀ kr ∈ s.q.reasm, (∃ a b i, kr.1 = .v6 a b i) → ∃ e ∈ log, routedTakesV6 c e := by
   induction run with
@@ -61,7 +61,7 @@ private theorem routed_step_v6_transport_origin
 
 private theorem routed_runs_v6_transport_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
+    {six : StartSix} {log : List IpNativeRoutedEv} {s : IpEvolvedState}
     (run : IpNativeRoutedRuns c e4 g4 g6 six log s)
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ log.flatMap (ipNativeRoutedUp c)) :
@@ -80,7 +80,7 @@ private theorem routed_runs_v6_transport_origin
 
 theorem ipNativeRouted_kept_v6_transport_from_below
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpNativeRoutedEv} {h : List IpEv}
+    {six : StartSix} {log : List IpNativeRoutedEv} {h : List IpEv}
     (kept : Kept (ipNativeRoutedRfc c e4 g4 g6 six) RfcFormIpReading.ipReading log h)
     {pr : U8} {dg : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)

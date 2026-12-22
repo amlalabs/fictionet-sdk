@@ -25,7 +25,7 @@ variable {R MB : Usize}
 change) that runs `Ip.apply6` and `lower_progress`, emitting `.configuredReconfig6`. -/
 private theorem ipEvolvedAt_reconfig6_arrives
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -39,6 +39,8 @@ private theorem ipEvolvedAt_reconfig6_arrives
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
+    (made : v = sixAfterReport st.q.six evW)
+    (hlim1 : s1.host.address_limits = s.host.address_limits)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
@@ -47,6 +49,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (s2 : StackDriven.IpState R MB)
     (post : Apply6StaticPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
+    (differs : ∀ s3, (StackDriven.Prepare.ipTakes R MB).arrive s now b = ok (.Done, s3) → s3.host = s2.host → v ≠ st.q.six)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (StackEffect.Tx.ipMem R MB) s2 = ok s3 →
       (StackDriven.Prepare.ipTakes R MB).arrive s now b = ok (.Done, s3)) :
@@ -71,6 +74,13 @@ private theorem ipEvolvedAt_reconfig6_arrives
           six := six'
           paths := strip6 q1.paths
           owed := q1.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6) } }
+  have hWhole : v.assigned.take (stackV6Cap s1) = v.assigned := by
+    rw [assigned_configuredOf six1 v hconf, ← List.map_take]; exact congrArg _ post.whole
+  have hReport : SixAfterReport st.places6 st.q.six evW six' := by
+    have reported : SixAfterReport st.places6 st.q.six evW { v with held := v.assigned.take (stackV6Cap s1) } :=
+      (atSt.places.kept hlim1).reported (ipEvolvedRuns_places6 atSt.runs) rfl made
+      (differs s3 (run s3 hlower) hhost)
+    rwa [hWhole] at reported
   have hHeld' : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) :=
     assigned_configuredOf six1 v hconf
   have hDefR' : six'.defaultRouter = routerOf gw6' := by
@@ -78,7 +88,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
   have hStep : IpEvolvedStep c₀ st ev st' := by
-    refine ⟨hHeld', hDefR', ?_⟩
+    refine ⟨hReport, hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
@@ -100,7 +110,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
   have hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) [ev] := by
     intro x hx _ ht'; simp only [List.mem_singleton] at hx; subst hx; cases ht'
   refine ⟨.Done, s3, run s3 hlower, trivial, Or.inl ⟨[ev], fun _ => ⟨_, e4, e6', r4, r6, st', {
-    cfgBase := hCfgBase', addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    cfgBase := hCfgBase', addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by rw [hhost, post.shape]; exact hlim1)
     runs := hRuns', inv := hinv3
     v6_entries := by show ReasmV6Inv _ q1.reasm; rw [hreasm1]; exact atSt.v6_entries
     kept := hKept'
@@ -113,7 +123,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
 /-- Link notice 1: failed frame (`ToIp.Packet (.Failure f)`), unconditional on `IpEvolvedRel`. -/
 theorem ipEvolvedRel_notice_failure
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (f : fictionet_interface_packets.LinkFailure)
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -156,7 +166,7 @@ theorem ipEvolvedRel_notice_failure
 /-- Link notice 2: unresolved next hop (`ToIp.Unreachable u_`), unconditional on `IpEvolvedRel`. -/
 theorem ipEvolvedRel_notice_unreachable
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -214,7 +224,7 @@ theorem ipEvolvedRel_notice_unreachable
     dsimp only [mem]; rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
   refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))],
     fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-      runs := hRuns', inv := hinv', kept := hKept'
+      runs := hRuns', inv := hinv', kept := hKept', places := atSt.places.kept (by keeps_places)
       now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
     hAt, ipEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
@@ -226,7 +236,7 @@ advertised router matches `s.host.six.router`; gated only on `SixFitBounds s` wh
 the router changes and invokes `Ip.apply6`. -/
 theorem ipEvolvedRel_notice_parameters
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
     (hFit : s.host.six.router ≠ p_.router → SixFitBounds s)
@@ -253,7 +263,7 @@ theorem ipEvolvedRel_notice_parameters
         dsimp only [q']
         rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
     have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨id, q', hStepH, rfl⟩
+        (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨⟨id, q', hStepH, rfl⟩, rfl⟩
     have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
     have hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -277,7 +287,7 @@ theorem ipEvolvedRel_notice_parameters
       dsimp only [mem]; rw [hlp_run, bind_tc_ok, hr6, bind_tc_ok, hlower, bind_tc_ok]
     refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.normal (.linkMtu seen)],
       fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-        runs := hRuns', inv := hinv', kept := hKept'
+        runs := hRuns', inv := hinv', kept := hKept', places := atSt.places.kept (by keeps_places)
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by show st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
       hAt, ipEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
@@ -299,9 +309,10 @@ theorem ipEvolvedRel_notice_parameters
     refine ipEvolvedAt_reconfig6_arrives atSt { s with host := host } q' hinv1 hnow1 rfl rfl
       { host.six with router := p_.router } rfl rfl hfit1
       { st.q.six with router := seen.router } hinv1.six.configured hinv1.six.gateway rfl (.linkMtu seen)
+      rfl hlim1
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       (by simp [ipEvolvedBelow, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, seen])
-      s2 post (fun s3 hl => ?_)
+      s2 post (fun _ _ _ => router_differs hinv1.six.router hsame) (fun s3 hl => ?_)
     dsimp only [StackDriven.Prepare.ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
@@ -314,7 +325,7 @@ theorem ipEvolvedRel_notice_parameters
 /-- Shared unchanged-mark helper for all five `ToIp.Address` arms. -/
 private theorem ipEvolvedAt_address_unchanged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -330,7 +341,7 @@ private theorem ipEvolvedAt_address_unchanged
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨id, st.q, hStepH, rfl⟩
+      (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨⟨id, st.q, hStepH, rfl⟩, rfl⟩
   have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
   have hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -353,7 +364,7 @@ private theorem ipEvolvedAt_address_unchanged
     dsimp only [mem]; rw [hAddr6, bind_tc_ok, hlower, bind_tc_ok]
   refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.normal (.linkAddress rep)],
     fun _ => ⟨c, e4, e6, r4, r6, st, { atSt with
-      runs := hRuns', inv := hinv', kept := hKept'
+      runs := hRuns', inv := hinv', kept := hKept', places := atSt.places.kept (by keeps_places)
       now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by rw [hnow']; exact atSt.aged }⟩,
     hAt, ipEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm) hRunInit'
@@ -363,7 +374,7 @@ private theorem ipEvolvedAt_address_unchanged
 /-- Shared changed-mark helper for all five `ToIp.Address` arms. -/
 private theorem ipEvolvedAt_address_changed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -373,6 +384,7 @@ private theorem ipEvolvedAt_address_changed
     (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hgw : six1.gateway = s.host.six.gateway) (hrt : six1.router = s.host.six.router)
     (hConf : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = configuredOf six1)
+    (moved : six1.assigned ≠ s.host.six.assigned ∨ six1.deprecated ≠ s.host.six.deprecated)
     (hRun : ∀ s2, Ip.apply6 (StackEffect.Tx.ipMem R MB) { s with host := { s.host with six := six1 } } (callNow now) = ok s2 →
       Ip.address6 (StackEffect.Tx.ipMem R MB) s (callNow now) r_ = ok s2) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) := by
@@ -389,9 +401,14 @@ private theorem ipEvolvedAt_address_changed
     (st.q.six.report rep) hConf
     (by rw [hgw]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.gateway)
     (by rw [hrt]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.router)
-    (.linkAddress rep) (Or.inr ⟨rep, rfl, rfl⟩)
+    (.linkAddress rep) rfl rfl (Or.inr ⟨rep, rfl, rfl⟩)
     (by simp [ipEvolvedBelow, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, rep])
-    s2 post (fun s3 hl => ?_)
+    s2 post
+    (fun s3 ran kept => report_differs atSt.inv.sixLen atSt.inv.six.configured ran fun same => by
+      rw [kept, post.shape] at same
+      exact moved.elim (absurd (congrArg Configured6.assigned same) ·)
+        (absurd (congrArg Configured6.deprecated same) ·))
+    (fun s3 hl => ?_)
   dsimp only [StackDriven.Prepare.ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
@@ -404,7 +421,7 @@ private theorem ipEvolvedAt_address_changed
 Gated only on `SixFitBounds s` (needed when a mark changes and invokes `Ip.apply6`). -/
 theorem ipEvolvedRel_notice_address
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (hFit : SixFitBounds s)
@@ -416,9 +433,12 @@ theorem ipEvolvedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := deprecate6_loop_ok a true _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := deprecate6_loop_marks a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := deprecate6_loop_marks a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact ipEvolvedAt_address_changed now (.Deprecated a) atSt hFit { s.host.six with deprecated := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_deprecated atSt.inv.sixLen hm])
+        (Or.inr fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := deprecate6_loop_unchanged a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -430,9 +450,12 @@ theorem ipEvolvedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := deprecate6_loop_ok a false _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := deprecate6_loop_marks a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := deprecate6_loop_marks a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact ipEvolvedAt_address_changed now (.Preferred a) atSt hFit { s.host.six with deprecated := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_deprecated atSt.inv.sixLen hm])
+        (Or.inr fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := deprecate6_loop_unchanged a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -444,9 +467,12 @@ theorem ipEvolvedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop0_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop0_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop0_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact ipEvolvedAt_address_changed now (.Assigned a) atSt hFit { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop0_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -458,9 +484,12 @@ theorem ipEvolvedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop1_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop1_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop1_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact ipEvolvedAt_address_changed now (.Duplicate a d) atSt hFit { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop1_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -472,9 +501,12 @@ theorem ipEvolvedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop2_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop2_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop2_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact ipEvolvedAt_address_changed now (.Invalid a) atSt hFit { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop2_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop

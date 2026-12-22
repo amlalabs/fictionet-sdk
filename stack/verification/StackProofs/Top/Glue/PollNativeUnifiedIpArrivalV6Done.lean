@@ -24,7 +24,7 @@ variable {R MB : Usize}
 cursor and the actual interval of the emitted IPv6 history. -/
 def IpNativeUnifiedV6Done
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -104,7 +104,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
       (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q')
       (other : endsReasm4 e = false := by rfl) (quiet : ¬ e.SetsHost := by not_sets_host) :
       IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
-    refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+    refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
     change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q e q'
     rwa [config six loopback timeout gateway]
   have agedNow : q1.aged = s1.host.now.val := by

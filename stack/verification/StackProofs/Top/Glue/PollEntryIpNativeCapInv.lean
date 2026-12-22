@@ -448,7 +448,7 @@ theorem ipNativeCapInv_reconfig_static
 `ipNativeEvolvedRfc` across `68..65535`. -/
 structure IpNativeCapEvolvedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
@@ -457,6 +457,7 @@ structure IpNativeCapEvolvedAt
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
+  places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
   inv : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
@@ -464,10 +465,13 @@ structure IpNativeCapEvolvedAt
   now_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
 
+macro_rules
+  | `(tactic| ip_places) => `(tactic| exact (IpNativeCapEvolvedAt.places (by assumption)).kept (by keeps_places))
+
 /-- Capacity-aware native evolved IP relation over `ipNativeEvolvedRfc`. -/
 def IpNativeCapEvolvedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
@@ -477,7 +481,7 @@ address is assigned (established at construction and empty-route configure,
 and preserved by link-notice MTU reachability). -/
 def IpNativeEmptyRoutesCapRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
     IpNativeEmptyRoutes s ∧
@@ -509,19 +513,15 @@ theorem IpNativeEvolvedAt.toCap
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
     (atSt : IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
-  { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := atSt.runs, inv := atSt.inv.toCap, v6_entries := atSt.v6_entries
-    kept := atSt.kept, now_eq := atSt.now_eq, aged := atSt.aged }
+  { atSt with
+    inv := atSt.inv.toCap }
 
 theorem IpNativeCapEvolvedAt.toNativeAt
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
     (atSt : IpNativeCapEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
-  { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := atSt.runs, inv := atSt.inv.toNativeInv, v6_entries := atSt.v6_entries
-    kept := atSt.kept, now_eq := atSt.now_eq, aged := atSt.aged }
+  { atSt with
+    inv := atSt.inv.toNativeInv }
 
 theorem IpNativeEmptyRoutesCapRel.toEmptyRoutesRel
     {c₀ e4₀ g4 g6 six₀ ctor s l h}

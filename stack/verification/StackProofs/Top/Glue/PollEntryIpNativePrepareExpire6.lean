@@ -231,8 +231,8 @@ theorem ipNativeEvolvedInv_end_slot6
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } →
       IpNativeEvolvedStep c₀ st (.normal (.expireReasm6 eff.val k owe))
         { st with q := { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } :=
-    fun owe hS => ⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hS), rfl⟩
+    fun owe hS => (IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) (by
+      change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hS))
   have hnoneStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k none)
       { q.owe q.paths none with reasm := qr', errors6 := q.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => eff.val)).toList } :=
     StepExpireReasm6Facts.step (r := r_ent) {

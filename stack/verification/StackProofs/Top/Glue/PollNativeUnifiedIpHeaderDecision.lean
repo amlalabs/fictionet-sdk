@@ -18,7 +18,7 @@ variable {R MB : Usize}
 
 theorem ipNativeUnifiedRel_header_totality
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -31,7 +31,7 @@ theorem ipNativeUnifiedRel_header_totality
 
 theorem ipNativeUnifiedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -47,7 +47,7 @@ theorem ipNativeUnifiedRel_header_decision
 
 theorem ipNativeUnifiedRel_want
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -64,7 +64,7 @@ theorem ipNativeUnifiedRel_want
 across every quiet preparation. -/
 theorem ipNativeUnifiedRel_header_later
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

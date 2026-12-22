@@ -46,7 +46,7 @@ local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-! ### Full `68..65535` generic closed TCP lifecycle headlines -/
 
@@ -100,7 +100,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range (R := R) (MB := MB)
     ipCfg [] [] [] initialSix ipCtor (fun _ => ipNativeLowMtuPacketObligation)
@@ -208,7 +208,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range (R := R) (MB := MB)
     ipCfg [] [] [] initialSix ipCtor (fun _ => ipNativeLowMtuPacketObligation)

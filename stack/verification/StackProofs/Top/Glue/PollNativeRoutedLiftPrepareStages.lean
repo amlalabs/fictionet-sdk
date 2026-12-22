@@ -64,9 +64,9 @@ theorem runs_native_normal_to_routed
     have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       exact hnow.trans hHost
     rw [List.map_append, List.map_singleton]
-    exact (ih hnr_pre hns_pre fun x hx => other x (List.mem_append_left _ hx)).snoc ⟨⟨(hNs e (List.mem_append_right _ (List.mem_singleton_self _))), q1, (Whole.hostStep_iff hnr_e).2 (by
+    exact (ih hnr_pre hns_pre fun x hx => other x (List.mem_append_left _ hx)).snoc ⟨(IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
-      rw [hHost0]; exact hs), rfl⟩, IpEvolvedEv.noEnd4 (other e (List.mem_append_right _ (by simp)))⟩
+      rw [hHost0]; exact hs)), IpEvolvedEv.noEnd4 (other e (List.mem_append_right _ (by simp)))⟩
 
 /-- Restore the original route table across consecutive native owed drops. -/
 theorem runs_outTooBig_restore_routes_ps {cfg : HostConfig} {ch : Choices}
@@ -139,7 +139,7 @@ structure RoutedPrepareStagesPostFor
 
 abbrev RoutedPrepareStagesPost
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
@@ -262,8 +262,8 @@ theorem ipNativeRouted_prepare_stages_from
       obtain ⟨k4, k6, qa, hStepA, hInvA, hqaEq⟩ :=
         hinv_c.age_step (callNow now).val (Nat.le_trans hinv.agedLe (by omega)) le_rfl
       have hStepNat : IpNativeRoutedStep c₀ st (.evolved (.normal (.age (callNow now).val k4 k6))) { st with q := qa } :=
-        ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa; rw [hHost]; exact hStepA), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+        ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa; rw [hHost]; exact hStepA)), IpEvolvedEv.noEnd4 rfl⟩
       have hqa_aged_val : qa.aged = (callNow now).val := by rw [hqaEq]
       refine ⟨{ h0p with now := callNow now }, { st with q := qa }, [.evolved (.normal (.age (callNow now).val k4 k6))],
         by rw [IpLayerPmtu.path_mtu_clock_eq, ite_eq_left learned, htickPost.run, bind_ok]; rfl,
@@ -701,7 +701,7 @@ theorem ipNativeRouted_prepare_stages_from
 
 theorem ipNativeRoutedAt_prepare_stages
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}

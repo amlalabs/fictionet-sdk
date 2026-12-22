@@ -56,7 +56,7 @@ theorem v4_deliver_untimed_no_error
 itself is `OnTime` (used for `Held` states where `releaseHeld` drains the held
 slot without external I/O). -/
 theorem ipEvolved_onTime_of_own_drop
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l0 es : List IpEvolvedEv} {evD : IpEvolvedEv} {t : Nat}
     (hOwn : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).Own evD)
     (hAtD : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t [evD])
@@ -74,7 +74,7 @@ theorem ipEvolved_onTime_of_own_drop
 
 /-- `Kept` is preserved when appending a control-only `.offered b` marker to `h`. -/
 theorem ipEvolved_kept_offered
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l : List IpEvolvedEv} {h : List IpEv}
     (b : fictionet_interface_packets.ToIp (Slice U8))
     (hk : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h) :
@@ -111,7 +111,7 @@ theorem ipEvolvedTime_eq_whole (c₀ : Config) (H : Whole.Hosts) (ev : Whole.Ev)
   rcases h with rfl | ⟨_, _, _, rfl⟩ <;> rfl
 
 theorem ipEvolved_latest_le_of_at
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l es : List IpEvolvedEv} {t : Nat}
     (hl : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l ≤ t)
     (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es) :
@@ -130,27 +130,27 @@ theorem ipEvolved_latest_le_of_at
   omega
 
 private theorem ev_latest_none_v4
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (ev : IpEvolvedEv) (h : ipEvolvedTime c₀ ev = none) :
     (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest [ev] = 0 := by
   simp [Machines.Rfc.latest, ipEvolvedRfc, Machines.Rfc.ofSteps, h]
 
 private theorem ev_latest_some_v4
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (ev : IpEvolvedEv) (t : Nat) (h : ipEvolvedTime c₀ ev = some t) :
     (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest [ev] = t := by
   simp [Machines.Rfc.latest, ipEvolvedRfc, Machines.Rfc.ofSteps, h]
 
 private theorem runs_init_of_ctor
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpEvolvedEv} {st : IpEvolvedState}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st) :
     IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
   runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) h
 
 private theorem ipEvolved_runs_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
     (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
     (h2 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
@@ -161,7 +161,7 @@ private theorem ipEvolved_runs_append
 
 private theorem outTooBig_silent_prefix
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -225,7 +225,7 @@ and handling live static routes `r4`/`r6`. Completely unconditional when
 `r4 = [] ∧ r6 = []`. -/
 theorem ipEvolvedAt_arrive_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -287,7 +287,7 @@ theorem ipEvolvedAt_arrive_v4
         (by simp [ipEvolvedBelow, Whole.whole, Machines.Rfc.ofSteps, ev1, tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev1, tookAbove, answer])
         .nil .nil
-      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s0) (st' := st)
+      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s0) (places := by rw [← hs_eq]; ip_places) (st' := st)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv0 atSt.v6_entries hkept1
         (by rw [hlat1]; exact hs0_le) hAt1 (hsync0 rfl hlat1)
@@ -298,7 +298,7 @@ theorem ipEvolvedAt_arrive_v4
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev1, tookAbove, answer])
         (by change List.Forall₂ _ [Told.record u] _; rw [show ipEvolvedUp c₀ ev1 = [.upward out] from hup_eq]; exact .cons (readUp4_to_reading u (.upward out) hru) .nil)
         .nil
-      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s0) (st' := st)
+      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s0) (places := by rw [← hs_eq]; ip_places) (st' := st)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv0 atSt.v6_entries hkept1
         (by rw [hlat1]; exact hs0_le) hAt1 (hsync0 rfl hlat1)
@@ -353,7 +353,7 @@ theorem ipEvolvedAt_arrive_v4
     · -- Subcase 2a: Dropped fragment (`.recv4 ... .none`)
       let evD : IpEvolvedEv := .normal (.recv4 (wire p.val) (castOf link) .none)
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ (pre ++ [evD])) st0 := by
-        rw [← List.append_assoc]; exact .snoc hrunPre ⟨id, q0, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_d), rfl⟩
+        rw [← List.append_assoc]; exact .snoc hrunPre (IpEvolvedStep.normal id q0 (by intro hr; cases hr) (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_d))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [evD])) (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) := by
         rw [← List.append_assoc] at hrun1 ⊢
         exact ipEvolved_kept_snoc (runs_init_of_ctor hrun1) hkeptPre
@@ -365,7 +365,7 @@ theorem ipEvolvedAt_arrive_v4
         · have hxe := List.mem_singleton.mp hx; rw [hxe] at htx; cases htx
       have hlat1 : r.latest (l ++ (pre ++ [evD])) = r.latest (l ++ pre) := by
         rw [← List.append_assoc, IpLayerTop.latest_append, ev_latest_none_v4 _ rfl, Nat.max_zero]
-      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s1) (st' := st0)
+      obtain ⟨es', st'', atSt', hAt', hOn', -, -⟩ := ipEvolved_close_le (s' := s1) (places := by rw [← hs1_eq]; ip_places) (st' := st0)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv1 hinv6_1 hkept1
         (by rw [hlat1]; exact hnowPre) hAt1 (by rw [hlat1]; exact hagedPre)
@@ -374,7 +374,7 @@ theorem ipEvolvedAt_arrive_v4
       obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ := Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) hev1
       have hnr1 : ¬ ev1.Reconfig := by rcases hev1 with rfl | ⟨_, rfl⟩ <;> intro hr <;> cases hr
       have hrun1a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) ((l ++ pre) ++ [.normal ev1]) { st0 with q := q1 } :=
-        .snoc hrunPre ⟨(by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id), q1, (Whole.hostStep_iff hnr1).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1), rfl⟩
+        .snoc hrunPre (IpEvolvedStep.normal (by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id) q1 hnr1 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1))
       have hkept1a : Kept r RfcFormIpReading.ipReading ((l ++ pre) ++ [.normal ev1]) (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) :=
         ipEvolved_kept_snoc (runs_init_of_ctor hrun1a) hkeptPre
           (by rw [ipEvolvedBelow_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev1 _ (Or.inl rfl), hbel1]; simp [tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
@@ -412,7 +412,7 @@ theorem ipEvolvedAt_arrive_v4
           cases hsg : sg4 with
           | none =>
             dsimp only [ev2E]; rw [hsg]
-            refine ⟨(Whole.not_setsHost_of_above_nil hsil.above_nil), q2, (Whole.hostStep_iff hsil.not_reconfig).2 ?_, rfl⟩
+            refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil hsil.above_nil) q2 hsil.not_reconfig ?_)
             change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) ipChoices q1 ev2 q2
             rw [hhc1]; simpa [hsg, hostConfigWithStatic] using hsil.step
           | some gw =>
@@ -466,7 +466,7 @@ theorem ipEvolvedAt_arrive_v4
       have hnr1 : ¬ ev1.Reconfig := by rcases hev1 with rfl | ⟨_, rfl⟩ <;> intro hr <;> cases hr
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ (pre ++ [.normal ev1])) { st0 with q := q1 } := by
         rw [← List.append_assoc]
-        exact .snoc hrunPre ⟨(by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id), q1, (Whole.hostStep_iff hnr1).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1), rfl⟩
+        exact .snoc hrunPre (IpEvolvedStep.normal (by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id) q1 hnr1 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [.normal ev1])) (h ++ [.below (.Packet (.Ipv4 p link))]) := by
         rw [← List.append_assoc] at hrun1 ⊢
         exact ipEvolved_kept_snoc (xs := [.below (.Packet (.Ipv4 p link))]) (runs_init_of_ctor hrun1) hkeptPre
@@ -510,7 +510,7 @@ theorem ipEvolvedAt_arrive_v4
       have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc (runs_init_of_ctor hrun1) ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2 (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC), rfl⟩
+        exact .snoc (runs_init_of_ctor hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habvC) qRel hnrC (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC))
       obtain ⟨sRel, owe0, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := plain4) hhd now none
       have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
         rw [← hmtu0]; exact hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf)
@@ -532,7 +532,7 @@ theorem ipEvolvedAt_arrive_v4
     · -- Subcase 2d: Overlap discard (`.discardOverlap4 t ...`)
       let evOv : IpEvolvedEv := .normal (.discardOverlap4 t (wire p.val) (castOf link))
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ (pre ++ [evOv])) { st0 with q := q' } := by
-        rw [← List.append_assoc]; exact .snoc hrunPre ⟨id, q', (Whole.hostStep_iff (by intro hr; cases hr)).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_ov), rfl⟩
+        rw [← List.append_assoc]; exact .snoc hrunPre (IpEvolvedStep.normal id q' (by intro hr; cases hr) (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_ov))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [evOv])) (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) := by
         rw [← List.append_assoc] at hrun1 ⊢
         exact ipEvolved_kept_snoc (runs_init_of_ctor hrun1) hkeptPre
@@ -573,7 +573,7 @@ theorem ipEvolvedAt_arrive_v4
         cases hsg : sg4 with
         | none =>
           dsimp only [evE]; rw [hsg]
-          refine ⟨(Whole.not_setsHost_of_above_nil hs.above), q1, (Whole.hostStep_iff hs.not_reconfig).2 ?_, rfl⟩
+          refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil hs.above) q1 hs.not_reconfig ?_)
           change Whole.Step ({ st with q := q0 }.hostConfig c₀) ipChoices q0 ev q1
           rw [hhc0]; simpa [hsg, hostConfigWithStatic] using hs.step
         | some gw =>

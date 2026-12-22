@@ -20,7 +20,7 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : FictionetSpec.Ip.Host.Whole.Six}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
@@ -31,7 +31,7 @@ to the two logs and histories, at the same poll clock, and is ready for the
 next lower call. -/
 def ColdWildcardEgressLowerReady (pack : LinkBundlePack linkBase mtu E)
     (cfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : FictionetSpec.Ip.Host.Whole.Six)
+    (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : FictionetSpec.Ip.Host.Whole.State → Prop) (start : Stack R MB)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv)
     (state : State) : Prop :=

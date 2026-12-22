@@ -24,7 +24,7 @@ theorem ipNativeRoutedRuns_same {c₀ : Config} {es : List IpNativeRoutedEv} {st
 
 /-- Two runs of one log read the same host. -/
 theorem ipNativeRoutedRuns_hostConfig_det {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32}
-    {g6 : List U128} {six₀ : Whole.Six} {l : List IpNativeRoutedEv} {s1 s2 : IpEvolvedState}
+    {g6 : List U128} {six₀ : StartSix} {l : List IpNativeRoutedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   obtain ⟨gateway, addrs, _, _, _, _, six, lb, t4, gw4⟩ := ipNativeRoutedRuns_det_all h1 h2

@@ -37,7 +37,7 @@ variable {R MB : Usize}
 for a single state `(s, l, h)` and send request `rq`. -/
 def IpNativeHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   let m := ipTakes R MB
@@ -78,7 +78,7 @@ operational history, including its link request and both refusal observations. -
 theorem ipNativeEvolvedRel_headerRefusal_of_step
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     {f g : fictionet_interface_datagrams.SendRefusal} {ev : IpEvolvedEv}
@@ -124,18 +124,16 @@ theorem ipNativeEvolvedRel_headerRefusal_of_step
     rw [List.mem_singleton] at hx
     rw [hx, show r.time ev = none from hT] at ht'
     cases ht'
-  exact ⟨⟨c, e4, e6, r4, r6, st, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries, kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero]
-    aged := atSt.aged }⟩, hAt,
+  exact ⟨⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept (by keeps_places)
+    runs := hRuns', kept := hKept'
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r ev hT, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
 
 private theorem ipNativeEvolvedRel_header_of_rfcPost
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -170,9 +168,9 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩
+          rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
           hRuns2
@@ -222,9 +220,8 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       have hV6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q2.reasm := by
         rw [hq2Eq]; dsimp only; rw [hq1Reasm]; exact atSt.v6_entries
       refine ⟨s', out', es, hwrap, hdrop,
-        ⟨c, e4, e6, r4, r6, { st with q := q2 }, {
-          cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-          routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+        ⟨c, e4, e6, r4, r6, { st with q := q2 }, { atSt with
+          places := atSt.places.kept (by keeps_places)
           runs := hRuns2, inv := hInv2, v6_entries := hV6_2, kept := hKept2
           now_eq := by rw [hs'Now, hLatest2]
           aged := by rw [hq2Eq]; dsimp only; exact hs'Now.symm }⟩,
@@ -236,7 +233,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       have step : IpNativeEvolvedStep c₀ st (.normal e) st := by
-        refine ⟨(by cases e <;> first | exact id | cases hAbv), st.q, (Whole.hostStep_iff hNr).2 ?_, rfl⟩
+        refine (IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr ?_)
         change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q
         rw [atSt.hostConfig_eq]
         exact hStep
@@ -271,12 +268,10 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
           List.flatMap_append] using atSt.kept.down
     have hAt : r.At (r.clock l now) [.normal e] := fun x hx _ ht' => by
       simp only [List.mem_singleton] at hx; subst hx; rw [show r.time (.normal e) = none from hT] at ht'; cases ht'
-    exact ⟨[.normal e], ⟨c, e4, e6, r4, r6, st, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-      routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-      runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries, kept := hKept'
-      now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal e) hT, Nat.max_zero]
-      aged := atSt.aged }⟩, hAt,
+    exact ⟨[.normal e], ⟨c, e4, e6, r4, r6, st, { atSt with
+      places := atSt.places.kept (by keeps_places)
+      runs := hRuns', kept := hKept'
+      now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal e) hT, Nat.max_zero] }⟩, hAt,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
 
@@ -329,7 +324,7 @@ private theorem ipNative_arguments_rfcPost
 the normal SEND refusal, for any installed route tables. -/
 theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv} {rq : IpSend U32 Unit}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h)
     (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never .Arguments)) :
@@ -349,7 +344,7 @@ the full `68..65535` native device MTU range on unmodified `IpNativeEvolvedRel`
 whenever IPv4 static routes are empty (`liveRoutes4 s = []`). -/
 theorem ipNativeEvolvedRel_header_v4_of_empty_r4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -366,7 +361,7 @@ the full `68..65535` native device MTU range on unmodified `IpNativeEvolvedRel`
 whenever IPv6 static routes are empty (`liveRoutes6 s = []`). -/
 theorem ipNativeEvolvedRel_header_v6_of_empty_r6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -385,7 +380,7 @@ finite wake, `Never` refusals, `r.At`, and `OnTime`) for every IPv4 and IPv6
 request whenever `liveRoutes4 s = [] ∧ liveRoutes6 s = []`. -/
 theorem ipNativeEvolvedRel_header_of_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -399,7 +394,7 @@ theorem ipNativeEvolvedRel_header_of_empty_routes
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_totality
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -412,7 +407,7 @@ on `IpNativeEvolvedRel` across the full `68..65535` device MTU range and
 arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_later
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -430,7 +425,7 @@ theorem ipNativeEvolvedRel_header_later
 `IpNativeEvolvedRel` for arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_header_exact_inv
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -459,7 +454,7 @@ theorem ipNativeEvolvedRel_header_exact_inv
    `IpNativeEvolvedInv.paths`, and `IpConfiguredRouteCache`. -/
 structure IpNativeStaticHeaderRouteObligation
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop where
   routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
@@ -478,7 +473,7 @@ families unconditionally and reducing nonempty static-route families to
 `IpNativeStaticHeaderRouteObligation`. -/
 theorem ipNativeEvolvedRel_header_of_static_obligation
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

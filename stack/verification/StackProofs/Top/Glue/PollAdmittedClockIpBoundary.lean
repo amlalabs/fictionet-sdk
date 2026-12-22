@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 /-- The native IP boundary witness is available across the full supported MTU range. -/
 theorem ipNativeEvolvedBoundaryWitness
     {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop} :
+    {six : IpLayerTop.StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeEvolvedRel c e4 g4 g6 six ctor) := by
   apply IpBoundaryWitness.of_ringWf_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩

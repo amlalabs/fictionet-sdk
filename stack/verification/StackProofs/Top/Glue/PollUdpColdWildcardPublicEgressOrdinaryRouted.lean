@@ -22,7 +22,7 @@ variable {R MB : Usize}
 theorem ip_wrap_routed_of_run {ip ip' : StackDriven.IpState R MB} {now : U64}
     {rq : IpSend U32 Unit} {header : layer.Header (Frame U32)} {packet out data : Slice U8}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
     (admitted : ip.host.now.val ≤ callTime now)
     (ready : Host.header_for (ipMem R MB) ip.host rq = ok (.Now header))

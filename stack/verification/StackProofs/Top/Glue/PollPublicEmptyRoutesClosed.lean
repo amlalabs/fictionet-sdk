@@ -34,7 +34,7 @@ variable {D : Type} {driver : device.Device D}
 
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- The concrete application matrix uses the standard 1500-byte IP arenas
 (`R0 = 7172#usize`, `MB0 = 6000#usize`), which prove `arena_mtu = 1500#usize`

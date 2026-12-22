@@ -30,7 +30,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- The constructor-selected relation fixes Link's medium and supplies Ethernet coherence. -/
 theorem configuredLinkRelForMedium_media
@@ -146,7 +146,7 @@ theorem admitted_native_configured_public_poll_sequence
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEvolvedRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
     (ipOperationsOfStart ipCfg ipCtor ipStart)

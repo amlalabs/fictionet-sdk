@@ -20,7 +20,7 @@ frame, no delivery, and the clock and the live reassemblies as they were. It hol
 any earlier configurations. -/
 theorem IpNativeEvolvedAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -59,7 +59,7 @@ theorem IpNativeEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits hcfg)
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,
@@ -73,7 +73,7 @@ theorem IpNativeEvolvedAt.commit_step
 
 theorem IpNativeEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
@@ -104,7 +104,7 @@ theorem stack_configure_native_readback
 /-- Rebuild the native history on every successful configuration call. -/
 theorem ipConfigureCommitStep_native
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpConfigureCommitStep (R := R) (MB := MB) (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   exact ⟨[_], (related.commit_step returned).2⟩

@@ -38,7 +38,7 @@ theorem owedSent_sublist_down (c₀ : Config) (ev : IpNativeRoutedEv) :
 it, or leave it for later. `st` is the reached state with the frame owed. -/
 structure OwedFrameReady
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) (now : U64)
     (hd : layer.Header (Frame U32)) (frame : StackBoundary.Frame) (rest : List StackBoundary.Frame) :
     Prop where
@@ -70,7 +70,7 @@ structure OwedFrameReady
 itself, and each answer from below is about that frame. -/
 theorem ipNativeUnifiedRel_owed_prepare
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) :

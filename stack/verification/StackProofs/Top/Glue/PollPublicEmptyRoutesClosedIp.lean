@@ -41,7 +41,7 @@ variable {R MB : Usize}
 `SixFitBounds s`, and the 4-slot native IPv6 address limit. -/
 def IpNativeEmptyRoutesSixFitRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
     SixFitBounds s ∧
@@ -49,7 +49,7 @@ def IpNativeEmptyRoutesSixFitRel
 
 theorem IpNativeEmptyRoutesSixFitRel.toEmptyRoutes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h :=
@@ -57,7 +57,7 @@ theorem IpNativeEmptyRoutesSixFitRel.toEmptyRoutes
 
 theorem IpNativeEmptyRoutesSixFitRel.toEvolved
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h :=
@@ -65,7 +65,7 @@ theorem IpNativeEmptyRoutesSixFitRel.toEvolved
 
 theorem IpNativeEmptyRoutesSixFitRel.empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEmptyRoutes s :=
@@ -73,7 +73,7 @@ theorem IpNativeEmptyRoutesSixFitRel.empty
 
 theorem IpNativeEmptyRoutesSixFitRel.sixFit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     SixFitBounds s :=
@@ -81,7 +81,7 @@ theorem IpNativeEmptyRoutesSixFitRel.sixFit
 
 theorem IpNativeEmptyRoutesSixFitRel.addrLimit4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     4 ≤ s.host.address_limits.2.val :=
@@ -89,7 +89,7 @@ theorem IpNativeEmptyRoutesSixFitRel.addrLimit4
 
 theorem IpNativeEmptyRoutesSixFitRel.egressMtu
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpEgressMtu c₀.mtu s :=
@@ -97,7 +97,7 @@ theorem IpNativeEmptyRoutesSixFitRel.egressMtu
 
 theorem IpNativeEmptyRoutesSixFitRel.v6_transport_from_below
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -108,7 +108,7 @@ theorem IpNativeEmptyRoutesSixFitRel.v6_transport_from_below
 
 theorem IpNativeEmptyRoutesSixFitRel.stack_copied_udpSourcesValid
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {source copied : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor source.ip l h)
     (hCopy : Stack.copied source = ok copied) :
@@ -131,10 +131,10 @@ theorem ipNativeEmptyRoutesSixFitRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) (initStackIpConfig mtu loopback) [] [] []
-        (RfcFormIpReading.ipSixOf 0#u128 [])
+        publicInitialSix
         (fun q => q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
           s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-          (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+          (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
           loopback := (initStackIpConfig mtu loopback).loopback, timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val })
         s.stack.ip [] [] ∧
       EmptySixFitContext s.cx := by
@@ -149,7 +149,7 @@ theorem ipNativeEmptyRoutesSixFitRel_start_of_iface_new {D : Type}
 only touch retry/deferral/failed-v6 fields and preserve `host` verbatim). -/
 theorem ipNativeEmptyRoutesSixFitBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   apply IpBoundaryWitness.of_ringWf_and_fields
   · rintro _ _ _ ⟨⟨⟨_, _, _, _, _, _, atIp⟩, _⟩, _, _⟩
@@ -174,7 +174,7 @@ theorem ipNativeEmptyRoutesSixFitBoundaryWitness
 /-- `Ip.set_acquiring4` preserves `IpNativeEmptyRoutesSixFitRel`. -/
 theorem ipNativeEmptyRoutesSixFitRel_acquireStep
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) :
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
     IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
         Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
@@ -206,7 +206,7 @@ def IpConfigureEmptySixFitCommitStep {E₂ : Type}
 `IpNativeEmptyRoutesSixFitRel`. -/
 theorem ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpConfigureEmptySixFitCommitStep (R := R) (MB := MB)
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing g₂ h₂ rel hEmpty hLe4 hMtu hCfg
@@ -218,7 +218,7 @@ theorem ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
 
 private theorem heldThen_to_emptyRoutesSixFit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List PollIpEv} {now : U64}
     (hEmpty : IpNativeEmptyRoutes s) (hFit : SixFitBounds s) (hLim : 4 ≤ s.host.address_limits.2.val)
     (hHeld : HeldThen (ipTakes R MB) (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipBackUp
@@ -246,7 +246,7 @@ private theorem heldThen_to_emptyRoutesSixFit
 
 private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (arrive : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →
@@ -404,7 +404,7 @@ completely via `ipNativeEvolvedRel_arrive_of_ge_576_empty_routes` and inductive
 `SixFitBounds`. -/
 theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (h576 : 576 ≤ c₀.mtu.val) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
@@ -426,7 +426,7 @@ exclusively through `IpNativeLowMtuPacketObligation` via
 `ipNativeEvolvedRel_arrive_full_range`. -/
 theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
@@ -449,7 +449,7 @@ theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
 when arbitrary `configure` steps may install unconstrained IPv6 counts. -/
 theorem ipNativeEmptyRoutesRel_arrive_of_ge_576_of_sixFit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (h576 : 576 ≤ c₀.mtu.val)
     (hSixFit : ∀ {s l h},
       IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s) :
@@ -467,7 +467,7 @@ theorem ipNativeEmptyRoutesRel_arrive_of_ge_576_of_sixFit
 `c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`. -/
 theorem ipNativeEmptyRoutesRel_arrive_full_range_of_sixFit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (hSixFit : ∀ {s l h},
       IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s)
     (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :

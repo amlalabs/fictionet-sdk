@@ -15,7 +15,7 @@ variable {R MB : Usize} {ip : StackEffect.StackIp R MB}
 
 /-- IP at its history has such slots. -/
 theorem IpNativeUnifiedRel.reasmNamed6 {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : ReasmNamed6 ip := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := live
   have routed := atSt.inv.shadowRouted

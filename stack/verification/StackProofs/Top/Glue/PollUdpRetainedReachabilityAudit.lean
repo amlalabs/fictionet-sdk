@@ -79,7 +79,7 @@ subsequent `sync_sockets_slow`. -/
 theorem iface_configure_preserves_udpSourcesValid
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128}
-    {six : FictionetSpec.Ip.Host.Whole.Six}
+    {six : StartSix}
     {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {s s' : iface.InterfaceOf R MB} {applied : Bool}
     {addr : iface.Addressing} {log : List IpEvolvedEv} {h : List IpLayerTop.IpEv}

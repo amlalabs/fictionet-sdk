@@ -19,7 +19,7 @@ variable {R MB : Usize}
 
 /-- `want` keeps the routed log and the history as they are. -/
 theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32}
-    {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s next : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {now : U64}
     {rq : IpSend U32 Unit}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -59,6 +59,7 @@ theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 :
     · exact read
     · rw [updated] at read; exact read
   exact ⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept limit
     inv := atSt.inv.of_shadowStep (qSh' := withShadowQSix st.q s.host.six e6) six limit rfl (same.symm ▸ inv)
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := fun small => by rw [six]; exact atSt.lt1280NoV6 small

@@ -17,7 +17,7 @@ Whole IPv4, unaddressed IPv4 acquisition and all IPv6 arrivals use their
 proved native arrival theorems. -/
 theorem ipNativeLowMtuPacketObligation_of_v4_fragment
     {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (fragment : ∀ {c e4 e6 r4 r6 s l h st} (now : U64) (p : Slice U8)
         (link : fictionet_interface_packets.LinkCast),
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
@@ -40,7 +40,7 @@ theorem ipNativeLowMtuPacketObligation_of_v4_fragment
 obligation, including IPv4 fragment expiry and completed reassembly. -/
 theorem ipNativeLowMtuPacketObligation
     {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor :=
   ipNativeLowMtuPacketObligation_of_v4_fragment ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
 
@@ -48,7 +48,7 @@ theorem ipNativeLowMtuPacketObligation
 clause is separate. -/
 structure IpNativeFullRangeFlowObligations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
   arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     s.host.now.val ≤ Machines.callTime now →
@@ -63,7 +63,7 @@ structure IpNativeFullRangeFlowObligations (R MB : Usize)
 /-- The specification across the native MTU range, from the flow obligations and a header clause. -/
 theorem ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
     {R MB : Usize} (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (routes : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (header : ∀ {s l h} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
@@ -95,7 +95,7 @@ uses the live-route clock and IPv6 fit laws, including for low-MTU packets.
 Header and prepare use the native route and path cache laws. -/
 theorem ipNativeEvolvedRel_admittedClockSpec_full_range
     {R MB : Usize} (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (routes : IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp

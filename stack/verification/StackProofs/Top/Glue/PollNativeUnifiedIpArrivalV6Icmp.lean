@@ -25,7 +25,7 @@ arrival clause including the reached full ring and quoted-error handback, or it 
 the clause on it read at the arrival's own clock. -/
 theorem IpNativeUnifiedAt.arrive_v6_icmp
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -151,7 +151,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
         (by have same := congrArg Whole.State.gateway4 delivery.dropShape; exact same)).trans (configAt prelude.inv)
     have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
         ((pre ++ dropEvents) ++ [age]) st3 := by
-      refine .snoc appendDrops ⟨⟨id, q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      refine .snoc appendDrops ⟨(IpEvolvedStep.normal id q3 (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st2.hostConfig c₀) ipChoices q2 (.age t delivery.k4 delivery.k6) q3
       rw [cfg2]
       simpa only [callClock] using delivery.ageStep

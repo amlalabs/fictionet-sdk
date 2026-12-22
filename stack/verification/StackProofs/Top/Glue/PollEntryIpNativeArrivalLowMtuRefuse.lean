@@ -215,7 +215,7 @@ theorem v6_refused_eq_host_of_v6_len_zero
 
 private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -327,9 +327,9 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
   have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [eva, evr]) { st with q := qa } := by
     rw [show l ++ [eva, evr] = (l ++ [eva]) ++ [evr] by simp]
-    exact .snoc hRunsA ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ qa
-      rw [hHostA]; exact hStepR), rfl⟩
+      rw [hHostA]; exact hStepR))
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evr]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsR
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [eva, evr]) (h ++ [.above (.refusal why)]) :=
@@ -342,8 +342,8 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
     intro x hx tx htx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl <;> (change some eff.val = some tx at htx; injection htx with htx; omega)
   exact ⟨{ s with host := { s.host with now := eff } }, [eva, evr], hRefRun,
-    ⟨c, e4, e6, r4, r6, { st with q := qa }, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    ⟨c, e4, e6, r4, r6, { st with q := qa }, { atSt with
+      places := atSt.places.kept (by keeps_places)
       runs := hRunsR, inv := hInvA, v6_entries := by rw [hShapeA]; exact atSt.v6_entries, kept := hKeptR
       now_eq := by
         change eff.val = _
@@ -358,7 +358,7 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
 `68..575` low-MTU range) and arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_refused_v6_of_lt_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

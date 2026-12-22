@@ -70,7 +70,7 @@ theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
 /-- The returned queue head fits the current IPv6 link and selected path limits. -/
 def IpNativePreparedFrameFits
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∀ {c e4 e6 r4 r6 state}, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h state →
     ∀ frame rest, state.q.owed = frame :: rest →
@@ -81,7 +81,7 @@ def IpNativePreparedFrameFits
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
 theorem ipNativePreparedFrameFits_of_mtu_le_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (small : s.host.config.mtu.val ≤ 1280) :
     IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
@@ -100,7 +100,7 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
 certifies the model's link and path bounds for the returned queue. -/
 theorem ipNativePreparedFrameFits_of_head_check
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {entries active : Slice Pmtu6}
     (read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries)
@@ -167,7 +167,7 @@ theorem ipNativePreparedFrameFits_of_head_check
 /-- Consume the exact prepared head and record its actual emitted bytes. -/
 theorem ipNativeEvolvedRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -236,7 +236,7 @@ theorem ipNativeEvolvedRel_prepared_emit
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) inv.loopback inv.timeout4
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
-      refine ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine (IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) ?_)
       change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
         ipChoices q (.age eff.val keep4 keep6) aged
       rw [sameConfig]
@@ -282,6 +282,7 @@ theorem ipNativeEvolvedRel_prepared_emit
         simpa only [timeAge, Option.some.injEq, effClock] using timedEvent.symm
     refine ⟨s', out', [ev, ageEvent], ran, ⟨c, e4, e6, r4, r6, after, ?_⟩, atTime, ?_⟩
     · exact { related with
+        places := related.places.kept (by keeps_places)
         runs := runs
         inv := agedInv
         kept := history

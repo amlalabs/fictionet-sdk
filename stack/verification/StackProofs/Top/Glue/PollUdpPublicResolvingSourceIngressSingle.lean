@@ -91,7 +91,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 variable {receipts : PublicSourceLocalReceipts R MB TM UM TE UE B G C O U P Rows Addr}
 
 /-- The sweep at the end of a call writes TCP only. -/
@@ -160,7 +160,7 @@ def PublicSourceIngressSingleReturns (driver : device.Device D) (tcp : sockets.T
     (receipts : PublicSourceLocalReceipts R MB TM UM TE UE B G C O U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) : Prop :=
+    (six : StartSix) (ctor : Whole.State → Prop) : Prop :=
   ∀ {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     {log : IngressLowerLog E} {history : PublicSourceHistory},
     IngressLowerLive pack laws ipCfg e4 g4 g6 six ctor log start.ifaceState.stack →

@@ -119,7 +119,7 @@ theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config}
       | .commit change => change.routes6
       | _ => st.routes6 := by
   cases e with
-  | normal ev => obtain ⟨_, _, _, rfl⟩ := step; rfl
+  | normal ev => obtain ⟨⟨_, _, _, rfl⟩, -⟩ := step; rfl
   | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
   | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | setting _ => exact (IpSettingStep.kept step).routes6
@@ -132,12 +132,12 @@ theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hbr⟩ := step
+    obtain ⟨_, _, _, hbr⟩ := step
     rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 theorem ipEvolvedLogHasRoutes6_eq_of_runs
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeEvolvedStep c₀) l st) :
@@ -184,7 +184,7 @@ witnesses a run of `IpNativeCleanStep` whose individual transitions each satisfy
 `IpNativeRoutes6CacheCleanStep`. -/
 theorem ipNativeEvolvedRuns_toCleanRuns
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeEvolvedStep c₀) l st)
@@ -207,7 +207,7 @@ theorem ipNativeEvolvedRuns_toCleanRuns
 preserves `IpNativeStaticRoutes6Clean` at the reached state. -/
 theorem ipNativeEvolvedRuns_routes6Clean_of_cleanLog
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeEvolvedStep c₀) l st)
@@ -366,7 +366,7 @@ private theorem forall₂_mem_right {α β : Type} {P : α → β → Prop}
 `.down (.unit ..)`, every appended event avoids all four legacy cache-writing
 constructors and `IpNativeRoutes6CleanLog (l ++ es) false` holds directly. -/
 theorem ipNativeRoutes6CleanLog_append_of_kept_no_unit
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l es : List IpEvolvedEv} {h δh : List IpEv}
     (keptBefore : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (keptAfter : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -409,7 +409,7 @@ theorem ipNativeRoutes6CleanLog_append_of_kept_no_unit
 `IpNativeEvolvedAt` with clean-log provenance `IpNativeRoutes6CleanLog l false`. -/
 structure IpNativeCleanAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
@@ -421,14 +421,14 @@ structure IpNativeCleanAt
 device MTUs and arbitrary live static routes. -/
 def IpNativeCleanRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
 theorem IpNativeCleanAt.toEvolvedAt
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
@@ -436,7 +436,7 @@ theorem IpNativeCleanAt.toEvolvedAt
 
 theorem IpNativeCleanRel.toEvolvedRel
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h :=
@@ -445,7 +445,7 @@ theorem IpNativeCleanRel.toEvolvedRel
 
 theorem IpNativeCleanRel.cleanLog
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeRoutes6CleanLog l false :=
@@ -456,7 +456,7 @@ theorem IpNativeCleanRel.cleanLog
 theorem IpNativeCleanAt.toCleanRuns
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
@@ -468,7 +468,7 @@ with zero `cleanSteps` premise. -/
 theorem IpNativeCleanAt.routes6Clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeStaticRoutes6Clean r6 st.q.paths := by
@@ -479,7 +479,7 @@ theorem IpNativeCleanAt.routes6Clean
 delta `δh` directly into `IpNativeCleanRel`. -/
 theorem ipNativeCleanRel_lift_of_no_unit_delta
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h δh : List IpEv}
     (before : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (after : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ δh))
@@ -506,10 +506,10 @@ theorem ipNativeCleanRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let six₀ := publicInitialSix
       let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀ with
+        (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeCleanRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       (576 ≤ s.cx.device_ip_mtu.val →
@@ -522,7 +522,7 @@ theorem ipNativeCleanRel_start_of_iface_new {D : Type}
 
 theorem IpNativeCleanRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h :=
@@ -530,7 +530,7 @@ theorem IpNativeCleanRel.kept
 
 theorem IpNativeCleanRel.egressMtu
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpEgressMtu c₀.mtu s :=
@@ -538,7 +538,7 @@ theorem IpNativeCleanRel.egressMtu
 
 theorem IpNativeCleanRel.now_below_max
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.now.val < U64.max :=
@@ -546,7 +546,7 @@ theorem IpNativeCleanRel.now_below_max
 
 theorem IpNativeCleanRel.clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l :=
@@ -554,7 +554,7 @@ theorem IpNativeCleanRel.clock
 
 theorem IpNativeCleanRel.device_mtu_floor_68
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     68 ≤ s.host.config.mtu.val ∧ s.host.config.mtu.val ≤ 65535 :=
@@ -562,7 +562,7 @@ theorem IpNativeCleanRel.device_mtu_floor_68
 
 theorem IpNativeCleanRel.v6_transport_from_below
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     {pr : U8} {dg : Datagram (Slice U8)}
@@ -573,7 +573,7 @@ theorem IpNativeCleanRel.v6_transport_from_below
 
 theorem IpNativeCleanRel.stack_copied_udpSourcesValid
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (returned : Stack.copied before = ok out) :

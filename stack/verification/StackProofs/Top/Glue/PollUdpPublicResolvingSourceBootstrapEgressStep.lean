@@ -24,13 +24,13 @@ variable {driver : device.Device D} {now : time.Instant} {isIp : Bool}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop} {n : Usize}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop} {n : Usize}
 
 /-- A step that sent the datagram `wire`. -/
 structure BootstrapUdpSentReturn (driver : device.Device D) (now : time.Instant) (isIp : Bool)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (n : Usize) (entries : List BootstrapUdpTracked)
+    (six : StartSix) (ctor : Whole.State → Prop) (n : Usize) (entries : List BootstrapUdpTracked)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) (start final : State)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (ready : fictionet_layer_udp.Udp UM U P Rows Addr) (wire : Slice U8)
@@ -94,7 +94,7 @@ def bootstrapUdpRetried (entries : List BootstrapUdpTracked) (i : Usize) :
 structure BootstrapUdpRetryReturn (driver : device.Device D) (now : time.Instant) (isIp : Bool)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (n : Usize) (entries : List BootstrapUdpTracked)
+    (six : StartSix) (ctor : Whole.State → Prop) (n : Usize) (entries : List BootstrapUdpTracked)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) (start final : State)
     (ready : fictionet_layer_udp.Udp UM U P Rows Addr)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (answer : TransportRetryAnswer)

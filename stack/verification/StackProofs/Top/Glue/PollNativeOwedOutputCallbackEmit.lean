@@ -27,7 +27,7 @@ private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
 next hop and its Type of Service. The queue then holds only the rest. -/
 theorem ipNativeUnifiedAt_owed_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {state : IpEvolvedState}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
@@ -143,13 +143,13 @@ theorem ipNativeUnifiedAt_owed_emit
     change state.q.owed = frame :: rest at queue
     rw [queue]; rfl
   have left : after.q.owed = state.q.owed.tail := by
-    obtain ⟨⟨_, _, ⟨_, _, aged⟩, stateEq⟩, _⟩ := stepAgeSh
+    obtain ⟨⟨⟨_, _, ⟨_, _, aged⟩, stateEq⟩, _⟩, _⟩ := stepAgeSh
     change afterSh.q.owed = _
     rw [stateEq, aged]
     rfl
   refine ⟨frame, state.q.owed.tail, s', out', keep4, keep6, after, first, ran, sized.trans length, hdown,
     ?_, left, hAt, ?_⟩
-  · obtain ⟨⟨_, _, _, stateEq⟩, _⟩ := stepAgeSh
+  · obtain ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
@@ -157,7 +157,7 @@ theorem ipNativeUnifiedAt_owed_emit
                     rw [hShape]; exact related.cfgBase
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
-      routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
+      routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
       runs := hRuns
       inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
                 rw [hShape]; exact hInvUni'

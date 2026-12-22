@@ -19,7 +19,7 @@ variable {p : PublicProfile}
 /-- A group call writes the two group tables and the ring of owed messages, whatever it
 answers. -/
 theorem ipNativeUnified_group_kept {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv}
+    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv}
     {h : List IpEv} {before out : Stack R MB} {call : MulticastCall} {answer : Bool}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (ran : call.run before = ok (answer, out)) :
     MulticastKept before out := by

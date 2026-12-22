@@ -50,18 +50,18 @@ end EvolvedHostAndRoutes
 section EvolvedSpec
 
 abbrev IpEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpEvolvedStep c₀) l st
 
 def EvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
+    (six₀ : StartSix) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
     ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue t
 
 /-- The evolved IP host RFC over `RfcFormIpReading.ipReading`. -/
 def ipEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) :
+    (six₀ : StartSix) :
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
     (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))

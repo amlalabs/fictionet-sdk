@@ -28,7 +28,7 @@ IP histories (staged or at their clock), and the facts of the stack a poll reads
 structure PublicResolvingStage (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (history : ColdWildcardResolvingHistory) (target : U64)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) (state : State) : Prop where
   sockets : history.At udp c₀ facts₀ n state.sockets
@@ -109,7 +109,7 @@ went on from the ones at its input. -/
 abbrev PublicResolvingPollTrace.Live (t : Trace) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv) : State → List PollLinkEv → Prop :=
   PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor (t.entry.Reaches udp c₀ facts₀ n)
     (ll ++ t.linkLog) (il ++ t.ipLog) (ih ++ t.ipEvents)
@@ -118,7 +118,7 @@ abbrev PublicResolvingPollTrace.Live (t : Trace) (udp : sockets.UdpMemory UM UE 
 Link at its clock. -/
 abbrev PublicResolvingPollTrace.TurnReady (t : Trace) (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop)
+    (six : StartSix) (ctor : Whole.State → Prop)
     (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv) : Stack R MB → List PollLinkEv → Prop :=
   IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4) (g4 := g4) (g6 := g6) (six := six) (ctor := ctor) pack
     (ll ++ t.linkLog) (il ++ t.ipLog) (ih ++ t.ipEvents)
@@ -128,7 +128,7 @@ structure PublicResolvingPollEntered (driver : device.Device D) (tcp : sockets.T
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (start : State) (timestamp : time.Instant) (history : ColdWildcardResolvingHistory)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) (t : Trace) : Prop where
   native : pollBeforeEgress driver tcp udp start timestamp = ok t.input
@@ -160,7 +160,7 @@ structure PublicResolvingPollSent (driver : device.Device D) (tcp : sockets.TcpM
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (Round : EgressRoundKind R MB D TM UM TE UE B G C O U P Rows Addr)
     (Pull : EgressPullKind R MB D TM UM TE UE B G C O U P Rows Addr)
     (answer : iface.PollResult) (finish : State)
@@ -197,7 +197,7 @@ structure PublicResolvingWholePoll (driver : device.Device D) (tcp : sockets.Tcp
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
+    (six : StartSix) (ctor : Whole.State → Prop) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (Round : EgressRoundKind R MB D TM UM TE UE B G C O U P Rows Addr)
     (Pull : EgressPullKind R MB D TM UM TE UE B G C O U P Rows Addr)
     (start : State) (timestamp : time.Instant) (answer : iface.PollResult) (finish : State)

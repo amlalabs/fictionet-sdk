@@ -42,10 +42,11 @@ private theorem IpNativeUnifiedAt.address_unchanged
   obtain ⟨s', lower, hhost, inv'⟩ := atSt.inv.lower_progress
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkAddress rep))) st :=
-    ⟨⟨id, st.q, Or.inl ⟨same, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    ⟨⟨⟨id, st.q, Or.inl ⟨same, rfl⟩, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
   exact atSt.notice_arrives (ev := .evolved (.normal (.linkAddress rep))) rfl
     (arrive_address now r_ report lower) (st' := st) { atSt with
+      places := atSt.places.kept (by rw [hhost])
       runs := runs
       inv := inv'
       noStale4 := by rw [hhost]; exact atSt.noStale4
@@ -65,6 +66,7 @@ private theorem IpNativeUnifiedAt.address_changed
     (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hgw : six1.gateway = s.host.six.gateway) (hrt : six1.router = s.host.six.router)
     (changed : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = configuredOf six1)
+    (moved : six1.assigned ≠ s.host.six.assigned ∨ six1.deprecated ≠ s.host.six.deprecated)
     (report : ∀ s2, Ip.apply6 (ipMem R MB) { s with host := { s.host with six := six1 } } (callNow now) = ok s2 →
       Ip.address6 (ipMem R MB) s (callNow now) r_ = ok s2) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) := by
@@ -79,8 +81,13 @@ private theorem IpNativeUnifiedAt.address_changed
     (st.q.six.report rep) changed
     (by rw [hgw]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.gateway)
     (by rw [hrt]; unfold Whole.Six.report; cases rep <;> exact atSt.inv.six.router)
-    (.linkAddress rep) (Or.inr ⟨rep, rfl, rfl⟩) rfl
-    s2 post (fun _ lower => arrive_address now r_ (report s2 post.run) lower)
+    (.linkAddress rep) rfl rfl (Or.inr ⟨rep, rfl, rfl⟩) rfl
+    s2 post
+    (fun s3 ran kept => report_differs atSt.inv.sixLen atSt.inv.six.configured ran fun same => by
+      rw [kept, post.shape] at same
+      exact moved.elim (absurd (congrArg Configured6.assigned same) ·)
+        (absurd (congrArg Configured6.deprecated same) ·))
+    (fun _ lower => arrive_address now r_ (report s2 post.run) lower)
 
 /-- An IPv6 address report on the unified relation, each of the five kinds, whether or
 not it changes an entry. -/
@@ -96,10 +103,13 @@ theorem ipNativeUnifiedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := deprecate6_loop_ok a true _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := deprecate6_loop_marks a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := deprecate6_loop_marks a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact IpNativeUnifiedAt.address_changed now (.Deprecated a) atSt h1280
         { s.host.six with deprecated := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_deprecated atSt.inv.sixLen hm])
+        (Or.inr fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := deprecate6_loop_unchanged a true _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -111,10 +121,13 @@ theorem ipNativeUnifiedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := deprecate6_loop_ok a false _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := deprecate6_loop_marks a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := deprecate6_loop_marks a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact IpNativeUnifiedAt.address_changed now (.Preferred a) atSt h1280
         { s.host.six with deprecated := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_deprecated atSt.inv.sixLen hm])
+        (Or.inr fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := deprecate6_loop_unchanged a false _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -126,10 +139,13 @@ theorem ipNativeUnifiedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop0_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop0_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop0_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact IpNativeUnifiedAt.address_changed now (.Assigned a) atSt h1280
         { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop0_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -141,10 +157,13 @@ theorem ipNativeUnifiedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop1_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop1_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop1_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact IpNativeUnifiedAt.address_changed now (.Duplicate a d) atSt h1280
         { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop1_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop
@@ -156,10 +175,13 @@ theorem ipNativeUnifiedRel_notice_address
     obtain ⟨asg, ch, hloop⟩ := address6_loop2_ok a _ s.host.six false 0#usize atSt.inv.sixLen rfl
     cases ch with
     | true =>
-      obtain ⟨hm, -⟩ := address6_loop2_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
+      obtain ⟨hm, hch⟩ := address6_loop2_marks a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ _ hloop
       exact IpNativeUnifiedAt.address_changed now (.Invalid a) atSt h1280
         { s.host.six with assigned := asg } rfl rfl rfl rfl
         (by show (st.q.six.configured.map _) = _; rw [atSt.inv.six.configured, configuredOf_marked atSt.inv.sixLen hm])
+        (Or.inl fun same => by
+          obtain ⟨j, low, hj, ha, hb⟩ := (hch rfl).resolve_left (by decide)
+          exact hb ((congrArg (fun marks => marks.val[j]?) same).symm.trans ((hm j).trans (ite_eq_left ⟨low, hj, ha⟩))))
         (fun s2 h2 => by unfold Ip.address6; simp only [hloop, bind_ok]; exact h2)
     | false =>
       obtain ⟨-, hasg, hmarks⟩ := address6_loop2_unchanged a _ s.host.six false 0#usize atSt.inv.sixLen rfl _ _ _ _ _ _ _ hloop

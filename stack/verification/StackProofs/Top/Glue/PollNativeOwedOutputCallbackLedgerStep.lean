@@ -92,7 +92,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       ((st.q.owed ++ owedMade (.evolved ev)).map owedWire) := by
   cases ev with
   | normal ev =>
-    obtain ⟨_, _, host, rfl⟩ := step
+    obtain ⟨⟨_, _, host, rfl⟩, -⟩ := step
     exact hostStep_owed host
   | routed ev =>
     obtain ⟨_, _, _, _, _, _, whole, rfl⟩ := step
@@ -135,7 +135,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade]
   | configuredReconfig6 =>
-    obtain ⟨_, _, cases⟩ := step
+    obtain ⟨_, _, _, cases⟩ := step
     rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       simpa [owedSent, owedMade] using
         filterMap_owedWire (fun _ _ => recheck_six_owedWire) st.q.owed
@@ -162,7 +162,7 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
 the messages made, in the order they were made. So each one made leaves at
 most once, with its own octets, and nothing leaves that was not made. -/
 theorem ipNativeRoutedRuns_owed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :
     ((log.flatMap owedSent ++ st.q.owed).map owedWire).Sublist

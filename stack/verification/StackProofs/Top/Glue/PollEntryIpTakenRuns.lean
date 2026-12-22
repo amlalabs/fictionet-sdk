@@ -48,15 +48,6 @@ theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : sends
     exact fun _ held => (List.mem_filter.mp held).1
   | _ => cases error
 
-theorem takenStep_six {q q' : Whole.State} {e : Whole.Ev} (hs : TakenStep wide cfg ch q e q') :
-    q'.six = q.six := by
-  cases e with
-  | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
-  | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
-  | completeReasmReject6 _ _ _ _ _ owe =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
-  | _ => exact Whole.step_six (takenStep_plain rfl hs)
-
 theorem takenStep_specInv {q q' : Whole.State} {e : Whole.Ev} (hinv : IpLayerRuns.SpecInv q)
     (hs : TakenStep wide cfg ch q e q') : IpLayerRuns.SpecInv q' := by
   cases e with

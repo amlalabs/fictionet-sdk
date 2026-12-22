@@ -19,7 +19,7 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr

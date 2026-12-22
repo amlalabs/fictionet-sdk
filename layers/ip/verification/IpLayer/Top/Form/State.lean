@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.Form.Reported
 
 /-! The state of the RFC model of an IP host whose addresses, routes and settings change,
 and the RFC host it reads as. -/
@@ -36,7 +37,8 @@ def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
 IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any
-address, the multicast groups it has joined, the IPv4 reassembly timeout set now, and the
+address, the multicast groups it has joined, the IPv4 reassembly timeout set now, how many
+IPv6 addresses it has places for (fixed when it was made: no step changes it), and the
 `Whole.State`. Each open reassembly keeps the deadline it was opened with
 (`Reassembly.deadline`), and each IPv4 identification row its own hold, so no older
 timeout is kept here. -/
@@ -49,6 +51,7 @@ structure IpEvolvedState where
   addrs4 : List Cidr4
   routes4 : List routes.Route4
   routes6 : List routes.Route6
+  places6 : Nat
   q : Whole.State
 
 /-- The settings `c₀` the host was built with, with `any_ip` and the IPv4 reassembly

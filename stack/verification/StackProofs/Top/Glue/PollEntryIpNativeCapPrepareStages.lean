@@ -63,9 +63,9 @@ private theorem cap_runs_normal
         simp only [IpEvolvedState.hosts, hsix.1]
       rw [IpEvolvedState.hostConfig, same, hsix.2]; exact hHost
     rw [List.map_append, List.map_singleton]
-    exact (ih hnr_pre hns_pre).snoc ⟨(hNs e (List.mem_append_right _ (List.mem_singleton_self _))), q1, (Whole.hostStep_iff hnr_e).2 (by
+    exact (ih hnr_pre hns_pre).snoc (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q1 hnr_e (by
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
-      rw [hHost0]; exact hs), rfl⟩
+      rw [hHost0]; exact hs))
 
 private theorem cap_runs_nil_eq {S E : Type} {init : S → Prop} {step : S → E → S → Prop} {s : S}
     (h : Machines.Rfc.Runs init step [] s) : init s := by
@@ -79,7 +79,7 @@ private theorem cap_runs_nil_eq {S E : Type} {init : S → Prop} {step : S → E
 state, lifted back to the real state `s` and real model state `st`. -/
 structure CapEmptyPrepareStagesPost
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (st : IpEvolvedState) (now : U64)
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
@@ -121,7 +121,7 @@ structure CapEmptyPrepareStagesPost
 native call and the silent `IpNativeEvolvedStep` trace back to `(s, st)`. -/
 theorem ipNativeCapEmptyRoutes_prepare_stages
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
@@ -217,8 +217,8 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
       obtain ⟨k4, k6, qa, hStepA, hInvA, hqaEq⟩ :=
         hinv_c.age_step (callNow now).val (Nat.le_trans hinv.agedLe (by omega)) le_rfl
       have hStepNat : IpNativeEvolvedStep c₀ stSh (.normal (.age (callNow now).val k4 k6)) { stSh with q := qa } :=
-        ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (stSh.hostConfig c₀) ipChoices stSh.q _ qa; rw [hHost]; exact hStepA), rfl⟩
+        (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
+          change Whole.Step (stSh.hostConfig c₀) ipChoices stSh.q _ qa; rw [hHost]; exact hStepA))
       have hqa_aged_val : qa.aged = (callNow now).val := by rw [hqaEq]
       refine ⟨{ h0p with now := callNow now }, { stSh with q := qa }, [.normal (.age (callNow now).val k4 k6)],
         by rw [IpLayerPmtu.path_mtu_clock_eq, ite_eq_left learned, htickPost.run, bind_ok]; rfl,

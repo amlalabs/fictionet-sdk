@@ -53,7 +53,7 @@ private theorem held_step {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} 
   cases address with
   | none =>
     rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+    refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host]; exact step
   | some d =>
@@ -65,7 +65,7 @@ private theorem held_step {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} 
 The closure supplies the history and resumes the reached capacity-bearing cursor. -/
 theorem routed_v6_fragment_heldThen
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s real : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -205,7 +205,7 @@ theorem routed_v6_fragment_heldThen
   constructor
   · let gone : IpNativeRoutedEv := .evolved (.normal (.releaseHeld t held.k))
     have runsD : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [gone] { st with q := q1 } := by
-      refine initial.snoc ⟨⟨id, q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      refine initial.snoc ⟨(IpEvolvedStep.normal id q1 (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
       rw [config (x := st.q) rfl]
       exact ⟨held.heldEq, held.r, held.n, held.z, st.q.paths, st.q.pmtu4, held.memQ, held.finished,
@@ -279,7 +279,7 @@ theorem routed_v6_fragment_heldThen
             let next : IpNativeRoutedEv := .evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e)))
             have runs2 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀)
                 [done, next] { st with q := q1 } :=
-              runs1.snoc ⟨⟨id, q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+              runs1.snoc ⟨(IpEvolvedStep.normal id q1 (by simp [Whole.Ev.Reconfig]) rfl), IpEvolvedEv.noEnd4 rfl⟩
             have shows : ipNativeRoutedAbove c₀ next =
                 tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)])
                   [.above (.refusal (.Neither held.u))] := by rw [record]; rfl
@@ -303,7 +303,7 @@ theorem routed_v6_fragment_heldThen
 Only its local completion event is lifted back to the original Six. -/
 theorem routed_v6_fragment_onTime
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six}
+    {six₀ : StartSix}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l receivedLog : List IpNativeRoutedEv}

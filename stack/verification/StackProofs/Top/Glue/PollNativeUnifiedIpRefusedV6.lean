@@ -29,7 +29,7 @@ the routed handback and age order, and the original IPv6 capacity. The host
 that accepted the datagram may have taken its address in, at the same clock. -/
 theorem IpNativeUnifiedAt.refused_v6_datagram
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -121,9 +121,9 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
     simpa only [List.nil_append] using initial.snoc hStepR
   have run : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
       [evr, eva] { st with q := qa } := by
-    exact .snoc handBackRun ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc handBackRun ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      rw [hHost0]; exact hStepA)), IpEvolvedEv.noEnd4 rfl⟩
   obtain ⟨s', actual, six, limits, shadow⟩ := sixLim_transport_state
     (f := fun ip => (ipTakes R MB).refused ip now why)
     (fun ip configured limits => ip_takes_refused_sixLim mem ip now why configured limits) hRefRun

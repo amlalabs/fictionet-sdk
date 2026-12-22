@@ -38,7 +38,7 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Four-layer staged outcome for an arbitrary interleaved sequence of
 `configure`, `set_addressing`, and `poll` calls starting from `InterfaceOf.new`. -/
@@ -61,7 +61,7 @@ def AdmittedDeferredRouteSequenceOutcome
     linkPack.Rel₁ = linkRelOf linkCfg ∧
     udpPack.r₄ = udpConfiguredForm udpFacts udpCfgLive ∧
     udpPack.Rel₄ = UdpConfiguredStableRel Udp udpCfgLive udpFacts udpCount ∧
-    ∃ bundle : AdmittedClockJoinedBundle R MB tcp udp
+    ∃ _ : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn Tcp s.cx.device_ip_mtu)
       (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
       linkPack.r₁ _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor s.cx.device_ip_mtu)
@@ -158,11 +158,11 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 private theorem ipNativeEvolvedRel_readback
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List PollIpEv}
     (rel : IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     IpNativeLiveBounds ip ∧ ∃ frames, Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp frames := by
@@ -230,7 +230,7 @@ theorem public_full_range_deferred_route_sequence_core
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEvolvedRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (routeObligations ipCfg ipCtor ipStart)
@@ -345,7 +345,7 @@ theorem public_full_range_deferred_route_then_poll_core
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEvolvedRel_admittedClockSpec_full_range ipCfg [] [] [] initialSix ipCtor
     (routeObligations ipCfg ipCtor ipStart)

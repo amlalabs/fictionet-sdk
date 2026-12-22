@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E}
 
 /-- The real Link state may be behind its proved time target. This witness
@@ -23,7 +23,7 @@ native IP and its actual clock admission. -/
 structure ColdWildcardStagedLower (pack : LinkBundlePack linkBase mtu E)
     (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (cfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : Whole.Six) (ctor : Whole.State → Prop)
+    (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
     (stack : Stack R MB) (target : U64) (ll : List E) (lh : List PollLinkEv)
     (il : List IpNativeRoutedEv) (ih : List IpEv) : Prop where
   link : laws.Stage stack.link target ll lh

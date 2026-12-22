@@ -37,7 +37,7 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Shared four-layer configured RFC outcome produced by the inductive empty-route
 public poll headlines, explicitly carrying `IpNativeEmptyRoutesRel`,
@@ -207,7 +207,7 @@ theorem inductive_empty_routes_public_poll_sequence
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
     (arriveOfStart ipCfg ipCtor ipStart)
@@ -366,7 +366,7 @@ theorem inductive_empty_routes_interleaved_then_poll
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
     (arriveOfStart ipCfg ipCtor ipStart)
@@ -558,7 +558,7 @@ section StandardStorageInductiveApplications
 
 variable {R MB : Usize} {D : Type} {driver : device.Device D}
 
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Borrowed `&mut [T]` standard-storage multi-poll headline across all three media
 with ZERO storage-law premises, ZERO `emptyRoutesOfStart`, and ZERO `ExactTxGrant`. -/

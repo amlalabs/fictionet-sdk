@@ -72,7 +72,7 @@ theorem _root_.IpLayerTop.IpNativeRoutedStep.transport_route
 table of its own reached prefix. Repeated frames remain distinct occurrences. -/
 def NativeTransportRouteHistory
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (log : List IpNativeRoutedEv) : Prop :=
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (log : List IpNativeRoutedEv) : Prop :=
   ∀ prefixLog event suffixLog, log = prefixLog ++ event :: suffixLog →
     ∃ before after,
       Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) prefixLog before ∧
@@ -109,7 +109,7 @@ private theorem native_runs_occurrence {Q E : Type} {init : Q → Prop} {step : 
 
 theorem IpNativeUnifiedRel.transport_route_history {R MB : Usize}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB}
     {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     NativeTransportRouteHistory c₀ e4₀ g4 g6 six₀ ctor l := by

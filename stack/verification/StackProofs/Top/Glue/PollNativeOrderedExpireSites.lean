@@ -123,8 +123,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
         silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
         step := fun st hhc _ _ hq => by
           subst hq
-          refine ⟨id, { st.q with owed := st.q.owed ++ [], reasm := qr' },
-            (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+          refine (IpEvolvedStep.normal id { st.q with owed := st.q.owed ++ [], reasm := qr' } (by simp [Whole.Ev.Reconfig]) ?_)
           change Whole.Step (st.hostConfig c₀) ipChoices st.q (.expireReasm4 eff.val k []) _
           rw [hhc]
           exact ⟨r_ent, hmem, hk_v4, hexp, hunf,

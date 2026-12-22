@@ -105,7 +105,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   have step := post.step
   rcases post.time_ok with ⟨_, rfl, rfl⟩ | timed
   · rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨⟨(Whole.not_setsHost_of_above_nil post.above_nil), q', (Whole.hostStep_iff post.not_reconfig).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 post.other⟩
+    refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil post.above_nil) q' post.not_reconfig ?_), IpEvolvedEv.noEnd4 post.other⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host, start]
     simpa [hostConfigWithStatic] using step
@@ -716,7 +716,7 @@ theorem v4_reassembled_routed
                         obtain ⟨answer, moved⟩ := told host anyIp addresses routes4 (by rw [start])
                           (.inr ⟨.inr (.inl rfl), taking⟩)
                         rw [atTime] at answer moved selected
-                        unfold IpNativeRoutedStep
+                        unfold IpNativeRoutedStep RoutedOver
                         dsimp only
                         rw [host, askedIs]
                         refine ⟨r, sl.total.val, z, body, ecn.val, st', owed', by rw [start]; exact hmem, hk_v4, hfin,

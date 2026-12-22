@@ -22,14 +22,14 @@ section EvolvedArriveV6
 variable {R MB : Usize}
 
 private theorem ev_latest_none_v6
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (ev : IpEvolvedEv) (h : ipEvolvedTime c₀ ev = none) :
     (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest [ev] = 0 := by
   simp [Machines.Rfc.latest, ipEvolvedRfc, Machines.Rfc.ofSteps, h]
 
 private theorem ipEvolved_runs_append6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
     (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
     (h2 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
@@ -60,7 +60,7 @@ itself and the call's time), `LeftOwed` control-only drops, reassembly (`HeldThe
 whole-datagram delivery (`refused`). -/
 theorem ipEvolvedAt_arrive_v6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -130,7 +130,7 @@ theorem ipEvolvedAt_arrive_v6
       rcases hs0_sync with ⟨_, hnw⟩ | hnw
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged], by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipEvolved_close_le (s' := s0) (places := by rw [← hs'_eq0]; ip_places) (st' := st)
       atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
@@ -232,7 +232,7 @@ theorem ipEvolvedAt_arrive_v6
       cases hsg : sg6 with
       | none =>
         dsimp only [evE]; rw [hsg]
-        refine ⟨(Whole.not_setsHost_of_above_nil habv), q', (Whole.hostStep_iff hnr).2 ?_, rfl⟩
+        refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habv) q' hnr ?_)
         change Whole.Step (st0.hostConfig c₀) ipChoices q0 ev q'
         rw [hhc0]; simpa [hsg, hostConfigWithStatic] using hstep
       | some gw =>
@@ -324,7 +324,7 @@ theorem ipEvolvedAt_arrive_v6
           cases hsg2 : sg6_2 with
           | none =>
             dsimp only [ev2E]; rw [hsg2]
-            refine ⟨(Whole.not_setsHost_of_above_nil hsil.above), q2, (Whole.hostStep_iff hsil.not_reconfig).2 ?_, rfl⟩
+            refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil hsil.above) q2 hsil.not_reconfig ?_)
             change Whole.Step ({ st0 with q := qa }.hostConfig c₀) ipChoices qa ev2 q2
             rw [hhcAg]; simpa [hsg2, hostConfigWithStatic] using hsil.step
           | some gw =>
@@ -454,7 +454,7 @@ theorem ipEvolvedAt_arrive_v6
       let evD : IpEvolvedEv := .normal evC
       have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hstepD : IpEvolvedStep c₀ { st0 with q := q' } evD { st0 with q := qRel } := by
-        refine ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2 ?_, rfl⟩
+        refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habvC) qRel hnrC ?_)
         change Whole.Step (({ st0 with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' evC qRel
         rw [hhc1]; exact hstepC
       have hrunD : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [evE]) ++ [evD])) { st0 with q := qRel } := by

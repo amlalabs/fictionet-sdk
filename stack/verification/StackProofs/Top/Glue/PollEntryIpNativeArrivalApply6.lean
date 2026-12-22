@@ -43,7 +43,7 @@ theorem IpNativeEvolvedInv.lower_progress
 
 theorem kept_native_evolved_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l es : List IpEvolvedEv} {h xs : List IpEv} {st' : IpEvolvedState}
+    {six₀ : StartSix} {l es : List IpEvolvedEv} {h xs : List IpEv} {st' : IpEvolvedState}
     (hRun' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
     (hKept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hB : es.flatMap (ipEvolvedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)

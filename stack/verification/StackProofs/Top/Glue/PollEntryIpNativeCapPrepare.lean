@@ -25,7 +25,7 @@ section CapPrepare
 variable {R MB : Usize}
 
 private theorem cap_latest_all_some
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (es : List IpEvolvedEv) (t : Nat)
     (hall : ∀ e ∈ es, ipEvolvedTime c₀ e = some t) (hne : es ≠ []) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest es = t := by
@@ -42,7 +42,7 @@ private theorem cap_latest_all_some
       rw [he, hih]; simp
 
 private theorem cap_kept_append_silent
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l es : List IpEvolvedEv} {h : List IpEv} {st' : IpEvolvedState}
     (hrun : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
     (hkept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
@@ -113,7 +113,7 @@ private theorem cap_ipHeadFitsAt_of_same_first
 across the entire `68..65535` device MTU range. -/
 theorem ipNativeEmptyRoutesCapRel_prepare_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64)
     (rel : IpNativeEmptyRoutesCapRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -163,7 +163,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
         cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
         runs := hrun_nil, inv := sp.inv3, v6_entries := sp.inv6_2
         kept := cap_kept_append_silent hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
@@ -184,8 +184,8 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
       have hStepNat : IpNativeEvolvedStep c₀ st2 ageEv st_fin :=
-        ⟨id, q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
+        (IpEvolvedStep.normal id q_fin (by simp [Whole.Ev.Reconfig]) (by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge))
       have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat
@@ -212,7 +212,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
           rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
         runs := hrun_fin, inv := hInvFinCap
         v6_entries := by dsimp only [st_fin, q_fin]; rw [hqFinEq]; exact sp.inv6_2
         kept := cap_kept_append_silent hrunInit_fin atSt.kept

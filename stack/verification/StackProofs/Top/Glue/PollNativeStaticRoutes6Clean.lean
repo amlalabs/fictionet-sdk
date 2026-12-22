@@ -362,7 +362,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
   | normal ev =>
-    obtain ⟨quiet, q', hst, rfl⟩ := step
+    obtain ⟨⟨quiet, q', hst, rfl⟩, -⟩ := step
     by_cases hrc : ev.Reconfig
     · cases ev with
       | linkMtu l =>
@@ -426,7 +426,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact clean
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := step
+    obtain ⟨_, _, _, hc⟩ := step
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact fun _ entry member => by simpa using (List.mem_filter.mp member).2
 
@@ -435,7 +435,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
 `IpNativeRoutes6CacheCleanStep`. -/
 theorem ipNativeEvolvedRuns_routes6Clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeEvolvedStep c₀) l st)
@@ -464,7 +464,7 @@ in force, whose router is no broadcast address. -/
 theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {most4 : U32}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -523,7 +523,7 @@ witness whenever `r4 ≠ []` and the path cache holds an entry at `sendKey`. -/
 theorem ipNativeEvolvedAt_header_tooLarge_v4_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {most4 : U32}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

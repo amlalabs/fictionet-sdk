@@ -1,3 +1,4 @@
+import IpLayer.Top.HostSettings
 import IpLayer.Top.Form.State
 
 /-! # The RFC host for one step with an address the host only takes in
@@ -156,6 +157,16 @@ def TakenStep (wide cfg : HostConfig) (ch : Whole.Choices) (q : Whole.State) :
           errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList,
           held := if q.held = some k then none else q.held }
   | ev, q' => Whole.Step wide ch q ev q'
+
+/-- Such a step leaves the IPv6 table, as every `Whole.Step` does. -/
+theorem takenStep_six {wide cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {e : Whole.Ev}
+    (hs : TakenStep wide cfg ch q e q') : q'.six = q.six := by
+  cases e with
+  | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
+  | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := hs; cases owe <;> rfl
+  | completeReasmReject6 _ _ _ _ _ owe =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
+  | _ => simp only [TakenStep] at hs; exact Whole.step_six hs
 
 /-- An input that may wait while the ring of owed messages is full, at the time `t`: one that concerns
 IP's control messages only, for the host that accepts it. That host may take one address in, by its

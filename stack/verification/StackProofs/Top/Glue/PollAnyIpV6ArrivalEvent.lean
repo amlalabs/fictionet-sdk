@@ -173,7 +173,7 @@ theorem arrivalEv6_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
     rw [hostConfigTaking_none, takenStep_self] at step
     cases sg6 with
     | none =>
-      refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+      refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [host]; exact step
     | some gw =>

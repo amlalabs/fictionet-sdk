@@ -40,14 +40,14 @@ private theorem frag_arr_bind {α β : Type} {x : Result α} {a : α} {f : α �
 
 private theorem runs_init_native_frag
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st) :
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st :=
   runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) h
 
 private theorem native_latest_le_of_at
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l es : List IpEvolvedEv} {t : Nat}
     (hl : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l ≤ t)
     (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es) :
@@ -74,7 +74,7 @@ directly on `IpNativeEvolvedAt` against `ipNativeEvolvedRfc` and
 extra clock premise). -/
 theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -148,6 +148,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       refine frag_arr_bind (match_cast_not ac hne_not) ?_
       simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, his_frag, bind_ok]
       exact hfp.run
+    have places : IpPlaces six₀ s' := atSt.places.kept (by keeps_places)
     have hhands : Hands RfcFormIpReading.ipBack (.Packet (.Ipv4 p link)) a := by
       cases a with
       | Refused _ => exact False.elim hfp.not_refused
@@ -196,8 +197,8 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       let evD : IpEvolvedEv := .normal (.recv4 (wire p.val) (castOf link) .none)
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ (pre ++ [evD])) st0 := by
         rw [← List.append_assoc]
-        exact .snoc hrunPre ⟨id, q0, (Whole.hostStep_iff (by intro hr; cases hr)).2
-          (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_d), rfl⟩
+        exact .snoc hrunPre (IpEvolvedStep.normal id q0 (by intro hr; cases hr)
+          (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_d))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [evD]))
           (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) := by
         rw [← List.append_assoc] at hrun1 ⊢
@@ -216,7 +217,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         rcases hsyncPre with ⟨hag, _⟩ | hst_t
         · exact Or.inl ⟨hag, hnow1⟩
         · exact Or.inr hst_t
-      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s1) (st' := st0)
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s1) (places := hs1_eq ▸ places) (st' := st0)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv1 hinv6_1 hkept1 (le_of_eq hnow1.symm) hAt1 hsync1
       exact ⟨es', (fun _ => by rw [hs1_eq]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -225,7 +226,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       have hnr1 : ¬ ev1.Reconfig := by rcases hev1 with rfl | ⟨_, rfl⟩ <;> intro hr <;> cases hr
       have hrun1a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           ((l ++ pre) ++ [.normal ev1]) { st0 with q := q1 } :=
-        .snoc hrunPre ⟨(by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id), q1, (Whole.hostStep_iff hnr1).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1), rfl⟩
+        .snoc hrunPre (IpEvolvedStep.normal (by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id) q1 hnr1 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1))
       have hkept1a : Kept r RfcFormIpReading.ipReading ((l ++ pre) ++ [.normal ev1])
           (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) :=
         kept_native_evolved_append (runs_init_native_frag hrun1a) hkeptPre
@@ -271,7 +272,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
           cases hsg : sg4 with
           | none =>
             dsimp only [ev2E]; rw [hsg]
-            refine ⟨(Whole.not_setsHost_of_above_nil hsil.above_nil), q2, (Whole.hostStep_iff hsil.not_reconfig).2 ?_, rfl⟩
+            refine (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil hsil.above_nil) q2 hsil.not_reconfig ?_)
             change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) ipChoices q1 ev2 q2
             rw [hhc1]; simpa [hsg, hostConfigWithStatic] using hsil.step
           | some gw =>
@@ -326,7 +327,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ (pre ++ [.normal ev1])) { st0 with q := q1 } := by
         rw [← List.append_assoc]
-        exact .snoc hrunPre ⟨(by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id), q1, (Whole.hostStep_iff hnr1).2 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1), rfl⟩
+        exact .snoc hrunPre (IpEvolvedStep.normal (by rcases hev1 with rfl | ⟨_, rfl⟩ <;> exact id) q1 hnr1 (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep1))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [.normal ev1])) (h ++ [.below (.Packet (.Ipv4 p link))]) := by
         rw [← List.append_assoc] at hrun1 ⊢
         exact kept_native_evolved_append (runs_init_native_frag hrun1) hkeptPre
@@ -376,8 +377,8 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       have hnrC : ¬ evC.Reconfig := Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc (runs_init_native_frag hrun1) ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2
-          (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC), rfl⟩
+        exact .snoc (runs_init_native_frag hrun1) (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habvC) qRel hnrC
+          (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC))
       obtain ⟨r', hrel_post⟩ := reasm_release_spec (ipMem R MB) hhd.rCfg s'.reasm
         (q1.reasm.filter (fun e => decide (e.1 ≠ hhd.k))) hhd.idx hhd.k hhd.heldInv
       have hinvRel := hhd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
@@ -404,8 +405,8 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ (pre ++ [evO])) { st0 with q := q' } := by
         rw [← List.append_assoc]
-        exact .snoc hrunPre ⟨id, q', (Whole.hostStep_iff (by intro hr; cases hr)).2
-          (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_ov), rfl⟩
+        exact .snoc hrunPre (IpEvolvedStep.normal id q' (by intro hr; cases hr)
+          (by change Whole.Step (st0.hostConfig c₀) _ _ _ _; rw [hhc0]; exact hstep_ov))
       have hkept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [evO]))
           (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) := by
         rw [← List.append_assoc] at hrun1 ⊢
@@ -433,7 +434,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
 with any whole-datagram addressed IPv4 arrival theorem. -/
 theorem ipNativeEvolvedAt_arrive_v4_addressed_of_lt_576_of_whole
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

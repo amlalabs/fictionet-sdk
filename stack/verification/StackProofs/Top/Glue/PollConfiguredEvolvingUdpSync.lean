@@ -194,7 +194,7 @@ theorem IpNativeEvolvedInv.stack_copied_udpSourcesValid
 
 theorem IpNativeEvolvedRel.stack_copied_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpNativeEvolvedRel c e4 g4 g6 six ctor before.ip log h)
     (returned : Stack.copied before = ok out) :
@@ -205,7 +205,7 @@ theorem IpNativeEvolvedRel.stack_copied_udpSourcesValid
 /-- The evolved relation has the same native address evidence. -/
 theorem IpEvolvedRel.stack_copied_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
     (returned : Stack.copied before = ok out) :
@@ -274,7 +274,7 @@ theorem StackUdpSourcesValid.sync6
 relation on the actual returned IP state. -/
 theorem IpNativeEvolvedRel.configure_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
@@ -291,7 +291,7 @@ theorem IpNativeEvolvedRel.configure_udpSourcesValid
 evidence directly from the relation before the native call. -/
 theorem IpEvolvedRel.configure_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
@@ -307,7 +307,7 @@ theorem IpEvolvedRel.configure_udpSourcesValid
 
 theorem IpNativeEvolvedRel.sync6_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {changed : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpNativeEvolvedRel c e4 g4 g6 six ctor before.ip log h)
     (valid : StackUdpSourcesValid before)

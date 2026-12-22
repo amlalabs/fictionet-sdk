@@ -16,7 +16,7 @@ variable {R MB : Usize}
 /-- A related native IP clock lies below the time sentinel. -/
 theorem IpEvolvedRel.now_below_max
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpEvolvedRel c e4 g4 g6 six ctor ip log h) :
     ip.host.now.val < U64.max := by
@@ -28,7 +28,7 @@ commit is one event, the change the native call made. Rejection returns
 the original stack and adds no IP events. -/
 theorem IpEvolvedRel.configure_result
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}

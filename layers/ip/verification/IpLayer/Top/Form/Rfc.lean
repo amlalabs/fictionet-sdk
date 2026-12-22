@@ -72,12 +72,12 @@ def IpEvolvedEv.EndNamed (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv →
   | .taken ev lookup address sg4 _ => st.NamesEnd4 c₀ ev lookup address sg4
   | _ => True
 
-/-- Exact operative transition relation for routed native IP states.
-Reuses `IpNativeEvolvedStep` verbatim on every `.evolved` event but the evolved rule's end of an
-IPv4 reassembly, and an end about an address taken in only as `EndNamed` says. -/
-def IpNativeRoutedStep (c₀ : Config)
+/-- The steps of `evolved` for routed native IP states: an `.evolved` event steps as there, but the
+evolved rule ends no IPv4 reassembly, and an end about an address taken in is only as `EndNamed`
+says. The other two events have rules of their own. -/
+def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config)
     (st : IpEvolvedState) : IpNativeRoutedEv → IpEvolvedState → Prop
-  | .evolved ev, st' => IpNativeEvolvedStep c₀ st ev st' ∧ ev.byTimeout4 = false ∧ ev.EndNamed c₀ st
+  | .evolved ev, st' => evolved st ev st' ∧ ev.byTimeout4 = false ∧ ev.EndNamed c₀ st
   | .orderedExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
@@ -123,12 +123,17 @@ def IpNativeRoutedStep (c₀ : Config)
           reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
 
+/-- Exact operative transition relation for routed native IP states: the routed events over
+`IpNativeEvolvedStep`. -/
+def IpNativeRoutedStep (c₀ : Config) : IpEvolvedState → IpNativeRoutedEv → IpEvolvedState → Prop :=
+  RoutedOver (IpNativeEvolvedStep c₀) c₀
+
 abbrev IpNativeRoutedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeRoutedStep c₀) l st
 
 def RoutedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (log : List IpNativeRoutedEv) : Prop :=
+    (six₀ : StartSix) (log : List IpNativeRoutedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st →
     ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue t
@@ -136,7 +141,7 @@ def RoutedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : L
 /-- Routed native IP RFC over the exact same `Whole` boundary types and
 `RfcFormIpReading.ipReading` as `ipNativeEvolvedRfc`. -/
 def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) :
+    (six₀ : StartSix) :
     Machines.Rfc IpNativeRoutedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
     (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))

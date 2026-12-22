@@ -22,7 +22,7 @@ variable {R MB : Usize}
 settles the native owed ring when needed, and records its output or deferral. -/
 theorem IpNativeUnifiedAt.arrive_v6_decode_error
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -185,7 +185,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     have runs : Machines.Rfc.Runs (· = stSh)
         (IpNativeRoutedStep c₀) es { st with q := qa } := by
       rw [show es = ((pre ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
-      refine .snoc (.snoc appendDrops rejected) ⟨⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      refine .snoc (.snoc appendDrops rejected) ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (st3.hostConfig c₀) ipChoices q3 _ qa
       rw [configAt inv']
       exact ageStep

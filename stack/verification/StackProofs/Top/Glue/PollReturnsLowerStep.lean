@@ -62,7 +62,7 @@ section Chosen
 
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- What bare IP has beside its relation: Link writes no frame of its own there, puts nothing before a
 packet, and refuses one longer than the MTU. -/

@@ -248,7 +248,7 @@ unconditional `kept`/`call`/`pull`/`want`/`unblocked`/`wake` laws from
 Leaves the unguarded `ipEvolvedRel_meets_rfc` packager untouched. -/
 theorem ipEvolvedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : FictionetSpec.Ip.Host.Whole.Six) (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
+    (six₀ : IpLayerTop.StartSix) (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
     (arriveHook : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now →

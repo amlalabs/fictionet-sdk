@@ -13,14 +13,14 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 
 /-- The staged or clock-aligned lower history at an actual native boundary. -/
 def ColdWildcardLowerAt (pack : LinkBundlePack linkBase mtu E)
     (laws : LinkStagedClockLaws R MB pack.Rel₁) (cfg : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop) (stack : Stack R MB) (target : U64)
+    (six : StartSix) (ctor : Whole.State → Prop) (stack : Stack R MB) (target : U64)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv) : Prop :=
   ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor stack target ll lh il ih ∨
   ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor stack ll lh il ih

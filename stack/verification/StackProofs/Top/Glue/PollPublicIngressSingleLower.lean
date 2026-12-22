@@ -39,7 +39,7 @@ Link and IP are reached. -/
 def IngressSingleSocketLaws (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (pack : LinkBundlePack linkBase mtu E)
     (laws : LinkStagedClockLaws R MB pack.Rel₁) (ipCfg : fictionet_layer_ip.Config)
-    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : Whole.Six)
+    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : Whole.State → Prop) (At : S → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop)
     (SocketDid : IngressSingleCall → S → State → S → State → Prop) : Prop :=
   ∀ {call : IngressSingleCall} {log : IngressLowerLog E} {s : S} {a b : State}, call.takesSockets = true →
@@ -49,7 +49,7 @@ def IngressSingleSocketLaws (driver : device.Device D) (tcp : sockets.TcpMemory 
 /-- The reached state: Link, IP and the sockets at one native state. -/
 def IngressSingleLive (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128)
-    (six : Whole.Six) (ctor : Whole.State → Prop)
+    (six : StartSix) (ctor : Whole.State → Prop)
     (At : S → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop)
     (h : IngressLowerLog E × S) (s : State) : Prop :=
   IngressLowerLive pack laws ipCfg e4 g4 g6 six ctor h.1 s.ifaceState.stack ∧ At h.2 s.sockets
@@ -58,7 +58,7 @@ variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 variable {At : S → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
 variable {SocketDid : IngressSingleCall → S → EgressState R MB D TM UM TE UE B G C O U P Rows Addr →
   S → EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}

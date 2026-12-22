@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {cfg : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 variable {before after : StackDriven.IpState R MB}
 variable {l : List IpNativeRoutedEv} {h : List IpEv}
 variable {now : U64} {packet : ToIp (Slice U8)}

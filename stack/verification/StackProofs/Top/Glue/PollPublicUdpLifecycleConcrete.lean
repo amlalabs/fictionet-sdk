@@ -662,7 +662,7 @@ section StandardArenaLifecycleApplications
 
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Standard-arena (`R = 7172#usize, MB = 6000#usize`) borrowed-storage
 application of `inductive_empty_routes_public_udp_lifecycle_then_poll` across

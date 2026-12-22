@@ -51,7 +51,7 @@ def IpSendsOwn (more : List PollIpEv) : Prop :=
 
 section Since
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
   {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List PollIpEv → Prop} {C : StackDriven.IpState R MB → Prop}
   {out : List (Nat × StackBoundary.Frame)}
 

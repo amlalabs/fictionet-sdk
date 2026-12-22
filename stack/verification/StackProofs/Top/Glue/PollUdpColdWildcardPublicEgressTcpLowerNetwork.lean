@@ -24,7 +24,7 @@ variable {R MB : Usize}
 `packet` from `s` at the call time `now`. Its history gained `event`, the send
 of this packet, and `age`, the clock IP read back. -/
 structure TransportIpReturn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (s next : StackDriven.IpState R MB) (now : U64)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (s next : StackDriven.IpState R MB) (now : U64)
     (rq : IpSend U32 Unit) (hd : layer.Header (Frame U32)) (data packet : List U8)
     (l : List IpNativeRoutedEv) (h : List IpEv) (event age : IpNativeRoutedEv) : Prop where
   /-- The transport's octets are the payload of the packet. -/
@@ -52,7 +52,7 @@ structure TransportIpReturn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32)
   fresh : Last6Fresh (liveRoutes6 next) next
 
 theorem transport_ip_return_of_run {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {s next : StackDriven.IpState R MB} {now : U64}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {s next : StackDriven.IpState R MB} {now : U64}
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)} {input packet data : Slice U8}
     {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

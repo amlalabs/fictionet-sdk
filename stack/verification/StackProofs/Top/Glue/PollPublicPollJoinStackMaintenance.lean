@@ -26,7 +26,7 @@ namespace StackGlue.Poll
 
 theorem ColdWildcardLowerAt.clock {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+    {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁} {stack : Stack R MB} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor stack target ll lh il ih) :

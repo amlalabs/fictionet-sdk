@@ -60,7 +60,7 @@ theorem routes4_len_eq_zero_of_liveRoutes4_nil {s : StackDriven.IpState R MB}
 `IpNativeAdmittedOperations.arrive` across the full native `68..65535` MTU range. -/
 def IpNativeArriveClause (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop :=
+    (six₀ : IpLayerTop.StartSix) (ctor : Whole.State → Prop) : Prop :=
   ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
     s.host.now.val ≤ callTime now →
@@ -86,7 +86,7 @@ verified empty-route header and prepare theorems together with the explicit live
 empty-route predicate and arrival continuation hook. -/
 theorem ipNativeAdmittedOperations_of_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : IpLayerTop.StartSix} {ctor : Whole.State → Prop}
     (arrive : IpNativeArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor)
     (emptyRoutes : ∀ {s l h},
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
@@ -132,7 +132,7 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Shared four-layer configured RFC outcome produced by the constructor-selected
 public poll headlines, parameterized by the per-call/per-sequence device

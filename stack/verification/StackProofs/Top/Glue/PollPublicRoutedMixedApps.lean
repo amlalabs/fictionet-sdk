@@ -30,7 +30,7 @@ variable {D : Type} {driver : device.Device D}
 
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-! ### Borrowed `&mut [T]` storage specializations -/
 

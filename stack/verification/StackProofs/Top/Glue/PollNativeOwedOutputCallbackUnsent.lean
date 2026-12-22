@@ -27,7 +27,7 @@ private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
 refused request and no frame, and the queue holds only the rest. -/
 theorem ipNativeUnifiedAt_owed_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {state : IpEvolvedState}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
@@ -109,7 +109,7 @@ theorem ipNativeUnifiedAt_owed_unsent
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
-    routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
+    routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
     runs := hRuns
     inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
               rw [hShape]; exact hInvUni'

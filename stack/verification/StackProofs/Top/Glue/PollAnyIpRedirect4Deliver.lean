@@ -213,7 +213,7 @@ theorem native_v4_deliver_redirect_taking
       by rw [limitKept]; exact congrArg (fun lim => lim.last) (limit.trans settled.keepsLimit), ?_⟩⟩
     show IpNativeRoutedStep c₀ _ (.routedRedirect4 t none _ _ _ _ _) _
     rw [← atTime]
-    unfold IpNativeRoutedStep
+    unfold IpNativeRoutedStep RoutedOver
     dsimp only
     rw [cfgSettled, askedIs]
     exact ⟨hp1v, ⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken, recv, by rw [routes4]; exact selected, paths, owed, answer, moved,

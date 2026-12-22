@@ -20,7 +20,7 @@ variable {R MB : Usize}
 structure UnifiedV6ArrivalPrelude
     (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv)
+    (six₀ : StartSix) (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv)
     (st : IpEvolvedState) (now : U64) (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (pre : List IpNativeRoutedEv) : Prop where
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1
@@ -73,7 +73,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     rcases prelude with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, step⟩
     · exact init
     · have native : IpNativeRoutedStep c₀ stSh (.evolved (.normal (.age (callNow now).val k4 k6))) st1 := by
-        refine ⟨⟨id, q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+        refine ⟨(IpEvolvedStep.normal id q1 (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
         change Whole.Step (stSh.hostConfig c₀) ipChoices qSh _ q1
         rw [configAt atSt.inv.shadowRouted]
         exact step

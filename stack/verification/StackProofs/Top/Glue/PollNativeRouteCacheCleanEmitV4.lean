@@ -41,7 +41,7 @@ theorem forall₂_snoc_clean {α β : Type} {P : α → β → Prop}
 `IpAdmittedClockSpec.header` across the full `68..65535` MTU range. -/
 def IpNativeCleanHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   let m := ipTakes R MB
@@ -74,7 +74,7 @@ def IpNativeCleanHeaderClause
 `.normal (.age ..)`, preserving `IpNativeCleanRel`. -/
 theorem ipNativeCleanRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -144,7 +144,7 @@ theorem ipNativeCleanRel_prepared_emit
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) inv.loopback inv.timeout4
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
-      refine ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine (IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) ?_)
       change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
         ipChoices q (.age eff.val keep4 keep6) aged
       rw [sameConfig]
@@ -183,6 +183,7 @@ theorem ipNativeCleanRel_prepared_emit
     have hClean' : IpNativeRoutes6CleanLog (l ++ [ev, ageEvent]) false :=
       ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog, ⟨trivial, trivial, trivial⟩⟩
     refine ⟨s', out', [ev, ageEvent], ran, ⟨c, e4, e6, r4, r6, after, ⟨{ related with
+        places := related.places.kept (by keeps_places)
         runs := runs
         inv := agedInv
         kept := history
@@ -211,7 +212,7 @@ theorem ipNativeCleanRel_prepared_emit
 
 theorem ipNativeCleanRel_lift_headerRefusal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -244,7 +245,7 @@ theorem ipNativeCleanRel_lift_headerRefusal
 `IpNativeCleanHeaderClause` by provenance alone. -/
 theorem ipNativeCleanHeaderClause_of_evolved_nonNow
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {o}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -267,7 +268,7 @@ theorem ipNativeCleanHeaderClause_of_evolved_nonNow
 theorem ipNativeCleanRel_header_of_rfcPost_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -320,9 +321,9 @@ theorem ipNativeCleanRel_header_of_rfcPost_clean
     have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ es) { st with q := q2 } := by
       rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
-      exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
-        rw [hHost1]; exact hStep2), rfl⟩
+        rw [hHost1]; exact hStep2))
     have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
         hRuns2
@@ -375,9 +376,8 @@ theorem ipNativeCleanRel_header_of_rfcPost_clean
       ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog,
         ⟨stepClean e q1 (wire (out.val.drop hd.len.val)) hStep1 hAbv1, trivial, trivial⟩⟩
     refine ⟨s', out', es, hwrap, hdrop,
-      ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{
-        cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-        routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+      ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{ atSt with
+        places := atSt.places.kept (by keeps_places)
         runs := hRuns2, inv := hInv2, v6_entries := hV6_2, kept := hKept2
         now_eq := by rw [hs'Now, hLatest2]
         aged := by rw [hq2Eq]; dsimp only; exact hs'Now.symm }, hClean'⟩⟩,
@@ -392,7 +392,7 @@ when `r4 = []` and `.routed (.send4 ..)` / `.routedWrap4 (.send4 ..)` when `r4 �
 theorem ipNativeCleanAt_header_v4_now
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -467,10 +467,10 @@ theorem ipNativeCleanAt_header_v4_now
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
           (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩
+          rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
           hi.2.2.2.2.2.1, trivial⟩) hRuns2
@@ -523,9 +523,8 @@ theorem ipNativeCleanAt_header_v4_now
         · exact hEvNoLegacy
         · trivial
       refine ⟨s', out', es, hwrap, hdrop,
-        ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{
-          cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-          routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+        ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{ atSt with
+          places := atSt.places.kept (by keeps_places)
           runs := hRuns2, inv := hInv2, v6_entries := hV6_2, kept := hKept2
           now_eq := by rw [hs'Clock, hLatest2]
           aged := by rw [hq2Eq]; exact hs'Clock.symm }, hClean'⟩⟩,
@@ -542,7 +541,7 @@ arbitrary live static routes under `IpNativeStaticRoutes4Clean` alone. -/
 theorem ipNativeCleanAt_header_v4_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)

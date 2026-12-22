@@ -24,7 +24,7 @@ variable {R MB : Usize}
 /-- `Ip.set_acquiring4` preserves `IpNativeUnifiedRel`. -/
 theorem IpNativeUnifiedRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
     ∃ s', Ip.set_acquiring4 (ipMem R MB) s enabled = ok s' ∧
@@ -74,19 +74,16 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
         using atSt.kept.up
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
-  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInv'
-    noStale4 := atSt.noStale4, clean6 := atSt.clean6, lt1280NoV6 := atSt.lt1280NoV6
-    v6_entries := atSt.v6_entries, kept := hKept'
+  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
+    kept := hKept'
     now_eq := by
       show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩
+      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
 theorem ipNativeUnifiedRel_acquireStep
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) :
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
     IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
         Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
@@ -100,7 +97,7 @@ theorem ipNativeUnifiedRel_acquireStep
 
 theorem ipNativeUnifiedRel_pull_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -119,7 +116,7 @@ theorem ipNativeUnifiedRel_pull_spec
 
 theorem ipNativeUnifiedRel_unblocked_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ s', (ipTakes R MB).LayerInst.unblocked s = ok s' ∧
@@ -131,7 +128,7 @@ theorem ipNativeUnifiedRel_unblocked_spec
 
 theorem ipNativeUnifiedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -160,7 +157,7 @@ theorem ipNativeUnifiedRel_wake_spec
 
 theorem ipNativeUnifiedRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀

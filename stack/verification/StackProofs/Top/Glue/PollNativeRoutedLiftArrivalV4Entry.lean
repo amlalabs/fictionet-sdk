@@ -21,7 +21,7 @@ variable {R MB : Usize}
 sets the host clock) and records the exact malformed routed receive event. -/
 theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -60,7 +60,7 @@ theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
         fun hc => decoded ⟨hc.right.left, hc.right.right.right.right, allowed⟩,
         fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ decoded⟩, rfl⟩
     · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
-  refine ⟨hE, entered, run, ⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+  refine ⟨hE, entered, run, (IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
   change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
   rw [atSt.hostConfig_eq]
   exact malformed

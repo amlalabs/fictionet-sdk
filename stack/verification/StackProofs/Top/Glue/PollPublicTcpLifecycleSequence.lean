@@ -79,7 +79,7 @@ local notation "SeqBundle" devMtu:max init:max =>
     (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ init
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- One public step in an interleaved sequence of empty-route configuration,
 public TCP socket lifecycle calls, and public `InterfaceOf.poll` calls. -/
@@ -541,7 +541,7 @@ theorem inductive_empty_routes_tcp_lifecycle_then_poll
   let ipCtor : Whole.State → Prop := fun q =>
     q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
       s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-      (some s.stack.ip.reasm.data_max.val) initialSix with
+      (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
       loopback := ipCfg.loopback, timeout4 := ipCfg.reassembly_timeout_ms.val }
   have ipSpec := ipNativeEmptyRoutesRel_admittedClockSpec ipCfg [] [] [] initialSix ipCtor
     (arriveOfStart ipCfg ipCtor ipStart)

@@ -124,11 +124,11 @@ end NativeV4TimeoutSilence
 section NativeEvolvedRfc
 
 abbrev IpNativeEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeEvolvedStep c₀) l st
 
 def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
+    (six₀ : StartSix) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
     ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue t
@@ -137,7 +137,7 @@ def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) 
 the exact `IpEvolvedState`, `IpEvolvedEv`, initial state, and boundary readings
 of `ipEvolvedRfc`. -/
 def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) :
+    (six₀ : StartSix) :
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
     (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
@@ -207,7 +207,7 @@ theorem ipNativeEvolvedStep_eq_evolved_of_ge_96 {c₀ : Config}
 /-- High-MTU run equivalence (`96 ≤ c₀.mtu.val`) for arbitrary start predicate `ctor`. -/
 theorem ipNativeEvolvedRuns_iff_evolved_of_ge_96
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (h96 : 96 ≤ c₀.mtu.val) (l : List IpEvolvedEv) (st : IpEvolvedState) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st ↔
       Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st := by
@@ -217,7 +217,7 @@ theorem ipNativeEvolvedRuns_iff_evolved_of_ge_96
 `ipEvolvedRfc` are identical `Machines.Rfc` objects (same `Allowed`, `Finished`,
 `controlOnly`, and boundary readings). -/
 theorem ipNativeEvolvedRfc_eq_evolved_of_ge_96
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (h96 : 96 ≤ c₀.mtu.val) :
     ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀ = ipEvolvedRfc c₀ e4₀ g4 g6 six₀ := by
   unfold ipNativeEvolvedRfc ipEvolvedRfc NativeEvolvedOnTimeLog EvolvedOnTimeLog
@@ -236,7 +236,7 @@ variable {R MB : Usize}
 running under `ipNativeEvolvedRfc` over the entire native `68..65535` MTU range. -/
 structure IpNativeEvolvedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
@@ -245,6 +245,7 @@ structure IpNativeEvolvedAt
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
+  places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
@@ -252,10 +253,13 @@ structure IpNativeEvolvedAt
   now_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
 
+macro_rules
+  | `(tactic| ip_places) => `(tactic| exact (IpNativeEvolvedAt.places (by assumption)).kept (by keeps_places))
+
 /-- Public native-MTU evolved IP relation covering all native `68..65535` links. -/
 def IpNativeEvolvedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
@@ -263,7 +267,7 @@ def IpNativeEvolvedRel
 every `IpNativeEvolvedAt` immediately recovers full `IpEvolvedAt`. -/
 theorem IpNativeEvolvedAt.toEvolved
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -281,15 +285,12 @@ theorem IpNativeEvolvedAt.toEvolved
     · omega
     · have := (nativeConfigOk_mtu6_ge_1280 atSt.inv.cfgOk hne).1
       rw [hMtu] at this; omega
-  exact {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+  exact { atSt with
+    places := atSt.places.kept (by keeps_places)
     runs := (ipNativeEvolvedRuns_iff_evolved_of_ge_96 h96 l st).mp atSt.runs
     inv := atSt.inv.toEvolved h576c
-    v6_entries := atSt.v6_entries
     kept := by rw [← ipNativeEvolvedRfc_eq_evolved_of_ge_96 h96]; exact atSt.kept
-    now_eq := by rw [← ipNativeEvolvedRfc_eq_evolved_of_ge_96 h96]; exact atSt.now_eq
-    aged := atSt.aged }
+    now_eq := by rw [← ipNativeEvolvedRfc_eq_evolved_of_ge_96 h96]; exact atSt.now_eq }
 
 /-- **Unconditional `InterfaceOf::new` startup into `IpNativeEvolvedRel`** with
 zero caller MTU guard across all supported media (IPv6-capable Ethernet,
@@ -310,10 +311,10 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let six₀ := publicInitialSix
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀ with
+        (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       (576 ≤ s.cx.device_ip_mtu.val →
@@ -322,23 +323,23 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
       hInv, hV6, _⟩ :=
     ip_native_evolved_inv_of_iface_new driver address linkSources ports dev dev' now s hNew
   let cfg := initStackIpConfig mtu loopback
-  let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+  let six₀ := publicInitialSix
   let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
     s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-    (some s.stack.ip.reasm.data_max.val) six₀ with
+    (some s.stack.ip.reasm.data_max.val) six₀.table with
     loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], [], q₀⟩
+  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, cfg.gateway4, [], [], [], six₀.places, q₀⟩
   have hInitQ : Whole.State.Initial q₀ :=
     initialWholeState_initial (pmtu4 := s.stack.ip.host.path_mtu_entries.1.val)
       (pmtu6 := s.stack.ip.host.path_mtu_entries.2.val) (arenaData4 := some s.stack.ip.reasm.data_max.val)
-      (six := six₀) hSlotsPos hIcmpPos
+      (six := six₀.table) hSlotsPos hIcmpPos
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
   have hStartTrue : ipEvolvedStart cfg [] [] [] six₀ (fun _ => True) st₀ :=
-    ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl⟩, trivial⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
       s.stack.ip [] [] st₀ := {
-    cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := by unfold IpPlaces; rw [iface_new_address_limits hNew]; rfl
     runs := .nil hStart
     inv := hInv
     v6_entries := hV6

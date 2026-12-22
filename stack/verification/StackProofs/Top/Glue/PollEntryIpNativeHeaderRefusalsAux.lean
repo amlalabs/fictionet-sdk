@@ -41,7 +41,7 @@ private theorem refusals_forall₂_snoc {α β : Type} {P : α → β → Prop}
 /-- Lift a routed `Whole.Step` into the still-operative `IpNativeEvolvedStep`. -/
 theorem IpNativeEvolvedAt.step_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -71,7 +71,7 @@ theorem IpNativeEvolvedAt.step_routed
 `IpNativeEvolvedRel`. -/
 theorem ipNativeEvolvedRel_never_clause_of_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -120,12 +120,10 @@ theorem ipNativeEvolvedRel_never_clause_of_step
     subst x
     rw [show r.time e = none from hT] at ht'
     cases ht'
-  exact ⟨[e], ⟨c, e4, e6, r4, r6, st, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries, kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r e hT, Nat.max_zero]
-    aged := atSt.aged }⟩, hAt,
+  exact ⟨[e], ⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept (by keeps_places)
+    runs := hRuns', kept := hKept'
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r e hT, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       hRunsInit' atSt.inv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.owedWire f0 hf0) hAt⟩
 

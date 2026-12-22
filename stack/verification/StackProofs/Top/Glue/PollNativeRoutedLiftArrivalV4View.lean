@@ -54,7 +54,7 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Held s'
 
 /-- The arrival clause of `IpNativeRoutedArrives`, over any state relation. -/
-def V4ArrivesOn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six)
+def V4ArrivesOn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
     (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
@@ -79,7 +79,7 @@ relation's state `a` is read as the local state `b`. The log keeps the real
 IPv6 cursor `real`, and the local model state carries `local6`. -/
 structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) (real local6 : Whole.Six)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) (real local6 : Whole.Six)
     (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
     (Reads : StackDriven.IpState R MB → StackDriven.IpState R MB → Prop) : Prop where
   sixHeld : real.held = local6.held
@@ -102,7 +102,7 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : List Cidr
 
 /-- A reached log, over the real IPv6 cursor, whose local state is `q`. -/
 structure RoutedV4Log (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) (real local6 : Whole.Six)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) (real local6 : Whole.Six)
     (l : List IpNativeRoutedEv) (h : List IpEv) (clock : Nat) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l
     { st with q := { q with six := real } }
@@ -115,7 +115,7 @@ section
 
 variable {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {six₀ : Whole.Six} {ctor : Whole.State → Prop} {st : IpEvolvedState} {real local6 : Whole.Six}
+  {six₀ : StartSix} {ctor : Whole.State → Prop} {st : IpEvolvedState} {real local6 : Whole.Six}
   {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
   {Reads : StackDriven.IpState R MB → StackDriven.IpState R MB → Prop}
   {l es : List IpNativeRoutedEv} {h xs : List IpEv} {n n' t : Nat} {q q' : Whole.State}

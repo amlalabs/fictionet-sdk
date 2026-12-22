@@ -30,7 +30,7 @@ private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
 
 theorem ipNativeUnifiedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (query : U32 × U32 × U8)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -83,20 +83,17 @@ theorem ipNativeUnifiedRel_call_maxSizes
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := atSt.inv
-    noStale4 := atSt.noStale4, clean6 := atSt.clean6, lt1280NoV6 := atSt.lt1280NoV6
-    v6_entries := atSt.v6_entries, kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩, hAt,
+  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns'
+    kept := hKept'
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm)
       hRunsInit' atSt.inv.shadowRouted.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) hAt⟩
 
 theorem ipNativeUnifiedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (t : fictionet_interface_datagrams.TooBig)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -167,9 +164,9 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨⟨id, q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
@@ -206,9 +203,8 @@ theorem ipNativeUnifiedRel_call_pathTooBig
     rcases hx with rfl | rfl <;> (
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨s', [eva, evp], hrunReal, hSix', ⟨c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRunsP, inv := hInvUni'
+  exact ⟨s', [eva, evp], hrunReal, hSix', ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRunsP, inv := hInvUni'
     noStale4 := atSt.noStale4.imp id (fun hns e hm hv4 => by
       rw [hRedir']; exact hns e (hRoutesEq ▸ hm) hv4)
     clean6 := atSt.clean6.of_same_routes hRoutesEq
@@ -225,7 +221,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig
 
 theorem ipNativeUnifiedRel_call_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (q : RfcFormIpReading.IpCall)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

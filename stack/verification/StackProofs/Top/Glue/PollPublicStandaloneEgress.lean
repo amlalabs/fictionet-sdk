@@ -33,7 +33,7 @@ theorem public_resolving_poll_egress
     (addresses : UdpAddressesLawful udp)
     {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk mtu))))
@@ -116,7 +116,7 @@ theorem public_resolving_poll_egress_device_history
     (addresses : UdpAddressesLawful udp)
     {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk mtu))))
@@ -183,7 +183,7 @@ theorem public_resolving_poll_egress_of_configured_link
     (addresses : UdpAddressesLawful udp)
     {linkBase : StackDriven.LinkState} {mtu : U32}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {linkCfg : _root_.Link.Calls.Config} {medium : fictionet_layer_link.Medium}
     (pack : LinkBundlePack linkBase mtu LinkConfigEv) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (rel : pack.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium)

@@ -294,7 +294,7 @@ section ReadmeServerLifecycle
 
 variable {D : Type} {driver : device.Device D}
 
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Concrete README-server TCP lifecycle theorem at standard arenas
 (`R = 7172#usize`, `MB = 6000#usize`, `arena_mtu = 1500`) for borrowed

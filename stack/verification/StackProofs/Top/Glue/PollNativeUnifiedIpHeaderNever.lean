@@ -96,9 +96,9 @@ private theorem header_never_v6_event
         exact ⟨hv6 pay, (fun bad => by cases bad),
           Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
-      exact ⟨id, shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact (IpEvolvedStep.normal id shadow.q (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
-        rwa [view.host]), rfl⟩
+        rwa [view.host]))
     · cases bad
     · cases bad
   | NoRoute =>
@@ -124,9 +124,9 @@ private theorem header_never_v6_event
             exact hno ⟨nh, (firstHop_v6_filter_iff rfl).mpr hfh⟩⟩)⟩,
           (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
           (fun _ _ _ bad => by cases bad)⟩
-      exact ⟨id, shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      exact (IpEvolvedStep.normal id shadow.q (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
-        rwa [view.host]), rfl⟩
+        rwa [view.host]))
     · cases bad
   | TooLarge most6 =>
     obtain ⟨selected, step⟩ := view.tooLarge6_step inv.toEvolvedV6Only (firstHop_v6_filter_iff · |>.mp)

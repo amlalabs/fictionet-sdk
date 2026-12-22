@@ -34,14 +34,14 @@ variable {R MB : Usize}
 /-- Native evolved IP relation refined by the inductive empty static-route invariant. -/
 def IpNativeEmptyRoutesRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
     IpNativeEmptyRoutes s
 
 theorem IpNativeEmptyRoutesRel.toEvolved
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h :=
@@ -49,7 +49,7 @@ theorem IpNativeEmptyRoutesRel.toEvolved
 
 theorem IpNativeEmptyRoutesRel.empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEmptyRoutes s :=
@@ -57,7 +57,7 @@ theorem IpNativeEmptyRoutesRel.empty
 
 theorem IpNativeEmptyRoutesRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h :=
@@ -65,7 +65,7 @@ theorem IpNativeEmptyRoutesRel.kept
 
 theorem IpNativeEmptyRoutesRel.egressMtu
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpEgressMtu c₀.mtu s :=
@@ -73,7 +73,7 @@ theorem IpNativeEmptyRoutesRel.egressMtu
 
 theorem IpNativeEmptyRoutesRel.v6_transport_from_below
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -84,7 +84,7 @@ theorem IpNativeEmptyRoutesRel.v6_transport_from_below
 
 theorem IpNativeEmptyRoutesRel.stack_copied_udpSourcesValid
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {source copied : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor source.ip l h)
     (hCopy : Stack.copied source = ok copied) :
@@ -107,10 +107,10 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let six₀ := publicInitialSix
       let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀ with
+        (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeEmptyRoutesRel (R := R) (MB := MB) cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
@@ -124,7 +124,7 @@ theorem ipNativeEmptyRoutesRel_start_of_iface_new {D : Type}
 retry/deferral/failed-v6 fields and never touch static route tables). -/
 theorem ipNativeEmptyRoutesBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   apply IpBoundaryWitness.of_ringWf_and_fields
   · rintro _ _ _ ⟨⟨_, _, _, _, _, _, atIp⟩, _⟩
@@ -147,7 +147,7 @@ theorem ipNativeEmptyRoutesBoundaryWitness
 /-- `Ip.set_acquiring4` preserves `IpNativeEmptyRoutesRel`. -/
 theorem ipNativeEmptyRoutesRel_acquireStep
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) :
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
     IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
         Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
@@ -175,7 +175,7 @@ def IpConfigureEmptyCommitStep {E₂ : Type}
 `IpNativeEmptyRoutesRel`. -/
 theorem ipNativeEmptyRoutesRel_configure_empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpConfigureEmptyCommitStep (R := R) (MB := MB)
       (IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing g₂ h₂ rel hEmpty hCfg
@@ -190,7 +190,7 @@ establish `IpNativeEvolvedRel` on the post-states (empty-route preservation on
 `arrive`, `release`, and `refused` is discharged automatically by the native leaves). -/
 def IpNativeEmptyRoutesArriveClause (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop :=
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop :=
   ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
     s.host.now.val ≤ callTime now →
@@ -215,14 +215,14 @@ def IpNativeEmptyRoutesArriveClause (R MB : Usize)
 supplies `IpNativeEmptyRoutesArriveClause`. -/
 theorem IpNativeArriveClause.toEmptyRoutes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (h : IpNativeArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor :=
   fun now b rel hClk => h now b rel.1 hClk
 
 private theorem heldThen_to_emptyRoutes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List PollIpEv} {now : U64}
     (hEmpty : IpNativeEmptyRoutes s)
     (hHeld : HeldThen (ipTakes R MB) (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipBackUp
@@ -248,7 +248,7 @@ the inductive `IpNativeEmptyRoutes` invariant, leaving only the explicit native
 arrival continuation `arrive`. -/
 theorem ipNativeEmptyRoutesRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (arrive : IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp

@@ -96,7 +96,7 @@ theorem routed_v4_arrival
 section
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-  {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+  {six₀ : StartSix} {ctor : Whole.State → Prop}
   {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
@@ -140,8 +140,8 @@ theorem IpNativeUnifiedAt.routedV4View
     exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
   close := fun {a b q l' h'} ⟨six, limits, shadow⟩ ready local6 runs kept latest => by
     subst shadow
-    exact ⟨c, e4, e6, r4, r6, { st with q := { q with six := st.q.six } }, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    exact ⟨c, e4, e6, r4, r6, { st with q := { q with six := st.q.six } }, { atSt with
+      places := atSt.places.kept limits
       runs := runs
       inv := atSt.inv.of_shadowStep six limits local6 ready.inv
       noStale4 := ready.noStale

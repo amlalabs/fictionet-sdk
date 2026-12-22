@@ -37,6 +37,7 @@ theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
     (p : fictionet_interface_packets.LinkParameters) :
     ∃ host, Host.link_parameters (ipMem R MB) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧ redirOf host = redirOf s.host ∧
+      host.address_limits = s.host.address_limits ∧
       IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
         { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) } := by
   have cfgEq : s.host.config.mtu = c.mtu := inv.shadowRouted.mtuEq
@@ -59,14 +60,14 @@ theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
     rw [sameMtu, samePay] at shape1
     have pmax := shInv.pmax
     rw [shape1] at pmax
-    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape]; rfl, ?_⟩
+    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape]; rfl, by rw [shape], ?_⟩
     rw [shape]
     exact { inv with
       shadowRouted := { inv.shadowRouted with
         pmax := pmax.frame rfl rfl rfl
         routeCache := ⟨inv.shadowRouted.routeCache.last4_empty, inv.shadowRouted.routeCache.last6_valid⟩ } }
   · obtain rfl : host = s.host := by simpa only [ite_eq_right valid] using fields
-    refine ⟨s.host, run, rfl, rfl, rfl, ?_⟩
+    refine ⟨s.host, run, rfl, rfl, rfl, rfl, ?_⟩
     have unchanged : linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) =
         q.linkMtu6 := ite_eq_right valid
     rw [unchanged]; exact inv
@@ -195,6 +196,8 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
+    (made : v = sixAfterReport st.q.six evW)
+    (hlim1 : s1.host.address_limits = s.host.address_limits)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
         q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
@@ -202,6 +205,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
     (s2 : StackDriven.IpState R MB)
     (post : Apply6StaticTruncPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
+    (differs : ∀ s3, (ipTakes R MB).arrive s now b = ok (.Done, s3) → s3.host = s2.host → v ≠ st.q.six)
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (ipMem R MB) s2 = ok s3 →
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
@@ -226,13 +230,16 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
           six := six'
           paths := strip6 q1.paths
           owed := q1.owed.filterMap ((st.reconfigView c₀ e6' (gatewayOf six1)).recheck .V6 now6) } }
+  have hReport : SixAfterReport st.places6 st.q.six evW six' :=
+    (atSt.places.kept hlim1).reported (ipNativeRoutedRuns_places6 atSt.runs) rfl made
+      (differs s3 (run s3 hlower) hhost)
   have hHeld : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
   have hDef : six'.defaultRouter = routerOf (gatewayOf six1) := by
     unfold Whole.Six.defaultRouter gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
   have hStep : IpNativeRoutedStep c₀ st ev st' := by
-    refine ⟨⟨hHeld, hDef, ?_⟩, IpEvolvedEv.noEnd4 (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)⟩
+    refine ⟨⟨hReport, hHeld, hDef, ?_⟩, IpEvolvedEv.noEnd4 (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
@@ -242,6 +249,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
       cfgBase := by
         show { c with gateway6 := gatewayOf six1 } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
         rw [atSt.cfgBase]
+      places := atSt.places.kept (by rw [hhost, post.shape]; exact hlim1)
       runs := hRuns
       inv := inv3
       noStale4 := by

@@ -27,7 +27,7 @@ variable {R MB : Usize}
 cleanliness (`clean6`), and `< 1280` no-IPv6 preservation (`lt1280NoV6`). -/
 structure IpNativeUnifiedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
@@ -36,6 +36,7 @@ structure IpNativeUnifiedAt
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
+  places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
   inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
@@ -46,10 +47,13 @@ structure IpNativeUnifiedAt
   now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
 
+macro_rules
+  | `(tactic| ip_places) => `(tactic| exact (IpNativeUnifiedAt.places (by assumption)).kept (by keeps_places))
+
 /-- Public existential unified native IP relation over `68..65535`. -/
 def IpNativeUnifiedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
@@ -64,7 +68,7 @@ theorem IpNativeUnifiedAt.hostConfig_eq
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-  have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
+  have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀.table)
     atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held
   have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
@@ -91,7 +95,7 @@ theorem IpNativeUnifiedAt.snoc_normal
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.normal ev)]) { st with q := q' } := by
   refine atSt.runs.snoc ?_
-  refine ⟨⟨quiet, q', (Whole.hostStep_iff hnr).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+  refine ⟨(IpEvolvedStep.normal quiet q' hnr ?_), IpEvolvedEv.noEnd4 other⟩
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
@@ -103,6 +107,7 @@ theorem IpNativeUnifiedAt.toRoutedAt
   addrs4Eq := atSt.addrs4Eq
   routes4Eq := atSt.routes4Eq
   routes6Eq := atSt.routes6Eq
+  places := atSt.places
   runs := atSt.runs
   inv := atSt.inv.toRoutedInv
   clean6 := atSt.clean6
@@ -197,19 +202,19 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧ IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let six₀ := publicInitialSix
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀ with
+        (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeUnifiedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel⟩ :=
     ipNativeRoutedRel_start_of_iface_new driver address linkSources ports dev dev' now s hNew
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
-  have hInit : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] (RfcFormIpReading.ipSixOf 0#u128 [])
+  have hInit : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] publicInitialSix
       (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+        (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
         loopback := (initStackIpConfig mtu loopback).loopback
         timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val }) st := by
     have hr := atSt.runs
@@ -225,20 +230,15 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     exact List.map_eq_nil_iff.mp hMap.symm
   exact ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr,
     c, e4, e6, r4, r6, st,
-    { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-      routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-      runs := atSt.runs
+    { atSt with
       inv := atSt.inv.toUnified
       noStale4 := Or.inl hr4
-      clean6 := atSt.clean6
-      lt1280NoV6 := fun _ => hAssFromNil
-      v6_entries := atSt.v6_entries, kept := atSt.kept
-      now_eq := atSt.now_eq, aged := atSt.aged }⟩
+      lt1280NoV6 := fun _ => hAssFromNil }⟩
 
 /-- Native IP boundary witness for `IpNativeUnifiedRel`. -/
 theorem ipNativeUnifiedBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   apply IpBoundaryWitness.of_ringWf_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩

@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr E : Type}
 variable {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 theorem tcp_step_retry_then_lower_step {isIp : Bool} {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

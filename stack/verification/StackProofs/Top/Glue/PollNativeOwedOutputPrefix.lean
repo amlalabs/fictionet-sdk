@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {cfg : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 
 private theorem forall₂_suffix {X Y : Type} {rel : X → Y → Prop}
     {left right : List X} {left' right' : List Y}

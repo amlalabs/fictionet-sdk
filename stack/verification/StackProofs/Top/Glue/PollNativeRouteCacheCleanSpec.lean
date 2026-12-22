@@ -27,7 +27,7 @@ cleanliness (`IpNativeStaticRoutes6Clean`) is derived automatically from
 `IpNativeCleanAt.routes6Clean` and is not a premise. -/
 structure IpNativeCleanFlowObligations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
   arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
     IpNativeCleanAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     s.host.now.val ≤ callTime now →
@@ -42,7 +42,7 @@ structure IpNativeCleanFlowObligations (R MB : Usize)
 /-- Coerce `IpNativeFullRangeFlowObligations` directly onto `IpNativeCleanRel`. -/
 theorem IpNativeFullRangeFlowObligations.toClean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (flows : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeCleanFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor where
   arriveReady := fun now atC hclk => flows.arriveReady now atC.toEvolvedAt hclk
@@ -52,7 +52,7 @@ theorem IpNativeFullRangeFlowObligations.toClean
 /-- Clock-free native header decision on `IpNativeCleanRel`. -/
 theorem ipNativeCleanRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -75,7 +75,7 @@ transitions (`arrive`, `call`, `pull`, `header`, `want`, `prepare`, `emit`,
 `unsent`, `deferred`, `unblocked`, `wake`). -/
 theorem ipNativeCleanRel_admittedClockSpec_of_header
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (flows : IpNativeCleanFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (header : ∀ {s l h} (rq : IpSend U32 Unit),
       IpNativeCleanRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
@@ -159,7 +159,7 @@ theorem ipNativeCleanRel_admittedClockSpec_of_header
 supplies IPv6 route-cache cleanliness directly from `IpNativeCleanAt.routes6Clean`. -/
 theorem ipNativeCleanRel_cursorFreshClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (flows : IpNativeCleanFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
@@ -173,7 +173,7 @@ theorem ipNativeCleanRel_cursorFreshClockSpec_full_range
 `ipNativeCursorFreshClockSpec_full_range` for any clean-log family. -/
 theorem ipNativeCursorFreshClockSpec_full_range_of_cleanLog
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (flows : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (cleanLog : ∀ {c e4 e6 r4 r6 s l h st},
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →

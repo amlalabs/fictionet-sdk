@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {S : Type} {upper : Upper S}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {g : List IpNativeRoutedEv} {h : List IpEv} {now : U64}
 
 /-- IP's relation within the calls at `now` from the log `g`. -/

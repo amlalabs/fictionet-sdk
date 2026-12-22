@@ -28,7 +28,7 @@ private theorem forall₂_snoc {α β : Type} {reads : α → β → Prop}
 /-- Discard the exact offered ICMP message, recording its request and refusal. -/
 theorem ipNativeEvolvedRel_prepared_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -98,6 +98,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
       cases timed
     refine ⟨s', [ev], ran, ⟨c, e4, e6, r4, r6, next, ?_⟩, atTime, ?_⟩
     · exact { related with
+        places := related.places.kept (by keeps_places)
         runs := runs
         inv := inv
         kept := history

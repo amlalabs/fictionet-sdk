@@ -19,7 +19,7 @@ variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicS
 variable {R MB : Usize} {D : Type}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- The literal `Stack.deliver_frame`, from the Link and IP states of the lower
 histories. The receipt is of the sockets it returned. -/

@@ -31,7 +31,7 @@ structure IpTablesRead (ip : StackDriven.IpState R MB) : Prop where
   payload6 : ip.host.payload_max.2.val ≤ 65535
 
 theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ : List Cidr4} {g4 : List U32}
-    {g6 : List U128} {six₀ : FictionetSpec.Ip.Host.Whole.Six} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
+    {g6 : List U128} {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
     {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpLayerTop.IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) : IpTablesRead ip := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := live

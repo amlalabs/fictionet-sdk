@@ -33,7 +33,7 @@ abbrev IpTakesEvolved (R MB : Usize) :=
 appending a silent `.normal (.age t ...)` step only when `st'.q.aged ≠ s'.host.now.val`. -/
 theorem ipEvolved_close
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h xs : List IpEv}
@@ -48,7 +48,8 @@ theorem ipEvolved_close
     (hkept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (hnow' : s'.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
     (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
-    (haged_or : st'.q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
+    (haged_or : st'.q.aged = s'.host.now.val ∨ s'.host.now.val = t)
+    (places : IpPlaces six₀ s' := by ip_places) :
     ∃ es' st'',
       IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
@@ -58,7 +59,7 @@ theorem ipEvolved_close
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
   rcases haged_or with haged | hnow_t
   · exact ⟨es, st', {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow', aged := haged },
       hAt, ipEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
@@ -69,9 +70,9 @@ theorem ipEvolved_close
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
-      exact .snoc hruns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
+      exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by
         change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
-        rw [hhc]; exact hStep), rfl⟩
+        rw [hhc]; exact hStep))
     have hrunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
     have hAtA : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
@@ -90,7 +91,7 @@ theorem ipEvolved_close
     have hnowA : s'.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [evA])) := by
       rw [← List.append_assoc, IpLayerTop.latest_append, ← hnow', latest_singleton_some _ _ s'.host.now.val rfl]; omega
     exact ⟨es ++ [evA], { st' with q := qa }, {
-      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6, places := places
       runs := hrunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by rw [hShape] },
       hAtA, ipEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQa.heldNone
@@ -98,7 +99,7 @@ theorem ipEvolved_close
 
 /-- `Kept` update helper for a single evolved step appended to `l` and `xs` appended to `h`. -/
 theorem ipEvolved_kept_snoc
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l : List IpEvolvedEv} {h xs : List IpEv} {ev : IpEvolvedEv} {st' : IpEvolvedState}
     (hrun' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st')
     (hkept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
@@ -179,7 +180,7 @@ theorem ip_refused_step_ev
 `IpEvolvedAt` (works for ANY live static routes `r4`/`r6`). -/
 theorem ipEvolvedRel_refused_v4
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -295,7 +296,7 @@ theorem ipEvolvedRel_refused_v4
 `IpEvolvedAt` (works for ANY live static routes `r4`/`r6`). -/
 theorem ipEvolvedRel_refused_v6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

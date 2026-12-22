@@ -29,13 +29,6 @@ theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : 
   rw [← ipHostAt_eq, List.map_map]
   rfl
 
-theorem hostsOf_eq_hostsOfConfig {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} (hH : HostsOf H c₀ e4 g4 g6) (q : Whole.State) :
-    H.now q = (hostsOfConfig c₀ c₀.gateway4 e4 g4 g6 H.six₀).now q := by
-  unfold Whole.Hosts.now hostsOfConfig
-  exact hH q.six.held q.six.defaultRouter q.gateway4 q.loopback q.timeout4
-
 #print axioms hostsOfConfig_now
-#print axioms hostsOf_eq_hostsOfConfig
 
 end StackGlue.Poll

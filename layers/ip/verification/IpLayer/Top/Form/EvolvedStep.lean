@@ -6,7 +6,8 @@ import IpLayer.Top.Form.Taken
 /-! The events of an IP host whose addresses, routes and settings change, what each shows at
 the layer's boundaries, and the state after it (`IpEvolvedStep`):
 1. `.normal ev`: standard `Whole.HostStep` at the current effective `(gateway4, addrs4, six)`,
-   including silent timed `age` steps (`Whole.Ev.age`) for monotonic clock advances;
+   including silent timed `age` steps (`Whole.Ev.age`) for monotonic clock advances. It leaves
+   the IPv6 table: a report of the link that changes it is `.configuredReconfig6`;
 2. `.routed ev lookupNow sg4 sg6`: static-route-selected `Whole.Step` honoring live
    `LongestPrefixRoute4`/`LongestPrefixRoute6` at `lookupNow` (reducing to `FirstHop`
    when static routes are empty, and blocking fallback on broadcast static routers);
@@ -23,8 +24,9 @@ the layer's boundaries, and the state after it (`IpEvolvedStep`):
    own deadlines,
    silently freeing stale entries whose destination is no longer local (`local4 = false`)
    and routing active Time Exceeded replies through live static routes (`FirstHopWithStatic`);
-6. `.configuredReconfig6`: native `Ip.apply6` with live IPv6 static routes
-   (`IpEvolvedState.reconfigView`, with `any_ip` on or off). -/
+6. `.configuredReconfig6`: a report of the link that changes the IPv6 table (`SixAfterReport`), by
+   native `Ip.apply6` with live IPv6 static routes (`IpEvolvedState.reconfigView`, with
+   `any_ip` on or off). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -109,14 +111,14 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
   | .commit .. | .setting .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
-start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table
-`six₀`, `c₀`'s loopback setting and reassembly timeout). -/
+start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table of
+`six₀`, `c₀`'s loopback setting and reassembly timeout), with the places `six₀` names. -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
-    st.timeout4 = c₀.reassembly_timeout_ms) ∧
+    st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
-  Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀).Start st.q ∧ ctor st.q
+  Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table).Start st.q ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
 under live IPv4 static routes `r4` at time `now`. -/
@@ -132,8 +134,9 @@ def Expire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
     ∀ f ∈ owe, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
       FirstHopWithStatic cfg r4 r6 paths now (Whole.key4 f.bytes) f.nextHop
 
-/-- Transition relation of `ipEvolvedRfc`, grounded 1-to-1 in native IP operations. -/
-def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
+/-- What each event does to the host, grounded 1-to-1 in native IP operations. Of a report of the
+link it says what follows from the IPv6 table after it, not which table that is. -/
+def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .normal ev, st' =>
       ¬ ev.SetsHost ∧ ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q ev q' ∧ st' = { st with q := q' }
   | .routed ev lookupNow sg4 sg6, st' =>
@@ -243,6 +246,15 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
           st' = { st with q := { st.q with
             six := six', paths := { st.q.paths with routes := routes' }, owed := owed' } }))
 
+/-- Transition relation of `ipEvolvedRfc`: the event's move, and the IPv6 table is the one a report
+of the link makes (`SixAfterReport`). A plain step of the host leaves the table. -/
+def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
+  | .normal ev, st' => IpEvolvedMove c₀ st (.normal ev) st' ∧ st'.q.six = st.q.six
+  | .configuredReconfig6 ev e6' gw6' now6 six', st' =>
+      SixAfterReport st.places6 st.q.six ev six' ∧
+        IpEvolvedMove c₀ st (.configuredReconfig6 ev e6' gw6' now6 six') st'
+  | ev, st' => IpEvolvedMove c₀ st ev st'
+
 /-- Exact `68..95` atomic ICMPv4 reassembly-timeout quote silence condition:
 the RFC 792 quote (`v4HeaderLen z.invoking + 8` octets, 28..68 octets depending
 on IPv4 options) plus the outer 20-byte IPv4 header and 8-byte ICMPv4 header
@@ -250,11 +262,17 @@ exceeds `c₀.mtu.val`. -/
 def Expire4NativeSilence (c₀ : Config) (z : Zero) : Prop :=
   c₀.mtu.val < 28 + (z.invoking.take (v4HeaderLen z.invoking + 8)).length
 
-/-- Native-MTU transition relation matching `IpEvolvedStep` constructor-for-constructor
-over the existing `IpEvolvedState` and `IpEvolvedEv`, differing only in the single
-`Expire4NativeSilence c₀ z` disjunct inside `.configuredExpire4` (vacuous for all
+/-- A plain step of the host is a step of the form: it leaves the IPv6 table (`Whole.step_six`). -/
+theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
+    (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
+    (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q') :
+    IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
+  ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 step, rfl⟩, Whole.step_six step⟩
+
+/-- The steps of `evolved`, but the end of an IPv4 reassembly at its deadline by the native rule:
+that of `IpEvolvedMove` with the single disjunct `Expire4NativeSilence c₀ z` more (vacuous for all
 `96 ≤ c₀.mtu.val`). -/
-def IpNativeEvolvedStep (c₀ : Config)
+def NativeExpire4Over (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config)
     (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
@@ -271,6 +289,10 @@ def IpNativeEvolvedStep (c₀ : Config)
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => IpEvolvedStep c₀ st ev st'
+  | ev, st' => evolved st ev st'
+
+/-- Native-MTU transition relation: `IpEvolvedStep` with the native end of an IPv4 reassembly. -/
+def IpNativeEvolvedStep (c₀ : Config) : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop :=
+  NativeExpire4Over (IpEvolvedStep c₀) c₀
 
 end IpLayerTop

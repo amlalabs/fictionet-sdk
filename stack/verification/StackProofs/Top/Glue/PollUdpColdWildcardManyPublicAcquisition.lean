@@ -64,7 +64,7 @@ theorem coldWildcardIngress_set_acquiring4
     {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     {pack : LinkBundlePack linkBase mtu E}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     {before after : Stack R MB} {active : Bool}
     (lower : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor before ll lh il ih)

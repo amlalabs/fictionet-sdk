@@ -35,7 +35,7 @@ unchanged routed path view `routedWrap6PathView st.q.paths = st.q.paths`. -/
 theorem ipNativeCleanAt_wrap6_routedWrap6
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -109,7 +109,7 @@ hypothesis: uses `.normal (.send6 ..)` at `r6 = []` (where `hasR6 = false`) and
 theorem ipNativeCleanAt_header_v6_now
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -179,10 +179,10 @@ theorem ipNativeCleanAt_header_v6_now
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
           (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩
+          rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
           hi.2.2.2.2.2.1, trivial⟩) hRuns2
@@ -234,9 +234,8 @@ theorem ipNativeCleanAt_header_v6_now
       have hClean' : IpNativeRoutes6CleanLog (l ++ es) false :=
         ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog, ⟨trivial, trivial, trivial⟩⟩
       refine ⟨s', out', es, hwrap, by rw [hLenVal]; exact hdrop40,
-        ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{
-          cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-          routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+        ⟨c, e4, e6, r4, r6, { st with q := q2 }, ⟨{ atSt with
+          places := atSt.places.kept (by keeps_places)
           runs := hRuns2, inv := hInv2, v6_entries := hV6_2, kept := hKept2
           now_eq := by rw [hs'Clock, hLatest2]
           aged := by rw [hq2Eq]; exact hs'Clock.symm }, hClean'⟩⟩,
@@ -253,7 +252,7 @@ arbitrary live static routes, with no `clean6` hypothesis. -/
 theorem ipNativeCleanAt_header_v6_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -276,7 +275,7 @@ theorem ipNativeCleanAt_header_v6_clean
 `IpNativeStaticRoutes4Clean` (zero `clean6` and zero `cleanSteps`). -/
 theorem ipNativeCleanRel_header_at_last6Fresh
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)

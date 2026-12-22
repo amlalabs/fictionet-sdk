@@ -6,7 +6,7 @@ import IpLayer.Lemmas.V6.Send.HostSameCore
 import IpLayer.Top.LaterClock
 
 /-! Shared evolved post-commit IP arrival helpers (`IpEvolvedArrives`,
-`close_evolved_at_clock`, `controlOnly_of_evolvedAt`), `IpEvolvedInv` frame and
+`controlOnly_of_evolvedAt`), `IpEvolvedInv` frame and
 routing helpers (`ipEvolvedInv_of_hostSameCore`, `IpEvolvedInv.with_set_now`,
 `IpEvolvedInv.reasm_merged`, `hostConfigWithStatic_v4_eq`,
 `hostConfigWithStatic_v6_eq`), and `settle_owed_evolved` directly on
@@ -32,7 +32,7 @@ against `ipEvolvedRfc` and `IpEvolvedRel`, including exact `HeldThen` and
 `refused` obligations. What is left waiting is control-only by the log after the arrival. -/
 def IpEvolvedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -61,7 +61,7 @@ def IpEvolvedArrives
 
 theorem ipEvolvedRfc_clock_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -73,7 +73,7 @@ theorem ipEvolvedRfc_clock_eq
 
 theorem IpEvolvedAt.snoc_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -98,7 +98,7 @@ theorem IpEvolvedAt.snoc_routed
 given that the new trace runs to `st'` and the four I/O channels match. -/
 theorem kept_evolved_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l es : List IpEvolvedEv} {h xs : List IpEv} {st' : IpEvolvedState}
+    {six₀ : StartSix} {l es : List IpEvolvedEv} {h xs : List IpEv} {st' : IpEvolvedState}
     (hRun' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
     (hKept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hB : es.flatMap (ipEvolvedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
@@ -124,84 +124,10 @@ theorem kept_evolved_append
   · change List.Forall₂ _ (downs (h ++ xs)) ((l ++ es).flatMap (ipEvolvedDown c₀))
     rw [List.flatMap_append, downs_append]; exact forall2_append hKept.down hD
 
-/-- Close an evolved pre-state at clock `t` by appending one silent `.normal (.age t ...)`
-event if `st'.q.aged ≠ s'.host.now.val` (when `s'.host.now.val = t`), producing a full
-`IpEvolvedAt`, `At t`, and `OnTime` receipt. -/
-theorem close_evolved_at_clock
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    {c c' : Config} {e4 e4' : List Cidr4} {e6 e6' : List Cidr6}
-    {r4 r4' : List routes.Route4} {r6 r6' : List routes.Route6}
-    {s s' : StackDriven.IpState R MB} {l es : List IpEvolvedEv} {h h' : List IpEv}
-    {st st' : IpEvolvedState} {t : Nat}
-    (at0 : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hCfgBase' : c' = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 })
-    (hE4' : st'.addrs4 = e4') (hR4' : st'.routes4 = r4') (hR6' : st'.routes6 = r6')
-    (hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
-    (hInv' : IpEvolvedInv c' e4' e6' r4' r6' st'.groups4 st'.groups6 s' st'.q)
-    (hV6' : ReasmV6Inv (hostOf c' e4' e6' st'.groups4 st'.groups6) st'.q.reasm)
-    (hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) h')
-    (hNow' : s'.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
-    (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
-    (hMove : st'.q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
-    ∃ es' st'',
-      IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es') h' st'' ∧
-      (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
-      Machines.Calls.OnTime (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t := by
-  have hMtu' : c'.mtu = c₀.mtu := by rw [hCfgBase']
-  have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
-  by_cases hAged : st'.q.aged = s'.host.now.val
-  · refine ⟨es, st',
-      { cfgBase := hCfgBase', addrs4Eq := hE4', routes4Eq := hR4', routes6Eq := hR6'
-        runs := hRuns', inv := hInv', v6_entries := hV6', kept := hKept', now_eq := hNow', aged := hAged },
-      hAt, ipEvolved_onTime_of_runs at0.runsInit (fun k r hm _ => at0.inv.sound k r hm)
-        hRunInit' hInv'.heldNone (fun f hf => by rw [← hMtu']; exact hInv'.owedWire f hf) hAt⟩
-  · have hNt : s'.host.now.val = t := hMove.resolve_left hAged
-    obtain ⟨k4, k6, qa, hAgeStep, hInvQa, hShape⟩ := hInv'.age_step s'.host.now.val hInv'.agedLe (le_refl _)
-    let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hHostCfg' : st'.hostConfig c₀ = hostOf c' e4' e6' st'.groups4 st'.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hE4']
-      exact hostsOfConfig_now hCfgBase' hInv'.six (hInv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hCfgBase'))) hInv'.loopback hInv'.timeout4
-    have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-        (l ++ (es ++ [evA])) { st' with q := qa } := by
-      rw [← List.append_assoc]
-      exact .snoc hRuns' ⟨id, qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
-        change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
-        rw [hHostCfg']; exact hAgeStep), rfl⟩
-    have hRunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
-      runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA
-    have hAtA : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [evA]) := by
-      intro x hx tx htx
-      rcases List.mem_append.mp hx with hx | hx
-      · exact hAt x hx tx htx
-      · simp only [List.mem_singleton] at hx; subst hx
-        change some s'.host.now.val = some tx at htx; injection htx with htx; omega
-    have hKeptA : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ (es ++ [evA])) h' := by
-      rw [← List.append_assoc]
-      have hB : ipEvolvedBelow c₀ evA = [] := rfl
-      have hA : ipEvolvedAbove c₀ evA = [] := rfl
-      have hU : ipEvolvedUp c₀ evA = [] := rfl
-      have hD : ipEvolvedDown c₀ evA = [] := rfl
-      exact ⟨⟨_, by simpa only [List.append_assoc] using hRunInitA⟩,
-        by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hB] using hKept'.below,
-        by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hA] using hKept'.above,
-        by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hU] using hKept'.up,
-        by simpa [Machines.Rfc.madeDown, ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hD] using hKept'.down⟩
-    refine ⟨es ++ [evA], { st' with q := qa },
-      { cfgBase := hCfgBase', addrs4Eq := hE4', routes4Eq := hR4', routes6Eq := hR6'
-        runs := hRunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hV6', kept := hKeptA
-        now_eq := by
-          rw [← List.append_assoc, IpLayerTop.latest_append, ← hNow',
-            latest_singleton_some _ _ s'.host.now.val rfl, Nat.max_self]
-        aged := by rw [hShape] },
-      hAtA, ipEvolved_onTime_of_runs at0.runsInit (fun k r hm _ => at0.inv.sound k r hm)
-        hRunInitA hInvQa.heldNone (fun f hf => by rw [← hMtu']; exact hInvQa.owedWire f hf) hAtA⟩
-
 /-- Two runs of one log read the same host. -/
 theorem ipEvolvedRuns_hostConfig_det
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
+    {six₀ : StartSix} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
     (h1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   have same := ipEvolvedRuns_det_all h1 h2
@@ -216,7 +142,7 @@ proving `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the current state pro
 `(ipEvolvedRfc ...).controlOnly l b`. -/
 theorem controlOnly_of_evolvedAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -244,7 +170,7 @@ theorem runs_normal_of_whole
     have hns_pre : ∀ ev ∈ es, ¬ ev.SetsHost := fun ev hm => hNs ev (List.mem_append_left _ hm)
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
     rw [List.map_append, List.map_singleton]
-    refine .snoc (ih hnr_pre hns_pre) ⟨(hNs e (List.mem_append_right _ (List.mem_singleton_self _))), q2, (Whole.hostStep_iff hnr_e).2 ?_, rfl⟩
+    refine .snoc (ih hnr_pre hns_pre) (IpEvolvedStep.normal (hNs e (List.mem_append_right _ (List.mem_singleton_self _))) q2 hnr_e ?_)
     have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       have h6 : q1.six = st.q.six ∧ (st.hosts c₀).now q1 = (st.hosts c₀).now st.q := by
         clear hNr hNs ih hstep hnr_e hnr_pre
@@ -584,7 +510,6 @@ end EvolvedInvHelpers
 #print axioms ipEvolvedRfc_clock_eq
 #print axioms IpEvolvedAt.snoc_routed
 #print axioms kept_evolved_append
-#print axioms close_evolved_at_clock
 #print axioms controlOnly_of_evolvedAt
 #print axioms runs_normal_of_whole
 #print axioms hostConfigWithStatic_v6_eq

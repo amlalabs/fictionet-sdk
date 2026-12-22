@@ -30,7 +30,7 @@ private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
 
 theorem ipNativeUnifiedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -80,6 +80,7 @@ theorem ipNativeUnifiedRel_want_of_header
   exact ⟨s', [], wanted, hSix', by
       rw [List.append_nil]
       exact ⟨c, e4, e6, r4, r6, st, { atSt with
+        places := atSt.places.kept hLim'
         inv := hInvUni'
         noStale4 := by rw [hRedir']; exact atSt.noStale4
         lt1280NoV6 := fun hLt => by rw [hSix']; exact atSt.lt1280NoV6 hLt
@@ -93,7 +94,7 @@ theorem ipNativeUnifiedRel_want_of_header
 an IPv6 frame (holds unconditionally when `c₀.mtu ≤ 1280` or after `prepare`). -/
 def IpNativeUnifiedPreparedFrameFits
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∀ {c e4 e6 r4 r6 st},
     IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
@@ -107,7 +108,7 @@ def IpNativeUnifiedPreparedFrameFits
 by `.evolved (.normal (.age eff keep4 keep6))`. -/
 theorem ipNativeUnifiedRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -209,7 +210,7 @@ theorem ipNativeUnifiedRel_prepared_emit
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, hAt, ?_⟩
-  · obtain ⟨⟨_, _, _, stateEq⟩, _⟩ := stepAgeSh
+  · obtain ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
@@ -217,7 +218,7 @@ theorem ipNativeUnifiedRel_prepared_emit
                     rw [hShape]; exact related.cfgBase
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
-      routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
+      routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
       runs := hRuns
       inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
                 rw [hShape]; exact hInvUni'
@@ -243,7 +244,7 @@ theorem ipNativeUnifiedRel_prepared_emit
 request and refusal via `.evolved (.configuredOutUnsent ...)`. -/
 theorem ipNativeUnifiedRel_prepared_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -316,7 +317,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
-    routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
+    routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq, places := related.places.kept (by keeps_places)
     runs := hRuns
     inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
               rw [hShape]; exact hInvUni'

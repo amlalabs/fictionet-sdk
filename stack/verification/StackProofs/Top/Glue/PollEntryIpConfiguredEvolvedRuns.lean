@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpTakenRuns
 
 /-! Pure run theory for `ipEvolvedRfc`: run inversion, `SpecInv`, determinism
 (`ipEvolvedRuns_det`), `Overdue` monotonicity, `step_keeps_entry`, exact
-`Recoverable ↔ EvolvedOnTimeLog ∧ ¬ Overdue`, `OnTime`, `Finished`, and lifting
-of frozen `Whole.HostStep` logs (`ipEvolved_runs_of_normal`, `ipEvolved_kept_of_normal`). -/
+`Recoverable ↔ EvolvedOnTimeLog ∧ ¬ Overdue`, `OnTime` and `Finished`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -20,7 +19,7 @@ section EvolvedRunTheory
 
 open scoped Classical
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
 
 theorem ipEvolvedRuns_nil_inv {st : IpEvolvedState}
     (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ [] st) :
@@ -109,7 +108,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (hinv : IpLayerRuns.SpecInv st.q) (hs : IpEvolvedStep c₀ st e st') :
     IpLayerRuns.SpecInv st'.q := by
   cases e with
-  | normal ev => obtain ⟨_, q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_hostStep hinv hst
+  | normal ev => obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs; exact IpLayerRuns.specInv_hostStep hinv hst
   | routed ev _ sg4 sg6 => obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_step hinv hst
   | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, q', hst, rfl⟩ := hs; exact takenStep_specInv hinv hst
   | routedWrap4 _ _ _ _ _ _ =>
@@ -124,7 +123,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredExpire4 _ k _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_remove hinv k rfl rfl
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact IpLayerRuns.specInv_frame hinv rfl rfl
 
 theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
@@ -164,7 +163,7 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
       st'.groups6 = e.groups6After st.groups6 ∧
       st'.timeout4 = e.timeout4After st.timeout4 := by
   cases e with
-  | normal _ => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+  | normal _ => obtain ⟨⟨_, _, _, rfl⟩, -⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | taken _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -185,7 +184,7 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The settings of a run's state: `any_ip`, the groups and the IPv4 reassembly timeout are
@@ -198,7 +197,7 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
       st.timeout4 = l.foldl IpEvolvedEv.timeout4After c₀.reassembly_timeout_ms := by
   induction h with
   | nil hi =>
-    obtain ⟨_, a, b, c, d⟩ := hi.1
+    obtain ⟨_, a, b, c, d, _⟩ := hi.1
     exact ⟨a, b, c, d⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d⟩ := ipEvolvedStep_settings hs
@@ -279,7 +278,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg
   cases e with
   | normal ev =>
-    obtain ⟨_, q1', hs1, rfl⟩ := h1; obtain ⟨_, q2', hs2, rfl⟩ := h2
+    obtain ⟨⟨_, q1', hs1, rfl⟩, -⟩ := h1; obtain ⟨⟨_, q2', hs2, rfl⟩, -⟩ := h2
     have hH : (s1.hosts c₀).hostAt = (s2.hosts c₀).hostAt := by
       simp only [IpEvolvedState.hosts, hostsOfConfig, hg4, hg6, hgw, he4]
     obtain ⟨a, b, c, d, e⟩ :=
@@ -347,7 +346,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc1⟩ := h1; obtain ⟨_, _, hc2⟩ := h2
+    obtain ⟨_, _, _, hc1⟩ := h1; obtain ⟨_, _, _, hc2⟩ := h2
     rcases hc1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rcases hc2 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       exact ⟨hgw, he4, hr4, hr6, hre, hhe, rfl, hlb, hto4, hqg⟩
 
@@ -407,7 +406,7 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
   intro hov
   cases e with
   | normal ev =>
-    obtain ⟨_, q', hst, rfl⟩ := hs
+    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · exact ipEvolved_overdue_congr (s1 := { st with q := q' }) (s2 := st) (hst.reconfig_frame hr).1 hov
     · exact IpLayerRuns.overdue_mono ((Whole.hostStep_iff hr).1 hst) ht hov
@@ -430,7 +429,7 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
     obtain ⟨k, r, hm, hu, hl⟩ := hov
     exact ⟨k, r, (List.mem_filter.mp hm).1, hu, hl⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ipEvolved_overdue_congr rfl hov
 
 private theorem list_snoc_split {α : Type} {l pre : List α} {e ev x : α} {xs : List α}
@@ -483,7 +482,7 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (k, r) ∈ st'.q.reasm := by
   cases e with
   | normal ev =>
-    obtain ⟨_, q', hst, rfl⟩ := hs
+    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · rw [(hst.reconfig_frame hr).1]; exact hmem
     · exact IpLayerRuns.step_keeps_entry hinv ((Whole.hostStep_iff hr).1 hst)
@@ -506,7 +505,7 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
     exfalso; have hle := hfrom now rfl
     exact hnot now rfl ⟨k, r, hmem, hun, by omega⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
 /-- A recoverable evolved log kept all prior reassembly deadlines and has no
@@ -599,7 +598,7 @@ private theorem drain_evolved_reasm :
             ⟨r, hmem, ⟨s, dst, id, hk⟩, le_refl _,
               hunf (k, r) hmem, trivial, by simp [Whole.State.owe]⟩
           exact ⟨.normal (.expireReasm6 d k none), _,
-            ⟨(fun no => no), _, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩,
+            (IpEvolvedStep.normal (by exact fun no => no) _ (by intro h; cases h) hStep6),
             ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
           set cfg := st.hostConfig c₀
@@ -690,7 +689,7 @@ private theorem drain_evolved_owed :
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
       · exact ⟨.normal (.outTooBig T f), { st with q := { st.q with owed := rest } },
-          ⟨id, _, (Whole.hostStep_iff (by intro h; cases h)).2 ⟨rest, hcons, hBig.1, hBig.2, rfl⟩, rfl⟩,
+          (IpEvolvedStep.normal id _ (by intro h; cases h) ⟨rest, hcons, hBig.1, hBig.2, rfl⟩),
           ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
       · refine ⟨.configuredOut T f, _,
           ⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
@@ -794,80 +793,6 @@ theorem ipEvolved_finished_of_nil {l : List IpEvolvedEv} {st : IpEvolvedState}
     (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).Finished l :=
   ⟨⟨st, hrun, howed, hreasm, hheld⟩, hlog⟩
 
-/-- Lift any `Whole.HostStep` run over `H` (`HostsOf H c₀ e4₀ g4 g6`) to an evolved
-run over `l.map .normal`. -/
-theorem ipEvolved_runs_of_normal {H : Whole.Hosts} {ctor : Whole.State → Prop}
-    (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
-    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
-    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4) {l : List Whole.Ev} {q : Whole.State}
-    (hrun : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ctor q₀)
-      (Whole.HostStep H ipChoices) l q)
-    (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 H.six₀ ctor) (IpEvolvedStep c₀)
-      (l.map .normal) ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩ := by
-  induction hrun with
-  | nil hi => exact .nil ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hi.1.1,
-      ⟨hi.1.2.1, hi.1.2.2.1.trans hgw₀, hi.1.2.2.2.1.trans hlb, hi.1.2.2.2.2.trans hto⟩, hi.2⟩
-  | @snoc l0 q0 q1 e _ hstep ih =>
-    rw [List.map_append, List.map_singleton]
-    refine .snoc (ih fun x hx => quiet x (List.mem_append_left _ hx))
-      ⟨quiet e (List.mem_append_right _ (List.mem_singleton_self _)), q1, ?_, rfl⟩
-    have hSame : ∀ v, H.now v = (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 q0.six).now v :=
-      fun v => hostsOf_eq_hostsOfConfig hH v
-    by_cases hr : e.Reconfig
-    · cases e with
-      | linkMtu lm =>
-        rcases hstep with ⟨heq, hq1⟩ | ⟨hne, owed', hrev, hq1⟩
-        · exact Or.inl ⟨heq, by simpa [IpEvolvedState.hosts, ← hSame] using hq1⟩
-        · exact Or.inr ⟨hne, owed', by simpa [IpEvolvedState.hosts, ← hSame] using hrev,
-            by simpa [IpEvolvedState.hosts, ← hSame] using hq1⟩
-      | linkAddress r =>
-        rcases hstep with ⟨heq, hq1⟩ | ⟨hne, owed', hrev, hq1⟩
-        · exact Or.inl ⟨heq, hq1⟩
-        · exact Or.inr ⟨hne, owed', by simpa [IpEvolvedState.hosts, ← hSame] using hrev, hq1⟩
-      | setGateway4 _ _ =>
-        exact ((quiet _ (List.mem_append_right _ (List.mem_singleton_self _))) trivial).elim
-      | _ => cases hr
-    · exact (Whole.hostStep_iff hr).2 (by
-        change Whole.Step ((hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 q0.six).now q0) ipChoices q0 e q1
-        rw [← hSame]; exact (Whole.hostStep_iff hr).1 hstep)
-
-theorem ipEvolved_latest_map_normal (H : Whole.Hosts) (l : List Whole.Ev) :
-    (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l.map .normal) =
-      (Whole.whole H ipChoices).latest l := by
-  induction l with
-  | nil => rfl
-  | cons e es ih => simp only [List.map_cons, Machines.Rfc.latest, ih]; rfl
-
-private theorem flatMap_map_normal {α : Type} (f : IpEvolvedEv → List α)
-    (g : Whole.Ev → List α) (h : ∀ e, f (.normal e) = g e) (l : List Whole.Ev) :
-    (l.map .normal).flatMap f = l.flatMap g := by
-  induction l with
-  | nil => rfl
-  | cons e es ih => simp [h, ih]
-
-theorem ipEvolved_kept_of_normal {H : Whole.Hosts} {l : List Whole.Ev} {h : List IpEv}
-    (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
-    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
-    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4)
-    (hKept : Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
-    (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
-    Kept (ipEvolvedRfc c₀ e4₀ g4 g6 H.six₀) RfcFormIpReading.ipReading (l.map .normal) h where
-  allowed := by
-    obtain ⟨q, hrun⟩ := hKept.allowed
-    exact ⟨⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩,
-      ipEvolved_runs_of_normal hH hlb hto hgw₀ (runs_start_imp (fun _ hi => ⟨hi, trivial⟩) hrun) quiet⟩
-  below := by
-    rw [flatMap_map_normal _ (Whole.whole H ipChoices).below (fun _ => rfl)]; exact hKept.below
-  above := by
-    rw [flatMap_map_normal _ (Whole.whole H ipChoices).above (fun _ => rfl)]; exact hKept.above
-  up := by
-    change List.Forall₂ _ _ ((l.map .normal).flatMap (ipEvolvedUp c₀))
-    rw [flatMap_map_normal _ (Whole.whole H ipChoices).up (fun _ => rfl)]; exact hKept.up
-  down := by
-    change List.Forall₂ _ _ ((l.map .normal).flatMap (ipEvolvedDown c₀))
-    rw [flatMap_map_normal _ (Whole.whole H ipChoices).down (fun _ => rfl)]; exact hKept.down
-
 end EvolvedRunTheory
 
 #print axioms ipEvolvedRuns_specInv
@@ -878,7 +803,5 @@ end EvolvedRunTheory
 #print axioms ipEvolved_recoverable_of_not_overdue
 #print axioms ipEvolved_onTime_of_runs
 #print axioms ipEvolved_finished_of_nil
-#print axioms ipEvolved_runs_of_normal
-#print axioms ipEvolved_kept_of_normal
 
 end StackGlue.Poll

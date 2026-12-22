@@ -23,14 +23,14 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {driver : device.Device D}
 
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- One actual native state carries all of the lower histories and its
 current indexed sockets. The incoming histories stay fixed across the fold. -/
 structure PublicPollEgressAt
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : Whole.Six) (ctor : Whole.State → Prop)
+    (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
     (socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop)
     (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)
     (state : State) (linkHistory : List PollLinkEv) : Prop where
@@ -45,7 +45,7 @@ abbrev IndexedPublicPollEgressAt
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : Whole.Six) (ctor : Whole.State → Prop)
+    (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
     (c₀ : Cfg) (facts : Udp.Host.Facts) (n : Usize)
     (history : ColdWildcardEgressHistory)
     (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)

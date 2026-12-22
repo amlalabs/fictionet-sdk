@@ -25,7 +25,7 @@ theorem ipEvolvedStep_opened {st st' : IpEvolvedState} {e : IpEvolvedEv}
         ipEvolvedTime c₀ e = some r.first := .inl ⟨r, hre ▸ hm, rfl, .inl rfl⟩
   cases e with
   | normal ev =>
-    obtain ⟨_, q', hst, rfl⟩ := hs
+    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · exact same (hst.reconfig_frame hr).1
     · exact step_opened ((Whole.hostStep_iff hr).1 hst) k r hm
@@ -41,7 +41,7 @@ theorem ipEvolvedStep_opened {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact same rfl
 
 /-- An event with no time of its own keeps an open reassembly that is unfinished and sound. -/
@@ -59,7 +59,7 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
       (fun _ some' => by rw [none] at some'; cases some')
   cases e with
   | normal ev =>
-    obtain ⟨_, q', hst, rfl⟩ := hs
+    obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
     by_cases hr : ev.Reconfig
     · rw [(hst.reconfig_frame hr).1]; exact hmem
     · exact step untimed ((Whole.hostStep_iff hr).1 hst)
@@ -75,7 +75,7 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem
   | configuredExpire4 _ _ _ => cases untimed
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, hc⟩ := hs
+    obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
 /-- The same for the native rule. -/

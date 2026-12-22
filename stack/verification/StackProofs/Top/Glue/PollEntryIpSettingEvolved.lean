@@ -55,7 +55,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
 /-- One event with nothing sent, delivered or timed extends the relation's history: any
 setting but the reassembly timeout, which IP answers. -/
 theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st st' : IpEvolvedState} {ev : IpSettingEv}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -164,7 +164,7 @@ theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 /-- A native group call is the one event `.group` of the relation, whatever it answers. -/
 theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {call : MulticastCall}
     {answer : Bool} (run : call.run before = ok (answer, out))
@@ -208,10 +208,8 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
     (st' := change.state st) ⟨tables, by rw [atSt.inv.six.held, ← live6]; rfl,
       groupCallOf_born atSt.inv.multicastReady (live4.trans atSt.addrs4Eq.symm) atSt.inv.ringFrozen, rfl⟩
     (fun _ _ same => by cases same)
-  exact {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := runs, inv := inv
-    v6_entries := atSt.v6_entries
+  exact { atSt with
+    places := atSt.places.kept (by rw [kept]), runs := runs, inv := inv
     kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }
@@ -253,7 +251,7 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
 /-- `set_any_ip` is the one event `.anyIp` of the relation; the configuration of the host
 changes to the new value. -/
 theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {on : Bool}
     (run : Stack.set_any_ip before on = ok out)
@@ -283,7 +281,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
     cfgBase := by
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
-    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by rw [kept.ip])
     runs := runs, inv := inv, v6_entries := atSt.v6_entries, kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

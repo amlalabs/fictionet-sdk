@@ -30,7 +30,7 @@ variable {R MB : Usize}
 /-- A configuration keeps the clean log: its event sends nothing. -/
 theorem IpNativeCleanAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -52,7 +52,7 @@ theorem IpNativeCleanAt.commit_step
 
 theorem ipConfigureCommitStep_native_clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpConfigureCommitStep (R := R) (MB := MB) (IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   obtain ⟨c, e4, e6, r4, r6, st, atC⟩ := related
@@ -60,7 +60,7 @@ theorem ipConfigureCommitStep_native_clean
 
 theorem IpNativeCleanRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
     ∃ s', Ip.set_acquiring4 (ipMem R MB) s enabled = ok s' ∧
@@ -75,7 +75,7 @@ theorem IpNativeCleanRel.set_acquiring4_step
 
 theorem ipNativeCleanRel_acquireStep
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) :
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
     IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
         Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
@@ -90,7 +90,7 @@ theorem ipNativeCleanRel_acquireStep
 control-only drops. -/
 def IpNativeCleanArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let m := ipTakes R MB
@@ -124,7 +124,7 @@ private theorem ipEvDeltaNoUnit_answer (a : layer.Arrival
 theorem ipNativeCleanRel_arrive_full_range
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -208,7 +208,7 @@ theorem ipNativeCleanRel_arrive_full_range
 theorem ipNativeCleanRel_prepare_spec
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -242,7 +242,7 @@ theorem ipNativeCleanRel_prepare_spec
 
 theorem ipNativeCleanRel_prepared_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -261,7 +261,7 @@ theorem ipNativeCleanRel_prepared_unsent
 
 theorem ipNativeCleanRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (frame : fictionet_interface_packets.Frame U32)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -281,7 +281,7 @@ theorem ipNativeCleanRel_prepared_deferred
 
 theorem ipNativeCleanRel_call_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (q : RfcFormIpReading.IpCall)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -300,7 +300,7 @@ theorem ipNativeCleanRel_call_spec
 
 theorem ipNativeCleanRel_pull_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -319,7 +319,7 @@ theorem ipNativeCleanRel_pull_spec
 
 theorem ipNativeCleanRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -338,7 +338,7 @@ theorem ipNativeCleanRel_want_of_header
 
 theorem ipNativeCleanRel_unblocked_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ s', (ipTakes R MB).LayerInst.unblocked s = ok s' ∧
@@ -349,7 +349,7 @@ theorem ipNativeCleanRel_unblocked_spec
 
 theorem ipNativeCleanRel_lower_progress
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ s', (ipTakes R MB).LayerInst.lower_progress s = ok s' ∧
@@ -360,7 +360,7 @@ theorem ipNativeCleanRel_lower_progress
 
 theorem ipNativeCleanRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀

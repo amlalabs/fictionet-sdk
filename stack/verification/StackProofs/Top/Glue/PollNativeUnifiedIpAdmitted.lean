@@ -27,7 +27,7 @@ variable {R MB : Usize}
 /-- The exact grouped packet receipts needed by the layer's native dispatch. -/
 theorem ipNativeUnifiedRel_arrive
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {deviceMtu : U32}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {deviceMtu : U32}
     (mtu : c₀.mtu.val = deviceMtu.val)
     {s l h} (now : U64) (b : ToIp (Slice U8))
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -50,7 +50,7 @@ theorem ipNativeUnifiedRel_arrive
 the notice evidence supplied by the configured link. -/
 theorem ipNativeUnifiedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) (deviceMtu : U32)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
     (mtu : c₀.mtu.val = deviceMtu.val) :
     IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp

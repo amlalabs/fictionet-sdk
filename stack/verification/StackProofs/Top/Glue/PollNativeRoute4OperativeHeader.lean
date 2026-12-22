@@ -52,7 +52,7 @@ nonempty `r4` retains `.routed` whenever cached-first-hop holds and emits
 theorem ipNativeEvolvedAt_header_v4_now
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -103,10 +103,10 @@ theorem ipNativeEvolvedAt_header_v4_now
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
           (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩
+          rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
           hi.2.2.2.2.2.1, trivial⟩) hRuns2
@@ -152,9 +152,8 @@ theorem ipNativeEvolvedAt_header_v4_now
       have hV6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q2.reasm := by
         rw [hq2Eq]; exact atSt.v6_entries
       refine ⟨s', out', es, hwrap, hdrop,
-        ⟨c, e4, e6, r4, r6, { st with q := q2 }, {
-          cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
-          routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+        ⟨c, e4, e6, r4, r6, { st with q := q2 }, { atSt with
+          places := atSt.places.kept (by keeps_places)
           runs := hRuns2, inv := hInv2, v6_entries := hV6_2, kept := hKept2
           now_eq := by rw [hs'Clock, hLatest2]
           aged := by rw [hq2Eq]; exact hs'Clock.symm }⟩,
@@ -172,7 +171,7 @@ discharging `IpNativeV4RefusalOperativeReady` directly. -/
 theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -240,7 +239,7 @@ operative readiness condition when `r4 ≠ []`. -/
 theorem ipNativeEvolvedAt_header_v4_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -271,7 +270,7 @@ theorem ipNativeEvolvedAt_header_v4_of_clean
 and `ipNativeEvolvedRel_admittedClockSpec_full_range`). -/
 theorem ipNativeStaticHeaderRouteObligation_of_v4_clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {rq : IpSend U32 Unit}
     (v4Clean : ∀ c e4 e6 r4 r6 st,
@@ -299,7 +298,7 @@ theorem ipNativeStaticHeaderRouteObligation_of_v4_clean
 discharged via `ipNativeStaticHeaderRouteObligation_of_v4_clean`. -/
 theorem ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
       s.host.now.val ≤ callTime now →

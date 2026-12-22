@@ -27,7 +27,7 @@ variable {R MB : Usize}
 /-- Prepared-head IPv6 MTU/path-limit fit witness over `IpNativeRoutedAt`. -/
 def IpNativeRoutedPreparedFrameFits
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∀ {c e4 e6 r4 r6 state}, IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h state →
     ∀ frame rest, state.q.owed = frame :: rest →
@@ -38,7 +38,7 @@ def IpNativeRoutedPreparedFrameFits
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
 theorem ipNativeRoutedPreparedFrameFits_of_mtu_le_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     (small : s.host.config.mtu.val ≤ 1280) :
     IpNativeRoutedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
@@ -54,7 +54,7 @@ theorem ipNativeRoutedPreparedFrameFits_of_mtu_le_1280
 /-- A prepared head checked by `front_fitting` fits the current IPv6 link and path limit. -/
 theorem ipNativeRoutedPreparedFrameFits_of_head_check
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
     {entries active : Slice Pmtu6}
     (read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries)
@@ -109,7 +109,7 @@ theorem ipNativeRoutedPreparedFrameFits_of_head_check
       (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)) (Whole.key6 frame.bytes)) by omega)
 
 private theorem latest_all_some_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (es : List IpNativeRoutedEv) (t : Nat)
     (hall : ∀ e ∈ es, ipNativeRoutedTime c₀ e = some t) (hne : es ≠ []) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es = t := by
@@ -126,7 +126,7 @@ private theorem latest_all_some_routed
       rw [he, hih]; simp
 
 private theorem kept_append_silent_routed
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l es : List IpNativeRoutedEv} {h : List IpEv} {st' : IpEvolvedState}
     (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
     (hkept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
@@ -188,7 +188,7 @@ private theorem ipHeadFitsAt_of_same_first_pf
         rw [← path_payload6_empty_clock_pf active link v6.destination eff1 eff2 expiry hlen]; exact hcheck1
 
 private theorem routedOnTimeLog_of_recoverable
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {log : List IpNativeRoutedEv} {time : Nat}
     (recoverable : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable log time) :
     RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ log := by
@@ -203,7 +203,7 @@ entire `68..65535` device MTU range under ONLY `r4 = [] ∨ NoStaleRoute4`
 `r4 = [] ∨ NoStaleRoute4`, `ConfiguredPaths`, and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedAt_prepare_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -254,7 +254,7 @@ theorem ipNativeRoutedAt_prepare_spec
         cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
         runs := hrun_nil, inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
         v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
         clean6 := atSt.clean6.of_subset_routes (fun entry member =>
@@ -274,8 +274,8 @@ theorem ipNativeRoutedAt_prepare_spec
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
       have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
-        ⟨⟨id, q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+        ⟨(IpEvolvedStep.normal id q_fin (by simp [Whole.Ev.Reconfig]) (by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge)), IpEvolvedEv.noEnd4 rfl⟩
       have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat
@@ -303,7 +303,7 @@ theorem ipNativeRoutedAt_prepare_spec
           rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
-        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
+        routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq, places := atSt.places.kept (ip_prepare_keeps_six_fit sp.prep_ok).2.1
         runs := hrun_fin
         inv := by
           show IpNativeRoutedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin

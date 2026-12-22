@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : FictionetSpec.Ip.Host.Whole.Six}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- Only the first call of a preparation reads the Link state it starts from. -/

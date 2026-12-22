@@ -29,7 +29,7 @@ theorem public_resolving_udp_poll_to_egress
     (addresses : UdpAddressesLawful udp)
     {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk mtu))))

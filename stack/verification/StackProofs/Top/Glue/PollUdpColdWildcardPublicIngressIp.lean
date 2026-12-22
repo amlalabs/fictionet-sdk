@@ -81,7 +81,7 @@ and any path lesson. The same IP receipt supplies UDP input evidence. -/
 theorem udp_ingress_deliver_ip_packet
     {before after : Socks} {ip out : StackDriven.IpState R MB} {now : U64}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpEv}
     {packet : ToIp (Slice U8)} {refused : Option Taken}
     (actions : SocketUdpIngress tcp udp Rel) (state : Rel before l h)
@@ -147,7 +147,7 @@ theorem coldWildcard_deliver_ip_packet
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (layerFacts : LayerFactsOf cfg facts)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpEv}
     {packet : ToIp (Slice U8)} {refused : Option Taken}
     (state : ColdWildcardPulledState Memory cfg facts n occ wcLog before.udp.udp l h marked)

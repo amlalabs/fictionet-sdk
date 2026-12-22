@@ -21,9 +21,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The IPv6 state of a host with no address and no router. -/
-abbrev publicInitialSix : Whole.Six := RfcFormIpReading.ipSixOf 0#u128 []
-
 /-- The configurations the constructors fixed, with the Link relation of the medium. -/
 structure PublicBase (p : PublicProfile) where
   mtu : U32

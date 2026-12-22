@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
 
 /-- The frame of a unit handed down, as the log has it. -/
 def ipUnitFrame : Item (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken →
@@ -121,7 +121,7 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     replace step := step.1
     cases ev with
     | normal ev =>
-      obtain ⟨_, _, step, _⟩ := step
+      obtain ⟨⟨_, _, step, _⟩, _⟩ := step
       cases ev <;> first | (cases asked; done) |
         exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked) |
         (dsimp only [Whole.HostStep] at step; exact send_hands step asked silent)

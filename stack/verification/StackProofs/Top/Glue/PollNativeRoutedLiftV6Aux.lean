@@ -102,14 +102,14 @@ theorem ipNativeRoutedInv_end_slot6
       { st with q := { st.q.owe st.q.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
         errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } := by
-    obtain ⟨_, q1, hhs, hstEq⟩ := post.step
+    obtain ⟨⟨_, q1, hhs, hstEq⟩, _⟩ := post.step
     rw [Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])] at hhs
     have hq1_eq : q1 = { qV6.owe qV6.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
         errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
       exact (congrArg IpEvolvedState.q hstEq).symm
     subst hq1_eq
-    refine ⟨⟨id, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    refine ⟨(IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
     obtain ⟨r0, hm0, hk60, hto0, hunf0, hrep0, hqeq0⟩ := hhs
     exact ⟨r0, hm0, hk60, hto0, hunf0, hrep0, by

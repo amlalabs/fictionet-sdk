@@ -28,7 +28,7 @@ section ClosedStandardStorage
 
 variable {R MB : Usize} {D : Type} {driver : device.Device D}
 
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-! ## Section 1: Zero-protocol-premise `576..65535` standard-storage headlines -/
 

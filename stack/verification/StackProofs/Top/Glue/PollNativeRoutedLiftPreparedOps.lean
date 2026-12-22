@@ -102,7 +102,7 @@ theorem ipNativeRoutedInv_prepared_emit
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six (inv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) inv1.loopback inv1.timeout4
     have stepAge : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age effVal keep4 keep6))) { st with q := agedQ } := by
-      refine ⟨⟨id, agedQ, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+      refine ⟨(IpEvolvedStep.normal id agedQ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
       change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 (.age effVal keep4 keep6) agedQ
       rw [sameCfg, ← heff]; exact ageStep
     have hdown : RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) := by

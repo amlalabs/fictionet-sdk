@@ -119,7 +119,7 @@ private theorem orderWitness_winner_unicast_tied (exp : U64) (now : Nat) (hnow :
 theorem orderWitness_cacheClean_both_orders
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before outA outB : Stack R MB} {appliedA appliedB : Bool}
     {addrs6 : Array Cidr6 8#usize} {exp : U64}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -393,7 +393,7 @@ any unordered `Expire4ReplyOk`, e.g. via `orderWitness_expire4ReplyOk_swap_order
 proves legacy `IpNativeEvolvedStep` refuses that exact transition. -/
 theorem orderWitness_bcast_first_end_slot4_silent_ordered
     {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []
@@ -474,7 +474,7 @@ the same `owe` witnesses legacy unordered `Expire4ReplyOk` on Order A via
 `orderWitness_expire4ReplyOk_swap_orders`. -/
 theorem orderWitness_unicast_first_end_slot4_ordered
     {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []

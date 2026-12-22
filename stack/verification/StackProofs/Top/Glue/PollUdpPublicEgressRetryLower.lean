@@ -22,7 +22,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- The histories gained exactly what crossed. Every new event is timed at the
 poll clock. Only Link, IP, Link's cached deadline and the turn may differ. -/

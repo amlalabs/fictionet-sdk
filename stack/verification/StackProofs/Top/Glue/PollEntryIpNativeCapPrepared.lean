@@ -119,10 +119,10 @@ theorem ipNativeEvolvedStep_lift_six
     rw [hHeld]; exact takes
   cases ev with
   | normal e =>
-    obtain ⟨quiet, q', hhs, rfl⟩ := hStep
+    obtain ⟨⟨quiet, q', hhs, rfl⟩, -⟩ := hStep
     have hw := (Whole.hostStep_iff hPres).1 hhs
     obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
-    refine ⟨hq'Six, quiet, { q' with six := realSix }, (Whole.hostStep_iff hPres).2 ?_, rfl⟩
+    refine ⟨hq'Six, IpEvolvedStep.normal quiet { q' with six := realSix } hPres ?_⟩
     change Whole.Step (({ st with q := { st.q with six := realSix } } : IpEvolvedState).hostConfig c₀)
       ipChoices { st.q with six := realSix } e { q' with six := realSix }
     rw [hHc]; exact hw'
@@ -194,7 +194,7 @@ theorem ipNativeEvolvedRuns_lift_six
 on `IpNativeCapEvolvedAt`. -/
 def IpNativeCapPreparedFrameFits
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∀ {c e4 e6 r4 r6 state}, IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h state →
     ∀ frame rest, state.q.owed = frame :: rest →
@@ -205,7 +205,7 @@ def IpNativeCapPreparedFrameFits
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
 theorem ipNativeCapPreparedFrameFits_of_mtu_le_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (small : s.host.config.mtu.val ≤ 1280) :
     IpNativeCapPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
@@ -222,7 +222,7 @@ theorem ipNativeCapPreparedFrameFits_of_mtu_le_1280
 certifies the model's link and path bounds on `IpNativeCapEvolvedAt`. -/
 theorem ipNativeCapPreparedFrameFits_of_head_check
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {entries active : Slice Pmtu6}
     (read : (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref s.host.pmtu6 = ok entries)
@@ -292,7 +292,7 @@ theorem ipNativeCapPreparedFrameFits_of_head_check
 `IpNativeCapEvolvedRel`, preserving `s'.host.six = s.host.six`. -/
 theorem ipNativeCapEvolvedRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -362,10 +362,10 @@ theorem ipNativeCapEvolvedRel_prepared_emit
       have h0 := related.hostConfig_eq
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at h0 ⊢; exact h0
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after :=
-      ⟨id, aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+      (IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
           ipChoices q (.age eff.val keep4 keep6) aged
-        rw [sameConfig]; exact age), rfl⟩
+        rw [sameConfig]; exact age))
     have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ [ev, ageEvent]) after := by
       rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
@@ -399,6 +399,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
       related.inv.of_shadowStep (s' := s') (qSh' := agedSh) rfl rfl hAgedSix agedInvSh
     refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, atTime, ?_⟩
     · exact { related with
+        places := related.places.kept (by keeps_places)
         runs := runs, inv := invCap, kept := history
         v6_entries := by
           change IpLayerV6.ReasmV6Inv (hostOf c e4 e6 state.groups4 state.groups6) agedSh.reasm
@@ -421,7 +422,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
 request and refusal while preserving `s'.host.six = s.host.six`. -/
 theorem ipNativeCapEvolvedRel_prepared_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -491,6 +492,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
       simp only [List.mem_singleton] at member; subst event; cases timed
     refine ⟨s', [ev], ran, rfl, ⟨c, e4, e6, r4, r6, next, ?_⟩, atTime, ?_⟩
     · exact { related with
+        places := related.places.kept (by keeps_places)
         runs := runs, inv := invCap, kept := history
         now_eq := by
           change s.host.now.val = _
@@ -504,7 +506,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
 mutating `host.six` or emitting an IP event. -/
 theorem ipNativeCapEvolvedRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (frame : fictionet_interface_packets.Frame U32)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :

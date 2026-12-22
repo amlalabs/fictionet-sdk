@@ -42,7 +42,7 @@ theorem ipNativeUnifiedRel_notice_parameters
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨host, params, hnow1, hsix1, hredir1, inv1⟩ := atSt.inv.link_parameters p_
+  obtain ⟨host, params, hnow1, hsix1, hredir1, hlim1, inv1⟩ := atSt.inv.link_parameters p_
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
   by_cases same : host.six.router = p_.router
@@ -56,13 +56,14 @@ theorem ipNativeUnifiedRel_notice_parameters
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [same]; rfl
     have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkMtu seen))) { st with q := q' } :=
-      ⟨⟨id, q', Or.inl ⟨seenRouter, by
+      ⟨⟨⟨id, q', Or.inl ⟨seenRouter, by
         dsimp only [q']
-        rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+        rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have runs := atSt.runs.snoc step
     exact atSt.notice_arrives (ev := .evolved (.normal (.linkMtu seen))) rfl
       (arrive_parameters now p_ params router lower)
       (st' := { st with q := q' }) { atSt with
+        places := atSt.places.kept (by rw [hhost]; exact hlim1)
         runs := runs
         inv := inv'
         noStale4 := by rw [hhost]; show r4 = [] ∨ NoStaleRoute4 (redirOf host) _; rw [hredir1]; exact atSt.noStale4
@@ -91,8 +92,9 @@ theorem ipNativeUnifiedRel_notice_parameters
       simp only [changed, ↓reduceIte]; exact post.run
     exact atSt.reconfig6_arrives { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
       mtuOk low { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
+      rfl hlim1
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
-      rfl s2 post (fun _ lower => arrive_parameters now p_ params router lower)
+      rfl s2 post (fun _ _ _ => router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)
 
 #print axioms ipNativeUnifiedRel_notice_parameters
 

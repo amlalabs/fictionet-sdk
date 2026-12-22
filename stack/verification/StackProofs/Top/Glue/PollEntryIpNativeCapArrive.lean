@@ -37,7 +37,7 @@ variable {R MB : Usize}
 reported unique. -/
 theorem ipNativeEmptyRoutesCapRel_iff_of_lt_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (hLt : c₀.mtu.val < 1280) :
     IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ↔
@@ -49,7 +49,7 @@ theorem ipNativeEmptyRoutesCapRel_iff_of_lt_1280
 
 private theorem cap_empty_of_ge_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (h1280 : 1280 ≤ c₀.mtu.val)
     (hRel : IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -59,7 +59,7 @@ private theorem cap_empty_of_ge_1280
 
 private theorem cap_heldThen_lift_empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {now : U64}
     (h1280 : 1280 ≤ c₀.mtu.val)
     (hEmpty : IpNativeEmptyRoutes s)
@@ -84,7 +84,7 @@ private theorem cap_heldThen_lift_empty
 
 private theorem cap_arrives_lift_empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
     (h1280 : 1280 ≤ c₀.mtu.val)
@@ -125,7 +125,7 @@ link notice evidence `linkSixNoticeMtuOk c₀.mtu` (zero `SixFitBounds`, zero
 low-MTU premise, zero IP arrival premise). -/
 theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (deviceMtu : U32) (hMtuEq : deviceMtu.val = c₀.mtu.val)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
@@ -221,7 +221,7 @@ link arrival evidence `some (linkSixNoticeMtuOk deviceMtu)` with zero `SixFitBou
 zero low-MTU premise, and zero IP arrival premise. -/
 theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (deviceMtu : U32) (hMtuEq : deviceMtu.val = c₀.mtu.val) :
     IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp

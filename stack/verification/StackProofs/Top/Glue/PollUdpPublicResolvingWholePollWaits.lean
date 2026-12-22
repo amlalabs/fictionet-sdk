@@ -19,7 +19,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {driver : device.Device D}
 variable {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+variable {six : StartSix} {ctor : Whole.State → Prop} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {Round : EgressRoundKind R MB D TM UM TE UE B G C O U P Rows Addr}
 variable {Pull : EgressPullKind R MB D TM UM TE UE B G C O U P Rows Addr}
 variable {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}

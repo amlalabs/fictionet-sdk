@@ -30,7 +30,7 @@ section StandardStorageApplications
 
 variable {R MB : Usize} {D : Type} {driver : device.Device D}
 
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Borrowed `&mut [T]` TCP arena bundle. -/
 abbrev AppBorrowTcpArenas :=

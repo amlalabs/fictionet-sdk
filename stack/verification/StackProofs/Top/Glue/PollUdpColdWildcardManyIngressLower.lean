@@ -96,7 +96,7 @@ reached `final.link` and `final.ip`, over the logs and histories they had with
 structure IngressLowerReturn {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
     (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : Whole.Six) (ctor : Whole.State → Prop)
+    (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
     (start final : Stack R MB) (before : S) (frame : Slice U8)
     (linkLog : List E) (linkHistory : List PollLinkEv)
     (ipLog : List IpNativeRoutedEv) (ipHistory : List IpEv)

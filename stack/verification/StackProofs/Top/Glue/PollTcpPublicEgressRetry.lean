@@ -25,7 +25,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr E : Type}
 variable {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- The returned stack, and Link's new events `linkEvents`. -/
 structure TcpRetryReturn (pack : LinkBundlePack linkBase mtu E) (s s' : Stack R MB)

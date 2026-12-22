@@ -97,7 +97,7 @@ call first sets the host clock to the later of itself and the call's time; the d
 that entered layer. -/
 theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -264,11 +264,11 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         (reasmEq : qF.reasm = qE.reasm)
         (kept : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
         (nowEq : hostF.now.val = r.latest (l ++ es)) (ageEq : qF.aged = hostF.now.val)
-        (atTime : r.At t es) :
+        (atTime : r.At t es) (places : IpPlaces six₀ { sE with host := hostF }) :
         IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor { sE with host := hostF } (l ++ es) (h ++ xs) ∧
         OnTime r l es t t := by
       refine ⟨⟨c, e4, e6, r4, r6, { st with q := qF }, {
-        atSt with runs := runs, inv := inv, now_eq := nowEq, kept := kept
+        atSt with places := places, runs := runs, inv := inv, now_eq := nowEq, kept := kept
                   aged := ageEq, v6_entries := by change IpLayerV6.ReasmV6Inv cfg qF.reasm; rw [reasmEq]; exact atE.v6_entries }⟩, ?_⟩
       exact ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
         (initRuns runs) inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) atTime
@@ -291,6 +291,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       rw [List.append_assoc] at runsPre kept latest
       obtain ⟨related, onTime⟩ :=
         finalize runsPre sInv reasmPre kept latest sAged (Machines.Calls.at_append atN' atPre)
+          (atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1)
       exact Or.inr ⟨rfl, waiting (leftOwed_of_entered entered left), preN ++ preE, (fun _ _ => icmp), related,
         Machines.Calls.at_append atN' atPre, onTime⟩
     · let q1 := { state with paths := paths, owed := owed }
@@ -317,7 +318,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           ((l ++ preN) ++ es0) { st with q := qa } := by
         rw [show (l ++ preN) ++ es0 = (((l ++ preN) ++ preE) ++ [ev]) ++ [age] by simp [es0, List.append_assoc]]
-        refine .snoc (.snoc runsPre ranIcmp) ⟨id, qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+        refine .snoc (.snoc runsPre ranIcmp) (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) ?_)
         change Whole.Step ({ st with q := q1 }.hostConfig c₀) ipChoices q1 (.age t k4 k6) qa
         rw [ageCfg]
         exact ageStep
@@ -347,6 +348,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       rw [List.append_assoc] at runs kept latest
       obtain ⟨related, onTime⟩ :=
         finalize runs agedInv reasmEq kept latest (by rw [ageShape, clockT]) (Machines.Calls.at_append atN' atAll)
+          (atSt.places.kept (ip_arrive_keeps_six_fit ran).2.1)
       exact Or.inl ⟨preN ++ es0, fun _ => related, Machines.Calls.at_append atN' atAll, onTime, (fun impossible => by cases impossible),
         (fun _ impossible => by cases impossible)⟩
 

@@ -38,7 +38,7 @@ structure PublicUdpStart (p : PublicProfile) (sockets : p.Sockets) where
 /-- A host with an empty log owes nothing, so its book is the empty one. -/
 theorem ipOwedBook_start {R MB : Usize} {c₀ c : fictionet_layer_ip.Config} {e4₀ e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {r4 : List fictionet_layer_ip.routes.Route4}
-    {r6 : List fictionet_layer_ip.routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {r6 : List fictionet_layer_ip.routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {h : List IpEv} {st : IpEvolvedState}
     (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s [] h st) : IpOwedBook.empty.At s.host := by
   have routed := at_.inv.shadowRouted

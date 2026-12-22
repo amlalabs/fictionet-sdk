@@ -22,7 +22,7 @@ section NativeEvolvedRunTheory
 
 open scoped Classical
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
 
 theorem ipNativeEvolvedRuns_nil_inv {st : IpEvolvedState}
     (h : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ [] st) :
@@ -119,7 +119,7 @@ theorem ipNativeEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvol
   have gw : st'.q.gateway4 = st.q.gateway4 := by
     cases e with
     | normal ev =>
-      obtain ⟨_, q', hst, rfl⟩ := hs
+      obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
       exact hst.gateway4.trans (gateway4_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) _)
     | routed ev _ _ _ =>
       obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
@@ -135,7 +135,7 @@ theorem ipNativeEvolvedStep_keeps_settings {st st' : IpEvolvedState} {e : IpEvol
   have lbto : st'.q.loopback = st.q.loopback ∧ st'.q.timeout4 = st.q.timeout4 := by
     cases e with
     | normal ev =>
-      obtain ⟨_, q', hst, rfl⟩ := hs
+      obtain ⟨⟨_, q', hst, rfl⟩, -⟩ := hs
       obtain ⟨lb, tm⟩ := Whole.HostStep.loopback_timeout4 hst
       obtain ⟨lb', tm'⟩ := lbto_after_of_not_setsHost (not_setsHost_of_timed (ev := ev) timed) st.q.loopback
         st.q.timeout4
@@ -170,7 +170,7 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
       st.timeout4 = l.foldl IpEvolvedEv.timeout4After c₀.reassembly_timeout_ms := by
   induction h with
   | nil hi =>
-    obtain ⟨_, a, b, c, d⟩ := hi.1
+    obtain ⟨_, a, b, c, d, _⟩ := hi.1
     exact ⟨a, b, c, d⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d⟩ := ipNativeEvolvedStep_settings hs
@@ -395,7 +395,7 @@ private theorem drain_native_evolved_reasm :
             ⟨r, hmem, ⟨s, dst, id, hk⟩, le_refl _,
               hunf (k, r) hmem, trivial, by simp [Whole.State.owe]⟩
           exact ⟨.normal (.expireReasm6 d k none), _,
-            ⟨(fun no => no), _, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩,
+            (IpEvolvedStep.normal (by exact fun no => no) _ (by intro h; cases h) hStep6),
             ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
           set cfg := st.hostConfig c₀
@@ -487,7 +487,7 @@ private theorem drain_native_evolved_owed :
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
       · exact ⟨.normal (.outTooBig T f), { st with q := { st.q with owed := rest } },
-          ⟨id, _, (Whole.hostStep_iff (by intro h; cases h)).2 ⟨rest, hcons, hBig.1, hBig.2, rfl⟩, rfl⟩,
+          (IpEvolvedStep.normal id _ (by intro h; cases h) ⟨rest, hcons, hBig.1, hBig.2, rfl⟩),
           ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
       · refine ⟨.configuredOut T f, _,
           ⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩

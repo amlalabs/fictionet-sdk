@@ -20,7 +20,7 @@ variable {R MB : Usize}
 accepted, held, refused, and offered-only continuation boundaries. -/
 def IpNativeUnifiedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let m := ipTakes R MB
@@ -87,11 +87,8 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) _ :=
     runs_start_imp (fun _ hi =>
       ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
-  exact {
-    cfgBase := atSt.cfgBase
-    addrs4Eq := atSt.addrs4Eq
-    routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq
+  exact { atSt with
+    places := atSt.places.kept limits
     runs
     inv := atSt.inv.of_shadowStep six limits shadowSix inv
     noStale4 := noStale

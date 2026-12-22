@@ -100,11 +100,11 @@ theorem IpOwedAt.emit (calls : IpCallsKeep R MB Fit) (owed : IpOwedAt before ip 
 
 section Rel
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
   {ctor : Whole.State → Prop}
 
 /-- IP at its history, with the clause on its owed messages. -/
-def IpOwedRel (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six)
+def IpOwedRel (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
     (ctor : Whole.State → Prop) (before : IpOwedPoint R MB) (ip : StackDriven.IpState R MB)
     (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h ∧ IpOwedAt before ip l

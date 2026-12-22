@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 /-- After an IP wait, IP is busy, and an idle `prepare` leaves a finite wake. -/
 theorem TcpRetryEffect.ip_wait_busy {s s' : Stack R MB} {rq : IpSend U32 Unit}

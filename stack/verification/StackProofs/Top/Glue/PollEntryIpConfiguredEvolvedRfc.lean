@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedCommit
+import StackProofs.Top.Glue.PollEntryIpPlaces6
+import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 
 /-! Evolved post-commit IP relation (`IpEvolvedAt`, `IpEvolvedRel`) against
 `ipEvolvedRfc` and `RfcFormIpReading.ipReading`.
@@ -9,8 +11,8 @@ egress, ordinary calls, bundle construction, and boundary lesson proofs:
 - `ipEvolvedRuns_det`, `ipEvolved_overdue_mono`, `ipEvolved_not_overdue_of_recoverable`,
   `ipEvolved_recoverable_of_not_overdue`, `ipEvolved_onTime_of_runs`, `ipEvolved_finished_of_nil`;
 - `IpConfiguredRouteCache`, `IpEvolvedInv` (+ `.of_ipInv`, `.commit`, `.age_step`);
-- `IpEvolvedAt`, `IpEvolvedRel` (+ `.of_ipRelHosts`, `.kept`, `.clock`, `.with_deferred`,
-  `.with_retry`, `.snoc_normal`, `.snoc_age`, `.commit_step`, `.set_acquiring4_step`,
+- `IpEvolvedAt`, `IpEvolvedRel` (+ `.kept`, `.clock`, `.with_deferred`,
+  `.with_retry`, `.snoc_normal`, `.commit_step`, `.set_acquiring4_step`,
   `.record_failed`, `.record_waiting`, `.take_failed_v6`). -/
 
 open Aeneas Aeneas.Std Result
@@ -32,7 +34,7 @@ variable {R MB : Usize}
 running under `ipEvolvedRfc` and `RfcFormIpReading.ipReading`. -/
 structure IpEvolvedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
@@ -41,6 +43,7 @@ structure IpEvolvedAt
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
+  places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
   inv : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
@@ -48,16 +51,19 @@ structure IpEvolvedAt
   now_eq : s.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
 
+macro_rules
+  | `(tactic| ip_places) => `(tactic| exact (IpEvolvedAt.places (by assumption)).kept (by keeps_places))
+
 /-- Public evolved IP relation matching `ParametricJoinedBundle.Rel₂` and `MeetsRfc`. -/
 def IpEvolvedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
 theorem IpEvolvedAt.hostConfig_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -72,7 +78,7 @@ theorem IpEvolvedAt.hostConfig_eq
 
 theorem IpEvolvedAt.runsInit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -84,7 +90,7 @@ theorem IpEvolvedAt.runsInit
 
 theorem IpEvolvedAt.unfinished
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -94,65 +100,9 @@ theorem IpEvolvedAt.unfinished
   have := (ipEvolvedRuns_specInv atSt.runsInit).2 e.1 e.2 n z he hf
   rw [atSt.inv.heldNone] at this; simp at this
 
-/-- A run with no event that sets the host keeps the IPv4 default gateway it started with. -/
-private theorem runs_quiet_gateway4 {H : Whole.Hosts} {ctor : Whole.State → Prop}
-    {l : List Whole.Ev} {q : Whole.State}
-    (run : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ctor q₀) (Whole.HostStep H ipChoices) l q)
-    (quiet : ∀ e ∈ l, ¬ e.SetsHost) : q.gateway4 = H.gateway4₀ := by
-  induction run with
-  | nil hi => exact hi.1.2.2.1
-  | @snoc l0 q0 q1 e _ step ih =>
-    rw [step.gateway4, ← ih fun x hx => quiet x (List.mem_append_left _ hx)]
-    cases e
-    case setGateway4 =>
-      exact ((quiet _ (List.mem_append_right _ (List.mem_singleton_self _))) trivial).elim
-    all_goals rfl
-
-/-- The IPv4 default gateway as the RFC state holds it names one native gateway. -/
-private theorem ipGateway4_inj {a b : U32}
-    (same : RfcFormIpReading.ipGateway4 a = RfcFormIpReading.ipGateway4 b) : a = b := by
-  unfold RfcFormIpReading.ipGateway4 at same
-  by_cases ha : a = 0#u32 <;> by_cases hb : b = 0#u32
-  · rw [ha, hb]
-  · simp [ha, hb] at same
-  · simp [ha, hb] at same
-  · simp only [ha, hb, ↓reduceIte, Option.some.injEq] at same
-    exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (by scalar_tac) (by scalar_tac) same)
-
-/-- Embed every starting `IpRelHosts` state into `IpEvolvedRel` via `l.map .normal`. -/
-theorem IpEvolvedRel.of_ipRelHosts
-    {H : Whole.Hosts} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List Whole.Ev}
-    {h : List IpEv} (hH : HostsOf H c₀ e4₀ g4 g6) (hlb : H.loopback₀ = c₀.loopback)
-    (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
-    (hgw₀ : H.gateway4₀ = RfcFormIpReading.ipGateway4 c₀.gateway4)
-    (hlbc : s.host.config.loopback = c₀.loopback)
-    (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
-    (setting : s.host.config.any_ip = c₀.any_ip)
-    (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h)
-    (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
-    IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
-  obtain ⟨c, e6, hgw, q, hAt⟩ := rel
-  have base : c = { c₀ with gateway6 := c.gateway6 } := by
-    have lb : c.loopback = c₀.loopback := by rw [← hAt.inv.cfgEq]; exact hlbc
-    have tm : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by
-      rw [← hAt.inv.cfgEq]; exact htoc
-    have anyIp : c.any_ip = c₀.any_ip := by rw [← hAt.inv.cfgEq]; exact setting
-    have gw : c.gateway4 = c₀.gateway4 := ipGateway4_inj
-      (hAt.inv.gateway4.symm.trans ((runs_quiet_gateway4 hAt.runs quiet).trans hgw₀))
-    unfold GatewayOf at hgw; rw [lb, tm, anyIp, gw] at hgw; exact hgw
-  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
-    cfgBase := base, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-    runs := ipEvolved_runs_of_normal hH hlb hto hgw₀ hAt.runs quiet
-    inv := IpEvolvedInv.of_ipInv hAt.inv
-    v6_entries := hAt.v6_entries
-    kept := ipEvolved_kept_of_normal hH hlb hto hgw₀ hAt.kept quiet
-    now_eq := by rw [ipEvolved_latest_map_normal H]; exact hAt.now_eq
-    aged := hAt.aged }⟩
-
 theorem IpEvolvedRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
@@ -160,7 +110,7 @@ theorem IpEvolvedRel.kept
 
 theorem IpEvolvedRel.clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l := by
@@ -168,7 +118,7 @@ theorem IpEvolvedRel.clock
 
 theorem IpEvolvedRel.with_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (d : U64) :
     IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor { s with deferred_at := d } l h := by
@@ -177,7 +127,7 @@ theorem IpEvolvedRel.with_deferred
 
 theorem IpEvolvedRel.with_retry
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
@@ -188,7 +138,7 @@ theorem IpEvolvedRel.with_retry
 /-- Append one non-reconfiguring `Whole.Step` as `.normal ev` to an `IpEvolvedAt` run. -/
 theorem IpEvolvedAt.snoc_normal
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
@@ -199,66 +149,16 @@ theorem IpEvolvedAt.snoc_normal
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs ⟨quiet, q', (Whole.hostStep_iff hNr).2 (by
+  .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep), rfl⟩
-
-/-- Append one silent timed `age` step at `s'.host.now.val` when monotonic `Host.set_now`
-or another step advances the host clock without emitting another timed event. -/
-theorem IpEvolvedAt.snoc_age
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
-    {st : IpEvolvedState}
-    (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {s' : StackDriven.IpState R MB} (hInv' : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q)
-    (hMono : s.host.now.val ≤ s'.host.now.val) :
-    ∃ keep4 keep6 qa,
-      let ev : IpEvolvedEv := .normal (.age s'.host.now.val keep4 keep6)
-      IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ [ev]) h { st with q := qa } ∧
-      (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At s'.host.now.val [ev] ∧
-      Machines.Calls.OnTime (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) l [ev] s'.host.now.val s'.host.now.val := by
-  obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ :=
-    hInv'.age_step s'.host.now.val hInv'.agedLe (le_refl _)
-  have hRun' := atSt.snoc_normal hStep (by intro hr; cases hr)
-  have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.age s'.host.now.val k4 k6)])
-      { st with q := qa } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRun'
-  have hB : ipEvolvedBelow c₀ (.normal (.age s'.host.now.val k4 k6)) = [] := rfl
-  have hA : ipEvolvedAbove c₀ (.normal (.age s'.host.now.val k4 k6)) = [] := rfl
-  have hU : ipEvolvedUp c₀ (.normal (.age s'.host.now.val k4 k6)) = [] := rfl
-  have hD : ipEvolvedDown c₀ (.normal (.age s'.host.now.val k4 k6)) = [] := rfl
-  have hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      (l ++ [.normal (.age s'.host.now.val k4 k6)]) h :=
-    ⟨⟨_, hRunInit'⟩,
-      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hB] using atSt.kept.below,
-      by simpa [ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hA] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hU] using atSt.kept.up,
-      by simpa [Machines.Rfc.madeDown, ipEvolvedRfc, Machines.Rfc.ofSteps, List.flatMap_append, hD] using atSt.kept.down⟩
-  have hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At s'.host.now.val [.normal (.age s'.host.now.val k4 k6)] := by
-    intro x hx tx htx; simp at hx; subst hx
-    change some s'.host.now.val = some tx at htx; injection htx with htx; exact htx.symm
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  refine ⟨k4, k6, qa, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRun', inv := hInvQa
-    v6_entries := by rw [hShape]; exact atSt.v6_entries
-    kept := hKept'
-    now_eq := by
-      rw [IpLayerTop.latest_append, ← atSt.now_eq, latest_singleton_some _ _ s'.host.now.val rfl]; omega
-    aged := by rw [hShape] }, hAt,
-    ipEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.sound k r hm)
-      hRunInit' hInvQa.heldNone (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAt⟩
+    rw [atSt.hostConfig_eq]; exact hStep))
 
 /-- A native configuration the host accepts is the one event `.commit` of its change: no
 frame, no delivery, and the clock and the live reassemblies as they were. It holds after
 any earlier configurations. -/
 theorem IpEvolvedAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -297,7 +197,7 @@ theorem IpEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := atSt.places.kept (stack_configure_keeps_address_limits hcfg)
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
     kept := ⟨⟨_, init⟩,
@@ -311,7 +211,7 @@ theorem IpEvolvedAt.commit_step
 
 theorem IpEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
@@ -327,7 +227,7 @@ theorem IpEvolvedRel.commit_step
 and appends `[.above (.call (.acquiring active))]` to the call history. -/
 theorem IpEvolvedRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
     ∃ s', Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) s enabled = ok s' ∧
@@ -364,18 +264,16 @@ theorem IpEvolvedRel.set_acquiring4_step
         ipEvolvedRfc, Machines.Rfc.ofSteps, hU, List.flatMap_append] using atSt.kept.up
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
-  exact ⟨s', hSet, c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInv', v6_entries := atSt.v6_entries
+  exact ⟨s', hSet, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
     kept := hKept'
     now_eq := by
       show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩
+      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
 theorem IpEvolvedRel.record_failed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (token : Nat) :
     IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l (h ++ [.failed token]) := by
@@ -388,7 +286,7 @@ theorem IpEvolvedRel.record_failed
 
 theorem IpEvolvedRel.record_waiting
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (token : Nat) :
     IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l (h ++ [.waiting token]) := by
@@ -403,7 +301,7 @@ theorem IpEvolvedRel.record_waiting
 `IpEvolvedRel`, and records the token in `h` when nonzero. -/
 theorem IpEvolvedRel.take_failed_v6
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ token next,
@@ -433,13 +331,11 @@ end EvolvedRelation
 #print axioms IpEvolvedAt.hostConfig_eq
 #print axioms IpEvolvedAt.runsInit
 #print axioms IpEvolvedAt.unfinished
-#print axioms IpEvolvedRel.of_ipRelHosts
 #print axioms IpEvolvedRel.kept
 #print axioms IpEvolvedRel.clock
 #print axioms IpEvolvedRel.with_deferred
 #print axioms IpEvolvedRel.with_retry
 #print axioms IpEvolvedAt.snoc_normal
-#print axioms IpEvolvedAt.snoc_age
 #print axioms IpEvolvedAt.commit_step
 #print axioms IpEvolvedRel.commit_step
 #print axioms IpEvolvedRel.set_acquiring4_step

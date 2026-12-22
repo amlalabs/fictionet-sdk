@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem ipOwed_law {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+theorem ipOwed_law {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {deviceMtu : U32} (mtu : c₀.mtu.val = deviceMtu.val) (before : IpOwedPoint R MB) :
     IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp

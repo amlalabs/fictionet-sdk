@@ -49,7 +49,7 @@ theorem ingressLowerReturn_of_run
     {linkLog : List E} {linkHistory : List PollLinkEv}
     (link : pack.Rel₁ start.link linkLog linkHistory)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpEv}
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor start.ip ipLog ipHistory)
     (ipMtu : ipCfg.mtu.val = mtu.val)
@@ -156,7 +156,7 @@ theorem coldWildcardMany_ingress_lower_of_run
     {linkLog : List E} {linkHistory : List PollLinkEv}
     (link : pack.Rel₁ start.link linkLog linkHistory)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpEv}
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor start.ip ipLog ipHistory)
     (ipMtu : ipCfg.mtu.val = mtu.val)

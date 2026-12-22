@@ -296,7 +296,7 @@ private theorem forall₂_snoc {α β : Type} {R : α → β → Prop}
 /-- Complete `MeetsRfc.call` clause for `.maxSizes` on `IpEvolvedRel`. -/
 theorem ipEvolvedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (query : U32 × U32 × U8)
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -336,12 +336,10 @@ theorem ipEvolvedRel_call_maxSizes
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries
+  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns'
     kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩, hAt,
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       hRunsInit' atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt⟩
 
@@ -349,7 +347,7 @@ theorem ipEvolvedRel_call_maxSizes
 for arbitrary `now : U64` and arbitrary nonempty static routes). -/
 theorem ipEvolvedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (t : fictionet_interface_datagrams.TooBig)
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -400,9 +398,9 @@ theorem ipEvolvedRel_call_pathTooBig
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨id, q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA (IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP), rfl⟩
+      rw [hHostA]; exact hStepP))
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
@@ -433,9 +431,8 @@ theorem ipEvolvedRel_call_pathTooBig
     rcases hx with rfl | rfl <;> (
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRunsP, inv := hInv'
+  exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (ip_path_too_big_keeps_six_fit hrunT).2.1, runs := hRunsP, inv := hInv'
     v6_entries := by rw [hreasm', hShapeA]; exact atSt.v6_entries
     kept := hKept'
     now_eq := by
@@ -449,7 +446,7 @@ theorem ipEvolvedRel_call_pathTooBig
 /-- Complete `MeetsRfc.call` clause for `StackIpLessons.ipApi` on `IpEvolvedRel`. -/
 theorem ipEvolvedRel_call_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (q : RfcFormIpReading.IpCall)
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

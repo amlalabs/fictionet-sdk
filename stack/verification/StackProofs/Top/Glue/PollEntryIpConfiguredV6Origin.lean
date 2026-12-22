@@ -21,7 +21,7 @@ theorem ipNativeEvolvedStep_reasm_entry
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev := by
   cases ev with
   | normal e =>
-    obtain ⟨_, q, took, rfl⟩ := step
+    obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
     have entries := hostStep_reasm_entry took
     exact entries
   | routed e now sg4 sg6 =>
@@ -66,13 +66,13 @@ theorem ipNativeEvolvedStep_reasm_entry
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl (List.mem_filter.mp held).1
   | configuredReconfig6 e e6 gw6 now6 six =>
-    obtain ⟨_, _, moved⟩ := step
+    obtain ⟨_, _, _, moved⟩ := step
     rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
     all_goals exact fun _ held => Or.inl held
 
 private theorem runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpEvolvedEv} {s : IpEvolvedState}
+    {six : StartSix} {log : List IpEvolvedEv} {s : IpEvolvedState}
     (run : IpNativeEvolvedRuns c e4 g4 g6 six log s) :
     ∀ kr ∈ s.q.reasm, (∃ a b i, kr.1 = .v6 a b i) → ∃ e ∈ log, evolvedTakesV6 c e := by
   induction run with
@@ -98,7 +98,7 @@ theorem ipNativeEvolvedStep_v6_transport_origin
     evolvedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
   cases ev with
   | normal e =>
-    obtain ⟨_, q, took, rfl⟩ := step
+    obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step
     have origin := hostStep_v6_transport_origin took (pr' := pr) source
     exact origin made
   | routed e now sg4 sg6 =>
@@ -130,7 +130,7 @@ theorem ipNativeEvolvedStep_v6_transport_origin
 
 private theorem runs_v6_transport_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpEvolvedEv} {s : IpEvolvedState}
+    {six : StartSix} {log : List IpEvolvedEv} {s : IpEvolvedState}
     (run : IpNativeEvolvedRuns c e4 g4 g6 six log s)
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ log.flatMap (ipEvolvedUp c)) :
@@ -149,7 +149,7 @@ private theorem runs_v6_transport_origin
 
 private theorem kept_v6_transport_from_below
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {log : List IpEvolvedEv} {h : List IpEv}
+    {six : StartSix} {log : List IpEvolvedEv} {h : List IpEv}
     (kept : Kept (ipNativeEvolvedRfc c e4 g4 g6 six) RfcFormIpReading.ipReading log h)
     {pr : U8} {dg : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
@@ -170,7 +170,7 @@ private theorem kept_v6_transport_from_below
 IPv6 packet from the link. -/
 theorem IpNativeEvolvedRel.v6_transport_from_below
     {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c e4 g4 g6 six ctor s log h)
     {pr : U8} {dg : Datagram (Slice U8)}
@@ -183,7 +183,7 @@ theorem IpNativeEvolvedRel.v6_transport_from_below
 IPv6 packet from the link. -/
 theorem IpEvolvedRel.v6_transport_from_below
     {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c e4 g4 g6 six ctor s log h)
     {pr : U8} {dg : Datagram (Slice U8)}

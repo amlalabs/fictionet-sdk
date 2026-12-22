@@ -21,7 +21,7 @@ variable {R MB : Usize}
 `refused`, `LeftOwed` control-only drops, `r.At`, and `OnTime`. -/
 def IpNativeRoutedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let m := ipTakes R MB
@@ -43,7 +43,7 @@ def IpNativeRoutedArrives
 
 theorem kept_native_routed_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l es : List IpNativeRoutedEv} {h xs : List IpEv} {st' : IpEvolvedState}
+    {six₀ : StartSix} {l es : List IpNativeRoutedEv} {h xs : List IpEv} {st' : IpEvolvedState}
     (hRun' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st')
     (hKept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hB : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)
@@ -73,7 +73,7 @@ theorem kept_native_routed_append
 frame, after the native release call when the link is holding it back. -/
 theorem ipNativeRoutedAt_waiting_of_leftOwed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
@@ -114,7 +114,7 @@ theorem ipNativeRoutedAt_waiting_of_leftOwed
 arrival that leaves the whole IP state unchanged. -/
 theorem ipNativeRoutedAt_arrive_v4_no_output
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}

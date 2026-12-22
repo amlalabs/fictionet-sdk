@@ -20,7 +20,7 @@ variable {R MB : Usize}
 /-- Exact header specification clause on `IpNativeUnifiedRel` / `ipNativeRoutedRfc`. -/
 def IpNativeUnifiedHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   let m := ipTakes R MB

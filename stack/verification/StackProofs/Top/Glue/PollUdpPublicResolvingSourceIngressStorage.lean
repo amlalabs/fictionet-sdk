@@ -45,7 +45,7 @@ end Reads
 variable {R MB : Usize} {D E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 variable {driver : device.Device D} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-variable {six : Whole.Six} {ctor : Whole.State → Prop}
+variable {six : StartSix} {ctor : Whole.State → Prop}
 
 theorem public_source_ingress_single_owned (boot : Bootstrap) {receipts} (layerFacts : LayerFactsOf c₀ facts₀)
     (local_ : PublicSourceLocalLaws vecTcpSocketsMemory (vecUdpSocketsMemory boot) c₀ facts₀ n receipts)

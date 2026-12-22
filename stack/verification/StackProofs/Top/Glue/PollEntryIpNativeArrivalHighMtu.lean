@@ -46,7 +46,7 @@ variable {R MB : Usize}
 `refused`, `LeftOwed` control-only drops, `r.At`, and `OnTime`. -/
 def IpNativeEvolvedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let m := ipTakes R MB
@@ -68,7 +68,7 @@ def IpNativeEvolvedArrives
 
 theorem IpNativeEvolvedAt.mtu_eq_base
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -78,7 +78,7 @@ theorem IpNativeEvolvedAt.mtu_eq_base
 
 theorem IpNativeEvolvedRel.mtu_eq_base
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.config.mtu = c₀.mtu := by
@@ -109,7 +109,7 @@ theorem liveRoutes4_eq_nil_iff_len_zero
 `576 ≤ c₀.mtu.val`. -/
 theorem ipNativeEvolvedRel_eq_evolved_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (h576 : 576 ≤ c₀.mtu.val) :
     IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor =
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor := by
@@ -121,7 +121,7 @@ whenever `576 ≤ c₀.mtu.val`, preserving `HeldThen`, `refused`, `controlOnly`
 `r.At`, and `OnTime` verbatim. -/
 theorem ipNativeEvolvedArrives_iff_evolved_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
     (h576 : 576 ≤ c₀.mtu.val) :
@@ -135,7 +135,7 @@ theorem ipNativeEvolvedArrives_iff_evolved_of_ge_576
 preserving `IpEvolvedArriveReady` for arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_arrive_v4_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -151,7 +151,7 @@ theorem ipNativeEvolvedRel_arrive_v4_of_ge_576
 preserving `IpEvolvedArriveReady` for arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_arrive_v6_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -168,7 +168,7 @@ theorem ipNativeEvolvedRel_arrive_v6_of_ge_576
 `SixFitBounds`. -/
 theorem ipNativeEvolvedRel_arrive_ordinary_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -186,7 +186,7 @@ theorem ipNativeEvolvedRel_arrive_ordinary_of_ge_576
 preserving `IpEvolvedArriveReady` for arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_arrive_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -204,7 +204,7 @@ theorem ipNativeEvolvedRel_arrive_of_ge_576
 across arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedRel_refused_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -245,7 +245,7 @@ theorem ipNativeEvolvedRel_refused_of_ge_576
 `IpEvolvedArriveReady.of_empty_routes` and requires no `SixFitBounds`. -/
 theorem ipNativeEvolvedRel_arrive_ordinary_of_ge_576_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (hOrd : OrdinaryToIp b)
@@ -266,7 +266,7 @@ theorem ipNativeEvolvedRel_arrive_ordinary_of_ge_576_empty_routes
 `IpEvolvedArriveReady.of_empty_routes`. -/
 theorem ipNativeEvolvedRel_arrive_of_ge_576_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -287,7 +287,7 @@ theorem ipNativeEvolvedRel_arrive_of_ge_576_empty_routes
 states: empty-route fitting states discharge all three fields directly. -/
 structure IpNativeHighMtuLiveRouteObligations (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
   arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     s.host.now.val ≤ callTime now →
@@ -307,7 +307,7 @@ wiring `ipNativeEvolvedRel_arrive_of_ge_576`, `ipNativeEvolvedRel_header_of_stat
 and `ipNativeEvolvedCleanRel_prepare_spec`. -/
 theorem ipNativeAdmittedOperations_of_ge_576
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (h576 : 576 ≤ c₀.mtu.val)
     (obs : IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
@@ -331,7 +331,7 @@ discharging `IpEvolvedArriveReady`, `IpNativeStaticHeaderRouteObligation`, and
 and `SixFitBounds s`. -/
 theorem ipNativeAdmittedOperations_of_ge_576_empty_routes
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (h576 : 576 ≤ c₀.mtu.val)
     (hEmpty : ∀ {s l h}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s) :
@@ -357,7 +357,7 @@ theorem ipNativeAdmittedOperations_of_ge_576_empty_routes
 states via `ipNativeEvolvedRel_admittedClockSpec`. -/
 theorem ipNativeEvolvedRel_admittedClockSpec_of_ge_576_empty_routes
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (h576 : 576 ≤ c₀.mtu.val)
     (hEmpty : ∀ {s l h}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s) :

@@ -78,7 +78,7 @@ theorem bare_udp_step_indexed_wildcard_of_run
     {start final : iface.InterfaceOf R MB} {ts : time.Instant}
     {before after : Socks} {dev dev' : D}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
     {udpConfig : Cfg} {udpFacts : Udp.Host.Facts} {n : Usize}
     {udpLog : List RetainedUdpEvent} {pullHistory : List UdpPullHistoryItem}
     {older newer : List ColdWildcardTracked} {occ : ColdWildcardOccurrence} {phase : ColdWildcardPhase}

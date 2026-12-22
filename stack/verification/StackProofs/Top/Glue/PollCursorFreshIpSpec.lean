@@ -30,7 +30,7 @@ theorem IpRelAtFreshClock.to_ceiling {E : Type}
 packet bound everywhere that the ordinary native relation is reached. -/
 theorem ipNativeEvolvedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {hist : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s log hist) :
@@ -49,7 +49,7 @@ Arrival capacity, ordered-route preparation and path-cache cleanliness
 remain parameters of this intermediate specification. -/
 theorem ipNativeCursorFreshClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (flows : IpNativeFullRangeFlowObligations R MB c₀ e4₀ g4 g6 six₀ ctor)
     (clean6 : ∀ {c e4 e6 r4 r6 s l h st},
       IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →

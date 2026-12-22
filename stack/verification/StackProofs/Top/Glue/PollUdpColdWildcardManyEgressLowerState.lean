@@ -132,7 +132,7 @@ crossed appended in order. Every event is timed at the poll's clock. Only
 Link, IP and the cached Link deadline of the stack can change. -/
 structure ColdWildcardLowerReturn (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : FictionetSpec.Ip.Host.Whole.Six)
+    (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
     (start final : Stack R MB)
     (linkLog : List E) (linkHistory : List PollLinkEv)

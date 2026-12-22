@@ -267,7 +267,7 @@ theorem coldWildcardAdmission_of_first_public_poll
     (marked : StackConfigGenMarked s.stack.config_gen)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s.stack.ip ipLog ipHistory)
     (valid : StackUdpSourcesValid s.stack)
@@ -318,7 +318,7 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
     (marked : StackConfigGenMarked s.stack.config_gen)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s.stack.ip ipLog ipHistory)
     (valid : StackUdpSourcesValid s.stack)
@@ -359,7 +359,7 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
     (marked : StackConfigGenMarked s.stack.config_gen)
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128}
-    {six : Whole.Six} {ctor : Whole.State → Prop}
+    {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s.stack.ip ipLog ipHistory)
     (valid : StackUdpSourcesValid s.stack)

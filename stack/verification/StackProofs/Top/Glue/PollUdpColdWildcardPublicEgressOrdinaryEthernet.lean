@@ -36,7 +36,7 @@ theorem coldWildcardMany_udp_step_ethernet_ordinary_of_run (driver : device.Devi
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {wcLog : List ColdWildcardEvent}
     {c₀ : fictionet_layer_ip.Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {li : List IpNativeRoutedEv} {hi : List IpEv}
     (rel : ColdWildcardManyRel udp.fictionet_layer_udpmemoryMemoryInst cfg₀ facts₀ n set.udp.udp l h
       tracked refusal wcLog)
     (sendFacts : facts₀.sendFacts = sendFactsOf cfg₀)

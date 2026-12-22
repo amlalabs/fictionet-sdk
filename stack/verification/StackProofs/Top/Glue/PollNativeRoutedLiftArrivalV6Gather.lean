@@ -581,7 +581,7 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
   have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
     cases sg6 with
     | none =>
-      refine ⟨⟨(Whole.not_setsHost_of_above_nil above), q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+      refine ⟨(IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil above) q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [here]; simpa [hostConfigWithStatic] using step
     | some gw =>

@@ -31,7 +31,7 @@ section NativeArrivalLowMtuV6Top
 variable {R MB : Usize}
 
 private theorem latest_le_of_at {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {t : Nat} :
+    {six₀ : StartSix} {t : Nat} :
     ∀ {xs : List IpEvolvedEv}, (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t xs →
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest xs ≤ t
   | [], _ => Nat.zero_le _
@@ -48,7 +48,7 @@ private theorem latest_le_of_at {c₀ : Config} {e4₀ : List Cidr4} {g4 : List 
 /-- If appending one own, in-clock event `evD` to `es` is `OnTime` for
 `ipNativeEvolvedRfc`, then `es` itself is `OnTime`. -/
 theorem ipNativeEvolved_onTime_of_own_drop
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {l0 es : List IpEvolvedEv} {evD : IpEvolvedEv} {t : Nat}
     (hOwn : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).Own evD)
     (hAtD : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t [evD])
@@ -70,7 +70,7 @@ accepted delivery/ICMPv6/fragmentation/reassembly/held/refusal paths without
 any extra clock premise. -/
 theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -151,7 +151,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
           by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipNativeEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipNativeEvolved_close_le (s' := s0) (places := by rw [← hs'_eq0]; ip_places) (st' := st)
       hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
@@ -248,7 +248,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
     let ev1 : IpEvolvedEv := .normal ev
     let st1 : IpEvolvedState := { st0 with q := q' }
     have hstep1 : IpNativeEvolvedStep c₀ st0 ev1 st1 :=
-      ⟨(Whole.not_setsHost_of_above_nil habv), q', (Whole.hostStep_iff hnr).2 (by change Whole.Step (st0.hostConfig c₀) ipChoices q0 ev q'; rw [hHost0]; exact hstep), rfl⟩
+      (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habv) q' hnr (by change Whole.Step (st0.hostConfig c₀) ipChoices q0 ev q'; rw [hHost0]; exact hstep))
     have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ (pre ++ [ev1])) st1 := by
       rw [← List.append_assoc]; exact .snoc hrunP hstep1
     have hrunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev1])) st1 :=
@@ -341,8 +341,8 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         have hrun2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
             (l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2'])) st2 := by
           rw [show l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2']) = (l ++ (pre ++ [ev1] ++ ag.map .normal)) ++ [ev2'] by simp [List.append_assoc]]
-          exact .snoc hrun_ag ⟨(Whole.not_setsHost_of_above_nil hsilent.above), q2, (Whole.hostStep_iff hsilent.not_reconfig).2
-            (by change Whole.Step (({ st1 with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa ev2 q2; rw [hHostA]; exact hsilent.step), rfl⟩
+          exact .snoc hrun_ag (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil hsilent.above) q2 hsilent.not_reconfig
+            (by change Whole.Step (({ st1 with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa ev2 q2; rw [hHostA]; exact hsilent.step))
         have hrunInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2'])) st2 :=
           runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun2
         have hag_sil : ∀ {α : Type} (f : Whole.Ev → List α), (∀ e ∈ ag, f e = []) → ag.flatMap f = [] :=
@@ -464,8 +464,8 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         Whole.not_reconfig_of_below_nil (H := hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) (ch := ipChoices) hbelC habvC
       have hrunD : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [ev1]) ++ [evD])) { st1 with q := qRel } := by
         rw [← List.append_assoc]
-        exact .snoc hrunInit1 ⟨(Whole.not_setsHost_of_above_nil habvC), qRel, (Whole.hostStep_iff hnrC).2
-          (by change Whole.Step (st1.hostConfig c₀) ipChoices q' evC qRel; rw [hHost1]; exact hstepC), rfl⟩
+        exact .snoc hrunInit1 (IpEvolvedStep.normal (Whole.not_setsHost_of_above_nil habvC) qRel hnrC
+          (by change Whole.Step (st1.hostConfig c₀) ipChoices q' evC qRel; rw [hHost1]; exact hstepC))
       obtain ⟨r', hrel_post⟩ := reasm_release_spec mem hhd.rCfg s'.reasm
         (q'.reasm.filter (fun e => decide (e.1 ≠ hhd.k))) hhd.idx hhd.k hhd.heldInv
       have hinvRel := hhd.inv_on_free r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
@@ -491,7 +491,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
 `IpNativeEvolvedAt` with no extra clock premise beyond `IpEvolvedArriveReady`. -/
 theorem ipNativeEvolvedAt_arrive_v6_multicast_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -509,7 +509,7 @@ theorem ipNativeEvolvedAt_arrive_v6_multicast_of_lt_576
 (`68..575`) without any remaining IPv6 obligation. -/
 theorem ipNativeEvolvedRel_arrive_v6_full_range
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}

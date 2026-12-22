@@ -209,7 +209,7 @@ theorem endsReasm4_of_up {H : Whole.Hosts} {ch : Whole.Choices} {ev : Whole.Ev} 
 
 /-- What may be left waiting, at the last time of the log as the rule itself reads it. -/
 theorem ipNativeRoutedRfc_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {b : Whole.Below} :
+    {six₀ : StartSix} {log : List IpNativeRoutedEv} {b : Whole.Below} :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
       ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
         st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b := by
@@ -258,7 +258,7 @@ theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
   rw [hcfg_eq] at hans
   rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
   have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
-  refine ⟨rfl, id, { st.q with paths := paths', owed := owed' }, ?_, by rw [hst']⟩
+  refine ⟨rfl, ⟨id, { st.q with paths := paths', owed := owed' }, ?_, hst'⟩, congrArg (·.q.six) hst'⟩
   rw [Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])]
   exact StepIcmp4Facts.step (paths := paths') (owed' := owed') {
     icmp_protocol := hp1, accepted := ⟨hacc, hsr⟩, recv_icmp := hrecv, answer := hans, rerouted := hrer0
@@ -289,10 +289,10 @@ theorem ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
   rw [hcfg_eq] at hans
   rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
   have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
-  refine ⟨rfl, id, { st.q with
+  refine ⟨rfl, ⟨id, { st.q with
     paths := paths', owed := owed'
     reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
-    held := if st.q.held = some k then none else st.q.held }, ?_, by rw [hst']⟩
+    held := if st.q.held = some k then none else st.q.held }, ?_, hst'⟩, congrArg (·.q.six) hst'⟩
   rw [Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])]
   exact StepCompleteReasmIcmp4Facts.step {
     r := r, n := n, z := z, body := body, code := code, mem := hmem, key_v4 := hkv4, finished := hfin
@@ -331,7 +331,7 @@ theorem ipNativeRoutedStep_preserves_routes6Clean
 `IpNativeRoutes6CacheCleanStep`, `IpNativeStaticRoutes6Clean` holds at the end. -/
 theorem ipNativeRoutedRuns_routes6Clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {l : List IpNativeRoutedEv} {st : IpEvolvedState}
+    {six₀ : StartSix} {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (hRun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
     (hAll : ∀ pre e st0 st1,
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st0 →
@@ -355,7 +355,7 @@ theorem ipNativeRoutedRuns_routes6Clean
 `IpNativeStaticRoutes6Clean` over `IpNativeRoutedRuns`. -/
 structure IpNativeRoutedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
@@ -364,6 +364,7 @@ structure IpNativeRoutedAt
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
+  places : IpPlaces six₀ s
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
@@ -372,10 +373,13 @@ structure IpNativeRoutedAt
   now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
 
+macro_rules
+  | `(tactic| ip_places) => `(tactic| exact (IpNativeRoutedAt.places (by assumption)).kept (by keeps_places))
+
 /-- Existential routed native IP relation. -/
 def IpNativeRoutedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
@@ -391,19 +395,19 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
       IpPayloadFitsMtu s.stack.ip ∧ IpEgressMtu mtu s.stack.ip ∧
       let cfg := initStackIpConfig mtu loopback
-      let six₀ := RfcFormIpReading.ipSixOf 0#u128 []
+      let six₀ := publicInitialSix
       let q₀ := { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀ with
+        (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeRoutedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s hNew
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
-  have hs : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] (RfcFormIpReading.ipSixOf 0#u128 [])
+  have hs : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] publicInitialSix
       (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+        (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
         loopback := (initStackIpConfig mtu loopback).loopback
         timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val }) st := by
     have hr := atSt.runs
@@ -411,20 +415,18 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
     cases hr with
     | nil h0 => exact h0
     | snoc _ _ => exact absurd hl.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
-  have hsTrue : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] (RfcFormIpReading.ipSixOf 0#u128 [])
+  have hsTrue : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] publicInitialSix
       (fun _ => True) st :=
     ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2.1, trivial⟩
   refine ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, c, e4, e6, r4, r6, st,
-    { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
+    { atSt with
+      places := atSt.places.kept (by keeps_places)
       runs := .nil hs
-      inv := atSt.inv
       clean6 := by
         have : r6 = [] := atSt.routes6Eq.symm.trans hs.2.2.2.1
         rw [this]; exact IpNativeStaticRoutes6Clean.of_empty _
-      v6_entries := atSt.v6_entries
       kept := ⟨⟨st, .nil hsTrue⟩, rfl, rfl, .nil, .nil⟩
-      now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq
-      aged := atSt.aged }⟩
+      now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq }⟩
 
 end RoutedLiftBase
 

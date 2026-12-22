@@ -53,7 +53,7 @@ variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 /-- What a step that sent left below UDP. -/
 structure UdpPublicSentLower (driver : device.Device D) (ts : time.Instant) (isIp : Bool)
     (pack : LinkBundlePack linkBase mtu E) (cfg : fictionet_layer_ip.Config)
-    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : Whole.Six)
+    (e4 : List fictionet_layer_ip.Cidr4) (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : Whole.State → Prop) (start final : Stack R MB) (dev dev' : D)
     (ll : List E) (lh : List PollLinkEv) (il : List IpNativeRoutedEv) (ih : List IpEv)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (wire : Slice U8)
@@ -88,7 +88,7 @@ theorem ColdWildcardResolvingOrdinaryMedia.public_lower {isIp : Bool} {driver : 
     (media : ColdWildcardResolvingOrdinaryMedia driver udp s s' ts dev dev' set set' isIp unit ready wire)
     (payload : unit.requested.payload.val = unit.len.val)
     {pack : LinkBundlePack linkBase mtu E} {cfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six : Whole.Six}
+    {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six : StartSix}
     {ctor : Whole.State → Prop}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor s.stack ll lh il ih)

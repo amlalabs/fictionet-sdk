@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D : Type}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-variable {g4 : List U32} {g6 : List U128} {six : FictionetSpec.Ip.Host.Whole.Six}
+variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- The state part of `want_retry` is `want`. -/
@@ -98,7 +98,7 @@ private theorem link_prepare_within {g : List E} {now : U64} {link out : StackDr
 /-- What a preparation leaves for the frame it planned. -/
 def ColdWildcardLowerPlanWrites (pack : LinkBundlePack linkBase mtu E)
     (cfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128) (six : FictionetSpec.Ip.Host.Whole.Six)
+    (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
     (ll : List E) (il : List IpNativeRoutedEv) (now : U64) (mid : Stack R MB)
     (lh : List PollLinkEv) (ih : List IpEv) : Option tx.LowerStep → Prop

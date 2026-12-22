@@ -31,7 +31,7 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
+local notation "initialSix" => publicInitialSix
 
 /-- Explicit residual obligations left after consuming
 `ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap` on a live native IP
@@ -40,7 +40,7 @@ static-route cache cleanliness, residual IPv4 `TooLarge`, and routed IPv6
 header/cache obligations. -/
 structure IpNativeV4WrapRouteResidue (R MB : Usize)
     (c₀ : fictionet_layer_ip.Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) : Prop where
+    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
   arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     s.host.now.val ≤ callTime now →
@@ -67,7 +67,7 @@ structure IpNativeV4WrapRouteResidue (R MB : Usize)
 
 theorem IpNativeV4WrapRouteResidue.toHighMtuObligations
     {c₀ : fictionet_layer_ip.Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     (res : IpNativeV4WrapRouteResidue R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor :=
   ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap c₀ e4₀ g4 g6 six₀ ctor

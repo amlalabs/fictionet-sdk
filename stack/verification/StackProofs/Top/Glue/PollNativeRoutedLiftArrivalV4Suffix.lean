@@ -73,7 +73,7 @@ theorem RoutedV4Base.normal
     (other : endsReasm4 ev = false := by rfl)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
-  refine ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, IpEvolvedEv.noEnd4 other⟩
+  refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
   change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
   rw [base.config six gateway4 loopback timeout]
   exact step
@@ -174,7 +174,7 @@ theorem RoutedV4Obs.one {b : List Whole.Below} {a : List Whole.FromTransport} {u
   constructor <;> simpa
 
 /-- The last event time of a log extended by a suffix is the reached clock. -/
-theorem RoutedV4Suffix.latest {e4₀ : List Cidr4} {six₀ : Whole.Six} {l : List IpNativeRoutedEv}
+theorem RoutedV4Suffix.latest {e4₀ : List Cidr4} {six₀ : StartSix} {l : List IpNativeRoutedEv}
     (suffix : RoutedV4Suffix c₀ st n0 t es n1 q1)
     (start : n0 = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) (le : n0 ≤ t) :
     n1 = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) := by

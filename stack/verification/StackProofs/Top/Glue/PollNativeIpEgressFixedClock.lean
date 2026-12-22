@@ -331,7 +331,7 @@ existing clean static-route invariant. -/
 theorem IpEgressClockReadyAt.header_clause
     {s : StackDriven.IpState R MB}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {log : List IpEvolvedEv} {hist : List IpEv} {rq : IpSend U32 Unit}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s log hist)
     (v4Clean : ∀ c e4 e6 r4 r6 st,

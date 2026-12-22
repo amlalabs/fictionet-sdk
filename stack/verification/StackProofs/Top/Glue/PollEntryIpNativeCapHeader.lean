@@ -53,7 +53,7 @@ private theorem sixLim_preserves {α : Type}
 private theorem ipNativeCapEvolvedRel_header_of_rfcPost
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -127,9 +127,9 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
-        exact .snoc hRuns1 ⟨id, q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+        exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
-          rw [hHost1]; exact hStep2), rfl⟩
+          rw [hHost1]; exact hStep2))
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
           hRuns2
@@ -172,9 +172,8 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
           rw [IpLayerTop.latest_append, IpLayerTop.latest_singleton_some r (.normal e) (r.clock l now) hT1,
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA, Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
-      exact ⟨s', out', es, hwrapReal, hSix', hdrop, ⟨c, e4, e6, r4, r6, { st with q := q2 }, {
-        cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-        routes6Eq := atSt.routes6Eq, runs := hRuns2, inv := hInvCap2
+      exact ⟨s', out', es, hwrapReal, hSix', hdrop, ⟨c, e4, e6, r4, r6, { st with q := q2 }, { atSt with
+        places := atSt.places.kept (by keeps_places), runs := hRuns2, inv := hInvCap2
         v6_entries := by show ReasmV6Inv _ q2Sh.reasm; rw [hq2Eq, hq1Reasm]; exact atSt.v6_entries
         kept := hKept2
         now_eq := by rw [hs'Now, hLatest2]
@@ -212,12 +211,10 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
         · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons, List.filterMap_nil,
             r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
             cap_forall₂_snoc atSt.kept.down (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq])
-      exact ⟨[.normal ev], ⟨c, e4, e6, r4, r6, st, {
-        cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-        routes6Eq := atSt.routes6Eq, runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries
+      exact ⟨[.normal ev], ⟨c, e4, e6, r4, r6, st, { atSt with
+        places := atSt.places.kept (by keeps_places), runs := hRuns'
         kept := hKept'
-        now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero]
-        aged := atSt.aged }⟩, hAt,
+        now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero] }⟩, hAt,
         ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           hRunsInit' atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt⟩
   · intro hLat now s'' hWant hPre
@@ -291,12 +288,10 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
           cap_forall₂_snoc atSt.kept.up (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq])
       · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons, List.filterMap_nil,
           r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
-    exact ⟨[.normal ev], ⟨c, e4, e6, r4, r6, st, {
-      cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-      routes6Eq := atSt.routes6Eq, runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries
+    exact ⟨[.normal ev], ⟨c, e4, e6, r4, r6, st, { atSt with
+      places := atSt.places.kept (by keeps_places), runs := hRuns'
       kept := hKept'
-      now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero]
-      aged := atSt.aged }⟩, hAt,
+      now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero] }⟩, hAt,
       ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         hRunsInit' atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt⟩
 
@@ -304,7 +299,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
 `IpNativeCapEvolvedRel` across the entire `68..65535` MTU range. -/
 theorem ipNativeCapEvolvedRel_header_of_empty_routes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rq : IpSend U32 Unit)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)

@@ -39,7 +39,7 @@ private theorem cap_forall₂_snoc {α β : Type} {P : α → β → Prop}
 theorem IpNativeCapEvolvedAt.mtu_eq_base
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     s.host.config.mtu = c₀.mtu := by
@@ -50,7 +50,7 @@ theorem IpNativeCapEvolvedAt.mtu_eq_base
 theorem IpNativeCapEvolvedAt.snoc_normal
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {ev : Whole.Ev} {q' : Whole.State}
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -59,9 +59,9 @@ theorem IpNativeCapEvolvedAt.snoc_normal
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
-  .snoc atSt.runs ⟨quiet, q', (Whole.hostStep_iff hNr).2 (by
+  .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [atSt.hostConfig_eq]; exact hStep), rfl⟩
+    rw [atSt.hostConfig_eq]; exact hStep))
 
 theorem IpNativeCapEvolvedRel.kept {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -79,7 +79,7 @@ private def capTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
 private theorem cap_step_reasm_entry {c s s' ev} (step : IpNativeEvolvedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ capTakesV6 c ev := by
   cases ev with
-  | normal e => obtain ⟨_, q, took, rfl⟩ := step; have entries := hostStep_reasm_entry took; exact entries
+  | normal e => obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step; have entries := hostStep_reasm_entry took; exact entries
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
@@ -111,7 +111,7 @@ private theorem cap_step_reasm_entry {c s s' ev} (step : IpNativeEvolvedStep c s
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; exact fun _ h => Or.inl h
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ h => Or.inl (List.mem_filter.mp h).1
   | configuredReconfig6 _ _ _ _ _ =>
-    obtain ⟨_, _, moved⟩ := step; rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ h => Or.inl h
+    obtain ⟨_, _, _, moved⟩ := step; rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ h => Or.inl h
 
 private theorem cap_runs_v6_reasm_origin {c e4 g4 g6 six log s}
     (run : IpNativeEvolvedRuns c e4 g4 g6 six log s) :
@@ -131,7 +131,7 @@ private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpNativeEvolved
     (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
     capTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
   cases ev with
-  | normal e => obtain ⟨_, q, took, rfl⟩ := step; have origin := hostStep_v6_transport_origin took (pr' := pr) source; exact origin made
+  | normal e => obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step; have origin := hostStep_v6_transport_origin took (pr' := pr) source; exact origin made
   | routed e now sg4 sg6 =>
     obtain ⟨_, nonConfig, _, _, _, q, took, rfl⟩ := step
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
@@ -241,17 +241,17 @@ theorem ipNativeEmptyRoutesCapRel_start_of_iface_new {D : Type}
       IpPayloadFitsMtu s.stack.ip ∧
       IpEgressMtu mtu s.stack.ip ∧
       IpNativeEmptyRoutesCapRel (R := R) (MB := MB) (initStackIpConfig mtu loopback) [] [] []
-        (RfcFormIpReading.ipSixOf 0#u128 [])
+        publicInitialSix
         (fun q => q = { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
           s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-          (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
+          (some s.stack.ip.reasm.data_max.val) publicInitialSix.table with
           loopback := (initStackIpConfig mtu loopback).loopback, timeout4 := (initStackIpConfig mtu loopback).reassembly_timeout_ms.val })
         s.stack.ip [] [] ∧
       EmptyContextRoutes s.cx := by
   obtain ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress, ipStart, hCtx⟩ :=
     ipNativeEmptyRoutesRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩ := ipStart
-  have hInitSix : st.q.six = RfcFormIpReading.ipSixOf 0#u128 [] := by
+  have hInitSix : st.q.six = publicInitialSix.table := by
     have hr := atSt.runs
     generalize hl : ([] : List IpEvolvedEv) = l0 at hr
     cases hr with
@@ -270,7 +270,7 @@ theorem ipNativeEmptyRoutesCapRel_start_of_iface_new {D : Type}
 /-- Native IP boundary witness for `IpNativeEmptyRoutesCapRel`. -/
 theorem ipNativeEmptyRoutesCapBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpBoundaryWitness R MB (IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   apply IpBoundaryWitness.of_ringWf_and_fields
   · rintro _ _ _ ⟨⟨_, _, _, _, _, _, atIp⟩, _, _⟩
@@ -293,7 +293,7 @@ theorem ipNativeEmptyRoutesCapBoundaryWitness
 /-- `Ip.set_acquiring4` preserves `IpNativeCapEvolvedRel`. -/
 theorem IpNativeCapEvolvedRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
     ∃ s', Ip.set_acquiring4 (ipMem R MB) s enabled = ok s' ∧
@@ -337,18 +337,16 @@ theorem IpNativeCapEvolvedRel.set_acquiring4_step
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
         atSt.kept.down
-  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInv', v6_entries := atSt.v6_entries
+  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
     kept := hKept'
     now_eq := by
       show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩
+      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
 
 theorem ipNativeEmptyRoutesCapRel_acquireStep
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : Whole.Six) (ctor : Whole.State → Prop) :
+    (six₀ : StartSix) (ctor : Whole.State → Prop) :
     IpAcquireStep
       (fun (link : StackDriven.LinkState) (ip : StackDriven.IpState R MB) (active : Bool) =>
         Ip.set_acquiring4 (ipMem R MB) ip (acquiringEnabled link.medium active))
@@ -365,7 +363,7 @@ theorem ipNativeEmptyRoutesCapRel_acquireStep
 Where no IPv6 address was reported unique before, none is after. -/
 theorem ipNativeCapEvolvedRel_configure_commit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
@@ -383,7 +381,7 @@ theorem ipNativeCapEvolvedRel_configure_commit
 `IpNativeEmptyRoutesCapRel` (zero `SixFitAddressing` restriction). -/
 theorem ipNativeEmptyRoutesCapRel_configure_empty
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop} :
+    {six₀ : StartSix} {ctor : Whole.State → Prop} :
     IpConfigureEmptyCommitStep (R := R) (MB := MB)
       (IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing g₂ h₂ rel hEmpty hCfg
@@ -397,7 +395,7 @@ theorem ipNativeEmptyRoutesCapRel_configure_empty
 
 theorem ipNativeCapEvolvedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (query : U32 × U32 × U8)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -444,18 +442,16 @@ theorem ipNativeCapEvolvedRel_call_maxSizes
   have hAt : r.At (r.clock l now) [ev] := fun x hx _ ht => by
     simp only [List.mem_singleton] at hx; subst hx; cases ht
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRuns', inv := atSt.inv, v6_entries := atSt.v6_entries
+  exact ⟨ans, [ev], hans, ⟨c, e4, e6, r4, r6, st, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRuns'
     kept := hKept'
-    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := atSt.aged }⟩, hAt,
+    now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩, hAt,
     ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       hRunsInit' atSt.inv.shadowInv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f hf) hAt⟩
 
 theorem ipNativeCapEvolvedRel_call_pathTooBig
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (t : fictionet_interface_datagrams.TooBig)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -519,9 +515,9 @@ theorem ipNativeCapEvolvedRel_call_pathTooBig
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨id, q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA (IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP), rfl⟩
+      rw [hHostA]; exact hStepP))
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
@@ -554,9 +550,8 @@ theorem ipNativeCapEvolvedRel_call_pathTooBig
     rcases hx with rfl | rfl <;> (
       change some eff.val = some tx at htx; injection htx with htx; omega)
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨s', [eva, evp], hrunReal, hSix', ⟨c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
-    routes6Eq := atSt.routes6Eq, runs := hRunsP, inv := hInvCap'
+  exact ⟨s', [eva, evp], hrunReal, hSix', ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
+    places := atSt.places.kept (by keeps_places), runs := hRunsP, inv := hInvCap'
     v6_entries := by show ReasmV6Inv _ qSh'.reasm; rw [hreasm', hShapeA]; exact atSt.v6_entries
     kept := hKept'
     now_eq := by
@@ -569,7 +564,7 @@ theorem ipNativeCapEvolvedRel_call_pathTooBig
 
 theorem ipNativeCapEvolvedRel_unblocked_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ s', (ipTakes R MB).LayerInst.unblocked s = ok s' ∧
@@ -581,7 +576,7 @@ theorem ipNativeCapEvolvedRel_unblocked_spec
 
 theorem ipNativeCapEvolvedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -608,7 +603,7 @@ theorem ipNativeCapEvolvedRel_wake_spec
 
 theorem ipNativeCapEvolvedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -651,6 +646,7 @@ theorem ipNativeCapEvolvedRel_want_of_header
   exact ⟨s', [], wanted, hSix', by
       rw [List.append_nil]
       exact ⟨c, e4, e6, r4, r6, st, { atSt with
+        places := atSt.places.kept hLim'
         inv := hInvCap', now_eq := by rw [hnow']; exact atSt.now_eq, aged := by rw [hnow']; exact atSt.aged }⟩,
     (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
 

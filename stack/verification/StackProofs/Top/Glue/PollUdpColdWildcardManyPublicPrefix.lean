@@ -34,7 +34,7 @@ theorem public_cold_udp_sends_first_poll
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State → Prop}
+    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ipLog : List IpNativeRoutedEv} {ipHistory : List IpLayerTop.IpEv}
     {timestamp : time.Instant} {answer : iface.PollResult}
     (native : PublicColdUdpSendRun udp start.sockets.udp calls queued)
