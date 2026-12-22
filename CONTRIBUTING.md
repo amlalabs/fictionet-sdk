@@ -13,7 +13,8 @@ verify`. Every check of the workspace runs in it, all at once, every time:
 fmt, clippy, tests and docs of every crate (clippy and tests also with
 every feature on, and each crate with default features also without them),
 the translations (`cargo xtask aeneas --check`), the RFC quotes and texts
-(`cargo xtask rfc-quotes`), `lake build --wfail` (every proof, acceptance file
+(`cargo xtask rfc-quotes`), the speed against smoltcp and main (`speed`),
+`lake build --wfail` (every proof, acceptance file
 and release theorem; the lint plugin every hand-written library loads fails a
 raised limit), Batteries' `#lint` with the environment linters of
 `tools/lean/envlint` (no `axiom` declaration, nothing resting on the

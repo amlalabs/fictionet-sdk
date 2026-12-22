@@ -16,6 +16,9 @@
 //!   the translation gives now;
 //! - `cargo xtask rfc-quotes`: every RFC quote in the Lean specs is in the
 //!   vendored RFC text, in its cited section;
+//! - `speed`: the benches against smoltcp and the goodput paths, on this
+//!   commit and on the commit of main it goes on top of; a row of ours more
+//!   than 10% worse, or a new stall, fails it, and the record holds every row;
 //! - the Lean checks of `proofs::check`: `lake build --wfail` (every proof,
 //!   every RFC acceptance file and each library's release theorems, checked
 //!   to rest on Lean's foundations alone; the lint plugin every hand-written
@@ -56,6 +59,12 @@ pub const USAGE: &str = "cargo xtask verify\n\
         build peers from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
+        speed: the against, workloads and goodput benches of fictionet-net-bench, on this commit\n\
+        and on the commit of claude/main-next it goes on top of (its parent, if it is on it),\n\
+        built and run side by side. It fails when a row of Fictionet's is more than 10% worse\n\
+        (instructions per call; goodput), when a path stalls more often, when a row is gone, or\n\
+        when a bench does not build, run or count. Where the kernel keeps the counters from\n\
+        ordinary programs it gives the benches cap_perfmon with sudo;\n\
         lake build --wfail at the root (every proof, every RFC acceptance file, and each\n\
         library's release theorems in tools/lean/required, checked to rest on propext,\n\
         Classical.choice and Quot.sound alone; every hand-written library loads the lint plugin,\n\
@@ -465,10 +474,22 @@ fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>
         let lean = scope.spawn(|| {
             crate::proofs::check(root, &crate::lake(), folder, &[target.to_owned()], &report)
         });
+        let speed = scope.spawn(|| {
+            let log = folder.join("speed.log");
+            let outcome = run_here(
+                "speed",
+                "the benches against smoltcp, here and on main",
+                &log,
+                |log| crate::speed::check(root, target, folder, log),
+            );
+            report(&outcome);
+            outcome
+        });
         let mut outcomes: Vec<Outcome> = runs
             .into_iter()
             .map(|command_run| command_run.join().expect("a check panicked"))
             .collect();
+        outcomes.push(speed.join().expect("the speed check panicked"));
         outcomes.extend(lean.join().expect("the Lean checks panicked"));
         outcomes
     }))

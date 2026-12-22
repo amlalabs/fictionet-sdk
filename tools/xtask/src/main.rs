@@ -32,6 +32,7 @@ mod proofs;
 mod pz;
 mod rfc_quotes;
 mod sources;
+mod speed;
 mod split;
 mod verify;
 
