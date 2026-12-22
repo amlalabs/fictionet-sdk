@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Inv.CallRel
 import UdpLayer.Lemmas.Bridge
@@ -29,13 +30,13 @@ private theorem close_keeps_send_queues
   cases slot with
   | none =>
     have noWrite := rows.none_back s.rows hd put access.row_mut
-    simp only [Udp.call, access.row_mut, bind_ok, uncurry_apply_pair, noWrite] at run
+    rw [UdpEffect.call_close_none now out access.row_mut, noWrite] at run
     have matching := (Prod.mk.inj (Library.ok_inj run)).2
     have nextEq := (Prod.mk.inj matching).1
     subst next
     exact SameSendQueues.refl rows s.rows
   | some sock =>
-    simp only [Udp.call, access.row_mut, UdpQueue.close_eq, bind_ok, uncurry_apply_pair] at run
+    rw [UdpEffect.call_close_some now out access.row_mut] at run
     have matching := (Prod.mk.inj (Library.ok_inj run)).2
     have nextEq := (Prod.mk.inj matching).1
     subst next
@@ -180,10 +181,8 @@ theorem ResolutionCallRel.query {c : Cfg} {facts : Facts} {n : Usize}
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨x, next, native⟩ := query_sim mem cfg related.sim now query out
   obtain ⟨_, effect⟩ := native.after
-  have called := native.returns
-  unfold Udp.call at called
-  obtain ⟨_, _, recorded⟩ := Library.bind_eq_ok.mp called
-  obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj recorded)).2).1
+  have kept := UdpEffect.call_query_keeps native.returns
+  subst next
   exact ⟨x, s, _, _, native.returns, related.host_call
     (SameSendQueues.refl rows s.rows) effect (fun _ h _ => by cases h) view.symm rfl rfl rfl (by rw [call_reading]; rfl) rfl rfl rfl⟩
 

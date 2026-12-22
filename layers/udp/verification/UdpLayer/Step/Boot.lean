@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
@@ -233,25 +234,29 @@ theorem permit_sim
   | Off =>
     simp only [hB, hcb, acquiringOf] at acquiring
     apply hrefuse
-    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hB, hcb]
+    refine UdpEffect.call_permit_refused now out (why := .NotHere) ?_
+    unfold Udp.permit_bootstrap; simp [acquiring, hB, hcb]
   | Acquiring =>
   rw [hcb, acquiringOf] at acquiring
   obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
   have hro := hrowAt.row
   rcases o with _ | s0
   · apply hrefuse
-    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hro]
+    refine UdpEffect.call_permit_refused now out (why := .NotBound) ?_
+    unfold Udp.permit_bootstrap; simp [acquiring, hro]
   by_cases hp0 : s0.port = 0#u16
   · apply hrefuse
-    unfold Udp.call
-    simp [Udp.permit_bootstrap, acquiring, hro, hp0]
+    refine UdpEffect.call_permit_refused now out (why := .NotBound) ?_
+    unfold Udp.permit_bootstrap
+    simp [acquiring, hro, hp0]
     cases s0.bootstrap <;> simp
   by_cases har : (core.option.Option.is_some s0.address || core.option.Option.is_some s0.remote) = true
   · apply hrefuse
     have har2 : s0.address.isSome = true ∨ s0.remote.isSome = true := by
       simpa [core.option.Option.is_some] using har
-    unfold Udp.call
-    simp [Udp.permit_bootstrap, acquiring, hro, hp0, har2]
+    refine UdpEffect.call_permit_refused now out (why := .NotAnyIpv4) ?_
+    unfold Udp.permit_bootstrap
+    simp [acquiring, hro, hp0, har2]
     cases s0.bootstrap <;> simp
   have hna : s0.address = none := by
     cases h : s0.address
@@ -269,8 +274,9 @@ theorem permit_sim
   cases shared
   swap
   · apply hrefuse
-    unfold Udp.call
-    simp only [Udp.permit_bootstrap, acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
+    refine UdpEffect.call_permit_refused now out (why := .PortShared) ?_
+    unfold Udp.permit_bootstrap
+    simp only [acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
     cases s0.bootstrap <;> simp [hna, hnr, hps]
   have hother := halone rfl
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
@@ -377,8 +383,9 @@ theorem permit_sim
       ok (some (.Bootstrap hd .Permitted),
         { s1 with rows := back1 (some { s0' with bootstrap := .Acquiring }) }, out) := by
     have hnat := prep.native
-    unfold Udp.call
-    simp only [Udp.permit_bootstrap, acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
+    refine UdpEffect.call_permitted now out ?_
+    unfold Udp.permit_bootstrap
+    simp only [acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
     cases hb0 : s0.bootstrap <;> simp_all [hna, hnr, hps, prep.row_mut]
   set s1' : Socket M P := { s0' with bootstrap := .Acquiring } with hs1'
   have hwrit := hRows.law.write s1.rows hd s0' back1 prep.row_mut s1'
@@ -470,7 +477,7 @@ theorem end_sim
     · rw [hh]
       show q.host = { q.host with bootstrap := q.host.bootstrap.filter (fun x => x != nullPort) }
       rw [hfilt0]
-    unfold Udp.call; simp [Udp.end_bootstrap, hrm, hback]
+    exact UdpEffect.call_end now out (by unfold Udp.end_bootstrap; simp [hrm, hback])
   have hn : hd.val < n.val := by
     by_contra h
     have := hRows.past s.rows n hd hs.count (by omega)
@@ -481,7 +488,7 @@ theorem end_sim
   have hrows := hwrit.rows
   have hcall : Udp.call mem s now
       (.EndBootstrap hd) out = ok (some (.Bootstrap hd .Ended), { s with rows := back (some s1) }, out) := by
-    unfold Udp.call; simp [Udp.end_bootstrap, hrm, hs1]
+    exact UdpEffect.call_end now out (by unfold Udp.end_bootstrap; simp [hrm, hs1])
   by_cases hp0 : s0.port = 0#u16
   · have hh : handlePort ups hd = nullPort := by rw [(hg hd s0 hn hro).handle, ite_eq_left hp0]
     have hb0 : s0.bootstrap = .Off := by

@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendBoot
 import UdpLayer.Lemmas.Sim.Prepare
@@ -76,7 +77,7 @@ theorem send_sim_from_rows
       have : req.options.val.length ≠ 0 := hopt
       omega
     refine ⟨some (.Sent (.Refused .OptionsUnsupported)), s,
-        { returns := by simp [Udp.call, hsend],
+        { returns := UdpEffect.call_send now out hsend,
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .optionsUnsupported)), q,
                   { factual := hstepFact,
                     step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨⟨0, rfl, hoptPos⟩, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
@@ -133,7 +134,7 @@ theorem send_sim_from_rows
         ok (.Sent (.Refused .DoesNotFit), s) := by
       unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp
     refine ⟨some (.Sent (.Refused .DoesNotFit)), s,
-        { returns := by simp [Udp.call, hsend],
+        { returns := UdpEffect.call_send now out hsend,
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .doesNotFit)), q,
                   { factual := hstepFact,
                     step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hnotfit, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
@@ -170,7 +171,7 @@ theorem send_sim_from_rows
           ok (.Sent (.Refused why), s) := by
         unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]; simp [hracq, hrc]
       refine ⟨some (.Sent (.Refused why)), s,
-          { returns := by simp [Udp.call, hsend],
+          { returns := UdpEffect.call_send now out hsend,
             after := ⟨.step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why))), q,
                     { factual := hstepFact,
                       step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨hrcm, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
@@ -266,7 +267,7 @@ theorem send_sim_from_rows
         have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst t' = c.slotCount := by
           rw [udpSlotCount_replace mem.fictionet_corelayerRowsSelf_RowsSocketInst hs.count hcnt' (fun i _ => by simp [hsame]), hs.slots]
         refine ⟨some (.Sent (.Refused .BufferFull)), { s with rows := t' },
-            { returns := by simp [Udp.call, hsend],
+            { returns := UdpEffect.call_send now out hsend,
               after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
                       { factual := hstepFact,
                         step := (Udp.Host.runStep_step_iff.mpr { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h), step := ⟨href_bf, rfl⟩, sending := (Udp.Host.sending_after_eq_self (fun _ h _ => by cases h) _).symm, errors := rfl, ephemeral_binds := rfl }),
@@ -432,7 +433,7 @@ theorem send_sim_from_rows
           · exact (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress loc), false⟩ hjn).trans
               (hperm.append_right _)
         refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := t' },
-            { returns := by simp [Udp.call, hsend],
+            { returns := UdpEffect.call_send now out hsend,
               after := ⟨.take (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (sendOf req) (some (toAddress loc)),
                 { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] },
                       { factual := by show sendFactsOf c q.host.ports q.host.bootstrap (sendOf req) = facts.sendFacts _ _ _; rw [hsendFacts],

@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Inv.SendQueues
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
@@ -241,7 +242,7 @@ theorem receive_sim
       · exact (hgn hd hn hro).2
       · exact hs.far hd (by omega)
     refine ⟨some (.Received hd none), s, out,
-        { returns := by simp [Udp.call, hrm, hback],
+        { returns := by rw [UdpEffect.call_receive_none now out hrm, hback],
           after := ⟨.received none, q.host,
             { step := ⟨q.host.held, ⟨fun h hm => by rw [hnull]; exact port_ne_zero hs (hs.heldPorts h hm), rfl⟩,
                 rfl⟩,
@@ -286,8 +287,8 @@ theorem receive_sim
           ok (some (.Received hd none), s0, out) := by
         unfold Socket.receive; simp [hf]
       have hcall : Udp.call mem s now
-          (.Receive hd) out = ok (some (.Received hd none), { s with rows := back (some s0) }, out) := by
-        simp [Udp.call, hrm, hrec]
+          (.Receive hd) out = ok (some (.Received hd none), { s with rows := back (some s0) }, out) :=
+        UdpEffect.call_receive_some now hrm hrec
       have hnone : ∀ h ∈ q.host.held, h.port ≠ handlePort ups hd := by
         intro h hm
         rw [h0.handle]
@@ -325,8 +326,8 @@ theorem receive_sim
         have hcall : Udp.call mem s now
             (.Receive hd) out =
             ok (some (.Received hd (some hl)), { s with rows := back (some { s0 with rx := q' }) },
-              out2) := by
-          simp [Udp.call, hrm, hrec]
+              out2) :=
+          UdpEffect.call_receive_some now hrm hrec
         set s1 : Socket M P := { s0 with rx := q' } with hs1def
         have hwrit := hRows.law.write s.rows hd s0 back hrm s1
         have hcnt := hwrit.count
@@ -433,8 +434,8 @@ theorem receive_sim
             ok (some (.ReceiveTooSmall hd m.len), s0, out) := by
           unfold Socket.receive; simp [hfr, hnotle]
         have hcall : Udp.call mem s now
-            (.Receive hd) out = ok (some (.ReceiveTooSmall hd m.len), { s with rows := back (some s0) }, out) := by
-          simp [Udp.call, hrm, hrec]
+            (.Receive hd) out = ok (some (.ReceiveTooSmall hd m.len), { s with rows := back (some s0) }, out) :=
+          UdpEffect.call_receive_some now hrm hrec
         obtain ⟨sp, ch, k, hdk⟩ := hdg m List.mem_cons_self
         have hent := hdk.entry
         have hkle := hdk.options_le

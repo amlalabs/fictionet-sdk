@@ -4,6 +4,7 @@ import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.QueueFront
+import UdpLayer.Effect.Call
 
 /-! # RFC acceptance of the UDP layer: binding port 53
 
@@ -87,11 +88,7 @@ theorem init_bind53 :
       show initLayer.source6 = 0#u128 from rfl, show initLayer.addresses = noAddrs from rfl, hloop0]
     simp only [bind_ok]
     rfl
-  unfold Udp.call
-  dsimp only
-  rw [hbind]
-  simp only [bind_ok]
-  rfl
+  exact UdpEffect.call_bind 0#u64 emptySl hbind
 
 /-- `bound53Layer` has empty send queues and no pending send error, so `prepare`
 answers `none` (it owes no output). -/
@@ -158,16 +155,8 @@ theorem bound53_recv_none :
     rw [(UdpQueue.front_effect (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Top.rx none).mpr
       (.empty hlen0)]
     simp only [bind_ok]
-  unfold Udp.call
-  dsimp only
   have hrm : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut bound53Layer.rows 0#usize =
       ok (some sock53Top, fun o => o) := rfl
-  rw [hrm]
-  simp only [bind_ok]
-  change (Socket.receive (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Top 0#usize emptySl >>=
-    fun (o1, s1, out1) => ok (o1, { bound53Layer with rows := some s1 }, out1)) = _
-  rw [hrec]
-  simp only [Bind.bind, bind_ok]
-  rfl
+  exact UdpEffect.call_receive_some 0#u64 hrm hrec
 
 end UdpLayerAcceptance

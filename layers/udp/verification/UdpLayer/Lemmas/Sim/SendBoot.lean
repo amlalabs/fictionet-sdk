@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
@@ -177,7 +178,7 @@ theorem send_boot_sim
     have hupBF : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Refused .BufferFull)), out)]) i =
         handlePort ups i := fun i => by rw [handlePort_append]
     refine ⟨some (.Sent (.Refused .BufferFull)), { s with rows := back (some { s0 with tx := s0.tx }) },
-        { returns := by simp [Udp.call, hsend],
+        { returns := UdpEffect.call_send now out hsend,
           after := ⟨.step (.send stepF (sendOf req)) (.send (.refused .bufferFull)), q,
             { factual := hstepFact,
               step := Udp.Host.runStep_step_iff.2
@@ -335,7 +336,7 @@ theorem send_boot_sim
       · exact (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress loc), false⟩ hjn).trans
           (hperm.append_right _)
     refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := back (some { s0 with tx := q1 }) },
-        { returns := by simp [Udp.call, hsend],
+        { returns := UdpEffect.call_send now out hsend,
           after := ⟨.take effF (sendOf req) (some (toAddress loc)), { q with sending := q.sending ++ [⟨sendOf req, some (toAddress loc), false⟩] },
             { factual := by show effF = facts.sendFacts _ _ _; rw [heffF, hsendFacts],
               step := Udp.Host.runStep_take_iff.2

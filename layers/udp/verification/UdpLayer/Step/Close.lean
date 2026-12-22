@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
@@ -73,7 +74,7 @@ theorem close_sim
       · exact (hgn hd hn hro).2
       · exact hs.far hd (by omega)
     refine ⟨some (.Closed hd), s,
-        { returns := by simp [Udp.call, hrm, hback],
+        { returns := by rw [UdpEffect.call_close_none now out hrm, hback],
           after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
     rw [hnull, close_null hs]
     exact sim_ups hs (fun j => by
@@ -96,8 +97,8 @@ theorem close_sim
     have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 = ok s1 :=
       UdpQueue.close_eq _ _ _ _ s0
     have hcall : Udp.call mem s now
-        (.Close hd) out = ok (some (.Closed hd), { s with rows := back (some s1) }, out) := by
-      simp [Udp.call, hrm, hclose]
+        (.Close hd) out = ok (some (.Closed hd), { s with rows := back (some s1) }, out) :=
+      UdpEffect.call_close_some now out hrm
     have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j =
         if j = hd then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := (hrows s1).2
     -- The row is unbound after, its receive queue empty.

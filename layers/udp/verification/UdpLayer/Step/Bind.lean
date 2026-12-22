@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Call
 import UdpLayer.Step.BindRow
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Sim.Answer
@@ -450,7 +451,7 @@ theorem bind_sim_from_rows
   have hcall : ∀ x s', Udp.bind mem s req =
       ok (x, s') → Udp.call mem s now
         (.Bind req) out = ok (some x, s', out) := by
-    intro x s' h; simp [Udp.call, h]
+    intro x s' h; exact UdpEffect.call_bind now out h
   have hh : ({ q.host with ports := q.host.ports } : Udp.Host.State) = q.host := rfl
   -- Shared finish for an explicit nonzero port once the scan loop returns `(bo, oh, rt)`.
   have finish : ∀ (h0 : req.port ≠ 0#u16)
