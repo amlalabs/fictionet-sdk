@@ -122,7 +122,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// # Errors
     ///
     /// `Device` for a device the stack refuses, as one whose IP MTU is below
-    /// 68 octets, `Layout` for limits with no layout, and `NoUdpPorts`.
+    /// 68 octets, `Layout` for limits with no layout, `ArenasRefused` when
+    /// the allocator gives no room for the arenas, and `NoUdpPorts`.
     #[cfg(feature = "alloc")]
     pub fn build<D: Device + ?Sized>(
         self,

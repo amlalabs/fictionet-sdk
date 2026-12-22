@@ -72,7 +72,7 @@ pub enum Error {
     /// An arena is shorter than the limits need: compare its length with
     /// [`Limits::layout`](super::Limits::layout).
     TooSmall(Arena),
-    /// A layer refused its arenas.
+    /// A layer refused its arenas, or the allocator gave no room for them.
     ArenasRefused,
     /// The stack refused the device: an IP MTU below 68 octets, or on
     /// Ethernet an all-zero or multicast hardware address.

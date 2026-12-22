@@ -14,6 +14,7 @@ mod memory;
 mod no_neighbour_place_free;
 mod no_poll_alloc;
 mod open_stack_init;
+mod owned_build_past_memory;
 mod pair;
 mod polling_and_wakers;
 mod smoltcp_api;

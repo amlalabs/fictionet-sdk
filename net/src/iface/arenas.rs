@@ -169,7 +169,7 @@ pub enum InitError {
         /// The length given.
         available: usize,
     },
-    /// A layer refused its arenas.
+    /// A layer refused its arenas, or the allocator gave no room for them.
     Refused,
 }
 

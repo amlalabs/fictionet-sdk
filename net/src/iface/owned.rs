@@ -1,7 +1,6 @@
 //! The socket set on memory it owns: one vector per row's buffer, table
 //! and queue, made at construction, for programs with an allocator.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use fictionet_core::CookieKey;
@@ -62,9 +61,24 @@ impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
 pub type OwnedSetOn<const ACQUIRE: bool> =
     fictionet_stack::sockets::SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>;
 
-/// `n` places of `value`.
-fn places<T: Clone>(n: usize, value: T) -> Vec<T> {
-    vec![value; n]
+/// `n` places of `value`, or `None` when the allocator gives no room for
+/// them.
+fn places<T: Clone>(n: usize, value: T) -> Option<Vec<T>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).ok()?;
+    v.resize(n, value);
+    Some(v)
+}
+
+/// `n` items made by `make`, or `None` when the allocator gives no room for
+/// them or `make` answers `None`.
+fn made<T>(n: usize, mut make: impl FnMut() -> Option<T>) -> Option<Vec<T>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).ok()?;
+    for _ in 0..n {
+        v.push(make()?);
+    }
+    Some(v)
 }
 
 /// The TCP layer for `cfg` on memory it owns.
@@ -72,20 +86,18 @@ fn tcp_layer(
     cfg: &fictionet_layer_tcp::Config,
     keys: ([u8; 32], Option<[u8; 32]>),
 ) -> Option<Tcp<OwnedTcp>> {
-    let rows: Vec<OwnedTcpRow> = (0..cfg.connections)
-        .map(|_| {
-            Conn::closed_with_flight(
-                places(cfg.receive_bytes, 0),
-                places(cfg.send_bytes, 0),
-                places(cfg.early_runs, Run::EMPTY),
-                places(cfg.runs, Run::EMPTY),
-                places(flight_runs_for(cfg.send_bytes), Run::EMPTY),
-            )
-        })
-        .collect();
+    let rows: Vec<OwnedTcpRow> = made(cfg.connections, || {
+        Some(Conn::closed_with_flight(
+            places(cfg.receive_bytes, 0)?,
+            places(cfg.send_bytes, 0)?,
+            places(cfg.early_runs, Run::EMPTY)?,
+            places(cfg.runs, Run::EMPTY)?,
+            places(flight_runs_for(cfg.send_bytes), Run::EMPTY)?,
+        ))
+    })?;
     let arenas = fictionet_layer_tcp::Arenas {
         rows,
-        owed: places(cfg.resets, NO_RESET),
+        owed: places(cfg.resets, NO_RESET)?,
     };
     let mut tcp = Tcp::new(cfg, arenas, keys.0)?;
     if let Some(k) = keys.1 {
@@ -100,14 +112,12 @@ fn udp_layer<const ACQUIRE: bool>(
     ports: UdpPortSource,
 ) -> Option<Udp<OwnedUdp<ACQUIRE>>> {
     let queue = || {
-        Queue::new(
-            places(cfg.entries, Meta::EMPTY),
-            places(cfg.payload_bytes, 0),
-        )
+        Some(Queue::new(
+            places(cfg.entries, Meta::EMPTY)?,
+            places(cfg.payload_bytes, 0)?,
+        ))
     };
-    let rows: Vec<OwnedUdpRow> = (0..cfg.sockets)
-        .map(|_| unbound(queue(), queue()))
-        .collect();
+    let rows: Vec<OwnedUdpRow> = made(cfg.sockets, || Some(unbound(queue()?, queue()?)))?;
     let host = HostConfig {
         ephemeral_key: ports.into_key(),
         ..HostConfig::ZERO
@@ -125,7 +135,8 @@ fn udp_layer<const ACQUIRE: bool>(
 ///
 /// # Errors
 ///
-/// `Layout` for a configuration with none.
+/// `Layout` for a configuration with none, `Refused` when the allocator
+/// gives no room for the arenas or a layer refuses them.
 pub fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
     cfg: &SocketConfig,
     iface: &InterfaceOf<R, MB>,
@@ -147,12 +158,13 @@ pub fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
         udp_entries: cfg.udp.entries,
         udp_payload: cfg.udp.payload_bytes,
     };
-    match OwnedSetOn::<ACQUIRE>::new(
-        cfg.id,
-        (tcp, places(need.tcp_entries, TcpEntry::EMPTY)),
-        (udp, places(need.udp_entries, UdpEntry::EMPTY)),
-        capacities,
-    ) {
+    let (Some(tcp_entries), Some(udp_entries)) = (
+        places(need.tcp_entries, TcpEntry::EMPTY),
+        places(need.udp_entries, UdpEntry::EMPTY),
+    ) else {
+        return Err(InitError::Refused);
+    };
+    match OwnedSetOn::<ACQUIRE>::new(cfg.id, (tcp, tcp_entries), (udp, udp_entries), capacities) {
         Ok(set) => Ok(set),
         Err(_) => Err(InitError::Refused),
     }
