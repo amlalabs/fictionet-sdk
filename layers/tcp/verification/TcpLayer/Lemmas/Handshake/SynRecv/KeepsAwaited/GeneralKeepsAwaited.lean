@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -352,51 +353,11 @@ theorem join_early_held_keeps (c c' : conn.Conn B E)
 
 theorem take_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
     (w : Bool) (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) : Keeps c c' := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_kc iR iM eR eM _ c1 _ _ _ _ hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact Keeps.of_kc h1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact Keeps.of_kc rfl
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : Keeps c c1 := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair, lift, bind_ok] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact Keeps.of_kc rfl
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_kc iR iM eR eM _ c2 _ _ hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : Keeps c2 c3 := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
-            · exact (join_early_held_keeps iR iM eR eM _ c3 hc3 :)
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact (Keeps.of_kc h2).trans h3
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_kc iR iM eR eM _ c2 hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact h1.trans (Keeps.of_kc h2)
+  exact TcpEffect.take_text_keeps (K := Keeps) Keeps.trans (fun _ _ _ _ _ => Keeps.of_kc rfl)
+    (fun held => Keeps.of_kc (hold_early_kc iR iM eR eM _ _ _ _ _ _ held))
+    (fun wrote => Keeps.of_kc (write_uncovered_kc iR iM eR eM _ _ _ _ wrote))
+    (join_early_held_keeps iR iM eR eM _ _)
+    (fun acked => Keeps.of_kc (text_taken_kc iR iM eR eM _ _ acked)) h
 
 /-- The text step keeps the crossing marker and cannot enter SYN-RECEIVED
 from a row already outside it. -/

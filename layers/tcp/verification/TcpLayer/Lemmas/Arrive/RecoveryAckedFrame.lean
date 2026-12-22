@@ -609,33 +609,19 @@ theorem heard_ef {B E : Type}
 
 section keptfin
 
-/-- With no FIN kept ahead of RCV.NXT inside the window, the cap at the
-kept FIN leaves a count inside the window as it was. -/
-theorem take_text_cap_nokept {B E : Type}
+/-- With no FIN kept ahead of RCV.NXT inside the window, the room up to a
+kept FIN holds every count inside the window. -/
+theorem fin_room_nokept {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    {α : Type} (c : conn.Conn B E) (cnt : Usize)
+    (c : conn.Conn B E) (cnt : Usize)
     (hcnt_win : cnt.val ≤ c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
-    (hnk : ¬ KeptFin c) (K : Usize → Result α) :
-    (do
-      let i5 ← lift (UScalar.cast .U64 cnt)
-      let i6 ← arrive.Conn.fin_room iR iM eR eM c
-      let i7 ← seq.min64 i5 i6
-      let count1 ← lift (UScalar.cast .Usize i7)
-      K count1) = K cnt := by
-  obtain ⟨fr, hfr, hfrv⟩ := fin_room_spec iR iM eR eM c
-  have hfr_ge : cnt.val ≤ fr.val := by
-    have := usize_lt cnt
-    rw [hfrv]; unfold KeptFin at hnk; split <;> omega
-  have hcnt64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_usize_u64 cnt
-  obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
-    exact ⟨_, TcpEffect.min64_eq _ _⟩
-  have hmv := TcpEffect.min64_val hm
-  have hmc : UScalar.cast .Usize m = cnt := by
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.cast_val_eq, hmv, hcnt64, Nat.min_eq_left hfr_ge]
-    exact Nat.mod_eq_of_lt (by simpa using cnt.hBounds)
-  simp only [lift, bind_ok, hfr, hm, hmc]
+    (hnk : ¬ KeptFin c) :
+    ∃ room, arrive.Conn.fin_room iR iM eR eM c = ok room ∧ cnt.val = min cnt.val room.val := by
+  obtain ⟨room, run, value⟩ := fin_room_spec iR iM eR eM c
+  refine ⟨room, run, (Nat.min_eq_left ?_).symm⟩
+  have := usize_lt cnt
+  rw [value]; unfold KeptFin at hnk; split <;> omega
 
 end keptfin
 end TcpLayerArrive

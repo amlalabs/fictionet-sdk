@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -318,80 +319,33 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       s2.incarnation.recv.next.val ≤ c.incarnation.recv.next.val + sg.text.val ∧ s2.incarnation.recv.fin = false := by
     cases text with
     | taken _ htx _ _ htk =>
-      unfold arrive.Conn.take_text at htk
-      have hngt : ¬ (tp > s1.incarnation.recv.next) := by
-        rw [htp_eq, ps1.2.2.2.1]; exact Nat.lt_irrefl _
-      simp only [hngt, ↓reduceIte] at htk
-      obtain ⟨di, hdi, htk⟩ := bind_ok_inv htk
-      have hdi0 : di = 0#u64 := by
-        have ⟨_, hsub⟩ := TcpLayerArrive.sub_ok s1.incarnation.recv.next tp di hdi
-        have h0 : (0#u64).val = 0 := rfl
-        exact UScalar.eq_of_val_eq (by rw [htp_eq, ps1.2.2.2.1] at hsub; omega)
-      subst hdi0
-      simp only [lift, bind_ok] at htk
-      have hnskip : ¬ (UScalar.cast .Usize 0#u64 >= sg.text) := by
-        have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by rw [UScalar.cast_val_eq]; rfl
-        have hgt0 : 0 < sg.text.val := htx
-        show ¬ (sg.text.val ≤ (UScalar.cast .Usize 0#u64).val); omega
-      simp only [hnskip, ↓reduceIte] at htk
-      obtain ⟨win, _, htk⟩ := bind_ok_inv htk
-      obtain ⟨off, hoff, htk⟩ := bind_ok_inv htk
-      have hoffv : off.val = sg.text.val := by
-        have ⟨_, hsub⟩ := TcpLayerArrive.sub_ok sg.text (UScalar.cast .Usize 0#u64) off hoff
-        have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by rw [UScalar.cast_val_eq]; rfl
-        omega
-      obtain ⟨i2, hi2, htk⟩ := bind_ok_inv htk
-      have hi2le : i2.val ≤ sg.text.val := by
-        simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi2
-        split at hi2
-        · rw [← ok_inj hi2, UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) (by omega)
-        · rename_i hge; rw [← ok_inj hi2]
-          have h1 : (UScalar.cast .U64 off).val = sg.text.val := by
-            rw [UScalar.cast_val_eq, hoffv]
-            have hbits : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
-            exact Nat.mod_eq_of_lt (by omega)
-          have : ¬ (UScalar.cast .U64 off).val < win.val := hge; omega
-      obtain ⟨rm, _, htk⟩ := bind_ok_inv htk
-      obtain ⟨i4, hi4, htk⟩ := bind_ok_inv htk
-      have hi4le : i4.val ≤ sg.text.val := by
-        simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi4
-        split at hi4
-        · rw [← ok_inj hi4]; exact hi2le
-        · rename_i hge; rw [← ok_inj hi4]
-          have : ¬ i2.val < rm.val := hge; omega
-      obtain ⟨fr, _, htk⟩ := bind_ok_inv htk
-      obtain ⟨⟨s1a, taken⟩, hs1a, htk⟩ := bind_ok_inv htk
-      simp only [uncurry_apply_pair, ps1.2.2.2.2.1, ↓reduceIte] at hs1a htk
-      obtain ⟨i5, hi5, hs1a⟩ := bind_ok_inv hs1a
-      obtain ⟨sl, hsl, hs1a⟩ := bind_ok_inv hs1a
-      obtain ⟨⟨n, r⟩, hwr, hs1a⟩ := bind_ok_inv hs1a
-      simp only [uncurry_apply_pair, lift, bind_ok] at hs1a
-      obtain ⟨i7, hi7, hs1a⟩ := bind_ok_inv hs1a
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1a)
-      subst e1 e2
-      obtain ⟨s2', hs2', htk⟩ := bind_ok_inv htk
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htk)
-      subst e1 e2
-      have hcnt_le : (UScalar.cast .Usize i4).val ≤ sg.text.val := by
-        rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hi4le
-      have hadd5 : i5.val = fr.val + (UScalar.cast .Usize i4).val :=
-        TcpLayerArrive.add_ok fr (UScalar.cast .Usize i4) i5 hi5
-      have hsl_len : sl.length = (UScalar.cast .Usize i4).val := by
-        have ⟨hl, _, _⟩ := TcpLayerArrive.index_range_len bytes sl fr i5 hsl
-        omega
-      obtain ⟨st, -, hnv⟩ := TcpLayerArrive.ring_write_count iR iM s1.recv_buffer r sl n hwr
-      have hnle : n.val ≤ sg.text.val := by
-        rw [hnv]; split
-        · omega
-        · exact le_trans (Nat.min_le_left _ _) (by omega)
-      have hi7v : i7.val ≤ c.incarnation.recv.next.val + sg.text.val := by
-        have hadd := TcpLayerArrive.add_ok s1.incarnation.recv.next (UScalar.cast .U64 n) i7 hi7
-        have hnc : (UScalar.cast .U64 n).val ≤ sg.text.val := by
-          rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hnle
-        rw [ps1.2.2.2.1] at hadd; omega
-      obtain ⟨t1, t2, t3, t4, t5⟩ :=
-        text_taken_preserves iR iM eR eM _ s2' (by simpa using ps1.2.2.1) hs2'
-      exact ⟨t1.trans ps1.1, t2.trans ps1.2.1, t3, by rw [t4]; exact hi7v, t5.trans ps1.2.2.2.2.2⟩
+      cases (TcpEffect.take_text_effect iR iM eR eM s1 sg bytes tp whole s2).mp htk with
+      | early past _ =>
+        rw [htp_eq, ps1.2.2.2.1] at past
+        exact absurd past (Nat.lt_irrefl _)
+      | @old gap _ gapVal noneNew =>
+        have zero : gap.val = 0 := by rw [gapVal, htp_eq, ps1.2.2.2.1]; exact Nat.sub_self _
+        have none : sg.text.val ≤ (UScalar.cast .Usize gap).val := noneNew
+        rw [UScalar.cast_val_eq, zero, Nat.zero_mod] at none
+        exact absurd htx (Nat.not_lt.mpr none)
+      | @new _ _ _ _ taken _ _ fit receive acked =>
+        cases receive with
+        | around someHeld => exact absurd ps1.2.2.2.2.1 someHeld
+        | @plain _ data r next _ slice hwr nextVal =>
+          obtain ⟨_, _, _, _, countVal⟩ := fit.count_val
+          have offeredVal := fit.offered_val
+          obtain ⟨-, -, size⟩ := TcpEffect.textFrom_inv slice
+          obtain ⟨st, -, hnv⟩ := TcpLayerArrive.ring_write_count iR iM s1.recv_buffer r data taken hwr
+          have hnle : taken.val ≤ sg.text.val := by
+            rw [hnv]; split
+            · omega
+            · exact le_trans (Nat.min_le_left _ _) (by omega)
+          have nextLe : next.val ≤ c.incarnation.recv.next.val + sg.text.val := by
+            rw [nextVal, ps1.2.2.2.1]; omega
+          obtain ⟨t1, t2, t3, t4, t5⟩ :=
+            text_taken_preserves iR iM eR eM _ s2 (by simpa using ps1.2.2.1) acked
+          exact ⟨t1.trans ps1.1, t2.trans ps1.2.1, t3, by rw [t4]; exact nextLe,
+            t5.trans ps1.2.2.2.2.2⟩
     | shut | atNext => exact ⟨ps1.1, ps1.2.1, ps1.2.2.1, by rw [ps1.2.2.2.1]; omega, ps1.2.2.2.2.2⟩
     | away _ _ away => exact absurd (by rw [htp_eq, ps1.2.2.2.1]) away
     | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)

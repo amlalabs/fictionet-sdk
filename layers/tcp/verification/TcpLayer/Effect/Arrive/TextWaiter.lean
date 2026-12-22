@@ -120,41 +120,9 @@ theorem take_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {position : U64} {whole : Bool}
     (run : arrive.Conn.take_text iR iM eR eM row seg bytes position = ok (whole, next)) :
     Keeps next row := by
-  rw [take_text_eq] at run
-  split at run
-  · obtain ⟨_, held, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact hold_early_waiter held
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      keeps_row
-    · iterate 8 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
-      obtain ⟨⟨first, _⟩, receive, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, ack, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      have firstMark : Keeps first row := by
-        split at receive
-        · obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨⟨_, _⟩, _, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨rfl, _⟩ := Library.ok_pair_inj receive
-          keeps_row
-        · iterate 6 (obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive)
-          obtain ⟨_, written, receive⟩ := Library.bind_ok_inv receive
-          iterate 4 (obtain ⟨_, _, receive⟩ := Library.bind_ok_inv receive)
-          obtain ⟨_, joined, receive⟩ := Library.bind_ok_inv receive
-          obtain ⟨rfl, _⟩ := Library.ok_pair_inj receive
-          have writtenMark := write_uncovered_waiter written
-          split at joined
-          · obtain rfl := Library.ok_inj joined
-            exact writtenMark
-          · exact (join_early_held_waiter joined).trans writtenMark
-      exact (text_taken_waiter ack).trans firstMark
+  exact take_text_keeps (K := fun x y => Keeps y x) (fun first second => second.trans first)
+    (fun _ _ _ _ _ => by keeps_row) hold_early_waiter write_uncovered_waiter
+    join_early_held_waiter text_taken_waiter run
 
 theorem arrive_text_waiter {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     (run : arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok next) : Keeps next row := by

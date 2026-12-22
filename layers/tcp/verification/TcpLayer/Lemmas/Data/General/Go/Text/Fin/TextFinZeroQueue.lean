@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -503,8 +504,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           (by rw [hearly1, hn1, he1]; exact hruns) (by omega) (Nat.le_refl _) (by omega) hbytes
           (by rw [hb1, hn1, he1]; exact hroom) rfl hedge_u64
       have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (false, c2) := by
-        unfold arrive.Conn.take_text
-        simp only [hgt, ↓reduceIte, hc2, bind_ok]
+        rw [TcpEffect.take_text_past iR iM eR eM hgt, hc2, bind_ok]
       rw [htk] at htake
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake)
       have hc2n : c2.recv.next = c.recv.next := by rw [hc2eq, hn1]
@@ -540,12 +540,8 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       · -- Old text only: an ACK; the FIN taken when the text ends at RCV.NXT.
         have hskv : sg.text.val ≤ skip.val := hsk
         have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos =
-            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) := by
-          unfold arrive.Conn.take_text
-          simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
-          change (if skip >= sg.text then _ else _) = _
-          simp only [hsk, ↓reduceIte]
-          try rfl
+            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) :=
+          TcpEffect.take_text_old iR iM eR eM hgt hdiffv hsk
         rw [htk] at htake
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
         by_cases hse : skip = sg.text
@@ -580,7 +576,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           rw [this] at hrk
           cases hrk
         have hsplit := TcpLayerTopCloseArriveTextSpec.take_text_kept_fin_split iR iM eR eM lwB lwE c1 sg
-          (TcpLayerTopCloseArriveFinTake.finFree sg) bytes pos rfl rfl hfin0f hbF
+          (TcpLayerTopCloseArriveFinTake.finFree sg) bytes pos rfl rfl hbF
           (by rw [hb1]; exact hwf) (by rw [hearly1, hn1, he1]; exact hruns)
           (by rw [hb1, hn1, he1]; exact hroom) (by omega) (by omega) hbytes hkept1 hne0
           (by omega) (by omega)

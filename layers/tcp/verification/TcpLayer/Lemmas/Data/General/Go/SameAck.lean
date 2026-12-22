@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -268,75 +269,47 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
     (noKept : ¬ TcpLayerArrive.KeptFin c)
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
     c'.state = c.state ∧ c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have kept := (hold_early_ack iR iM eR eM hc1).1
-    rw [← (Prod.mk.inj (ok_inj h)).2]
+  cases (TcpEffect.take_text_effect iR iM eR eM c seg bytes pos w c').mp h with
+  | early _ held =>
+    have kept := (hold_early_ack iR iM eR eM held).1
     exact ⟨kept.state, by rw [kept.unacknowledged]; exact Nat.le_succ _⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact ⟨rfl, Nat.le_succ _⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : AckKeep c c1 := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨a, -⟩ := write_uncovered_ack iR iM eR eM hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨next, hnext, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : AckKeep c c3 := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact ⟨a.1, a.2, a.3, a.4, a.5⟩
-            · have frame := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c2 _ _ hc2
-              have cold := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ c2 _ _ hc2
-              have nextLower : c.recv.next.val ≤ next.val := by
-                have sum := TcpLayerArrive.add_ok _ _ _ hnext
-                change next.val = c2.recv.next.val + _ at sum
-                have cursor : c2.recv.next = c.recv.next := frame.1
-                rw [cursor] at sum
-                omega
-              have noJoin : ¬ (next.val ≤ c2.recv_cold.early_fin.val ∧
-                  c2.recv_cold.early_fin.val < c2.recv.edge.val) := by
-                rintro ⟨lower, upper⟩
-                apply noKept
-                change c2.recv_cold = c.recv_cold at cold
-                have edge : c2.recv.edge = c.recv.edge := frame.2.2.2.1
-                rw [cold] at lower
-                rw [cold, edge] at upper
-                exact ⟨nextLower.trans lower, upper⟩
-              have joined := (join_early_held_ack iR iM eR eM hc3 (Or.inl noJoin)).1
-              exact TcpLayerTopDataGeneralGo.AckKeep.trans a
-                ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      obtain ⟨_, unack, _, _, hd, hun, -⟩ :=
-        TcpLayerTopHandshakeSynRecvSpecs.text_taken_spec iR iM eR eM _
-      rw [hd] at hc2
-      obtain rfl := ok_inj hc2
-      refine ⟨h1.state, ?_⟩
-      show unack.val ≤ _
-      rw [hun, ← h1.unacknowledged]
-      have hmin := Nat.min_le_left (c1.recv.unacknowledged.val + 1) U8.max
-      exact hmin
+  | old => exact ⟨rfl, Nat.le_succ _⟩
+  | @new _ _ _ _ _ c1 _ _ receive acked =>
+    have h1 : AckKeep c c1 := by
+      cases receive with
+      | plain => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      | @around _ _ _ c2 _ _ next _ _ _ _ write _ nextVal join =>
+        obtain ⟨a, -⟩ := write_uncovered_ack iR iM eR eM write
+        split at join
+        · obtain rfl := ok_inj join
+          exact ⟨a.1, a.2, a.3, a.4, a.5⟩
+        · have frame := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c2 _ _ write
+          have cold := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ c2 _ _ write
+          have nextLower : c.recv.next.val ≤ next.val := by
+            have cursor : c2.recv.next = c.recv.next := frame.1
+            change next.val = c2.recv.next.val + _ at nextVal
+            rw [cursor] at nextVal
+            omega
+          have noJoin : ¬ (next.val ≤ c2.recv_cold.early_fin.val ∧
+              c2.recv_cold.early_fin.val < c2.recv.edge.val) := by
+            rintro ⟨lower, upper⟩
+            apply noKept
+            change c2.recv_cold = c.recv_cold at cold
+            have edge : c2.recv.edge = c.recv.edge := frame.2.2.2.1
+            rw [cold] at lower
+            rw [cold, edge] at upper
+            exact ⟨nextLower.trans lower, upper⟩
+          have joined := (join_early_held_ack iR iM eR eM join (Or.inl noJoin)).1
+          exact TcpLayerTopDataGeneralGo.AckKeep.trans a
+            ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩
+    obtain ⟨_, unack, _, _, hd, hun, -⟩ :=
+      TcpLayerTopHandshakeSynRecvSpecs.text_taken_spec iR iM eR eM _
+    rw [hd] at acked
+    obtain rfl := ok_inj acked
+    refine ⟨h1.state, ?_⟩
+    show unack.val ≤ _
+    rw [hun, ← h1.unacknowledged]
+    exact Nat.min_le_left (c1.recv.unacknowledged.val + 1) U8.max
 
 #print axioms take_text_unack
 

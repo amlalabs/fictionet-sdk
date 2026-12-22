@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpSegment
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -297,115 +298,75 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
             en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val) → d.incarnation.recv.fin = true) ∧
         d.incarnation.recv.edge = x.incarnation.recv.edge ∧ (x.incarnation.state ≠ .SynReceived → d.incarnation.state ≠ .SynReceived) ∧
         whole = decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
-  unfold arrive.Conn.take_text at h
-  have hp : ¬ position > x.incarnation.recv.next := by scalar_tac
-  simp only [hp, ↓reduceIte] at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨-, hiv⟩ := sub_ok _ _ _ hi
-  obtain ⟨skip, hskip, h⟩ := bind_ok_inv h
+  cases (TcpEffect.take_text_effect iR iM eR eM x sg bytes position whole d).mp h with
+  | early past _ =>
+    exact absurd (show x.incarnation.recv.next.val < position.val from past) (Nat.not_lt.mpr hpos)
+  | @old gap _ gapVal noneNew =>
+    have none : sg.text.val ≤ (UScalar.cast .Usize gap).val := noneNew
+    rw [cast_u64_usize _ (by omega)] at none
+    omega
+  | @new skip off count fr taken self1 _ fit receive hy2 =>
+  obtain ⟨gap, gapVal, skipIs⟩ := fit.skipped
   have hskv : skip.val = x.incarnation.recv.next.val - position.val := by
-    rw [← ok_inj hskip, cast_u64_usize _ (by omega), hiv]
-  have hs2 : ¬ skip ≥ sg.text := by scalar_tac
-  simp only [hs2, ↓reduceIte] at h
-  obtain ⟨w, hw, h⟩ := bind_ok_inv h
+    rw [skipIs, cast_u64_usize _ (by omega), gapVal]
+  have hoffv := fit.offered_val
+  obtain ⟨w, rm, hw, hi3, hcv⟩ := fit.count_val
   obtain ⟨w', hw', hwv⟩ := receive_window_eq iR iM eR eM x
   rw [hw] at hw'
   have e1 := ok_inj hw'
   subst e1
-  obtain ⟨off, hoff, h⟩ := bind_ok_inv h
-  obtain ⟨-, hoffv⟩ := sub_ok _ _ _ hoff
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v : i1.val = off.val := by rw [← ok_inj hi1, cast_usize_u64]
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  have hi2v := TcpEffect.min64_val hi2
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
   obtain ⟨st, hst, hi3v, hlen⟩ := room_val iR iM eR eM _ _ hi3
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  have hi4v := TcpEffect.min64_val hi4
-  obtain ⟨count, hcount, h⟩ := bind_ok_inv h
-  have hcv : count.val = i4.val := by
-    rw [← ok_inj hcount, cast_u64_usize _ (by omega)]
-  obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  obtain ⟨self1, taken, hbr, h⟩ := bind_ok_inv_pair h
-  obtain ⟨y2, hy2, h_end⟩ := bind_ok_inv h
   obtain ⟨t1, t2, t3, t4⟩ := text_taken_frame iR iM eR eM _ _ hy2
   have hW : count.val = min (min (sg.text.val - (x.incarnation.recv.next.val - position.val))
       (x.incarnation.recv.edge.val - x.incarnation.recv.next.val)) (st.length - x.recv_buffer.len.val) := by
-    rw [hcv, hi4v, hi2v, hi1v, hoffv, hskv, hwv, hi3v]
-  split at hbr
-  · rename_i he0
+    rw [hcv, hoffv, hskv, hwv, hi3v]
+  cases receive with
+  | @plain _ sl r i7 he0 hsl hwr hi7 =>
     have hn : count.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) := by
       rw [hW]; unfold takenCount
       rw [ite_eq_right (fun hc => hc.1 he0)]
       omega
-    obtain ⟨i5, hi5, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨sl, hsl, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨hsll, -, -⟩ := index_range_len _ _ _ _ hsl
-    rw [add_ok _ _ _ hi5] at hsll
-    obtain ⟨⟨n, r⟩, hwr, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨-, -, hsll⟩ := TcpEffect.textFrom_inv hsl
     obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
     rw [hst] at hst'
     have e2 := ok_inj hst'
     subst e2
-    have htkv : n.val = count.val := by
+    have htkv : taken.val = count.val := by
       rw [htk]
       split
-      · rename_i h0; rw [hcv, hi4v, hi3v, h0]; simp
+      · rename_i h0; rw [hcv, hi3v, h0]; simp
       · rw [hsll]; omega
-    obtain ⟨i6, hi6, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨i7, hi7, hbr⟩ := bind_ok_inv hbr
-    have hi7v : i7.val = x.incarnation.recv.next.val + count.val := by
-      rw [add_ok _ _ _ hi7, ← ok_inj hi6, cast_usize_u64, htkv]
-    obtain ⟨hs1, htk_eq⟩ := Prod.mk.inj (ok_inj hbr)
-    subst hs1; subst htk_eq
+    have hi7v : i7.val = x.incarnation.recv.next.val + count.val := by rw [hi7, htkv]
     refine ⟨st, hst, fun y hy => ⟨y, fun _ => rfl, fun hne _ => absurd he0 hne, ?_, fun _ => ⟨?_, ?_⟩,
       fun hj => absurd he0 hj.1, ?_, fun hs => ?_, ?_⟩⟩
-    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t1]
+    · rw [t1]
       simp only [he0, ne_eq, eq_self_iff_true, not_true_eq_false, false_and,
         ↓reduceIte, Nat.add_zero, max_self]
       rw [hi7v, hn, ← hy]
-    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t2]
-    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4]
-    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t3]
-    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4]; exact hs
-    · rw [← (Prod.mk.inj (ok_inj h_end)).1, ← hn]
+    · rw [t2]
+    · rw [t4]
+    · rw [t3]
+    · rw [t4]; exact hs
+    · rw [← hn]
       simp only [decide_eq_decide]
       constructor
       · intro he; have := congrArg (fun z : Usize => z.val) he; omega
       · intro he; apply UScalar.eq_of_val_eq; omega
-  · rename_i hne0
-    obtain ⟨c64, hc64, hbr⟩ := bind_ok_inv hbr
-    have hc64v : c64.val = count.val := by rw [← ok_inj hc64, cast_usize_u64]
-    obtain ⟨frm, hfrm, hbr⟩ := bind_ok_inv hbr
+  | @around _ frm sl s2 _ r i7 hne0 hfrm hcapped hsl hs2w hr hi7 hs3 =>
     have hfrmv := fin_room_val iR iM eR eM x frm hfrm
-    obtain ⟨cm, hcm, hbr⟩ := bind_ok_inv hbr
-    have hcmv := TcpEffect.min64_val hcm
-    obtain ⟨count1, hcount1, hbr⟩ := bind_ok_inv hbr
-    have hc1v : count1.val = cm.val := by
-      rw [← ok_inj hcount1, cast_u64_usize _ (by omega)]
-    have hn : count1.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) := by
-      rw [hc1v, hcmv, hc64v, hW]
+    have hn : taken.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) := by
+      rw [hcapped, hW]
       unfold takenCount
       by_cases hle : x.incarnation.recv.next.val ≤ x.incarnation.recv_cold.early_fin.val
       · rw [hfrmv, ite_eq_left hle, ite_eq_left ⟨hne0, hle⟩]
       · rw [hfrmv, ite_eq_right hle, ite_eq_right (fun hc => hle hc.2)]
         omega
-    obtain ⟨i5, hi5, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨sl, hsl, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨s2, hs2w, hbr⟩ := bind_ok_inv hbr
     obtain ⟨w1, w2, w3, w4, w5⟩ := write_uncovered_frame iR iM eR eM _ _ _ _ hs2w
-    obtain ⟨r, hr, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨i6, hi6, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨i7, hi7, hbr⟩ := bind_ok_inv hbr
-    have hi7v : i7.val = x.incarnation.recv.next.val + count1.val := by
-      rw [add_ok _ _ _ hi7, w1, ← ok_inj hi6, cast_usize_u64]
-    obtain ⟨bf, hbf, hbr⟩ := bind_ok_inv hbr
-    have hbf_eq : bf = (TcpProtoSpec.Flags.ofNat sg.flags.val).fin := by
-      rw [has_fin] at hbf; exact (ok_inj hbf).symm
-    obtain ⟨s3, hs3, hbr⟩ := bind_ok_inv hbr
-    obtain ⟨hs1, htk_eq⟩ := Prod.mk.inj (ok_inj hbr)
-    subst hs1; subst htk_eq
-    have hwhole_eq : decide (count1 = off) =
+    have hi7v : i7.val = x.incarnation.recv.next.val + taken.val := by rw [hi7, w1]
+    have hbf_eq : ((sg.flags &&& arrive.FIN) != 0#u8) = (TcpProtoSpec.Flags.ofNat sg.flags.val).fin := by
+      have both := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans (has_fin sg.flags)
+      exact ok_inj both
+    have hwhole_eq : decide (taken = off) =
         decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
       rw [← hn]
       simp only [decide_eq_decide]
@@ -422,7 +383,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
           y.val < x.incarnation.recv.edge.val := by
         intro y hy
         simp only [Bool.and_eq_true, decide_eq_true_eq, hbf_eq] at hfh_b
-        have hce : count1.val = sg.text.val - (x.incarnation.recv.next.val - position.val) := by
+        have hce : taken.val = sg.text.val - (x.incarnation.recv.next.val - position.val) := by
           have := congrArg (fun z : Usize => z.val) hfh_b.1.2
           omega
         have hlt : y.val < x.incarnation.recv.edge.val := by
@@ -432,16 +393,16 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         exact ⟨hfh_b.1.1, by rw [← hn]; exact hce, hlt⟩
       refine ⟨st, hst, fun y hy => ⟨y, fun _ => rfl, fun _ hnf => absurd (hhere y hy) hnf, ?_,
         fun _ => ⟨?_, ?_⟩, fun hj => absurd (hhere y hy) hj.2.1, ?_, fun hs => ?_, ?_⟩⟩
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t1]
+      · rw [t1]
         obtain ⟨hh1, hh2, hh3⟩ := hhere y hy
         simp only [hh1, hh2, hh3, and_self, not_true_eq_false, false_and, and_false,
           ↓reduceIte, Nat.add_zero, max_self]
         rw [hi7v, hn, ← hy]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t2, w3]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4, w5]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t3, w4]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4, w5]; exact hs
-      · rw [← (Prod.mk.inj (ok_inj h_end)).1]; exact hwhole_eq
+      · rw [t2, w3]
+      · rw [t4, w5]
+      · rw [t3, w4]
+      · rw [t4, w5]; exact hs
+      · exact hwhole_eq
     · rename_i hfh_b
       obtain ⟨en, hre, j3, jsr, jno, jyes⟩ := join_early_held_val iR iM eR eM _ _ hs3
       have wrc := write_uncovered_recv_cold iR iM eR eM _ _ _ _ hs2w
@@ -468,7 +429,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       · have : y = i7 := UScalar.eq_of_val_eq (by rw [hy7])
         subst this
         exact hre
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t1]
+      · rw [t1]
         have hnh := hnot y hy
         by_cases hk : en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val
         · obtain ⟨n1, -⟩ := jyes hk
@@ -482,14 +443,14 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
           rw [n1]
           simp [hk, hy7]
       · obtain ⟨-, n2, n3⟩ := jno (fun hk' => hj ⟨hne0, hnot y hy, hk'⟩)
-        rw [← (Prod.mk.inj (ok_inj h_end)).2, t2, n2]
+        rw [t2, n2]
       · obtain ⟨-, n2, n3⟩ := jno (fun hk' => hj ⟨hne0, hnot y hy, hk'⟩)
-        rw [← (Prod.mk.inj (ok_inj h_end)).2, t4, n3]
+        rw [t4, n3]
       · obtain ⟨-, f1⟩ := jyes hj.2.2
-        rw [← (Prod.mk.inj (ok_inj h_end)).2, t2, f1]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t3, j3]
-      · rw [← (Prod.mk.inj (ok_inj h_end)).2, t4]; exact jsr hs
-      · rw [← (Prod.mk.inj (ok_inj h_end)).1]; exact hwhole_eq
+        rw [t2, f1]
+      · rw [t3, j3]
+      · rw [t4]; exact jsr hs
+      · exact hwhole_eq
 
 /-- The seventh and eighth checks for a segment whose text reaches past
 RCV.NXT, in a state that takes text. RCV.NXT moves by the octets taken

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -72,7 +73,7 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
         incarnation.ack_owed := true, incarnation.cold_mask := mask,
         recv_buffer := buffer, early := early, incarnation.recv_cold := cold }
       exact ⟨false, row,
-        by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, held, bind_ok, row],
+        by rw [TcpEffect.take_text_past iR iM eR eM ahead, held, bind_ok],
         openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, newSound, window, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩, rfl⟩
     · have inOrder : position.val ≤ c.recv.next.val := Nat.le_of_not_gt ahead
       by_cases fresh : c.recv.next.val - position.val < seg.text.val
@@ -80,7 +81,7 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
           take_text_inorder_kept_open_frame iR iM eR eM lwB lwE
             c seg bytes position state sound ringWf runs kept edge inOrder fresh fit
         exact ⟨whole, final, run, step, edge'⟩
-      · obtain ⟨diff, diffRun, diffValue⟩ := sub_ok c.recv.next position inOrder
+      · obtain ⟨diff, -, diffValue⟩ := sub_ok c.recv.next position inOrder
         let skipped := UScalar.cast .Usize diff
         have skippedValue : skipped.val = diff.val := by
           dsimp only [skipped]
@@ -90,7 +91,7 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
           change seg.text.val ≤ skipped.val
           omega
         exact ⟨decide (skipped = seg.text), { c with incarnation.ack_owed := true },
-          by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, diffRun, bind_ok, lift, exhausted, skipped],
+          TcpEffect.take_text_old iR iM eR eM ahead diffValue exhausted,
           openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, sound, window, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩, rfl⟩
   · obtain ⟨whole, _, _, _, _, _, _, _, _, _, run, _, bound, _, _, _, _, _, _, _,
       newSound, timer, timeWait, _, _, _, _, _, _, mono⟩ :=

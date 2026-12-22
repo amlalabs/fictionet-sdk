@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -177,7 +178,8 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (seg : arrive.Seg) (bytes s_sl : Slice U8) (pos_u : U64) (cnt off : Usize)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes s_sl : Slice U8) (pos_u : U64) (cnt off from_ : Usize)
+    (held : c.early.len ≠ 0#usize) (text : TcpEffect.textFrom bytes from_ cnt = ok s_sl)
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -192,22 +194,9 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     (hs_sl_get : ∀ j, j < cnt.val →
       s_sl.val.getD j 0#u8 = bytes.val.getD (seg.at.val + (c.recv.next.val + j - pos_u.val)) 0#u8)
     (hnk : ¬ TcpLayerArrive.KeptFin c) :
-    ∃ c3,
-      (do
-        let (self1, taken) ← (do
-          let self2 ← arrive.Conn.write_uncovered bR bM eR eM c c.recv.next s_sl
-          let r ← ring.Ring.extend bR bM self2.recv_buffer cnt
-          let i7 ← self2.recv.next + UScalar.cast .U64 cnt
-          let b ← arrive.has seg.flags arrive.FIN
-          let c1 ←
-            if (b && decide (cnt = off) && decide (i7 < self2.recv.edge)) = true then
-              ok { self2 with incarnation.recv.next := i7, recv_buffer := r }
-            else
-              arrive.Conn.join_early_held bR bM eR eM
-                { self2 with incarnation.recv.next := i7, recv_buffer := r }
-          ok (c1, cnt))
-        let self2 ← arrive.Conn.text_taken bR bM eR eM { self1 with changed := true }
-        ok (decide (taken = off), self2)) = ok (decide (cnt = off), c3) ∧
+    ∃ received c3,
+      TcpEffect.TakeTextReceived bR bM eR eM c seg.flags bytes off cnt from_ received cnt ∧
+      arrive.Conn.text_taken bR bM eR eM { received with changed := true } = ok c3 ∧
       TakeTextBytesPost lwB lwE c c3 seg bytes pos_u.val ∧ ¬ TcpLayerArrive.KeptFin c3 ∧
         MarkerKept c c3 := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
@@ -270,23 +259,13 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
   obtain ⟨c3, hc3, hc3eq, hack3, hrt3, htw3, hper3, hidle3, hwake3, -⟩ :=
     arrive_text_taken_spec bR bM eR eM { c_j with changed := true }
   rw [hc_ext] at hc_j
-  have hdo : (do
-      let (self1, taken) ← (do
-        let self2 ← arrive.Conn.write_uncovered bR bM eR eM c c.recv.next s_sl
-        let r ← ring.Ring.extend bR bM self2.recv_buffer cnt
-        let i7 ← self2.recv.next + UScalar.cast .U64 cnt
-        let b ← arrive.has seg.flags arrive.FIN
-        let c1 ←
-          if (b && decide (cnt = off) && decide (i7 < self2.recv.edge)) = true then
-            ok { self2 with incarnation.recv.next := i7, recv_buffer := r }
-          else
-            arrive.Conn.join_early_held bR bM eR eM
-              { self2 with incarnation.recv.next := i7, recv_buffer := r }
-        ok (c1, cnt))
-      let self2 ← arrive.Conn.text_taken bR bM eR eM { self1 with changed := true }
-      ok (decide (taken = off), self2)) = ok (decide (cnt = off), c3) := by
-    simp only [hc_u, hr1, hi7, TcpLayerHas.has_eq, hno_fin, bne_self_eq_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte, hc_j, hc3, bind_ok, uncurry_apply_pair]
+  obtain ⟨room, roomRun, within⟩ :=
+    TcpLayerArrive.fin_room_nokept bR bM eR eM c cnt (by
+      change cnt.val ≤ c.recv.edge.val - c.recv.next.val; omega) hnk
+  have received : TcpEffect.TakeTextReceived bR bM eR eM c seg.flags bytes off cnt from_ c_j cnt :=
+    .around held roomRun within text hc_u hr1 (hi7v.trans (congrArg (_ + ·) hcnt64)) (by
+      simp only [hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      exact hc_j)
   have hc3_c : c3 = { c with
       incarnation.ack_owed := c3.ack_owed
       changed := c3.changed
@@ -320,7 +299,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     noKeptFin_of_marker_frame hnk
       (by rw [hc3_nxt]; exact (show c.recv.next.val ≤ i7.val by rw [hi7_eq]; exact hhi_ge).trans hge_j)
       (by rw [hc3_c]) (Or.inl (by rw [hc3eq, hc_jeq, hc_ext, hc_ueq])) hedge_lt
-  refine ⟨c3, hdo, ?_, outputNoKept⟩
+  refine ⟨c_j, c3, received, hc3, ?_, outputNoKept⟩
   refine {
     shape := by
       have hs1 : c3.recv_cold.sack_recent = c.recv_cold.sack_recent := by rw [hc3_c]
@@ -330,7 +309,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     ring := by rw [hc3_buf]; exact hwf_j,
     storage := by rw [hc3_buf, hst_j, hcext_buf]; exact hr1_cap,
     start := by rw [hc3_buf, hstart_j, hcext_buf, hr1_start, hst_u],
-    next_lower := by rw [hc3_nxt]; clear hdo hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq; omega,
+    next_lower := by rw [hc3_nxt]; clear received hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq; omega,
     next_upper := by rw [hc3_nxt]; exact hle_j,
     length := hc3_len,
     runs := by rw [hc3_early, hc3_nxt]; exact hinv_j,
@@ -348,7 +327,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     old_bytes := ?_,
     new_bytes := ?_,
     queued_bytes := ?_ }
-  all_goals clear hdo hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq hrt3 htw3 hper3 hidle3 hwake3 hack3 hdef_j hdef_j_c hjeq' hcext_cm hcext_tm
+  all_goals clear received hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq hrt3 htw3 hper3 hidle3 hwake3 hack3 hdef_j hdef_j_c hjeq' hcext_cm hcext_tm
   · intro q hq1 hq2; rw [hc3_nxt] at hq2
     by_cases hlt : q < i7.val
     · right; omega

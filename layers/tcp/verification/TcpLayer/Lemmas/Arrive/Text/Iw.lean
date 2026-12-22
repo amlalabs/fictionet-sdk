@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -224,51 +225,9 @@ theorem text_taken_iw (c c' : conn.Conn B E)
 theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
     (w : Bool) (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
     IwKeep c c' := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_iw iR iM eR eM c c1 _ _ _ _ hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, id, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : IwKeep c c1 := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair, lift, bind_ok] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, id, rfl⟩
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_iw iR iM eR eM c c2 _ _ hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : IwKeep c2 c3 := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact ⟨rfl, id, rfl⟩
-            · exact IwKeep.mid (join_early_held_iw iR iM eR eM _ c3 hc3) rfl id
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact IwKeep.trans h2 (IwKeep.mid (IwKeep.trans h3 ⟨rfl, id, rfl⟩) rfl id)
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_iw iR iM eR eM _ c2 hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact IwKeep.trans h1 (IwKeep.mid h2 rfl id)
+  exact TcpEffect.take_text_keeps (K := IwKeep) IwKeep.trans (fun _ _ _ _ _ => ⟨rfl, id, rfl⟩)
+    (hold_early_iw iR iM eR eM _ _ _ _ _ _) (write_uncovered_iw iR iM eR eM _ _ _ _)
+    (join_early_held_iw iR iM eR eM _ _) (text_taken_iw iR iM eR eM _ _) h
 
 theorem listen_again_iw (x d : conn.Conn B E)
     (h : arrive.Conn.listen_again iR iM eR eM x = ok d) : d.incarnation.state = .Listen := by

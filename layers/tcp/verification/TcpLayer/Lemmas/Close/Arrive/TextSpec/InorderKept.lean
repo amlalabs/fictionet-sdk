@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -132,6 +133,13 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
   have maxBytes := usize_max_ge_slice_len bytes
   obtain ⟨from_, fromRun, fromValue⟩ := add_ok seg.at skipped (by omega)
+  have fits : TcpEffect.TakeTextFit iR iM eR eM c seg position skipped offered count from_ :=
+    { notPast := notAhead
+      skipped := ⟨diff, differenceVal, rfl⟩
+      someNew := notSkipped
+      offered_val := offerValue
+      count_val := ⟨window, space, windowRun, spaceRun, by omega⟩
+      start_val := fromValue }
   by_cases earlyEmpty : c.early.len = 0#usize
   · obtain ⟨to_, toRun, toValue⟩ := add_ok from_ count (by omega)
     obtain ⟨text, sliceRun, _, sliceLen⟩ := ok_of_spec
@@ -163,13 +171,9 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
     swap
     · change next.val ≤ c.recv.edge.val
       omega
-    dsimp only [skipped] at notSkipped offerRun fromRun
-    dsimp only [count] at toRun writeRun nextRun
-    unfold arrive.Conn.take_text
-    simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
-      windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, earlyEmpty,
-      toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
-      writeRun, nextRun, uncurry_apply_pair, changed, textRun, final, count]
+    exact (TcpEffect.take_text_effect iR iM eR eM c seg bytes position _ _).mpr (.new fits
+      (.plain earlyEmpty (by rw [TcpEffect.textFrom, toRun, bind_ok]; exact sliceRun) writeRun
+        (nextVal.trans (congrArg (_ + ·) wide))) textRun)
   · obtain ⟨finRoom, finRoomRun, finRoomValue⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM c
     change finRoom.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
       c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at finRoomValue
@@ -450,15 +454,13 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
       refine ⟨below, holds, bytesRead, keepAck priorAck, ?_⟩
       change core.num.U8.saturating_add row.recv.unacknowledged 1#u8 = _
       rw [unack]
-    dsimp only [count] at capRun
-    dsimp only [skipped] at notSkipped offerRun fromRun
-    dsimp only [capped] at toRun wide newNextRun
     dsimp only [finHere, writtenRow] at selectedRun
-    unfold arrive.Conn.take_text
-    simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
-      windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, earlyEmpty, finRoomRun, capRun,
-      toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
-      writeRun, extendRun, newNextRun, hadFin, selectedRun, uncurry_apply_pair, changed, textRun, final, capped]
+    obtain rfl : finFlag = ((seg.flags &&& arrive.FIN) != 0#u8) :=
+      TcpLayerArrive.ok_inj (hadFin.symm.trans (TcpLayerHas.has_eq _ _))
+    exact (TcpEffect.take_text_effect iR iM eR eM c seg bytes position _ _).mpr (.new fits
+      (.around earlyEmpty finRoomRun (by omega)
+        (by rw [TcpEffect.textFrom, toRun, bind_ok]; exact sliceRun) writeRun extendRun
+        (newNextValue.trans (congrArg (_ + ·) wide)) selectedRun) textRun)
 
 #print axioms take_text_inorder_kept_open_frame
 

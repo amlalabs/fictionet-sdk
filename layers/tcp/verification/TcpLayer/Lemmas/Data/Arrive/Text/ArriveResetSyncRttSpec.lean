@@ -49,7 +49,7 @@ All proofs use named field projections (`c.field`, `{ c with ... }`) and compose
 strictly through callee `*_spec` lemmas.
 -/
 
-export TcpLayerArrive (KeptFin join_kept_cond join_nokept_ite fin_room_spec take_text_cap_nokept)
+export TcpLayerArrive (KeptFin join_kept_cond join_nokept_ite fin_room_spec fin_room_nokept)
 
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok cast_usize_u64)
 open TcpLayerAcceptable (ok_of_spec sub0_spec lift_seq_spec)

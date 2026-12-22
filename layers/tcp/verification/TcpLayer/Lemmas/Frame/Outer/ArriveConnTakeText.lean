@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnHoldEarly
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnWriteUncovered
@@ -29,7 +30,11 @@ theorem arrive_Conn_take_text_out
     (position : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
     Out b l m (arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position) Prod.snd := by
-  unfold arrive.Conn.take_text
-  outer_run [arrive_Conn_hold_early_out, arrive_Conn_write_uncovered_out, arrive_Conn_join_early_held_out, arrive_Conn_text_taken_out]
+  refine ⟨fun ⟨_, out⟩ run => TcpEffect.take_text_keeps (K := fun x y => Has b l m x → Has b l m y)
+    (fun first second => second ∘ first) (fun _ _ _ _ _ => id)
+    (fun held kept => (arrive_Conn_hold_early_out _ _ _ _ _ _ _ _ _ kept).run _ held)
+    (fun wrote kept => (arrive_Conn_write_uncovered_out _ _ _ _ _ _ _ kept).run _ wrote)
+    (fun joined kept => (arrive_Conn_join_early_held_out _ _ _ _ _ kept).run _ joined)
+    (fun acked kept => (arrive_Conn_text_taken_out _ _ _ _ _ kept).run _ acked) run h⟩
 
 end TcpLayerOuter

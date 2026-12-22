@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -84,29 +85,26 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) ∧
       rcold'.consumed = c.recv_cold.consumed ∧ rcold'.urgent_signaled = c.recv_cold.urgent_signaled ∧
       rcold'.ts_recent_at = c.recv_cold.ts_recent_at ∧ (c.ack_owed = true → ao = true) := by
-  unfold arrive.Conn.take_text
   by_cases hgt : position > c.recv.next
   · have hgtv : c.recv.next.val < position.val := hgt
     obtain ⟨cm, buf', early', rcold', hhe, _, hln, hcp, hwf', hby, hearly', hcapE, hdef, hcms', hrc1, hrc2, hrc3⟩ :=
       hold_early_total_spec iR iM eR eM lwB lwE c seg.at seg.text bytes position hcms hwfB hearly
         hnext_le hedge_lim hgtv hat_fit
     exact ⟨false, true, c.changed, cm, c.timers, c.recv.next, buf', c.recv.unacknowledged, early', rcold',
-      by simp only [hgt, ↓reduceIte, hhe, bind_ok], Nat.le_refl _, hnext_le, hcp, hwf', by rw [hln]; omega,
+      by rw [TcpEffect.take_text_past iR iM eR eM hgt, hhe, bind_ok], Nat.le_refl _, hnext_le, hcp, hwf', by rw [hln]; omega,
       hby, Or.inr hearly', hcapE, hdef, hcms', rfl, rfl, rfl, rfl, Or.inr rfl, hrc1, hrc2, hrc3, fun _ => rfl⟩
   · have hle : position.val ≤ c.recv.next.val := by have : ¬ (c.recv.next.val < position.val) := hgt; omega
     obtain ⟨diff, hdiff, hdiffv⟩ := sub_ok c.recv.next position hle
     have hskip_v : (UScalar.cast .Usize diff).val = diff.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     set skip := UScalar.cast .Usize diff
-    simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
     by_cases hsk : skip >= seg.text
     · have hcms' : ColdMaskSound { c with incarnation.ack_owed := true } := by constructor <;> [exact hcms.1; exact hcms.2]
       refine ⟨decide (skip = seg.text), true, c.changed, c.cold_mask, c.timers, c.recv.next, c.recv_buffer,
         c.recv.unacknowledged, c.early, c.recv_cold, ?_,
         Nat.le_refl _, hnext_le, rfl, hwfB, by omega, fun _ _ => rfl, Or.inr hearly, rfl, rfl, hcms',
         rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, fun _ => rfl⟩
-      change (if skip >= seg.text then _ else _) = _
-      simp only [hsk, ↓reduceIte]; rfl
+      exact TcpEffect.take_text_old iR iM eR eM hgt hdiffv hsk
     · have hsk_lt : skip.val < seg.text.val := by have : ¬ (seg.text.val ≤ skip.val) := hsk; omega
       obtain ⟨win, hwin, hwinv⟩ := receive_window_total iR iM eR eM c
       change win.val = c.recv.edge.val - c.recv.next.val at hwinv
@@ -130,31 +128,12 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
       have hcnt_u64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_u64_usize cnt
       obtain ⟨nxt1, hnxt1, hnxt1v⟩ := add_ok c.recv.next (UScalar.cast .U64 cnt) (by rw [u64_max_eq]; omega)
+      have hnxt1_eq : nxt1.val = c.recv.next.val + cnt.val := by rw [hnxt1v, hcnt_u64]
+      have hsl_text : TcpEffect.textFrom bytes fr cnt = ok sl := by
+        rw [TcpEffect.textFrom, hto, bind_ok]; exact hsl
       have hmid : ∃ (ao1 : Bool) (cm1 : U8) (nxt' : U64) (buf' : ring.Ring B) (early' : assemble.Runs E),
-          (if c.early.len = 0#usize then do
-            let i5 ← fr + cnt
-            let s ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := fr, «end» := i5 }
-            let (n, r) ← ring.Ring.write iR iM c.recv_buffer s
-            let i6 ← lift (UScalar.cast .U64 n)
-            let i7 ← c.recv.next + i6
-            ok ({ c with incarnation.recv.next := i7, recv_buffer := r }, n)
-           else do
-            let i5 ← lift (UScalar.cast .U64 cnt)
-            let i6 ← arrive.Conn.fin_room iR iM eR eM c
-            let i7 ← seq.min64 i5 i6
-            let count1 ← lift (UScalar.cast .Usize i7)
-            let i8 ← fr + count1
-            let s ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := fr, «end» := i8 }
-            let self2 ← arrive.Conn.write_uncovered iR iM eR eM c c.recv.next s
-            let r ← ring.Ring.extend iR iM self2.recv_buffer count1
-            let i9 ← lift (UScalar.cast .U64 count1)
-            let i10 ← self2.recv.next + i9
-            let b ← arrive.has seg.flags arrive.FIN
-            let c' ← if (b && (count1 = offd)) && (i10 < self2.recv.edge) then
-                ok { self2 with incarnation.recv.next := i10, recv_buffer := r }
-              else arrive.Conn.join_early_held iR iM eR eM { self2 with incarnation.recv.next := i10, recv_buffer := r }
-            ok (c', count1)) =
-          ok ({ c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt', recv_buffer := buf', early := early' }, cnt) ∧
+          TcpEffect.TakeTextReceived iR iM eR eM c seg.flags bytes offd cnt fr
+            { c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt', recv_buffer := buf', early := early' } cnt ∧
           c.recv.next.val ≤ nxt'.val ∧ nxt'.val ≤ c.recv.edge.val ∧
           (lwB.view buf'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
           RingWf lwB buf' ∧ buf'.len.val = c.recv_buffer.len.val + (nxt'.val - c.recv.next.val) ∧
@@ -176,16 +155,15 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
             ⟨hearly.len_le, hearly.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, he0_v] at hx⟩
           have hcms' : ColdMaskSound { c with incarnation.recv.next := nxt1, recv_buffer := buf' } := by
             constructor <;> [exact hcms.1; exact hcms.2]
-          refine ⟨c.ack_owed, c.cold_mask, nxt1, buf', c.early, ?_,
+          exact ⟨c.ack_owed, c.cold_mask, nxt1, buf', c.early,
+            .plain he0 hsl_text (hwr.trans (by rw [hsl_eq])) hnxt1_eq,
             by omega, by omega, hcp', hwf', by omega, hby', Or.inr hearly', rfl, rfl, hcms', fun h => h⟩
-          simp only [he0, ↓reduceIte, hto, bind_ok,
-            core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwr, hsl_eq, lift, hnxt1,
-            uncurry_apply_pair]
         · have hcap_win : cnt.val ≤ c.recv.edge.val - c.recv.next.val := by
             have h1 : i4.val ≤ i2.val := by rw [hi4v]; exact Nat.min_le_left _ _
             have h2 : i2.val ≤ win.val := by rw [hi2v]; exact Nat.min_le_right _ _
             rw [hcnt_v]; omega
-          rw [TcpLayerArrive.take_text_cap_nokept iR iM eR eM c cnt hcap_win hnk]
+          obtain ⟨froom, hroomR, hwithin⟩ :=
+            TcpLayerArrive.fin_room_nokept iR iM eR eM c cnt hcap_win hnk
           obtain ⟨buf1, hwu, hst1, hln1, hcp1, hwf1, hby1⟩ :=
             write_uncovered_total_spec iR iM eR eM lwB lwE c c.recv.next sl hwfB hearly.len_le
               (Nat.le_refl _) (by omega) (by omega)
@@ -204,12 +182,10 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
           by_cases hskip_join : (((seg.flags &&& arrive.FIN) != 0#u8) && (cnt = offd)) && (nxt1 < c.recv.edge)
           · have hsp := hskip_join
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hsp
-            refine ⟨c.ack_owed, c.cold_mask, nxt1, buf2, c.early, ?_,
+            exact ⟨c.ack_owed, c.cold_mask, nxt1, buf2, c.early,
+              .around he0 hroomR hwithin hsl_text hwu hext hnxt1_eq (ite_eq_left hskip_join),
               by omega, by omega, by rw [hst2, hcp1], hwf2, by rw [hln2, hln1]; omega, hby2,
               Or.inl ⟨hsp.1.1, decide_eq_true hsp.1.2, hsp.2⟩, rfl, rfl, hcms_mid, fun h => h⟩
-            simp only [he0, ↓reduceIte, hto, bind_ok,
-              core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, TcpLayerHas.has_eq, hskip_join]
           · obtain ⟨cm', nxt', buf', early', hje, hge', hle', hst', hstart', hlen', hwf', hearly', hcapE', hdef', hcms'⟩ :=
               join_early_held_total_spec iR iM eR eM lwB lwE c_mid c.recv.next.val hcms_mid hwf2
                 (by change TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val _; rw [hhi_eq]; exact hearly)
@@ -229,12 +205,11 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
             change nxt1.val ≤ nxt'.val at hge'
             change nxt'.val ≤ min c.recv.edge.val
               (nxt1.val + ((lwB.view buf2.storage).length - buf2.len.val)) at hle'
-            refine ⟨true, cm', nxt', buf', early', ?_, by omega, (Nat.le_min.mp hle').1,
+            exact ⟨true, cm', nxt', buf', early',
+              .around he0 hroomR hwithin hsl_text hwu hext hnxt1_eq
+                ((ite_eq_right hskip_join).trans hje), by omega, (Nat.le_min.mp hle').1,
               by rw [hst', hst2, hcp1], hwf', by rw [hlen', hln2, hln1]; omega, hby',
               Or.inr hearly', hcapE', hdef', hcms', fun _ => rfl⟩
-            simp only [he0, ↓reduceIte, hto, bind_ok,
-              core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, TcpLayerHas.has_eq, hskip_join, Bool.false_eq_true, hje, c_mid]
       obtain ⟨ao1, cm1, nxt', buf', early', hmid_ok, hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms1,
         hmono1⟩ := hmid
       let c1 : conn.Conn B E := { c with
@@ -249,12 +224,14 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         core.num.U8.saturating_add c.recv.unacknowledged 1#u8, early', c.recv_cold, ?_,
         hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms2, hr, htw, hp, hi, hwk, rfl, rfl, rfl,
         fun h => hkeep (hmono1 h)⟩
-      dsimp only [skip] at hsk hoffd hfr
-      dsimp only [cnt] at hmid_ok
-      simp only [hsk, ↓reduceIte, hwin, bind_ok, hoffd, lift, hi2, hrm, hi4, hfr]
-      refine (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using hmid_ok)).trans ?_
-      simp only [bind_ok, uncurry_apply_pair]
-      rw [htt, bind_ok]
+      exact (TcpEffect.take_text_effect iR iM eR eM c seg bytes position _ _).mpr (.new
+        (skip := skip)
+        { notPast := hgt
+          skipped := ⟨diff, hdiffv, rfl⟩
+          someNew := hsk
+          offered_val := hoffdv
+          count_val := ⟨win, rm, hwin, hrm, by rw [hcnt_v, hi4v, hi2v, hoffd_u64]⟩
+          start_val := hfrv } hmid_ok htt)
 
 end ConnText
 

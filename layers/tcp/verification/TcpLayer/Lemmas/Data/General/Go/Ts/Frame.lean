@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
@@ -198,49 +199,11 @@ theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
     {pos : U64} {w : Bool}
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
     tsKeep c' = tsKeep c := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_ts_at iR iM eR eM hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1.1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : tsKeep c1 = tsKeep c := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-        · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_ts_at iR iM eR eM hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : tsKeep c3 = tsKeep c2 := by
-            split at hc3
-            · rw [← ok_inj hc3]
-            · have joined := join_early_held_ts_at iR iM eR eM hc3
-              exact joined
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact h3.trans h2.1
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_ts_at iR iM eR eM hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact h2.1.trans h1
+  exact TcpEffect.take_text_keeps (K := fun x y => tsKeep y = tsKeep x)
+    (fun first second => second.trans first) (fun _ _ _ _ _ => rfl)
+    (fun held => (hold_early_ts_at iR iM eR eM held).1)
+    (fun wrote => (write_uncovered_ts_at iR iM eR eM wrote).1)
+    (join_early_held_ts_at iR iM eR eM) (fun acked => (text_taken_ts_at iR iM eR eM acked).1) h
 
 /-- A reset keeps the Timestamps receive state. -/
 private theorem reset_ts {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM c = ok d) :

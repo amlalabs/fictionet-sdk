@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -74,10 +75,8 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
   set lo_acc := max pos_u.val c.recv.next.val
   set hi_acc := min (pos_u.val + seg.text.val) c.recv.edge.val
   set b0 := boardOf (lwE.view c.early.rows) c.early.len
-  unfold arrive.Conn.take_text
   by_cases hgt : pos_u > c.recv.next
   · have hgtv : c.recv.next.val < pos_u.val := hgt
-    simp only [hgt, ↓reduceIte]
     obtain ⟨c2, hc2, hc2eq, marker, backed2, hwf2, hcap2, hst2, hlen2, hrb2, hinv2, hcapE2, hboard2,
       hbytes2⟩ :=
       arrive_hold_early_bytes_spec lwB lwE c seg.at seg.text bytes pos_u c.recv.next.val c.recv.edge.val
@@ -91,7 +90,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
             rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega)
     have heq2 : c2 = c2' := TcpLayerArrive.ok_inj (hc2.symm.trans hc2')
     have hc2_nxt : c2.recv.next = c.recv.next := by rw [hc2eq]
-    rw [hc2, bind_ok]
+    rw [TcpEffect.take_text_past bR bM eR eM hgt, hc2, bind_ok]
     refine ⟨false, c2, rfl, ?_, fun hnk' => (noKeptFin_of_marker_frame hnk'
       (by rw [hc2_nxt]) (by rw [hc2eq]) marker hedge_lt).1, fun kept => ?_, marker⟩
     swap
@@ -138,16 +137,14 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       have hby := hbytes2 q hq
       rw [hc2_nxt, hlen2]; exact hby
   · have hle_pos : pos_u.val ≤ c.recv.next.val := by have : ¬ c.recv.next.val < pos_u.val := hgt; omega
-    simp only [hgt, ↓reduceIte]
-    obtain ⟨diff, hdiff, hdiffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := c.recv.next) (y := pos_u) hle_pos)
-    rw [hdiff, bind_ok]; simp only [lift, bind_ok]
+    obtain ⟨diff, -, hdiffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := c.recv.next) (y := pos_u) hle_pos)
     set skip := UScalar.cast .Usize diff
     have hskipv : skip.val = c.recv.next.val - pos_u.val := by
       rw [cast_u64_usize diff (by omega), hdiffv]
     by_cases hsk : skip >= seg.text
     · have hskv : seg.text.val ≤ skip.val := hsk
-      simp only [hsk, ↓reduceIte]
-      refine ⟨decide (skip = seg.text), { c with incarnation.ack_owed := true }, rfl, ?_, id,
+      refine ⟨decide (skip = seg.text), { c with incarnation.ack_owed := true },
+        TcpEffect.take_text_old bR bM eR eM hgt hdiffv hsk, ?_, id,
         fun _ => ⟨rfl, fun _ => rfl, rfl, Or.inl rfl, fun q hq hn => absurd hq hn,
           fun held hm _ _ p h1 h2 => ⟨held, hm, h1, h2⟩⟩, Or.inl rfl⟩
       refine {
@@ -178,7 +175,6 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       have hnk' : ¬ TcpLayerArrive.KeptFin c := hnk.resolve_right (by omega)
       have offPost : ∀ c' : conn.Conn B E, KeptOffNextPost lwE c c' seg :=
         fun _ kept => absurd kept hnk'
-      simp only [hsk, ↓reduceIte]
       obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
       change win.val = c.recv.edge.val - c.recv.next.val at hwinv
       obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
@@ -210,11 +206,18 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
           congr 1; omega
         rw [List.getElem?_eq_getElem hjs, List.getElem?_eq_getElem hjb] at hg
         exact Option.some.inj hg
-      simp only [hwin, hoff, hi2, hrm, hi4, hfrom, lift, bind_ok]
-      dsimp only [cnt] at hi5
+      have fits : TcpEffect.TakeTextFit bR bM eR eM c seg pos_u skip off cnt from_ :=
+        { notPast := hgt
+          skipped := ⟨diff, hdiffv, rfl⟩
+          someNew := hsk
+          offered_val := hoffv
+          count_val := ⟨win, rm, hwin, hrm, by
+            rw [show cnt.val = i4.val from cast_u64_usize i4 hi4_us, hi4v, hi2v, hoff64]⟩
+          start_val := hfromv }
+      have htext : TcpEffect.textFrom bytes from_ cnt = ok s_sl := by
+        rw [TcpEffect.textFrom, hi5, bind_ok]; exact hs_sl
       by_cases hz : c.early.len = 0#usize
-      · simp only [hz, ↓reduceIte]
-        have hb0_nil : b0 = [] := by dsimp only [b0]; rw [hz]; exact boardOf_zero
+      · have hb0_nil : b0 = [] := by dsimp only [b0]; rw [hz]; exact boardOf_zero
         obtain ⟨taken, r1, hwr, hr1_wf, hr1_cap, htakv, hr1_st, hr1_len, hr1_old, hr1_new⟩ :=
           ringByteAt_of_write_spec lwB c.recv_buffer s_sl hwf_rx (by omega)
         have htak64 : (UScalar.cast .U64 taken).val = taken.val := cast_usize_u64 taken
@@ -223,14 +226,13 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
         set c2 := { c with incarnation.recv.next := i7, recv_buffer := r1 }
         obtain ⟨c3, hc3, hc3eq, hack3, hrt3, htw3, hper3, hidle3, hwake3, -⟩ :=
           arrive_text_taken_spec bR bM eR eM { c2 with changed := true }
-        dsimp only [c2] at hc3
-        simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, hwr, hi7, lift, hc3,
-          bind_ok, uncurry_apply_pair]
         have hi7_eq : i7.val = hi_acc := by rw [hi7v, htak64, htakv, hs_sll]; omega
         have hc3_nxt : c3.recv.next = i7 := by rw [hc3eq]
         have hc3_early : c3.early = c.early := by rw [hc3eq]
         have hc3_buf : c3.recv_buffer = r1 := by rw [hc3eq]
-        refine ⟨decide (taken = off), c3, rfl, ?_, fun _ => (noKeptFin_of_marker_frame hnk'
+        refine ⟨decide (taken = off), c3,
+          (TcpEffect.take_text_effect bR bM eR eM c seg bytes pos_u _ _).mpr (.new fits
+            (.plain hz htext hwr (hi7v.trans (congrArg (_ + ·) htak64))) hc3), ?_, fun _ => (noKeptFin_of_marker_frame hnk'
           (by rw [hc3_nxt]; omega) (by rw [hc3eq]) (Or.inl (by rw [hc3eq])) hedge_lt).1, offPost c3,
           Or.inl (by rw [hc3eq])⟩
         refine {
@@ -269,37 +271,13 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
         have hnot0 : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) (c.recv.next.val + k) := by
           change ¬ inBoard b0 _; rw [hb0_nil]; exact inBoard_nil _
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnot0), hr1_new k (by omega), hs_sl_get k (by omega)]
-      · simp only [hz, ↓reduceIte]
-        obtain ⟨room, roomRun, roomValue⟩ := TcpLayerArrive.fin_room_spec bR bM eR eM c
-        change room.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
-          c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at roomValue
-        have countFits : (UScalar.cast .Usize i4).val ≤ room.val := by
-          have size := TcpLayerArrive.usize_lt (UScalar.cast .Usize i4)
-          change ¬ (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
-            c.recv_cold.early_fin.val < c.recv.edge.val) at hnk'
-          dsimp only [cnt, hi_acc] at hcntv
-          rw [roomValue]
-          split <;> omega
-        obtain ⟨kept, keptRun, keptValue⟩ :=
-          TcpEffect.min64_exists (UScalar.cast .U64 (UScalar.cast .Usize i4)) room
-        have keptEq : UScalar.cast .Usize kept = UScalar.cast .Usize i4 := by
-          apply UScalar.eq_of_val_eq
-          have castValue : (UScalar.cast .U64 (UScalar.cast .Usize i4)).val =
-              (UScalar.cast .Usize i4).val := cast_usize_u64 _
-          have keptFits : kept.val ≤ Usize.max := by
-            rw [keptValue, castValue, show (UScalar.cast .Usize i4).val = _ from hcntv]
-            dsimp only [hi_acc]
-            have := hwf_rx.1
-            omega
-          rw [cast_u64_usize kept keptFits, keptValue, castValue]
-          omega
-        simp only [roomRun, bind_ok, keptRun, keptEq]
-        simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, lift, bind_ok, uncurry_apply_pair]
-        obtain ⟨c3, hdo, hpost, noKept⟩ := take_text_nofin_early_nonempty_spec lwB lwE c seg bytes s_sl pos_u cnt off
+      · obtain ⟨received, c3, receive, acked, hpost, noKept⟩ :=
+          take_text_nofin_early_nonempty_spec lwB lwE c seg bytes s_sl pos_u cnt off from_ hz htext
           hno_fin hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hle_pos (by omega) hcntv (by omega)
           hs_sl_get hnk'
-        dsimp only [cnt] at hdo
-        exact ⟨decide (cnt = off), c3, hdo, hpost, fun _ => noKept.1, offPost c3, noKept.2⟩
+        exact ⟨decide (cnt = off), c3,
+          (TcpEffect.take_text_effect bR bM eR eM c seg bytes pos_u _ _).mpr
+            (.new fits receive acked), hpost, fun _ => noKept.1, offPost c3, noKept.2⟩
 
 /-- Exact byte + board + urgent specification of `arrive.Conn.arrive_text` for a
 pre-FIN open data row (`Established | FinWait1 | FinWait2`, `c.recv.fin = false`)

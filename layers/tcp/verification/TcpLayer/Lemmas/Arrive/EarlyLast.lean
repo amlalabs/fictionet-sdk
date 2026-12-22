@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -467,12 +468,11 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       rw [empty] at htext
       exact absurd htext (by decide)
     | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
-  unfold arrive.Conn.take_text at htake
   have hgt : text_pos > c1.incarnation.recv.next := by
     show c1.recv.next.val < text_pos.val
     rw [k_next, htpv, hp0v]
     exact hpast
-  rw [ite_eq_left hgt] at htake
+  rw [TcpEffect.take_text_past iR iM eR eM hgt] at htake
   replace htake := bind_ok_inv htake
   obtain ⟨c4, hhold, htake⟩ := htake
   obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj htake)

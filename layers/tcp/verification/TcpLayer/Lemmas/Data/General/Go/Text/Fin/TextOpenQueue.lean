@@ -425,7 +425,7 @@ theorem arrive_text_kept_inorder_taken (lwB : PoolProofs.Lawful iR iM)
     rw [this] at hrk
     cases hrk
   have hsplit := TcpLayerTopCloseArriveTextSpec.take_text_kept_fin_split iR iM eR eM lwB lwE c1 sg
-    (TcpLayerTopCloseArriveFinTake.finFree sg) bytes pos rfl rfl hfin0f hbF
+    (TcpLayerTopCloseArriveFinTake.finFree sg) bytes pos rfl rfl hbF
     (by rw [hb1]; exact hwf) (by rw [hearly1, hn1, he1]; exact hruns)
     (by rw [hb1, hn1, he1]; exact hroom) (by omega) (by omega) hbytes hkept1 hne0
     (by omega) (by omega)

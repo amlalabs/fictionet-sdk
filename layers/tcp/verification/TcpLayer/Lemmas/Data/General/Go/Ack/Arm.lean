@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
@@ -272,108 +273,77 @@ theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U
         c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
     (c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
     (c'.recv.next ≠ c.recv.next → c'.ack_owed = true ∨ c'.timers.ack ≠ c.timers.ack) := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := hold_early_ack iR iM eR eM hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]
+  cases (TcpEffect.take_text_effect iR iM eR eM c seg bytes pos w c').mp h with
+  | early _ held =>
+    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := hold_early_ack iR iM eR eM held
     refine ⟨a3, a4, a5, fun _ => a6, Or.inl (by rw [a1]), ?_, fun hn => absurd a7 hn⟩
     intro hne; rw [a2]; rw [a1] at hne; exact hU hne
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact ⟨rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, hU, fun hn => absurd rfl hn⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨c2', hc2', h'⟩ := bind_ok_inv h
-      have takenState : c'.state = c1.state := by
-        rw [← (Prod.mk.inj (ok_inj h')).2]
-        exact (text_taken_arm iR iM eR eM hc2').2.2.1
-      have h1 : AckKeep c c1 ∧ (c.ack_owed = true → c1.ack_owed = true) := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
-        · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨next, hnext, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : AckKeep c c3 ∧ (c.ack_owed = true → c3.ack_owed = true) := by
-            split at hc3
-            · rw [← ok_inj hc3]
-              exact ⟨⟨a1, a2, a3, a4, a5⟩, fun hh => by rw [← hh]; exact a6⟩
-            · have frame := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c2 _ _ hc2
-              have cold := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ c2 _ _ hc2
-              have nextLower : c.recv.next.val ≤ next.val := by
-                have sum := TcpLayerArrive.add_ok _ _ _ hnext
-                change next.val = c2.recv.next.val + _ at sum
-                have cursor : c2.recv.next = c.recv.next := frame.1
-                rw [cursor] at sum
-                omega
-              have c1eq : c1 = c3 := by
-                rw [← (Prod.mk.inj (ok_inj hc1)).1]
-              have stay2 : ¬ TcpLayerArrive.KeptFin { c2 with incarnation.recv.next := next } ∨
-                  (({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .Established ∨
-                    ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .FinWait1 ∨
-                    ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .FinWait2) ∧
-                  ({ c2 with incarnation.recv.next := next } : conn.Conn B E).recv.fin = false ∧
-                  ({ c2 with incarnation.recv.next := next } : conn.Conn B E).recv.edge.val ≤
-                    seq.LIMIT.val ∧
-                  c3.state = ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state := by
-                have edge : c2.recv.edge = c.recv.edge := frame.2.2.2.1
-                have state2 : c2.state = c.state := frame.2.2.2.2
-                have fin2 : c2.recv.fin = c.recv.fin := frame.2.2.1
-                rcases stay with noKept | ⟨open_, fresh, edgeLim, same⟩
-                · refine Or.inl ?_
-                  rintro ⟨lower, upper⟩
-                  apply noKept
-                  change c2.recv_cold = c.recv_cold at cold
-                  change next.val ≤ c2.recv_cold.early_fin.val at lower
-                  change c2.recv_cold.early_fin.val < c2.recv.edge.val at upper
-                  rw [cold] at lower
-                  rw [cold, edge] at upper
-                  exact ⟨nextLower.trans lower, upper⟩
-                · refine Or.inr ⟨?_, ?_, ?_, ?_⟩
-                  · show c2.state = _ ∨ c2.state = _ ∨ c2.state = _
-                    rw [state2]; exact open_
-                  · show c2.recv.fin = false
-                    rw [fin2]; exact fresh
-                  · show c2.recv.edge.val ≤ _
-                    rw [edge]; exact edgeLim
-                  · show c3.state = c2.state
-                    rw [state2, ← c1eq, ← takenState]; exact same
-              obtain ⟨joined, owed⟩ := join_early_held_ack iR iM eR eM hc3 stay2
-              exact ⟨AckKeep.trans ⟨a1, a2, a3, a4, a5⟩ ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩, fun _ => owed⟩
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
-      rw [← (Prod.mk.inj (ok_inj h')).2]
-      obtain ⟨t1, t2, t3, -, t5, t6, t7, t8, t9⟩ := text_taken_arm iR iM eR eM hc2'
-      obtain ⟨⟨k1, k2, k3, k4, k5⟩, k6⟩ := h1
-      have ek : c1.timers.ack = c.timers.ack := by rw [k1]
-      refine ⟨t1.trans k3, t2.trans k4, t3.trans k5, fun hh => t5 (k6 hh), ?_,
-        fun _ => t7, ?_⟩
-      · rcases t6 with e | ⟨e1, e2, e3⟩
-        · exact Or.inl (e.trans ek)
-        · refine Or.inr ⟨by rw [← ek]; exact e1, e2, ?_⟩
-          rw [e3]; show min (c1.now.val + c1.ack_delay_ms.val) _ = _; rw [k3, k4]
-      · intro _
-        by_cases hf : c.timers.ack = seq.FAR
-        · rcases t9 with e | e
-          · exact Or.inl e
-          · exact Or.inr (by rw [hf]; exact e)
-        · exact Or.inl (t8 (by show 0 < c1.recv.unacknowledged.val; rw [k2]; exact hU hf))
+  | old => exact ⟨rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, hU, fun hn => absurd rfl hn⟩
+  | @new _ _ _ _ _ c1 _ _ receive acked =>
+    have takenState : c'.state = c1.state := (text_taken_arm iR iM eR eM acked).2.2.1
+    have h1 : AckKeep c c1 ∧ (c.ack_owed = true → c1.ack_owed = true) := by
+      cases receive with
+      | plain => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+      | @around _ _ _ c2 _ _ next _ _ _ _ hc2 _ nextVal join =>
+        obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM hc2
+        split at join
+        · obtain rfl := ok_inj join
+          exact ⟨⟨a1, a2, a3, a4, a5⟩, fun hh => by rw [← hh]; exact a6⟩
+        · have frame := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c2 _ _ hc2
+          have cold := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ c2 _ _ hc2
+          have nextLower : c.recv.next.val ≤ next.val := by
+            have cursor : c2.recv.next = c.recv.next := frame.1
+            change next.val = c2.recv.next.val + _ at nextVal
+            rw [cursor] at nextVal
+            omega
+          have stay2 : ¬ TcpLayerArrive.KeptFin { c2 with incarnation.recv.next := next } ∨
+              (({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .Established ∨
+                ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .FinWait1 ∨
+                ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state = .FinWait2) ∧
+              ({ c2 with incarnation.recv.next := next } : conn.Conn B E).recv.fin = false ∧
+              ({ c2 with incarnation.recv.next := next } : conn.Conn B E).recv.edge.val ≤
+                seq.LIMIT.val ∧
+              c1.state = ({ c2 with incarnation.recv.next := next } : conn.Conn B E).state := by
+            have edge : c2.recv.edge = c.recv.edge := frame.2.2.2.1
+            have state2 : c2.state = c.state := frame.2.2.2.2
+            have fin2 : c2.recv.fin = c.recv.fin := frame.2.2.1
+            rcases stay with noKept | ⟨open_, fresh, edgeLim, same⟩
+            · refine Or.inl ?_
+              rintro ⟨lower, upper⟩
+              apply noKept
+              change c2.recv_cold = c.recv_cold at cold
+              change next.val ≤ c2.recv_cold.early_fin.val at lower
+              change c2.recv_cold.early_fin.val < c2.recv.edge.val at upper
+              rw [cold] at lower
+              rw [cold, edge] at upper
+              exact ⟨nextLower.trans lower, upper⟩
+            · refine Or.inr ⟨?_, ?_, ?_, ?_⟩
+              · show c2.state = _ ∨ c2.state = _ ∨ c2.state = _
+                rw [state2]; exact open_
+              · show c2.recv.fin = false
+                rw [fin2]; exact fresh
+              · show c2.recv.edge.val ≤ _
+                rw [edge]; exact edgeLim
+              · show c1.state = c2.state
+                rw [state2, ← takenState]; exact same
+          obtain ⟨joined, owed⟩ := join_early_held_ack iR iM eR eM join stay2
+          exact ⟨AckKeep.trans ⟨a1, a2, a3, a4, a5⟩ ⟨joined.1, joined.2, joined.3, joined.4, joined.5⟩,
+            fun _ => owed⟩
+    obtain ⟨t1, t2, t3, -, t5, t6, t7, t8, t9⟩ := text_taken_arm iR iM eR eM acked
+    obtain ⟨⟨k1, k2, k3, k4, k5⟩, k6⟩ := h1
+    have ek : c1.timers.ack = c.timers.ack := by rw [k1]
+    refine ⟨t1.trans k3, t2.trans k4, t3.trans k5, fun hh => t5 (k6 hh), ?_,
+      fun _ => t7, ?_⟩
+    · rcases t6 with e | ⟨e1, e2, e3⟩
+      · exact Or.inl (e.trans ek)
+      · refine Or.inr ⟨by rw [← ek]; exact e1, e2, ?_⟩
+        rw [e3]; show min (c1.now.val + c1.ack_delay_ms.val) _ = _; rw [k3, k4]
+    · intro _
+      by_cases hf : c.timers.ack = seq.FAR
+      · rcases t9 with e | e
+        · exact Or.inl e
+        · exact Or.inr (by rw [hf]; exact e)
+      · exact Or.inl (t8 (by show 0 < c1.recv.unacknowledged.val; rw [k2]; exact hU hf))
 
 /-- `reset` on a row outside SYN-RECEIVED closes it (RFC 9293 section
 3.10.7.4: the connection is aborted; no saved TIME-WAIT and no LISTEN to

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -104,14 +105,10 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
       c'.timers.persist = c.timers.persist ∧ c'.timers.idle = c.timers.idle ∧
       (whole = true ↔ min seg.text.val (c.recv.edge.val - c.recv.next.val) = seg.text.val) := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  unfold arrive.Conn.take_text
   have hngt : ¬ (c.recv.next > c.recv.next) := by
     show ¬ (c.recv.next.val < c.recv.next.val); omega
-  simp only [hngt, ↓reduceIte]
-  obtain ⟨diff, hdiff, hdiffv, -⟩ :=
+  obtain ⟨diff, -, hdiffv, -⟩ :=
     ok_of_spec (UScalar.sub_spec (x := c.recv.next) (y := c.recv.next) (Nat.le_refl _))
-  rw [hdiff, bind_ok]
-  simp only [lift, bind_ok]
   have hdiff0 : diff.val = 0 := by rw [hdiffv]; omega
   set skip := UScalar.cast .Usize diff with hskip_def
   have hskipv : skip.val = 0 := by
@@ -119,7 +116,6 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
       hdiff0]
   have hsk : ¬ (skip >= seg.text) := by
     show ¬ (seg.text.val ≤ skip.val); omega
-  simp only [hsk, ↓reduceIte]
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨off, hoff, hoffv, -⟩ :=
@@ -140,10 +136,8 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
     have := (Slice.len bytes).hBounds; rw [Slice.len_val] at this; rw [Usize.max_def, hnb]; omega
   obtain ⟨from_, hfrom, hfromv⟩ :=
     ok_of_spec (UScalar.add_spec (x := seg.at) (y := skip) (by rw [usize_max_eq]; omega))
-  simp only [hwin, hoff, hi2, hrm, hi4, hfrom, lift, bind_ok, hearly, ↓reduceIte]
   obtain ⟨i5, hi5, hi5v⟩ :=
     ok_of_spec (UScalar.add_spec (x := from_) (y := cnt) (by rw [usize_max_eq]; omega))
-  dsimp only [cnt] at hi5
   obtain ⟨s_sl, hs_sl, hs_slv, hs_sll⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
       { start := from_, «end» := i5 } bytes (by change from_.val ≤ i5.val; omega)
@@ -174,9 +168,19 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
     TcpLayerTopCloseArriveTextSpec.text_taken_total_spec bR bM eR eM
       { ({ c with incarnation.recv.next := i7, recv_buffer := r1 } : conn.Conn B E) with
         changed := true }
-  simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, hwr, hi7, lift, bind_ok,
-    uncurry_apply_pair, htt]
-  refine ⟨_, _, rfl, rfl, ?_, ?_, hr1_wf, hr1_cap, fun j hj => hr1_old j hj, ?_, rfl, hao, hrt,
+  have run := (TcpEffect.take_text_effect bR bM eR eM c seg bytes c.recv.next _ _).mpr (.new
+    (skip := skip) (offered := off) (count := cnt) (start := from_)
+    { notPast := hngt
+      skipped := ⟨diff, hdiffv, rfl⟩
+      someNew := hsk
+      offered_val := hoffv
+      count_val := ⟨win, rm, hwin, hrm, by
+        rw [show cnt.val = i4.val from TcpLayerTopDataArriveText.cast_u64_usize i4 hi4_us, hi4v,
+          hi2v, hoff64]⟩
+      start_val := hfromv }
+    (.plain hearly (by rw [TcpEffect.textFrom, hi5, bind_ok]; exact hs_sl) hwr
+      (hi7v.trans (congrArg (_ + ·) (TcpLayerArrive.cast_usize_u64 _)))) htt)
+  refine ⟨_, _, run, rfl, ?_, ?_, hr1_wf, hr1_cap, fun j hj => hr1_old j hj, ?_, rfl, hao, hrt,
     htw, hper, hidle, ?_⟩
   · show i7.val = _; rw [hi7v, hn64]
   · show r1.len.val = _; rw [hr1_len]; show c.recv_buffer.len.val + s_sl.length = _; omega

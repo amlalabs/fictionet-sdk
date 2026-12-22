@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -82,12 +83,9 @@ theorem take_text_finFree_off (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
   by_cases hgt : pos > c.recv.next
   · have hgtv : c.recv.next.val < pos.val := hgt
     refine ⟨?_, ?_, fun h => absurd h (by omega)⟩
-    · unfold arrive.Conn.take_text
-      rw [hat, htx]
-      simp only [hgt, ↓reduceIte]
+    · rw [TcpEffect.take_text_past iR iM eR eM hgt, TcpEffect.take_text_past iR iM eR eM hgt, hat, htx]
     · intro _ w x run
-      unfold arrive.Conn.take_text at run
-      simp only [hgt, ↓reduceIte] at run
+      rw [TcpEffect.take_text_past iR iM eR eM hgt] at run
       obtain ⟨y, -, hy⟩ := TcpLayerArrive.bind_ok_inv run
       exact (Prod.mk.inj (ok_inj hy).symm).1
   · have hle : pos.val ≤ c.recv.next.val := by
@@ -97,7 +95,7 @@ theorem take_text_finFree_off (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
       rcases hoff with h | h
       · omega
       · exact h
-    obtain ⟨diff, hdiff, hdiffv⟩ := TcpLayerTopCloseArriveTextSpec.sub_ok c.recv.next pos hle
+    obtain ⟨diff, -, hdiffv⟩ := TcpLayerTopCloseArriveTextSpec.sub_ok c.recv.next pos hle
     have hskip_v : (UScalar.cast .Usize diff).val = diff.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     have hsk : (UScalar.cast .Usize diff) >= sg.text := by
@@ -105,15 +103,12 @@ theorem take_text_finFree_off (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
       rw [hskip_v, hdiffv]; omega
     have hrun : arrive.Conn.take_text iR iM eR eM c sg bytes pos =
         ok (decide (UScalar.cast .Usize diff = sg.text),
-          { c with incarnation := { c.incarnation with ack_owed := true } }) := by
-      unfold arrive.Conn.take_text
-      simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift, hsk]
+          { c with incarnation := { c.incarnation with ack_owed := true } }) :=
+      TcpEffect.take_text_old iR iM eR eM hgt hdiffv hsk
     have hrun0 : arrive.Conn.take_text iR iM eR eM c (finFree sg) bytes pos =
         ok (decide (UScalar.cast .Usize diff = sg.text),
-          { c with incarnation := { c.incarnation with ack_owed := true } }) := by
-      unfold arrive.Conn.take_text
-      rw [htx]
-      simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift, hsk]
+          { c with incarnation := { c.incarnation with ack_owed := true } }) :=
+      TcpEffect.take_text_old iR iM eR eM (seg := finFree sg) hgt hdiffv hsk
     refine ⟨hrun.trans hrun0.symm, fun h => absurd h (by omega), fun _ => ⟨_, hrun, ?_⟩⟩
     constructor
     · intro h
@@ -325,8 +320,7 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
           { c1 with
             incarnation.ack_owed := true, incarnation.cold_mask := cm,
             recv_buffer := buf', early := early', incarnation.recv_cold := rcold' }) := by
-        unfold arrive.Conn.take_text
-        simp only [hgt', ↓reduceIte, hhe, bind_ok]
+        rw [TcpEffect.take_text_past iR iM eR eM hgt', hhe, bind_ok]
       have hts' : textStage iR iM eR eM c1 sg bytes pos = ok
           ({ c1 with
             incarnation.ack_owed := true, incarnation.cold_mask := cm,

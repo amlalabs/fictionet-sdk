@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -355,17 +356,20 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     beforeShape, beforeRows, owed, timers, rfl, takenRt, takenTw, takenPersist, takenIdle, takenWake⟩
   have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
-  have noFlag : ((0#u8) != 0#u8) = false := by decide
-  unfold arrive.Conn.take_text
-  dsimp only [count] at capRun
-  dsimp only [skipped] at notSkipped offerRun fromRun
-  dsimp only [capped] at toRun wide newNextRun
-  dsimp only [writtenRow] at joined
-  simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
-    windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, early, finRoomRun, capRun,
-    toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
-    writeRun, extendRun, newNextRun, TcpLayerHas.has_eq, noNewFin, noFlag,
-    Bool.false_eq_true, Bool.false_and, joined, uncurry_apply_pair, changed, textRun, final, capped]
+  have noFlag : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by rw [noNewFin]; rfl
+  exact (TcpEffect.take_text_effect iR iM eR eM c seg bytes position _ _).mpr (.new
+    (skip := skipped)
+    { notPast := notAhead
+      skipped := ⟨diff, differenceVal, rfl⟩
+      someNew := notSkipped
+      offered_val := offerValue
+      count_val := ⟨window, space, windowRun, spaceRun, by
+        rw [countValue, roomValue, windowValue, spaceValue, offeredLen]⟩
+      start_val := fromValue }
+    (.around early finRoomRun (by rw [cappedValue, capValue, countValue, roomValue, finRoomValue])
+      (by rw [TcpEffect.textFrom, toRun, bind_ok]; exact sliceRun) writeRun extendRun
+      (newNextValue.trans (congrArg (_ + ·) wide))
+      (by simp only [noFlag, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; exact joined)) textRun)
 
 end ConnText
 

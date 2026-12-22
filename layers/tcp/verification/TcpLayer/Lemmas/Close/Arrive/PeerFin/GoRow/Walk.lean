@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
@@ -276,51 +277,10 @@ theorem join_early_held_host {c c' : conn.Conn B E}
 theorem take_text_host {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     {pos : U64} {w : Bool}
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) : HostStep c c' := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_host iR iM eR eM hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : HostStep c c1 := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-        · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_host iR iM eR eM hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : HostStep c2 c3 := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-            · refine HostStep.back (join_early_held_host iR iM eR eM hc3) ?_ ?_
-              · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-              · exact fun g => g
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h2.trans h3
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_host iR iM eR eM hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      refine h1.trans (HostStep.back h2 ?_ ?_)
-      · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · exact fun g => g
+  exact TcpEffect.take_text_keeps (K := HostStep) HostStep.trans
+    (fun _ _ _ _ _ => ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl⟩) (hold_early_host iR iM eR eM)
+    (write_uncovered_host iR iM eR eM) (join_early_held_host iR iM eR eM)
+    (text_taken_host iR iM eR eM) h
 
 /-- **`arrive_text` keeps the host fields** of a synchronized row, and its
 state synchronized, when the final RCV.NXT is below `seq.LIMIT` (the closing

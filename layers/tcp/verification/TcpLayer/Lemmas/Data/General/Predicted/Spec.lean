@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -323,37 +324,25 @@ theorem take_text_inorder_eq {B E : Type}
       { x with changed := true, incarnation := { x.incarnation with
           recv := { x.incarnation.recv with next := nxt } }, recv_buffer := buf } = ok c2) :
     ∃ b, arrive.Conn.take_text iR iM eR eM x seg bytes x.recv.next = ok (b, c2) := by
-  have hnlt : ¬ (x.recv.next > x.recv.next) := by scalar_tac
-  obtain ⟨z, hz, hzv, -⟩ :=
-    ok_of_spec (UScalar.sub_spec (x := x.recv.next) (y := x.recv.next) (Nat.le_refl _))
-  have hz0 : z.val = 0 := by rw [hzv]; omega
-  cases x
-  simp only [conn.Conn.recv] at hearly hw hrm hwr hnxt htt hnlt hz ⊢
-  unfold arrive.Conn.take_text
-  have hskip : (UScalar.cast .Usize z).val = 0 := by
-    rw [UScalar.cast_val_eq, hz0]; simp
-  have htv : 0 < seg.text.val := by scalar_tac
-  have hnge : ¬ (UScalar.cast .Usize z ≥ seg.text) := by
-    intro hge
-    have : seg.text.val ≤ (UScalar.cast .Usize z).val := by scalar_tac
-    omega
-  obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec
-    (UScalar.sub_spec (x := seg.text) (y := UScalar.cast .Usize z) (by rw [hskip]; omega))
-  have hoffe : off = seg.text := UScalar.eq_of_val_eq (by rw [hoffv, hskip]; omega)
-  subst hoffe
-  have hcnt : UScalar.cast .Usize (UScalar.cast .U64 seg.text) = seg.text := by
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.cast_val_eq, TcpLayerArrive.cast_usize_u64]
-    exact Nat.mod_eq_of_lt seg.text.hBounds
-  obtain ⟨fr, hfr, hfrv⟩ := ok_of_spec
-    (UScalar.add_spec (x := seg.«at») (y := UScalar.cast .Usize z) (by
-      have hb := seg.«at».hBounds
-      rw [hskip]; simp only [UScalar.max]; omega))
-  have hfre : fr = seg.«at» := UScalar.eq_of_val_eq (by rw [hfrv, hskip]; omega)
-  subst hfre
-  simp only [hnlt, ↓reduceIte, hz, bind_ok, lift, hnge, hw, hoff, TcpEffect.min64_of_le _ _ htw, hrm,
-    TcpEffect.min64_of_le _ _ htrm, hcnt, hfr, hearly, hi15, hsl, hwr, uncurry_apply_pair, hnxt, htt]
-  exact ⟨_, rfl⟩
+  have zero : (UScalar.cast .Usize 0#u64).val = 0 := by rw [UScalar.cast_val_eq]; rfl
+  have positive : 0 < seg.text.val := htpos
+  have window : seg.text.val ≤ w.val := by
+    rw [← TcpLayerArrive.cast_usize_u64 seg.text]; exact htw
+  have space : seg.text.val ≤ rm.val := by
+    rw [← TcpLayerArrive.cast_usize_u64 seg.text]; exact htrm
+  exact ⟨_, (TcpEffect.take_text_effect iR iM eR eM x seg bytes x.recv.next _ c2).mpr (.new
+    (skip := UScalar.cast .Usize 0#u64) (offered := seg.text) (count := seg.text) (start := seg.«at»)
+    { notPast := Nat.lt_irrefl _
+      skipped := ⟨0#u64, (Nat.sub_self _).symm, rfl⟩
+      someNew := fun old => by
+        change seg.text.val ≤ (UScalar.cast .Usize 0#u64).val at old
+        omega
+      offered_val := by omega
+      count_val := ⟨w, rm, hw, hrm, by omega⟩
+      start_val := by omega }
+    (.plain hearly (by rw [TcpEffect.textFrom, hi15, bind_ok]; exact hsl) hwr
+      ((TcpLayerArrive.add_ok _ _ _ hnxt).trans
+        (congrArg (_ + ·) (TcpLayerArrive.cast_usize_u64 taken)))) htt)⟩
 
 /-- `arrive_text` on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row for a segment at RCV.NXT with text and
 none of SYN, FIN or URG, when the window is open: `take_text`, then the reset

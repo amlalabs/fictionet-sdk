@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.Arrive.NoteUrgent
 import Library
 import FictionetLayerTcp
@@ -819,63 +820,19 @@ private theorem take_text_invalid_ack_at {row row' : conn.Conn B E} {seg : arriv
     (h : arrive.Conn.take_text iR iM eR eM row seg bytes pos = ok (whole, row')) :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     (row.incarnation.state ≠ .SynReceived → row'.incarnation.state ≠ .SynReceived) := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨row1, h1, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    have hh := hold_early_invalid_ack_at iR iM eR eM h1
-    exact ⟨hh.1, fun hns => by rw [hh.2]; exact hns⟩
-  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      exact ⟨rfl, id⟩
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨row1, _⟩, h1, h⟩ := Library.bind_ok_inv h
-      obtain ⟨row2, h2, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      have h1p : row1.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
-          (row.incarnation.state ≠ .SynReceived → row1.incarnation.state ≠ .SynReceived) := by
-        split at h1
-        · obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨⟨_, _⟩, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective h1)
-          exact ⟨rfl, id⟩
-        · obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨row2', hwu, h1⟩ := Library.bind_ok_inv h1
-          have hwu' := write_uncovered_invalid_ack_at iR iM eR eM hwu
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨c_, hc_, h1⟩ := Library.bind_ok_inv h1
-          obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective h1)
-          split at hc_
-          · obtain rfl := Result.ok_injective hc_
-            exact ⟨congrArg (fun x => x.recv_cold.invalid_ack_at) hwu',
-              fun hns => by rw [show row2'.incarnation.state = row.incarnation.state from
-                congrArg (fun x => x.state) hwu']; exact hns⟩
-          · have hj := join_early_held_invalid_ack_at iR iM eR eM hc_
-            exact ⟨hj.1.trans (congrArg (fun x => x.recv_cold.invalid_ack_at) hwu'),
-              fun hns => hj.2 (by rw [show row2'.incarnation.state = row.incarnation.state from
-                congrArg (fun x => x.state) hwu']; exact hns)⟩
-      have htt := text_taken_invalid_ack_at iR iM eR eM h2
-      exact ⟨htt.1.trans h1p.1, fun hns => by rw [htt.2]; exact h1p.2 hns⟩
+  exact take_text_keeps
+    (K := fun x y => y.incarnation.recv_cold.invalid_ack_at = x.incarnation.recv_cold.invalid_ack_at ∧
+      (x.incarnation.state ≠ .SynReceived → y.incarnation.state ≠ .SynReceived))
+    (fun first second => ⟨second.1.trans first.1, second.2 ∘ first.2⟩)
+    (fun _ _ _ _ _ => ⟨rfl, id⟩)
+    (fun held => have kept := hold_early_invalid_ack_at iR iM eR eM held
+      ⟨kept.1, fun past => by rw [kept.2]; exact past⟩)
+    (fun wrote => have kept := write_uncovered_invalid_ack_at iR iM eR eM wrote
+      ⟨congrArg (·.recv_cold.invalid_ack_at) kept,
+        fun past => by rw [show _ = _ from congrArg (·.state) kept]; exact past⟩)
+    (join_early_held_invalid_ack_at iR iM eR eM)
+    (fun acked => have kept := text_taken_invalid_ack_at iR iM eR eM acked
+      ⟨kept.1, fun past => by rw [kept.2]; exact past⟩) h
 
 private theorem hold_fin_invalid_ack_at {row row' : conn.Conn B E} {at_ : U64}
     (h : arrive.Conn.hold_fin iR iM eR eM row at_ = ok row') :

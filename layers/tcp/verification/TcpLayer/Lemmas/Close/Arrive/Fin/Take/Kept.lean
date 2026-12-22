@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -317,8 +318,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
           (by rw [hearly1, hn1, he1]; exact hinv_early) (by omega) (Nat.le_refl _) (by omega)
           hseg (by rw [hb1, hn1, he1]; exact hwin_le_rm) rfl hedge_u64
       have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (false, c2) := by
-        unfold arrive.Conn.take_text
-        simp only [hgt, ↓reduceIte, hc2, bind_ok]
+        rw [TcpEffect.take_text_past iR iM eR eM hgt, hc2, bind_ok]
       rw [htk] at htake
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake)
       exact viaHeld _ rfl rfl (by rw [hc2eq, hf1, hfresh]) hinv2.len_le
@@ -326,7 +326,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     · have hle_pos : pos.val ≤ c.recv.next.val := by
         have : ¬ c1.recv.next.val < pos.val := hgt
         omega
-      obtain ⟨diff, hdiff, hdiffv, -⟩ := TcpLayerAcceptable.ok_of_spec
+      obtain ⟨diff, -, hdiffv, -⟩ := TcpLayerAcceptable.ok_of_spec
         (UScalar.sub_spec (x := c1.recv.next) (y := pos) (by rw [hn1v]; exact hle_pos))
       set skip := UScalar.cast .Usize diff with hskip
       have hskipv : skip.val = c.recv.next.val - pos.val := by
@@ -339,12 +339,8 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       · -- Old text only: an ACK; the FIN taken when the text ends at RCV.NXT.
         have hskv : sg.text.val ≤ skip.val := hsk
         have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos =
-            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) := by
-          unfold arrive.Conn.take_text
-          simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
-          change (if skip >= sg.text then _ else _) = _
-          simp only [hsk, ↓reduceIte]
-          try rfl
+            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) :=
+          TcpEffect.take_text_old iR iM eR eM hgt hdiffv hsk
         rw [htk] at htake
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
         by_cases hse : skip = sg.text
@@ -360,9 +356,6 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         have hnew : c.recv.next.val < pos.val + sg.text.val := by
           have : ¬ sg.text.val ≤ skip.val := hsk
           omega
-        have hfin0f : ((finFree sg).flags &&& arrive.FIN) = 0#u8 :=
-          TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin _)
-            (TcpLayerTopCloseArriveFinTake.finFree_fin sg)
         have hbF : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
           have h := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans
             (TcpLayerArrive.has_fin sg.flags)
@@ -373,7 +366,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
           exact hkept
         have hne1 : ¬ c1.early.len = 0#usize := by rw [hearly1]; exact hne0
         have hsplit := TcpLayerTopCloseArriveTextSpec.take_text_kept_fin_split iR iM eR eM lwB lwE
-          c1 sg (finFree sg) bytes pos rfl rfl hfin0f hbF
+          c1 sg (finFree sg) bytes pos rfl rfl hbF
           (by rw [hb1]; exact hwf_rx) (by rw [hearly1, hn1, he1]; exact hinv_early)
           (by rw [hb1, hn1, he1]; exact hwin_le_rm) (by omega) (by omega) hseg hkept1 hne1
           (by omega) (by omega)
@@ -522,8 +515,7 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
           (by rw [hearly1, hn1, he1]; exact hinv_early) (by omega) (Nat.le_refl _) (by omega)
           hseg (by rw [hb1, hn1, he1]; exact hwin_le_rm) rfl hedge_u64
       have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (false, c2) := by
-        unfold arrive.Conn.take_text
-        simp only [hgt, ↓reduceIte, hc2, bind_ok]
+        rw [TcpEffect.take_text_past iR iM eR eM hgt, hc2, bind_ok]
       rw [htk] at htake
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake)
       exact viaHeld _ rfl rfl (by rw [hc2eq, hf1, hfresh]) hinv2.len_le
@@ -532,7 +524,7 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
         have : ¬ c1.recv.next.val < pos.val := hgt
         omega
       refine ⟨hle_pos, ?_⟩
-      obtain ⟨diff, hdiff, hdiffv, -⟩ := TcpLayerAcceptable.ok_of_spec
+      obtain ⟨diff, -, hdiffv, -⟩ := TcpLayerAcceptable.ok_of_spec
         (UScalar.sub_spec (x := c1.recv.next) (y := pos) (by rw [hn1v]; exact hle_pos))
       set skip := UScalar.cast .Usize diff with hskip
       have hskipv : skip.val = c.recv.next.val - pos.val := by
@@ -544,12 +536,8 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       by_cases hsk : skip >= sg.text
       · have hskv : sg.text.val ≤ skip.val := hsk
         have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos =
-            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) := by
-          unfold arrive.Conn.take_text
-          simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
-          change (if skip >= sg.text then _ else _) = _
-          simp only [hsk, ↓reduceIte]
-          try rfl
+            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) :=
+          TcpEffect.take_text_old iR iM eR eM hgt hdiffv hsk
         rw [htk] at htake
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
         by_cases hse : skip = sg.text

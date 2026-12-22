@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -67,64 +68,15 @@ private theorem take_text_branch_spec {B E : Type}
     let hi := c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     ∃ (pre : conn.Conn B E) (taken : Usize) (fin : Bool),
       (fin = false →
-        (if c.early.len = 0#usize then do
-          let i5 ← from_ + cnt
-          let s ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := from_, «end» := i5 }
-          let (n, r) ← ring.Ring.write bR bM c.recv_buffer s
-          let i6 ← lift (UScalar.cast .U64 n)
-          let i7 ← c.recv.next + i6
-          ok ({ c with incarnation.recv := { c.recv with next := i7 }, recv_buffer := r }, n)
-        else do
-          let i5 ← lift (UScalar.cast .U64 cnt)
-          let i6 ← arrive.Conn.fin_room bR bM eR eM c
-          let i7 ← seq.min64 i5 i6
-          let count1 ← lift (UScalar.cast .Usize i7)
-          let i8 ← from_ + count1
-          let s ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := from_, «end» := i8 }
-          let self2 ← arrive.Conn.write_uncovered bR bM eR eM c c.recv.next s
-          let r ← ring.Ring.extend bR bM self2.recv_buffer count1
-          let i9 ← lift (UScalar.cast .U64 count1)
-          let i10 ← self2.recv.next + i9
-          let b ← arrive.has seg.flags arrive.FIN
-          let c' ←
-            if (b && (count1 = offered)) && (i10 < self2.recv.edge)
-            then ok { self2 with incarnation.recv := { self2.recv with next := i10 }, recv_buffer := r }
-            else (arrive.Conn.join_early_held bR bM eR eM { self2 with incarnation.recv := { self2.recv with next := i10 }, recv_buffer := r })
-          ok (c', count1)) = ok (pre, taken)) ∧
-      (fin = true →
-        (if c.early.len = 0#usize then do
-          let i5 ← from_ + cnt
-          let s ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := from_, «end» := i5 }
-          let (n, r) ← ring.Ring.write bR bM c.recv_buffer s
-          let i6 ← lift (UScalar.cast .U64 n)
-          let i7 ← c.recv.next + i6
-          ok ({ c with incarnation.recv := { c.recv with next := i7 }, recv_buffer := r }, n)
-        else do
-          let i5 ← lift (UScalar.cast .U64 cnt)
-          let i6 ← arrive.Conn.fin_room bR bM eR eM c
-          let i7 ← seq.min64 i5 i6
-          let count1 ← lift (UScalar.cast .Usize i7)
-          let i8 ← from_ + count1
-          let s ← core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := from_, «end» := i8 }
-          let self2 ← arrive.Conn.write_uncovered bR bM eR eM c c.recv.next s
-          let r ← ring.Ring.extend bR bM self2.recv_buffer count1
-          let i9 ← lift (UScalar.cast .U64 count1)
-          let i10 ← self2.recv.next + i9
-          let b ← arrive.has seg.flags arrive.FIN
-          let c' ←
-            if (b && (count1 = offered)) && (i10 < self2.recv.edge)
-            then ok { self2 with incarnation.recv := { self2.recv with next := i10 }, recv_buffer := r }
-            else (arrive.Conn.join_early_held bR bM eR eM { self2 with incarnation.recv := { self2.recv with next := i10 }, recv_buffer := r })
-          ok (c', count1)) =
-        (do
-          let c2 ← arrive.Conn.arrive_fin bR bM eR eM pre
-          ok (c2, taken))) ∧
+        TcpEffect.TakeTextReceived bR bM eR eM c seg.flags bytes offered cnt from_ pre taken) ∧
+      (fin = true → ∀ position skip,
+        TcpEffect.TakeTextFit bR bM eR eM c seg position skip offered cnt from_ →
+        arrive.Conn.take_text bR bM eR eM c seg bytes position =
+          (do
+            let f ← arrive.Conn.arrive_fin bR bM eR eM pre
+            let c3 ← arrive.Conn.text_taken bR bM eR eM { f with changed := true }
+            ok (decide (taken = offered), c3))) ∧
       (fin = true → pre.recv.next = c.recv_cold.early_fin ∧ pre.recv.next < c.recv.edge) ∧
-      (fin = true → ¬ c.early.len = 0#usize) ∧
       taken.val ≤ cnt.val ∧
       pre = { c with
         incarnation.ack_owed := pre.ack_owed
@@ -146,8 +98,7 @@ private theorem take_text_branch_spec {B E : Type}
     have := (Slice.len bytes).hBounds
     rw [Slice.len_val] at this; rw [Usize.max_def, hnb]; omega
   by_cases hz : c.early.len = 0#usize
-  · simp only [hz, ↓reduceIte]
-    obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec
+  · obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec
       (UScalar.add_spec (x := from_) (y := cnt) (by rw [usize_max_eq]; omega))
     obtain ⟨s, hs, hsv, hsl⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
@@ -161,14 +112,14 @@ private theorem take_text_branch_spec {B E : Type}
     have htak64 : (UScalar.cast .U64 taken).val = taken.val := cast_usize_u64 taken
     obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
       (UScalar.add_spec (x := c.recv.next) (y := UScalar.cast .U64 taken) (by rw [u64_max_eq]; omega))
-    simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hwr, hi7, lift, bind_ok, uncurry_apply_pair]
     have hhi_new : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
       rw [hi7v, hr1_cap, hr1_len, htak64]; dsimp only [hi]; omega
-    exact ⟨{ c with incarnation.recv := { c.recv with next := i7 }, recv_buffer := r1 }, taken, false, fun _ => rfl,
-      fun hf => absurd hf (by simp), fun hf => absurd hf (by simp), fun hf => absurd hf (by simp), by omega, rfl,
+    exact ⟨{ c with incarnation.recv := { c.recv with next := i7 }, recv_buffer := r1 }, taken, false,
+      fun _ => .plain hz (by rw [TcpEffect.textFrom, hi5, bind_ok]; exact hs) hwr
+        (hi7v.trans (congrArg (_ + ·) htak64)),
+      fun hf => absurd hf (by simp), fun hf => absurd hf (by simp), by omega, rfl,
       fun h => h, hr1_wf, hr1_cap, hr1_st, by show c.recv.next.val ≤ i7.val; omega, hhi_new, hinv_early, rfl, rfl⟩
-  · simp only [hz, ↓reduceIte]
-    obtain ⟨fr, hfr, hfrv⟩ := fin_room_spec bR bM eR eM c
+  · obtain ⟨fr, hfr, hfrv⟩ := fin_room_spec bR bM eR eM c
     obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
       exact ⟨_, TcpEffect.min64_eq _ _⟩
     have hmv := TcpEffect.min64_val hm
@@ -176,7 +127,6 @@ private theorem take_text_branch_spec {B E : Type}
     rw [hcnt64] at hmv
     have hm_le : m.val ≤ cnt.val := by rw [hmv]; exact Nat.min_le_left _ _
     have hm_us : m.val ≤ Usize.max := by have := cnt.hBounds; rw [Usize.max_def, hnb]; omega
-    simp only [lift, bind_ok, hfr, hm]
     set act := UScalar.cast .Usize m with hact_def
     have hactv : act.val = m.val := cast_u64_usize m hm_us
     have hact_le : act.val ≤ cnt.val := by omega
@@ -214,25 +164,27 @@ private theorem take_text_branch_spec {B E : Type}
       show c1.recv_cold.early_fin = _; rw [hc1eq]
     have hc1b_edge : c1b.recv.edge = c.recv.edge := by show c1.recv.edge = _; rw [hc1eq]
     rw [hc1b_cold, hc1b_edge] at hc2
-    simp only [hi8, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hr1, hi7, TcpLayerHas.has_eq, lift, bind_ok]
+    have htext : TcpEffect.textFrom bytes from_ act = ok s := by
+      rw [TcpEffect.textFrom, hi8, bind_ok]; exact hs
+    have hcapped : act.val = min cnt.val fr.val := hactv.trans hmv
+    have hnext := hi7v.trans (congrArg (_ + ·) hact64)
     by_cases hfh : ((((seg.flags &&& arrive.FIN) != 0#u8) && decide (act = offered)) && decide (i7 < c1.recv.edge)) = true
-    · simp only [hfh, ↓reduceIte, bind_ok]
-      have hc1b_hi : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
+    · have hc1b_hi : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
         dsimp only [hi]; rw [hr1_cap, hr1_len, hlen1, hi7v, hc1_nxt, hact64]; omega
       have hc1b_eq : c1b = { c with
           incarnation.ack_owed := c1b.ack_owed
           incarnation.cold_mask := c1b.cold_mask
           incarnation.recv := { c.recv with next := c1b.recv.next }, recv_buffer := c1b.recv_buffer, early := c1b.early } := by
         dsimp only [c1b]; rw [hc1eq]
-      refine ⟨c1b, act, false, fun _ => rfl, fun hf => absurd hf (by simp),
-        fun hf => absurd hf (by simp), fun hf => absurd hf (by simp), hact_le, hc1b_eq,
+      refine ⟨c1b, act, false,
+        fun _ => .around hz hfr hcapped htext hc1 hr1 hnext (ite_eq_left hfh), fun hf => absurd hf (by simp),
+        fun hf => absurd hf (by simp), hact_le, hc1b_eq,
         fun h => by dsimp only [c1b]; rw [hc1eq]; exact h, hr1_wf, hr1_cap,
         hr1_start.trans hst1, by show c.recv.next.val ≤ i7.val; rw [hi7v, hc1_nxt]; omega,
         hc1b_hi, by show RunsInv lwE c1.early lo hi; rw [hc1_early]; exact hinv_early,
         by show (lwE.view c1.early.rows).length = _; rw [hc1_early],
         by show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
-    · simp only [hfh, Bool.false_eq_true, ↓reduceIte, hc2]
-      have hc2_cap : (lwB.view c2.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length := by
+    · have hc2_cap : (lwB.view c2.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length := by
         rw [hst2_eq]; exact hr1_cap
       have hc2_hi : c2.recv.next.val + ((lwB.view c2.recv_buffer.storage).length - c2.recv_buffer.len.val) = hi := by
         have hwf2_len : c2.recv_buffer.len.val ≤ (lwB.view c2.recv_buffer.storage).length := hwf2.2.1
@@ -256,24 +208,27 @@ private theorem take_text_branch_spec {B E : Type}
         exact conn_eq_compose_write_join c c1 c2 hc1eq hc2_from_c1
       by_cases hcond : c2.recv.next = c.recv_cold.early_fin ∧ c2.recv.next < c.recv.edge
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)] at hc2
-        refine ⟨c2, act, true, fun hf => absurd hf (by simp), fun _ => ?_,
-          fun _ => hcond, fun _ => not_false, hact_le, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
+        refine ⟨c2, act, true, fun hf => absurd hf (by simp), fun _ position skip fits => ?_,
+          fun _ => hcond, hact_le, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
           by rw [hstart2]; exact hr1_start.trans hst1,
           by have : i7.val ≤ c2.recv.next.val := hge2; rw [hi7v, hc1_nxt] at this; omega,
           hc2_hi, hinv2, by rw [hcapE2]; show (lwE.view c1.early.rows).length = _; rw [hc1_early],
           by rw [hdef2]; show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
-        show (do let c' ← arrive.Conn.join_early_held bR bM eR eM c1b; ok (c', act)) = _
+        refine (TcpEffect.take_text_joins bR bM eR eM fits hz hfr hcapped htext hc1 hr1 hnext hfh).trans ?_
+        change (do
+          let joined ← arrive.Conn.join_early_held bR bM eR eM c1b
+          let out ← arrive.Conn.text_taken bR bM eR eM { joined with changed := true }
+          ok (decide (act = offered), out)) = _
         rw [hc2]
         rfl
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)] at hc2
-        refine ⟨c2, act, false, fun _ => ?_, fun hf => absurd hf (by simp),
-          fun hf => absurd hf (by simp), fun hf => absurd hf (by simp), hact_le, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
+        exact ⟨c2, act, false,
+          fun _ => .around hz hfr hcapped htext hc1 hr1 hnext ((ite_eq_right hfh).trans hc2), fun hf => absurd hf (by simp),
+          fun hf => absurd hf (by simp), hact_le, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
           by rw [hstart2]; exact hr1_start.trans hst1,
           by have : i7.val ≤ c2.recv.next.val := hge2; rw [hi7v, hc1_nxt] at this; omega,
           hc2_hi, hinv2, by rw [hcapE2]; show (lwE.view c1.early.rows).length = _; rw [hc1_early],
           by rw [hdef2]; show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
-        show (do let c' ← arrive.Conn.join_early_held bR bM eR eM c1b; ok (c', act)) = _
-        rw [hc2, bind_tc_ok]
 
 theorem arrive_take_text_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -337,18 +292,15 @@ theorem arrive_take_text_spec {B E : Type}
             let f ← arrive.Conn.arrive_fin bR bM eR eM pre
             let c3 ← arrive.Conn.text_taken bR bM eR eM { f with changed := true }
             ok (whole, c3))) := by
-  unfold arrive.Conn.take_text
   set hi := c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) with hhi_def
   by_cases hgt : position > c.recv.next
   · have hgtv : c.recv.next.val < position.val := hgt
-    simp only [hgt, ↓reduceIte]
     obtain ⟨c1, hc1, hc1eq, hwf1, hcap1, hst1, hlen1, -, hinv1, hcapE1, hdef1⟩ :=
       arrive_hold_early_spec lwB lwE c seg.at seg.text bytes position lo hi
         hwf_buf hinv_early (by omega) (by omega) hseg (Nat.le_refl _) hhi_u64
-    rw [hc1, bind_ok]
     have hhi_eq : c1.recv.next.val + ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val) = hi := by
       rw [hc1eq]; dsimp only; rw [hcap1, hlen1]
-    refine ⟨false, false, c, fun _ => ⟨c1, rfl, ?_, hwf1, hcap1, hst1, ?_, hhi_eq, ?_, hcapE1, hdef1,
+    refine ⟨false, false, c, fun _ => ⟨c1, by rw [TcpEffect.take_text_past bR bM eR eM hgt, hc1, bind_ok], ?_, hwf1, hcap1, hst1, ?_, hhi_eq, ?_, hcapE1, hdef1,
       fun _ => by rw [hc1eq], ?_, ?_, ?_, ?_, Or.inr (by rw [hc1eq])⟩, fun hf => absurd hf (by simp)⟩
     · rw [hc1eq]
     · rw [hc1eq]
@@ -359,22 +311,18 @@ theorem arrive_take_text_spec {B E : Type}
     · rw [hc1eq]
   · have hle : position.val ≤ c.recv.next.val := by
       have : ¬ c.recv.next.val < position.val := hgt; omega
-    simp only [hgt, ↓reduceIte]
-    obtain ⟨diff, hdiff, hdiffv, -⟩ := ok_of_spec
+    obtain ⟨diff, -, hdiffv, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := c.recv.next) (y := position) hle)
-    rw [hdiff, bind_ok]
-    simp only [lift, bind_ok]
     set skip := UScalar.cast .Usize diff
     have hskipv : skip.val = c.recv.next.val - position.val := by
       rw [cast_u64_usize diff (by omega), hdiffv]
     by_cases hsk : skip >= seg.text
-    · simp only [hsk, ↓reduceIte]
-      exact ⟨decide (skip = seg.text), false, c, fun _ => ⟨{ c with incarnation.ack_owed := true }, rfl, rfl,
+    · exact ⟨decide (skip = seg.text), false, c, fun _ => ⟨{ c with incarnation.ack_owed := true },
+        TcpEffect.take_text_old bR bM eR eM hgt hdiffv hsk, rfl,
         hwf_buf, rfl, rfl, Nat.le_refl _, rfl, hinv_early, rfl, rfl, fun _ => rfl,
         rfl, rfl, rfl, rfl, Or.inr rfl⟩, fun hf => absurd hf (by simp)⟩
     · have hsk_lt : skip.val < seg.text.val := by
         have : ¬ seg.text.val ≤ skip.val := hsk; omega
-      simp only [hsk, ↓reduceIte]
       obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
       obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec
         (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
@@ -398,34 +346,33 @@ theorem arrive_take_text_spec {B E : Type}
         rw [Slice.len_val] at this; rw [Usize.max_def, hnb]; omega
       obtain ⟨from_, hfrom, hfromv⟩ := ok_of_spec
         (UScalar.add_spec (x := seg.at) (y := skip) (by rw [usize_max_eq]; omega))
-      obtain ⟨c2, taken, fin, hbr_f, hbr_t, hfinc, hfinz, -, hc2eq, hack2, hwf2, hcap2, hstart2, hge2, hhi2, hinv2, hcapE2, hdef2⟩ :=
+      obtain ⟨c2, taken, fin, hbr_f, hbr_t, hfinc, -, hc2eq, hack2, hwf2, hcap2, hstart2, hge2, hhi2, hinv2, hcapE2, hdef2⟩ :=
         take_text_branch_spec lwB lwE c seg bytes from_ cnt off lo hwf_buf hinv_early
           (by omega) (by omega) hhi_u64
-      simp only [hwin, hoff, hi2, hrm, hi4, hfrom, lift, bind_ok]
+      have fits : TcpEffect.TakeTextFit bR bM eR eM c seg position skip off cnt from_ :=
+        { notPast := hgt
+          skipped := ⟨diff, hdiffv, rfl⟩
+          someNew := hsk
+          offered_val := hoffv
+          count_val := ⟨win, rm, hwin, hrm, by rw [hcntv, hi4v, hi2v, hoff64]⟩
+          start_val := hfromv }
       cases fin
       case true =>
-        have hbr := hbr_t rfl
-        have hz := hfinz rfl
-        dsimp only [cnt] at hbr
-        simp only [hz, ↓reduceIte, lift, bind_ok, bind_tc_ok] at hbr ⊢
         obtain ⟨hpre_fin, hpre_edge⟩ := hfinc rfl
         refine ⟨decide (taken = off), true, c2, fun hf => absurd hf (by simp), fun _ =>
-          ⟨hpre_fin, hpre_edge, ?_, hc2eq, hwf2, hcap2, hstart2, hhi2, hinv2, hcapE2, hdef2, ?_⟩⟩
+          ⟨hpre_fin, hpre_edge, ?_, hc2eq, hwf2, hcap2, hstart2, hhi2, hinv2, hcapE2, hdef2,
+            hbr_t rfl position skip fits⟩⟩
         · have h1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := by
             rw [← hpre_fin]; exact hge2
           have h2 : c.recv_cold.early_fin.val < c.recv.edge.val := by
             have : c2.recv.next.val < c.recv.edge.val := hpre_edge
             rw [hpre_fin] at this; exact this
           exact ⟨h1, h2⟩
-        · simp only [hbr, bind_tc_eq, Std.bind_assoc, bind_ok]
-          rfl
-      have hbr := hbr_f rfl
-      dsimp only [cnt] at hbr
-      try simp only [lift, bind_ok, bind_tc_ok] at hbr
       obtain ⟨c3, hc3, hc3eq, hack3, hrt3, htw3, hper3, hidle3, hwake3, -⟩ :=
         arrive_text_taken_spec bR bM eR eM { c2 with changed := true }
       refine ⟨decide (taken = off), false, c2, fun _ => ?_, fun hf => absurd hf (by simp)⟩
-      simp only [hbr, hc3, bind_ok, uncurry_apply_pair]
+      have hrun := (TcpEffect.take_text_effect bR bM eR eM c seg bytes position _ _).mpr
+        (.new fits (hbr_f rfl) hc3)
       have hc3_cap : (lwB.view c3.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length := by
         rw [hc3eq]; exact hcap2
       have hc3_hi : c3.recv.next.val + ((lwB.view c3.recv_buffer.storage).length - c3.recv_buffer.len.val) = hi := by
@@ -471,7 +418,7 @@ theorem arrive_take_text_spec {B E : Type}
             incarnation.recv := { c.recv with next := c2.recv.next }, recv_buffer := c2.recv_buffer, early := c2.early } := by
           rw [hc2eq]
         exact h1 c c2 c3 hz hy
-      refine ⟨c3, rfl, hc3_conn, ?_, hc3_cap, ?_, ?_, hc3_hi, ?_, ?_, ?_, ?_,
+      refine ⟨c3, hrun, hc3_conn, ?_, hc3_cap, ?_, ?_, hc3_hi, ?_, ?_, ?_, ?_,
         ?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3eq]; exact hwf2
       · rw [hc3eq]; exact hstart2

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
@@ -375,51 +376,12 @@ private theorem take_text_ecn_eq
     (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64) (w : Bool)
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
     c'.incarnation.ecn = c.incarnation.ecn := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_ecn_eq iR iM eR eM c c1 _ _ _ _ hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1.1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : c1.incarnation.ecn = c.incarnation.ecn := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair, lift, bind_ok] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_ecn_eq iR iM eR eM c c2 _ _ hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : c3.incarnation.ecn = c2.incarnation.ecn := by
-            split at hc3
-            · rw [← ok_inj hc3]
-            · exact (join_early_held_ecn_eq iR iM eR eM _ c3 hc3).1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact h3.trans h2.1
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_ecn_eq iR iM eR eM _ c2 hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact h2.1.trans h1
+  exact TcpEffect.take_text_keeps (K := fun x y => y.incarnation.ecn = x.incarnation.ecn)
+    (fun first second => second.trans first) (fun _ _ _ _ _ => rfl)
+    (fun held => (hold_early_ecn_eq iR iM eR eM _ _ _ _ _ _ held).1)
+    (fun wrote => (write_uncovered_ecn_eq iR iM eR eM _ _ _ _ wrote).1)
+    (fun joined => (join_early_held_ecn_eq iR iM eR eM _ _ joined).1)
+    (fun acked => (text_taken_ecn_eq iR iM eR eM _ _ acked).1) h
 
 /-- Text processing preserves ECN, including when its limit triggers a reset. -/
 theorem arrive_text_ecn_eq
