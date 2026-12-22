@@ -1,17 +1,14 @@
-import UdpLayer.Effect.BootstrapModeConfigured
 import LayerUdpAcceptance.Base
 import UdpLayer.Inv.Sim
 import UdpLayer.Record.Build.Arenas
 import UdpLayer.Record.Build.BootstrapMode
 import UdpLayer.Record.Build.Config
 import UdpLayer.Record.Build.HostConfig
-import UdpLayer.Record.Build.Layout
 import UdpLayer.Record.Build.Memory
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Socket
 import UdpLayer.Record.Build.Udp
-import UdpLayer.Effect.SocketClose
-import UdpLayer.Effect.QueueClear
+import UdpLayer.Lemmas.Sim.New
 
 /-! # RFC acceptance of the UDP layer: `net`'s default configuration
 
@@ -98,130 +95,51 @@ theorem init_g6 : group6 0#u128 = ok false := by
 /-- `Udp.new` accepts `net`'s real default configuration and builds `initLayer`. -/
 theorem udp_new_net_default :
     Udp.new memOne defaultConfig defaultHost defaultArenas = ok (some initLayer) := by
-  have h21 : (2#usize : Usize) * 1#usize = ok 2#usize := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.mul_spec (x := 2#usize) (y := 1#usize) (by scalar_tac))
-    have : z = 2#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rwa [this] at hz
-  have h28 : (2#usize : Usize) * 8#usize = ok 16#usize := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.mul_spec (x := 2#usize) (y := 8#usize) (by scalar_tac))
-    have : z = 16#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rwa [this] at hz
-  have h2p : (2#usize : Usize) * 8192#usize = ok 16384#usize := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.mul_spec (x := 2#usize) (y := 8192#usize) (by scalar_tac))
-    have : z = 16384#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rwa [this] at hz
-  have hlay : memory.layout defaultConfig =
-      ok (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) := by
-    unfold memory.layout defaultConfig
-    simp only [h21, h28, h2p, bind_ok]
-  have h01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
-    obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-    have : z = 1#usize := UScalar.eq_of_val_eq (by simpa using hzv)
-    rwa [this] at hz
-  obtain ⟨half, hhalf, hhalfv⟩ :=
-    ok_of_spec' (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
-  have hhalf_ge : 8192 ≤ half.val := by
-    have hmx : 4294967295 ≤ Usize.max := by scalar_tac
-    have hm : core.num.Usize.MAX.val = Usize.max := by scalar_tac
-    have h2 : (2#usize).val = 2 := rfl
-    rw [hhalfv, hm, h2]; omega
-  have hlt01 : (0#usize : Usize) < 1#usize := by decide
-  have hnlt11 : ¬ ((1#usize : Usize) < 1#usize) := by decide
-  have hqf1 : memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize 1#usize = ok true := by
-    rw [memory.queues_fit_loop]
-    simp only [hnlt11, ↓reduceIte]
-  have hqf0 : memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize 0#usize = ok true := by
-    rw [memory.queues_fit_loop]
-    simp only [hlt01, ↓reduceIte]
-    have hrow : oneRow.row (some sock0) 0#usize = ok (some sock0) := rfl
-    have hm : (refS Meta).as_ref sock0.rx.meta = ok sock0.rx.meta := rfl
-    have hp : (refS U8).as_ref sock0.rx.payload = ok sock0.rx.payload := rfl
-    rw [hrow, bind_ok]
-    change (do
-      let s ← (refS Meta).as_ref sock0.rx.meta
-      let rx_m := Slice.len s
-      let s1 ← (refS Meta).as_ref sock0.tx.meta
-      let tx_m := Slice.len s1
-      let s2 ← (refS U8).as_ref sock0.rx.payload
-      let rx_p := Slice.len s2
-      let s3 ← (refS U8).as_ref sock0.tx.payload
-      let tx_p := Slice.len s3
-      if (rx_m < 8#usize) || (rx_m > half) then ok false
-      else if (tx_m < 8#usize) || (tx_m > half) then ok false
-      else if (rx_p < 8192#usize) || (rx_p > half) then ok false
-      else if (tx_p < 8192#usize) || (tx_p > half) then ok false
-      else do
-        let at1 ← 0#usize + 1#usize
-        memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-          (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize at1) = ok true
-    have hmlen : (Slice.len netQueue8192.meta).val = 8 := by
-      simp only [Slice.len, netQueue8192, Slice.from_val, List.length_replicate]
-      rfl
-    have hplen : (Slice.len netQueue8192.payload).val = 8192 := by
-      simp only [Slice.len, netQueue8192, Slice.from_val, List.length_replicate]
-      rfl
-    have hc1f : ((Slice.len netQueue8192.meta < 8#usize) || (Slice.len netQueue8192.meta > half)) = false := by
-      rw [Bool.or_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
-      exact ⟨by show ¬ (Slice.len netQueue8192.meta).val < 8; omega,
-             by show ¬ half.val < (Slice.len netQueue8192.meta).val; omega⟩
-    have hc2f : ((Slice.len netQueue8192.payload < 8192#usize) || (Slice.len netQueue8192.payload > half)) = false := by
-      rw [Bool.or_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
-      exact ⟨by show ¬ (Slice.len netQueue8192.payload).val < 8192; omega,
-             by show ¬ half.val < (Slice.len netQueue8192.payload).val; omega⟩
-    simp only [refS, bind_ok, sock0, hc1f, hc2f, Bool.false_eq_true, ↓reduceIte, h01]
-    exact hqf1
-  have hqf : memory.queues_fit (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow (some sock0)
-      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true := by
-    unfold memory.queues_fit
-    rw [hhalf, bind_ok, show oneRow.count (some sock0) = ok 1#usize from rfl, bind_ok]
-    exact hqf0
-  have hnl1 : Udp.new_loop memOne 1#usize (some sock0) 1#usize = ok (some sock0) := by
-    rw [Udp.new_loop]
-    simp only [hnlt11, ↓reduceIte]
-  have hnl0 : Udp.new_loop memOne 1#usize (some sock0) 0#usize = ok (some sock0) := by
-    rw [Udp.new_loop]
-    simp only [hlt01, ↓reduceIte]
-    have hrm : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut (some sock0) 0#usize =
-        ok (some sock0, fun o => o) := rfl
-    have hcl : Socket.close (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 = ok sock0 := by
-      rw [UdpQueue.close_eq]
-      rfl
-    have hclr : Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0.tx = ok sock0.tx := by
-      rw [UdpQueue.clear_eq]
-      rfl
-    rw [hrm, bind_ok]
-    show (do
-      let rows1 ← (do
-        let row1 ← Socket.close (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0
-        let q ← Queue.clear (refS Meta) (mutS Meta) (refS U8) (mutS U8) row1.tx
-        ok (some { row1 with deferred := false, tx := q, wait_v6 := .None }))
-      let at1 ← 0#usize + 1#usize
-      Udp.new_loop memOne 1#usize rows1 at1) = ok (some sock0)
-    rw [hcl, bind_ok, hclr, bind_ok, bind_ok, h01, bind_ok]
-    exact hnl1
-  unfold Udp.new
-  have hcfg : ((defaultConfig.entries = 0#usize) || (defaultConfig.payload_bytes < MIN_RECEIVE_BUFFER)) = false := by
-    unfold defaultConfig MIN_RECEIVE_BUFFER
-    decide
-  simp only [hcfg, Bool.false_eq_true, ↓reduceIte, defaultHost, defaultArenas, init_g4, init_g6, hlay, bind_ok]
-  have hreads : UdpEffect.ReadsAs memOne.AddressListInst noAddrs noAddrs := noAddrs_reads
-  rw [UdpEffect.any_group_eq hreads, bind_ok, hreads.any_ip, bind_ok]
-  simp only [show UdpEffect.anyGroupOf noAddrs = false by simp [UdpEffect.anyGroupOf, noAddrs],
-    show noAddrs.any_ip = false from rfl, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-  have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count (some sock0) = ok 1#usize := rfl
-  have hcnt_ok : ¬ ((1#usize : Usize) < 1#usize) := by decide
-  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, hc0, bind_ok, hcnt_ok]
-  rw [show memory.queues_fit memOne.coreconvertAsRefSelf_MetaSliceMetaInst
-      memOne.coreconvertAsMutSelf_MetaSliceMetaInst memOne.coreconvertAsRefSelf_PayloadSliceU8Inst
-      memOne.coreconvertAsMutSelf_PayloadSliceU8Inst memOne.fictionet_corelayerRowsSelf_RowsSocketInst
-      (some sock0) (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true from hqf]
-  have hs4 : source4_of memOne.AddressListInst 167772161#u32 noAddrs = ok 167772161#u32 := by
-    rw [UdpEffect.source4_of_eq hreads]; simp [UdpEffect.source4Of]
-  have bootstrap : BootstrapMode.configured memOne = ok (UdpBuild.bootstrapMode .Off) :=
-    (UdpEffect.bootstrap_mode_configured_iff memOne _).2 ⟨.Off, rfl, rfl⟩
-  simp only [bind_ok, ↓reduceIte, hnl0, hs4, bootstrap]
+  have metas : netQueue8192.meta.length = 8 := by
+    simp only [netQueue8192, Slice.length, Slice.from_val, List.length_replicate]
+  have octets : netQueue8192.payload.length = 8192 := by
+    simp only [netQueue8192, Slice.length, Slice.from_val, List.length_replicate]
+  have room : 32768 ≤ Usize.max := by scalar_tac
+  obtain ⟨s, run⟩ := UdpLayerSim.new_answers memOne (config := defaultConfig) (host := defaultHost)
+    (arenas := defaultArenas) (b := .Off) (ad := noAddrs) (n := 1#usize) oneRow_ok
+    { entries := by decide
+      payload := by decide
+      entries_total := by change 2 * 1 * 8 ≤ _; omega
+      payload_total := by change 2 * 1 * 8192 ≤ _; omega
+      source4 := fun _ => init_g4
+      source6 := fun _ => init_g6
+      addresses := noAddrs_reads
+      no_group := by simp [UdpEffect.anyGroupOf, noAddrs]
+      any_ip := rfl
+      count := rfl
+      sockets := Nat.le_refl _
+      queues := fun i sock inside read => by
+        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+          have : i.val < 1 := inside
+          change i.val = 0; omega)
+        obtain rfl := Option.some.inj (Library.ok_inj read)
+        refine ⟨⟨netQueue8192.meta, netQueue8192.payload, netQueue8192.meta, netQueue8192.payload⟩,
+          { rx_meta := rfl, rx_payload := rfl, tx_meta := rfl, tx_payload := rfl
+            rx_entries := metas.ge, tx_entries := metas.ge
+            rx_bytes := octets.ge, tx_bytes := octets.ge
+            rx_meta_half := by rw [metas]; omega
+            tx_meta_half := by rw [metas]; omega
+            rx_payload_half := by rw [octets]; omega
+            tx_payload_half := by rw [octets]; omega }⟩
+      mode := rfl }
+  obtain ⟨b, ad, n, takes, state⟩ := UdpLayerSim.new_start memOne run
+  obtain rfl := Library.ok_inj takes.mode
+  obtain rfl := Library.ok_inj takes.count
+  have source : UdpEffect.source4Of 167772161#u32 ad = 167772161#u32 :=
+    (UdpLayerSim.source4Of_spec 167772161#u32 ad).1 (by decide)
+  have rows : s.rows = some sock0 :=
+    Library.ok_inj (((state.rows oneRow_ok).closed 0#usize (by decide)).2 sock0 rfl)
+  have fields := state.fields
+  rw [rows] at fields
+  rw [run, fields]
+  change ok (some (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize
+    (source4 := UdpEffect.source4Of 167772161#u32 ad))) = _
+  rw [source]
   rfl
 
 /-- Check B2 witness: `Udp.new` accepts `net`'s real default 8192-byte
