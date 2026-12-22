@@ -371,12 +371,23 @@ theorem drive_send_close_requires_drained (inst : core.convert.AsRef B (Slice U8
 either `recv.sealed` or `closing`) does not trigger a transport failure. -/
 theorem drive_reset_no_fail_when_done (inst : core.convert.AsRef B (Slice U8))
     (facade : TcpSocketFacade S) {s : State B N} {tcp : S} {closedSock : Bool}
+    {ready : Usize}
     (hopen : s.notices.closed = false) (hic : facade.is_closed tcp = ok closedSock)
+    (hrdy : facade.recv_ready tcp = ok ready)
     (hdone : (s.send.ended && (s.recv.sealed || s.notices.closing)) = true) :
-    State.drive_reset inst facade s tcp = ok (false, s) := by
-  have hntrig : ((!(s.send.ended && (s.recv.sealed || s.notices.closing))) && closedSock) = false := by
-    simp [hdone]
-  exact (state_drive_reset_effect inst facade s tcp false s).mpr (.okOpen hopen hic hntrig)
+    State.drive_reset inst facade s tcp = ok (false, s) :=
+  (state_drive_reset_effect inst facade s tcp false s).mpr
+    (.okOpen hopen hic hrdy (by simp [hdone]))
+
+/-- A `Closed` socket that still has octets to read does not fail the stream:
+its state, the octets it already queued included, stays as it was. -/
+theorem drive_reset_no_fail_while_unread (inst : core.convert.AsRef B (Slice U8))
+    (facade : TcpSocketFacade S) {s : State B N} {tcp : S} {ready : Usize}
+    (hopen : s.notices.closed = false) (hic : facade.is_closed tcp = ok true)
+    (hrdy : facade.recv_ready tcp = ok ready) (hunread : ready ≠ 0#usize) :
+    State.drive_reset inst facade s tcp = ok (false, s) :=
+  (state_drive_reset_effect inst facade s tcp false s).mpr
+    (.okOpen hopen hic hrdy (by simp [hunread]))
 
 /-! ## Receive-side byte transfer -/
 
@@ -654,6 +665,7 @@ theorem drive_recv_then_give_bytes (inst : core.convert.AsRef B (Slice U8))
 #print axioms drive_abort_forwards_even_when_closed
 #print axioms drive_send_close_requires_drained
 #print axioms drive_reset_no_fail_when_done
+#print axioms drive_reset_no_fail_while_unread
 #print axioms recv_one_bytes
 #print axioms give_drains_recv_in_order
 #print axioms drive_recv_loop_bytes

@@ -461,8 +461,8 @@ theorem drive_reset_storage (inst : core.convert.AsRef B (Slice U8))
     HasStorage view limits s' := by
   cases (state_drive_reset_effect inst facade s tcp moved s').mp hcall with
   | closed _ => exact hst
-  | reset _ _ _ _ hf => exact fail_storage inst hst hf
-  | okOpen _ _ _ => exact hst
+  | reset _ _ _ _ _ hf => exact fail_storage inst hst hf
+  | okOpen _ _ _ _ => exact hst
 
 /-- End-to-end `SocketStream.drive` preserves bounded storage on both queues. -/
 theorem stream_drive_storage (inst : core.convert.AsRef B (Slice U8))
