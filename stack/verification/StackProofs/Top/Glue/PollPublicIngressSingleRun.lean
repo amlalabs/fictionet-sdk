@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
 
 /-! # `InterfaceOf.poll_ingress_single` as a public call of its own
 
@@ -161,14 +163,14 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : iface.InterfaceOf R M
       | true =>
         simp only [↓reduceIte] at enter leave ⊢
         simp only [enter, deliver, leave, release, pull, finish, totalAfter, Std.bind_ok, Std.uncurry_apply_pair,
-          Stack.impl.last_now]
+          StackEffect.last_now_eq]
         split <;> rfl
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at enter leave ⊢
         obtain rfl := Library.ok_inj enter
         obtain rfl := Library.ok_inj leave
         simp only [deliver, release, pull, finish, totalAfter, Std.bind_ok, Std.uncurry_apply_pair,
-          Stack.impl.last_now]
+          StackEffect.last_now_eq]
         split <;> rfl
 
 /-- A native `poll_ingress_single` returned `answer` and `out` exactly when these
@@ -219,7 +221,7 @@ theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
     obtain ⟨advance, routes, entry, device, receive⟩ := run
     dsimp only at entry device
     subst device
-    simp only [advance, Std.bind_ok, Std.uncurry_apply_pair, Stack.impl.config_gen, routes]
+    simp only [advance, Std.bind_ok, Std.uncurry_apply_pair, StackEffect.config_gen_eq, routes]
     cases entry with
     | matched generation pull =>
       simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, pull, Std.bind_ok,

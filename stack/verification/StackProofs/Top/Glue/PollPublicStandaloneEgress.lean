@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicStandaloneEgressEntry
 import StackProofs.Top.Glue.PollPublicStandaloneEgressQuiet
 import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
 import StackProofs.Top.Glue.PollUdpPublicResolvingTurn
+import StackProofs.Effect.Stack.IsIpMedium
 
 /-! # The public `InterfaceOf.poll_egress`, from any reached lookups
 
@@ -230,7 +231,7 @@ theorem public_resolving_poll_egress_of_configured_link
     · exact media aligned.link
   have selected : isIp = isIpMediumBool medium := by
     rw [← fixed]
-    unfold Stack.is_ip_medium at read
+    simp only [StackEffect.is_ip_medium_eq] at read
     cases is : entry.ifaceState.stack.link.medium <;> rw [is] at read <;> exact (Library.ok_inj read).symm
   exact public_resolving_native_link_device_calls_of_configured_link pack laws rel selected storage layerFacts
 

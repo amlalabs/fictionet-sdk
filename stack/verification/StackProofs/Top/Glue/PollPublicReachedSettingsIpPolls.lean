@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Effect.Stack.ClampedNow
 
 /-! # Every public poll keeps what every IP call keeps
 
@@ -64,8 +65,7 @@ theorem advance_time_keeps_ip {before after : iface.InterfaceOf R MB} {timestamp
     split at clock
     · obtain ⟨⟨_, _⟩, advanced, clock⟩ := Library.bind_ok_inv clock
       cases Library.ok_inj clock
-      unfold Stack.advance_clock at advanced
-      pop advanced
+      rw [StackEffect.advance_clock_eq] at advanced
       cases (Library.ok_pair_inj advanced).2
       rfl
     · cases Library.ok_inj clock; rfl

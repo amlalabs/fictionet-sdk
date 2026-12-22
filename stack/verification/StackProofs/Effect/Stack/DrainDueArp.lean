@@ -614,9 +614,8 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
     simp [hlt]
   have poll : Stack.next_poll_ms s' s'.last_now core.num.U64.MAX =
       ok (some (if lower < s'.last_now then s'.last_now else lower)) := by
-    rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq]
-    have hnot_self : ¬ (s'.last_now < s'.last_now) := by scalar_tac
-    simp only [hnot_self, ↓reduceIte, Std.bind_ok, hlower]
+    rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq, StackEffect.clampedNow, ite_self]
+    simp only [Std.bind_ok, hlower]
     rw [lowerMinMax]
     simp only [Std.bind_ok, notMax, ↓reduceIte]
     by_cases elapsed : lower < s'.last_now <;> simp [elapsed]

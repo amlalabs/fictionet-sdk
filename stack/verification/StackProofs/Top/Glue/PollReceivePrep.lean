@@ -10,6 +10,12 @@ import FictionetStack.Groups.Stack_clamped_now
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.Stack_set_acquiring4
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.IsIpMedium
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! Time clamping, route configuration, IPv6 cache sync, IPv4 acquisition
 framing, and top-level poll dispatch over the typed poll relation. -/
@@ -51,8 +57,8 @@ theorem advance_time_related
         self'.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
         fictionet_core.clock.micros_to_ms eff.micros = ok self'.stack.last_now) ∧
       Related self' sockets control joined := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-    time.Instant.from_micros
+  unfold iface.InterfaceOf.advance_time
+  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq]
   simp only [Std.bind_ok]
   by_cases hsame : timestamp.micros = self.now.micros
   · refine ⟨timestamp, self, by rw [ite_eq_left hsame], ?_, rfl, rfl, rfl, le_refl _,
@@ -82,7 +88,7 @@ theorem advance_time_related
         rw [heq]
       | true =>
         simp only [↓reduceIte]
-        unfold Stack.advance_clock Stack.clamped_now
+        simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow]
         have hnotLt : ¬ (clamped.ms < self.stack.last_now) := by
           show ¬ (clamped.ms.val < self.stack.last_now.val)
           omega
@@ -317,9 +323,8 @@ theorem poll_medium_eq
           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
         iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
-  unfold iface.InterfaceOf.poll_medium Stack.impl.config_gen
-    sockets.upper.SocketSet.has_ipv4_bootstrap
-  simp only [Std.bind_ok]
+  unfold iface.InterfaceOf.poll_medium sockets.upper.SocketSet.has_ipv4_bootstrap
+  simp only [StackEffect.config_gen_eq, Std.bind_ok]
 
 /-- Exact 3-way dispatch of `InterfaceOf.poll_medium` after `advance_time`
 and optional `routes_due`. -/
@@ -366,7 +371,8 @@ theorem poll_dispatch
       match self.stack.link.medium with
       | .Ip => iface.InterfaceOf.poll_medium true dev tcp udp self timestamp d ss
       | .Ethernet => iface.InterfaceOf.poll_medium false dev tcp udp self timestamp d ss := by
-  unfold iface.InterfaceOf.poll Stack.is_ip_medium
+  unfold iface.InterfaceOf.poll
+  simp only [StackEffect.is_ip_medium_eq]
   cases self.stack.link.medium <;> simp
 
 end AcquisitionAndDispatch

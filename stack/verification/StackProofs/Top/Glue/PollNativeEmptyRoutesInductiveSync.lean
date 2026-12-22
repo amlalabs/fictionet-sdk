@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSpec
 import StackProofs.Top.Glue.PollAdmittedClockNativePrefix
 import StackProofs.Top.Glue.PollAdmittedClockNativeGrantHeadline
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Empty-route native prefix, configure step, and poll-sequence replay
 
@@ -312,7 +313,8 @@ theorem emptyRoutes_staged_outer_prepare_bootstrap
       next.tcp.host.too_big = ss.tcp.host.too_big ∧
       next.udp.udp.too_big = ss.udp.udp.too_big ∧
       AdmittedStagedOuter bundle laws.linkLaws s.stack final := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran

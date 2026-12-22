@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import IpLayer.Lemmas.V4.Base.Taken
 import Ip.Facts.EncodeUnique
+import StackProofs.Effect.Time.TotalMicros
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
@@ -30,7 +31,7 @@ theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : iface.InterfaceOf R
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets true quiet) := by
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
-    simp [iface.InterfaceOf.advance_time, clock, time.Instant.total_micros]
+    simp [iface.InterfaceOf.advance_time, clock, StackTime.total_micros_eq]
   have received :
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[frame], none⟩ preSocks = ok (true, { s with stack := after }, ⟨[], none⟩, delivered) := by

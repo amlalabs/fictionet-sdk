@@ -7,6 +7,11 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 
 /-! # First completed `InterfaceOf.poll` from cold builder-order initialization
@@ -67,8 +72,8 @@ theorem iface_advance_time_preserves_config_gen_marked
     s1.changed = s.changed ∧ s1.cx = s.cx ∧
     s1.stack.config_gen = s.stack.config_gen ∧
     StackConfigGenMarked s1.stack.config_gen := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-    time.Instant.from_micros at hAdv
+  unfold iface.InterfaceOf.advance_time at hAdv
+  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
   simp only [Std.bind_ok] at hAdv
   by_cases hsame : timestamp.micros = s.now.micros
   · rw [ite_eq_left hsame] at hAdv
@@ -87,8 +92,9 @@ theorem iface_advance_time_preserves_config_gen_marked
         obtain ⟨⟨_, st2⟩, hClk, hSt1⟩ := Library.bind_ok_inv hSt1
         simp only [Std.uncurry_apply_pair] at hSt1
         cases Library.ok_inj hSt1
-        unfold Stack.advance_clock Stack.clamped_now at hClk
-        split at hClk <;> (simp only [Std.bind_ok] at hClk; obtain ⟨_, rfl⟩ := Library.ok_pair_inj hClk; rfl)
+        rw [StackEffect.advance_clock_eq] at hClk
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj hClk
+        rfl
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj hAdv
     exact ⟨rfl, rfl, hGen1, hGen1 ▸ hMarked⟩
 
@@ -122,7 +128,8 @@ theorem prepare_sockets_bootstrap_eq_withTcpMtu
     iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss =
       iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s (withTcpMtu ss m) := by
   have hNeeds := (cold_config_gen_needs_sync hColdGen hMarked).2.2
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap
+  simp only [StackEffect.config_gen_eq]
   rw [Std.bind_ok, Std.bind_ok]
   rw [show (withTcpMtu ss m).config_gen = ss.config_gen from rfl, hNeeds, Std.bind_ok, Std.bind_ok]
   simp only [↓reduceIte, sync_sockets_slow_eq_withTcpMtu s ss m]
@@ -290,7 +297,8 @@ theorem builder_first_poll_forces_sync_slow
       simp only [↓reduceIte] at hMed
       unfold iface.InterfaceOf.acquisition_poll at hMed
       obtain ⟨⟨_, _⟩, hPrep, _⟩ := Library.bind_ok_inv hMed
-      unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at hPrep
+      unfold iface.InterfaceOf.prepare_sockets_bootstrap at hPrep
+      simp only [StackEffect.config_gen_eq] at hPrep
       simp only [Std.bind_ok, hSyncInfo.2.2, ↓reduceIte] at hPrep
       obtain ⟨synced, hSync, _⟩ := Library.bind_ok_inv hPrep
       exact ⟨eff, s1, s2, synced, hAdv, hRoutes, hCx2, hMarked2, hSync⟩

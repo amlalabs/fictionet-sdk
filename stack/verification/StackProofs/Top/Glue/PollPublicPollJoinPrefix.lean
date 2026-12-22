@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIngress
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # A poll up to its egress: clock, configure, first sync, pulls and received frames -/
 
@@ -83,7 +84,7 @@ theorem public_prepare_ran {state : p.State} {active : Bool} {next : p.Sockets}
     {m : PublicModel p} (at_ : PublicPollAt p state m) :
     PublicQuiet p state (state.withSockets next) m (PublicNoSteps p) (PublicSynced p (state.withSockets next)) := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
-  rw [Stack.impl.config_gen, Std.bind_ok] at run
+  rw [StackEffect.config_gen_eq, Std.bind_ok] at run
   obtain ⟨needs, test, run⟩ := Library.bind_ok_inv run
   obtain ⟨mid, sync, refresh⟩ := Library.bind_ok_inv run
   exact (public_sync_ran laws test sync at_).noneThen fun _ _ at_ synced =>

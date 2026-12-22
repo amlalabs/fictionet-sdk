@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollRankLowerIp
+import StackProofs.Effect.Tx.FrameLen
 
 /-! Concrete lower-drain rank and `EgressCalls.lower` discharge across Link
 emits, ARP/ND resolution retries, `emit_link -> Ip.lower_progress`, and IP
@@ -223,7 +224,7 @@ theorem lower_step_sent_rank_lt
       subst hfinalEq
       cases hPrep with
       | @link lplan lPre hd hMidN hEffPre hRetPre hWorkPre hIpLe hLinkPrep hPlanLen hPlanBnd =>
-        unfold tx.LowerStep.frame_len at hflen
+        simp only [StackEffect.Tx.frame_len_eq] at hflen
         cases Library.ok_inj hflen
         unfold tx.Stack.emit_lower tx.Stack.emit_link at hemit
         have hcond : ((lplan.len <= lplan.frame_len) && (lplan.frame_len <= Slice.len buf)) = true := by
@@ -260,7 +261,7 @@ theorem lower_step_sent_rank_lt
           Nat.lt_of_lt_of_le hEmitLt hWorkPre
         omega
       | @ip iplan hd hMidN hEffMid hRetMid hLinkMid hIpPrep hPlanTot hPlanBnd =>
-        unfold tx.LowerStep.frame_len at hflen
+        simp only [StackEffect.Tx.frame_len_eq] at hflen
         cases Library.ok_inj hflen
         unfold tx.Stack.emit_lower tx.Stack.emit_ip at hemit
         have hcond : (((iplan.link_len <= iplan.total) && (iplan.total <= iplan.frame_len)) &&

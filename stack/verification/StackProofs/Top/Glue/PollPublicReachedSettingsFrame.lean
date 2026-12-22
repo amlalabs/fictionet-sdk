@@ -1,6 +1,7 @@
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # A fact about the TCP entries, through the parts of a poll before egress
 
@@ -75,7 +76,8 @@ theorem refresh_ipv4_bootstrap (frame : TcpEntriesFrame tcp I) {ss next : Socks}
 theorem prepare_sockets_bootstrap (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss next : Socks}
     {active : Bool} (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next))
     (start : I ss.tcp) : I next.tcp := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at run
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
+  simp only [StackEffect.config_gen_eq] at run
   rw [Std.bind_ok] at run
   obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨mid, synced, run⟩ := Library.bind_ok_inv run

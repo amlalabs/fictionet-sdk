@@ -2,6 +2,10 @@ import StackProofs.Top.Glue.PollPublicRoutedLoopbackReaddress
 import StackProofs.Top.Glue.PollRoutedLoopbackSettledUdp
 import StackProofs.Top.Glue.PollRoutedLoopbackTransmit
 import AddressOctets
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.TotalMicros
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Routed bare-IP loopback: a UDP send after the equal-prefix rows reverse
 
@@ -133,12 +137,12 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
     rw [iface.egress.InterfaceOf.udp_turn_loop.eq_def]
     simp [actual, afterDatagram]
   have chooseTcp : tx.Stack.tcp_first polled.stack = ok true := by
-    simp [tx.Stack.tcp_first, polled, ready.turn]
+    simp [StackEffect.Tx.tcp_first_eq, polled, ready.turn]
   have turnRun : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       polled stamp ⟨[], none⟩ clocked (true, true) false =
       ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := by
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn, udpTurn]
-  have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := rfl
+  have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := StackEffect.last_now_eq _
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true false false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory polled stamp ⟨[], none⟩ ss false =
       ok (true, false, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
@@ -147,12 +151,12 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn]
-  have readTimeBefore : Stack.impl.last_now s.stack = ok s.stack.last_now := rfl
+  have readTimeBefore : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_with_udp, iface.egress.InterfaceOf.egress_for_queues,
     iface.egress.InterfaceOf.egress_until_blocked, readTimeBefore, dueBefore, drain, scheduled, tcpAfter,
-    clocked, polled, sockets.upper.SocketSet.finish_egress_poll, pending, room, iface.poll_result_of]
+    clocked, polled, sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
 
 /-- The actual socket calls and the actual poll on a routed loopback
 interface and a socket set that an earlier poll synchronized at the same
@@ -254,7 +258,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
       udpMemory stamp s ⟨[], none⟩ { queued with udp_quiet := false } false _).mpr (.stop rfl)
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
-    simp [clock, time.Instant.total_micros]
+    simp [clock, StackTime.total_micros_eq]
   let final : AppVecSockets := { sent with
     tcp := { queued.tcp with
       now := s.stack.last_now

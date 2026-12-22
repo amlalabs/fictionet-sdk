@@ -2,6 +2,11 @@ import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeEgressClockFresh
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollNativeRoute6OperativeHeader
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Effect.Time.TotalMicros
 
 /-! Public poll and poll-egress cursor freshness for IPv6 static routes.
 
@@ -92,7 +97,7 @@ theorem stack_configure_true_clears_last6
 
 /-- `facade.MAX_INSTANT_MS` is strictly below `U64.max`. -/
 theorem max_instant_ms_lt_u64_max : facade.MAX_INSTANT_MS.val < U64.max := by
-  simp [facade.MAX_INSTANT_MS, U64.max_eq]
+  simp [StackTime.max_instant_ms_eq, U64.max_eq]
 
 /-- `InterfaceOf.advance_time` preserves `LowerStackReady`, monotonicity of
 `last_now`, the strict `< U64.max` clock bound (without requiring any prior
@@ -112,8 +117,8 @@ theorem advance_time_keeps_ready_and_clock_bound
   have hBound : self'.stack.last_now.val < U64.max ∧
       (self.stack.last_now ≤ facade.MAX_INSTANT_MS →
         self'.stack.last_now ≤ facade.MAX_INSTANT_MS) := by
-    unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-      time.Instant.from_micros at hAdv
+    unfold iface.InterfaceOf.advance_time at hAdv
+    simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
     simp only [bind_ok] at hAdv
     by_cases hsame : timestamp.micros = self.now.micros
     · rw [ite_eq_left hsame, ok.injEq, Prod.mk.injEq] at hAdv
@@ -143,10 +148,10 @@ theorem advance_time_keeps_ready_and_clock_bound
           rw [h, ite_eq_left rfl] at hst1
           obtain ⟨⟨_, st2⟩, hclk, hst1⟩ := Library.bind_ok_inv hst1
           cases Library.ok_inj hst1
-          unfold Stack.advance_clock Stack.clamped_now at hclk
+          simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow] at hclk
           have hnotLt : ¬ (clamped.ms < self.stack.last_now) := by
             show ¬ (clamped.ms.val < self.stack.last_now.val); omega
-          rw [ite_eq_right hnotLt, bind_ok, ok.injEq, Prod.mk.injEq] at hclk
+          rw [ite_eq_right hnotLt, ok.injEq, Prod.mk.injEq] at hclk
           exact hclk.2.symm
       rw [hstEq]
       refine ⟨by dsimp only; omega, fun hLeMax => ?_⟩

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollTcpEgressConcreteSteps
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Per-step active TCP network-history leaves for `UdpNetworkLiveEgressPoint`
 and `TcpActiveReplayAtCursor`:
@@ -81,7 +82,7 @@ theorem lowerStackReadyUnderMax_of_maxInstant {stack : Stack R MB}
   refine ⟨ready, ?_⟩
   have hLe : stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := underMax
   have hMax : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    unfold facade.MAX_INSTANT_MS; rfl
+    simp only [StackTime.max_instant_ms_eq]; rfl
   rw [U64.max_eq]
   omega
 

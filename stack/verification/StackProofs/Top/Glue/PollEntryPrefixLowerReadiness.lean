@@ -5,6 +5,10 @@ import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollEgressFrameLower
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! Pure native `LowerStackReady` preservation across the constructors
 (`Stack.new`, `InterfaceOf.new`) and the full pre-egress poll prefix
@@ -85,8 +89,8 @@ theorem advance_time_keeps_ready
     LowerStackReady self'.stack ∧
     self.stack.last_now.val ≤ self'.stack.last_now.val ∧
     self'.now = eff := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-    time.Instant.from_micros at hAdv
+  unfold iface.InterfaceOf.advance_time at hAdv
+  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
   simp only [Std.bind_ok] at hAdv
   by_cases hsame : timestamp.micros = self.now.micros
   · rw [ite_eq_left hsame, ok.injEq, Prod.mk.injEq] at hAdv
@@ -112,10 +116,10 @@ theorem advance_time_keeps_ready
         rw [h, ite_eq_left rfl] at hst1
         obtain ⟨⟨_, st2⟩, hclk, hst1⟩ := Library.bind_ok_inv hst1
         cases Library.ok_inj hst1
-        unfold Stack.advance_clock Stack.clamped_now at hclk
+        simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow] at hclk
         have hnotLt : ¬ (clamped.ms < self.stack.last_now) := by
           show ¬ (clamped.ms.val < self.stack.last_now.val); omega
-        rw [ite_eq_right hnotLt, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hclk
+        rw [ite_eq_right hnotLt, ok.injEq, Prod.mk.injEq] at hclk
         exact hclk.2.symm
     rw [hstEq]
     exact ⟨⟨hReady.linkDue, hReady.linkClock.trans hle, hReady.ipClock.trans hle⟩, hle, rfl⟩

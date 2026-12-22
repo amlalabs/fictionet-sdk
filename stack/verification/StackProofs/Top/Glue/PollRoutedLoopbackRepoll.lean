@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackSync
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # Routed bare-IP loopback: a poll after the addressing changed
 
@@ -109,7 +110,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
       RoutedSyncedSockets out ∧ out.udp.count = ss.udp.count := by
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
-    simp [clock, time.Instant.total_micros]
+    simp [clock, StackTime.total_micros_eq]
   have unequal : (ss.config_gen != reconfigured.stack.config_gen) = true := bne_iff_ne.mpr moved
   have notAcquiring : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory udpSockMem ss = ok false := by
     unfold sockets.upper.SocketSet.has_ipv4_bootstrap

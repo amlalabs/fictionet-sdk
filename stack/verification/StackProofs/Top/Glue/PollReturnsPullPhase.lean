@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsMaintenance
 import StackProofs.Top.Glue.PollReturnsSteps
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # The pull phase of a poll returns
 
@@ -28,7 +29,8 @@ theorem PublicReached.pull_phase_returns (reached : PublicReached p before m) (l
       before.ifaceState.stack before.sockets = ok (changed, after, set) := pulled
   obtain ⟨needs, asks⟩ := needs_config_sync_returns set.config_gen after.config_gen
   obtain ⟨_, syncs, _⟩ := tables.sync_sockets_slow addresses { before.ifaceState with stack := after }
-  unfold iface.InterfaceOf.pull_phase Stack.impl.config_gen
+  unfold iface.InterfaceOf.pull_phase
+  simp only [StackEffect.config_gen_eq]
   simp only [ran, Std.bind_ok, uncurry_apply_pair, asks, syncs]
   split
   · split <;> exact ⟨_, _, _, rfl⟩

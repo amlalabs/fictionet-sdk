@@ -4,6 +4,8 @@ import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollReturnsEgressDrain
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.PollReturnsSweep
+import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # A turn of the transports returns in the egress loop
 
@@ -51,7 +53,7 @@ theorem EgressStands.tcp_live {s : p.State} {m : PublicModel p} (stands : Egress
 theorem EgressStands.tick_small {s : p.State} {m : PublicModel p} (stands : EgressStands b Holds tick s m) :
     s.ifaceState.stack.last_now.val < U64.max := by
   have := stands.reached.lower.maxTime
-  have most : facade.MAX_INSTANT_MS.val < U64.max := by unfold facade.MAX_INSTANT_MS; scalar_tac
+  have most : facade.MAX_INSTANT_MS.val < U64.max := by simp only [StackTime.max_instant_ms_eq]; scalar_tac
   scalar_tac
 
 /-- TCP's table written around its layer. -/
@@ -222,7 +224,7 @@ theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Hol
   unfold iface.egress.InterfaceOf.turn
   simp only [Std.uncurry_apply_pair]
   obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
-    unfold tx.Stack.tcp_first; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
+    simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
   rw [order, Std.bind_ok]
   cases first with
   | true =>

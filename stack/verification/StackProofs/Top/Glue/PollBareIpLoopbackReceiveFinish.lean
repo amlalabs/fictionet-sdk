@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpDelivery
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -101,12 +104,12 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
     unfold iface.egress.InterfaceOf.tcp_turn
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
     simp [idleStep, tcpDone]
-  have chooseTcp : tx.Stack.tcp_first s.stack = ok true := by simp [tx.Stack.tcp_first, first]
+  have chooseTcp : tx.Stack.tcp_first s.stack = ok true := by simp [StackEffect.Tx.tcp_first_eq, first]
   have turnRun : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked (true, false) true =
       ok (.Nothing, s, ⟨[], none⟩, { clocked with tcp := tcpAfter }, true) := by
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn]
-  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := rfl
+  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true true false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ ss true =
       ok (true, false, s, ⟨[], none⟩, { ss with tcp := tcpAfter }) := by
@@ -119,6 +122,6 @@ theorem bare_ip_loopback_finish_after_receive {R MB : Usize} (s : iface.Interfac
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
     drain, scheduled, tcpAfter, clocked, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, iface.poll_result_of]
+    pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

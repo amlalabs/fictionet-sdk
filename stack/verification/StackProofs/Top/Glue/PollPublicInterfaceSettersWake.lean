@@ -1,5 +1,7 @@
 import FictionetStack
 import Library
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
 
 /-! The public wake queries read a stack only through its clock and the deadlines of its two
 lower layers. A setter that changes neither leaves every wake answer as it was. -/
@@ -22,7 +24,7 @@ theorem poll_at_of_lower_wake (tcp : sockets.TcpMemory TM TE B G C O)
     (ran : iface.InterfaceOf.poll_at tcp udp i timestamp set = ok (answer, i)) :
     iface.InterfaceOf.poll_at tcp udp out timestamp set = ok (answer, out) := by
   unfold iface.InterfaceOf.poll_at at ran ⊢
-  simp only [Stack.impl.last_now, Stack.next_poll_ms, Stack.clamped_now, clock, wake, bind_ok] at ran ⊢
+  simp only [StackEffect.last_now_eq, Stack.next_poll_ms, StackEffect.clamped_now_eq, StackEffect.clampedNow, clock, wake, bind_ok] at ran ⊢
   obtain ⟨now, nowRun, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨base, baseRun, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨raw, rawRun, ran⟩ := Library.bind_ok_inv ran

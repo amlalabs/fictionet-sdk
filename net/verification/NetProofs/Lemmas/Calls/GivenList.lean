@@ -1,5 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Effect.InstantMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # The lists `net` hands the stack
 
@@ -38,7 +38,7 @@ theorem given_of_eq (cidr : fictionet_net.wire.IpCidr) : fictionet_net.iface.giv
     fictionet_net.wire.IpCidr.impl.prefix_len]
 
 theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t = ok (t.map (·.micros)) := by
-  cases t <;> simp [fictionet_net.iface.micros_of, StackEffect.total_micros_eq]
+  cases t <;> simp [fictionet_net.iface.micros_of, StackTime.total_micros_eq]
 
 theorem given_route_of_eq (route : fictionet_net.iface.types.Route) :
     fictionet_net.iface.given_route_of route = ok (givenRoute route) := by

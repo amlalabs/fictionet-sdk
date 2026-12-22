@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # `InterfaceOf.poll_egress` as a public call of its own: its native calls
 
@@ -151,7 +152,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
     obtain ⟨⟨eff, timed⟩, advance, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨cfg, routes, run⟩ := Library.bind_ok_inv run
-    rw [Stack.impl.config_gen, Std.bind_ok] at run
+    rw [StackEffect.config_gen_eq, Std.bind_ok] at run
     by_cases generation : start.sockets.config_gen = cfg.stack.config_gen
     · simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
       obtain ⟨_, final, ss, pull, run⟩ := pulled.mp run
@@ -181,7 +182,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
         simp only [uncurry_apply_pair] at run
         obtain ⟨isIp, mid, changed, swept, medium, loop, sweep, read, same⟩ := (ready_run_iff driver tcp udp).mp run
         unfold iface.InterfaceOf.prepare_sockets_bootstrap at prepareFirst
-        rw [Stack.impl.config_gen, Std.bind_ok] at prepareFirst
+        rw [StackEffect.config_gen_eq, Std.bind_ok] at prepareFirst
         obtain ⟨needs, test, prepareFirst⟩ := Library.bind_ok_inv prepareFirst
         obtain ⟨synced, sync, refresh⟩ := Library.bind_ok_inv prepareFirst
         exact ⟨eff, timed, cfg, synced, isIp, ⟨final, start.dev, last⟩, mid, changed, swept,
@@ -192,7 +193,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
     dsimp only at entry device medium
     subst device
     have ended := (ready_run_iff driver tcp udp).mpr ⟨isIp, mid, changed, swept, medium, loop, sweep, read, same⟩
-    rw [advance, Std.bind_ok, uncurry_apply_pair, routes, Std.bind_ok, Stack.impl.config_gen, Std.bind_ok]
+    rw [advance, Std.bind_ok, uncurry_apply_pair, routes, Std.bind_ok, StackEffect.config_gen_eq, Std.bind_ok]
     cases entry with
     | matched generation pull =>
       simp only [generation, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -206,7 +207,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
       have prepared : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp cfg start.sockets =
           ok (firstActive, first) := by
         unfold iface.InterfaceOf.prepare_sockets_bootstrap
-        rw [Stack.impl.config_gen, Std.bind_ok, test, Std.bind_ok, sync, Std.bind_ok, refresh]
+        rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok, sync, Std.bind_ok, refresh]
       rw [prepared, Std.bind_ok, uncurry_apply_pair, pull, Std.bind_ok, uncurry_apply_pair, uncurry_apply_pair,
         ready_egress_true, prepare, Std.bind_ok, uncurry_apply_pair]
       exact ended

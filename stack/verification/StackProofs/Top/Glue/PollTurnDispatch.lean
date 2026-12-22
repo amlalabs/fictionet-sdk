@@ -7,6 +7,7 @@ import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Pair turn dispatch and transport fast-path soundness
 
@@ -85,7 +86,8 @@ theorem turn_tcp_first_eq
             iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem s1 ts dev1 set1 false changed1
           else ok (iface.Went.Nothing, s1, dev1, set1, changed1)
         | other => ok (other, s1, dev1, set1, changed1)) := by
-  unfold iface.egress.InterfaceOf.turn tx.Stack.tcp_first
+  unfold iface.egress.InterfaceOf.turn
+  simp only [StackEffect.Tx.tcp_first_eq]
   simp only [tcpFirst, bind_ok, ↓reduceIte]
   cases tcpDue with
   | true =>
@@ -141,7 +143,8 @@ theorem turn_udp_first_eq
             iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s1 ts dev1 set1 false changed1
           else ok (iface.Went.Nothing, s1, dev1, set1, changed1)
         | other => ok (other, s1, dev1, set1, changed1)) := by
-  unfold iface.egress.InterfaceOf.turn tx.Stack.tcp_first
+  unfold iface.egress.InterfaceOf.turn
+  simp only [StackEffect.Tx.tcp_first_eq]
   simp only [udpFirst, bind_ok, Bool.false_eq_true, ↓reduceIte]
   cases udpMay with
   | true =>

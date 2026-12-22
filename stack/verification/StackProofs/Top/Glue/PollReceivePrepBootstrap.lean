@@ -6,6 +6,11 @@ import FictionetStack.Groups.Stack_impl_sources
 import FictionetStack.Groups.sockets_udp_UdpSockets_acquiring_loop
 import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
 import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! Generation flags, IPv4 bootstrap scanning, `sync_sockets_slow`, and
 `prepare_sockets_bootstrap` over the typed poll relation. -/
@@ -342,9 +347,8 @@ theorem sync_sockets_slow_related
   obtain rfl := Library.ok_inj hset'
   refine ⟨?_, hgenEq, hgenEq ▸ hflag',
     fun hclean => hgenEq ▸ needs_config_sync_aux_gen_self acquiring hclean hgen, ?_⟩
-  · unfold iface.InterfaceOf.sync_sockets_slow Stack.impl.sources Stack.impl.sizes
-      Stack.impl.last_now Stack.impl.addresses Stack.impl.config_gen
-      sockets.upper.SocketSet.has_ipv4_bootstrap
+  · unfold iface.InterfaceOf.sync_sockets_slow sockets.upper.SocketSet.has_ipv4_bootstrap
+    simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq]
     rcases hsrc : self.stack.sources with ⟨v4, v6⟩
     rcases hsz : self.stack.sizes with ⟨s4, s6⟩
     rw [hsrc, hsz] at hsizes
@@ -414,7 +418,8 @@ theorem prepare_sockets_bootstrap_related
     rw [hneeds self.stack.config_gen, hmask1]
     simp
   refine ⟨active, ss2, ?_, hshape, hflag, hneeds2, hiff, hrel2⟩
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap
+  simp only [StackEffect.config_gen_eq]
   rw [Std.bind_ok, hneed, Std.bind_ok, hsync, Std.bind_ok, href]
 
 end BootstrapAndSync

@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.PollEgressState
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -39,7 +42,7 @@ theorem PollAtRead.of_run {s s' : iface.InterfaceOf R MB} {set : Sockets} {times
     (ran : iface.InterfaceOf.poll_at tcp udp s timestamp set = ok (answer, s')) :
     PollAtRead tcp udp s set timestamp answer ∧ s' = s := by
   unfold iface.InterfaceOf.poll_at at ran
-  simp only [Stack.impl.last_now, time.Instant.total_micros, bind_ok] at ran
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq, bind_ok] at ran
   obtain ⟨base, effective, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨raw, converted, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨wake, queried, ran⟩ := Library.bind_ok_inv ran
@@ -50,7 +53,7 @@ theorem PollAtRead.of_run {s s' : iface.InterfaceOf R MB} {set : Sockets} {times
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨⟨base, raw, wake, next, effective, converted, queried, scheduled, answerRead⟩, rfl⟩
   | some at_ =>
-    simp only [time.Instant.from_micros, bind_ok] at ran
+    simp only [StackTime.from_micros_eq, bind_ok] at ran
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨⟨base, raw, wake, next, effective, converted, queried, scheduled, answerRead⟩, rfl⟩
 
@@ -59,7 +62,7 @@ theorem PollDelayRead.of_run {s s' : iface.InterfaceOf R MB} {set : Sockets} {ti
     (ran : iface.InterfaceOf.poll_delay tcp udp s timestamp set = ok (answer, s')) :
     PollDelayRead tcp udp s set timestamp answer ∧ s' = s := by
   unfold iface.InterfaceOf.poll_delay at ran
-  simp only [Stack.impl.last_now, time.Instant.total_micros, bind_ok] at ran
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq, bind_ok] at ran
   obtain ⟨base, effective, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨wake, middle⟩, queried, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨absolute, rfl⟩ := PollAtRead.of_run queried

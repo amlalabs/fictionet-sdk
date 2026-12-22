@@ -5,6 +5,11 @@ import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.LowerDrain
 import IpLayer.Effect.Host.HeaderFor
 import Ipv4Write
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! # Bare-IP loopback poll operations: sync, pull, lower drain, and IPv4 wrap
 
@@ -254,12 +259,12 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
   refine ⟨udpSynced, ?_, rfl, hUdpErr, hUdpDef, rfl, rfl⟩
   unfold iface.InterfaceOf.sync_sockets_slow
   have hSrc : Stack.impl.sources ifc.stack = ok (bareIpLoopbackCidr.address, 0#u128) := by
-    unfold Stack.impl.sources; rw [hQuiet.sourcesEq]
+    simp only [StackEffect.sources_eq]; rw [hQuiet.sourcesEq]
   have hSiz : Stack.impl.sizes ifc.stack = ok (1480#usize, 1460#usize) := by
-    unfold Stack.impl.sizes; rw [hQuiet.sizesEq]
+    simp only [StackEffect.sizes_eq]; rw [hQuiet.sizesEq]
   have hNow : Stack.impl.last_now ifc.stack = ok 0#u64 := by
-    unfold Stack.impl.last_now; rw [hQuiet.lastNow]
-  have hAddrs : Stack.impl.addresses ifc.stack = ok ad := rfl
+    simp only [StackEffect.last_now_eq]; rw [hQuiet.lastNow]
+  have hAddrs : Stack.impl.addresses ifc.stack = ok ad := StackEffect.addresses_eq _
   have hSetAddrs : udpSockMem.set_addresses ss.udp.udp.addresses ad = ok ad := rfl
   rw [hSrc, Std.bind_ok, Std.uncurry_apply_pair, hSiz, Std.bind_ok, Std.uncurry_apply_pair,
     hNow, Std.bind_ok, hAddrs, Std.bind_ok, hSetAddrs, Std.bind_ok, hSetSizes, Std.bind_ok]
@@ -270,7 +275,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
     unfold sockets.upper.SocketSet.has_ipv4_bootstrap
     exact tcp_loopback_has_aux_flag_false_of_clear ss.config_gen hCfgClear
   rw [hBoot, Std.bind_ok]
-  have hCfgGen : Stack.impl.config_gen ifc.stack = ok ifc.stack.config_gen := rfl
+  have hCfgGen : Stack.impl.config_gen ifc.stack = ok ifc.stack.config_gen := StackEffect.config_gen_eq _
   rw [hCfgGen, Std.bind_ok, tcp_loopback_aux_gen_set_false_of_clear _ hQuiet.configGenNoAux, Std.bind_ok]
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked

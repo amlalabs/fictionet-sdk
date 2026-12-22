@@ -1,6 +1,11 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIface
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSetup
 import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! # Borrowed bare-IP loopback socket sync and pull phases
 
@@ -384,11 +389,11 @@ theorem borrow_sync_sockets_slow
       ok sSync := by
     unfold iface.InterfaceOf.sync_sockets_slow
     have hSrc : Stack.impl.sources iface1.stack = ok (bareIpLoopbackCidr.address, 0#u128) := by
-      unfold Stack.impl.sources; rw [cfg.sourcesEq]
+      simp only [StackEffect.sources_eq]; rw [cfg.sourcesEq]
     have hSz : Stack.impl.sizes iface1.stack = ok (1480#usize, 1460#usize) := by
-      unfold Stack.impl.sizes; rw [cfg.sizesEq]
-    have hNow : Stack.impl.last_now iface1.stack = ok iface1.stack.last_now := rfl
-    have hAddr : Stack.impl.addresses iface1.stack = ok iface1.stack.addresses := rfl
+      simp only [StackEffect.sizes_eq]; rw [cfg.sizesEq]
+    have hNow : Stack.impl.last_now iface1.stack = ok iface1.stack.last_now := StackEffect.last_now_eq _
+    have hAddr : Stack.impl.addresses iface1.stack = ok iface1.stack.addresses := StackEffect.addresses_eq _
     have hSetAddr : borrowUdpSockMem.set_addresses s₅.udp.udp.addresses iface1.stack.addresses =
         ok iface1.stack.addresses := rfl
     have hTcpMtuRun : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory s₅.tcp.host
@@ -402,7 +407,7 @@ theorem borrow_sync_sockets_slow
       unfold sockets.upper.SocketSet.has_ipv4_bootstrap
       change facade.has_aux_flag s₅.config_gen = ok false
       rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
-    have hGenRead : Stack.impl.config_gen iface1.stack = ok iface1.stack.config_gen := rfl
+    have hGenRead : Stack.impl.config_gen iface1.stack = ok iface1.stack.config_gen := StackEffect.config_gen_eq _
     have hTcpUnblk : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
         borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst s₅.tcp.host = ok s₅.tcp.host := by
       unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked

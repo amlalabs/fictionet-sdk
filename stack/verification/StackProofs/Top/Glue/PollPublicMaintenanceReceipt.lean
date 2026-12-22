@@ -3,6 +3,10 @@ import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollLinkPullBranch
 import StackProofs.Top.Glue.PollClockClamp
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # What one public `poll_maintenance` call does, in order
 
@@ -99,15 +103,15 @@ private theorem clamped_stack {stack : Stack R MB} {prev raw : I64} {clamped : f
     have later : ¬ found.ms < stack.last_now := by
       change ¬ found.ms.val < stack.last_now.val
       omega
-    simp only [↓reduceIte, Stack.advance_clock, Stack.clamped_now, later, Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [↓reduceIte, StackEffect.advance_clock_eq, StackEffect.clampedNow, later, Std.bind_ok, Std.uncurry_apply_pair]
 
 theorem maintenanceClock_iff {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant} :
     (∃ eff, iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) ↔
       MaintenanceClock before timestamp timed := by
   constructor
   · rintro ⟨eff, run⟩
-    unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-      time.Instant.from_micros at run
+    unfold iface.InterfaceOf.advance_time at run
+    simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at run
     simp only [Std.bind_ok] at run
     by_cases eq : timestamp.micros = before.now.micros
     · rw [ite_eq_left eq] at run
@@ -119,8 +123,8 @@ theorem maintenanceClock_iff {before timed : iface.InterfaceOf R MB} {timestamp 
       cases (Library.ok_pair_inj run).2
       exact .clamped eq clamp
   · intro run
-    unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-      time.Instant.from_micros
+    unfold iface.InterfaceOf.advance_time
+    simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq]
     simp only [Std.bind_ok]
     cases run with
     | same eq => exact ⟨timestamp, by rw [ite_eq_left eq]⟩

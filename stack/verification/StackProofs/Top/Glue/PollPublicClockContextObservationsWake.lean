@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTime
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # The public wake reads against the joined deadline
 
@@ -117,11 +119,12 @@ theorem public_wake_reads_of_joined
     ready.tcpIdle ready.udpIdle joinedWake
   obtain ⟨raw, rawRun⟩ := micros_to_ms_total timestamp.micros
   have rawRead : iface.instant_to_ms timestamp = ok raw := by
-    unfold iface.instant_to_ms time.Instant.total_micros
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]
     simp [rawRun]
   let now : U64 := if raw < s.stack.last_now then s.stack.last_now else raw
   have nowRead : Stack.clamped_now s.stack raw = ok now := by
-    unfold Stack.clamped_now; dsimp only [now]; split <;> rfl
+    rw [StackEffect.clamped_now_eq, StackEffect.clampedNow]
   obtain ⟨base, at_, delay, baseRun, atRun, delayRun, answer⟩ :=
     public_wake_answer_of_formula s.stack.last_now timestamp wake now (by
       intro raw' run

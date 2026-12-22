@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicPullPhase
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
+import StackProofs.Effect.Stack.ConfigGen
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
@@ -21,7 +22,7 @@ theorem public_sync_sockets_of_run
     ∃ needs, facade.needs_config_sync before.config_gen ifaceState.stack.config_gen = ok needs ∧
       (if needs then iface.InterfaceOf.sync_sockets_slow tcp udp ifaceState before else ok before) = ok synced := by
   unfold iface.InterfaceOf.sync_sockets at native
-  rw [Stack.impl.config_gen, Std.bind_ok] at native
+  rw [StackEffect.config_gen_eq, Std.bind_ok] at native
   obtain ⟨needs, tested, done⟩ := Library.bind_ok_inv native
   exact ⟨needs, tested, done⟩
 

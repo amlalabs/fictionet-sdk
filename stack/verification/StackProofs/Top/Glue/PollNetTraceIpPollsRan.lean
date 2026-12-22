@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollNetTraceIpRoundsRan
 import StackProofs.Top.Glue.PollNetTraceIpSteps
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Every public call that returned has its list of steps
 
@@ -41,7 +42,7 @@ theorem prepared_of_parts {cfg : p.Iface} {before synced first : p.Sockets} {nee
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp synced = ok (active, first)) :
     iface.InterfaceOf.prepare_sockets_bootstrap p.tcp p.udp cfg before = ok (active, first) := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap
-  rw [Stack.impl.config_gen, Std.bind_ok, test, Std.bind_ok]
+  rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok]
   exact ((congrArg (Std.bind · _) sync).trans (bind_ok _ _)).trans refresh
 
 theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}

@@ -9,6 +9,7 @@ import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.WrapResolved
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.ArpKeptNd
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Pure native Link-layer quietness and fixed-point transfer leaves across a
 native TCP `.Sent` step (`InterfaceOf.tcp_step` on both BareIp and Ethernet).
@@ -61,7 +62,7 @@ on positive ND delays stay strictly in the future. -/
 theorem tick_lt_sub_one_of_le_max_instant_ms {tick : U64}
     (hle : tick ≤ facade.MAX_INSTANT_MS) :
     tick.val < U64.max - 1 ∧ (Machines.callNow tick).val < U64.max - 1 := by
-  have hmax : facade.MAX_INSTANT_MS.val = 9223372036854775 := by simp [facade.MAX_INSTANT_MS]
+  have hmax : facade.MAX_INSTANT_MS.val = 9223372036854775 := by simp [StackTime.max_instant_ms_eq]
   have hu : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   have h1 : tick.val < U64.max - 1 := by
     have : tick.val ≤ facade.MAX_INSTANT_MS.val := hle

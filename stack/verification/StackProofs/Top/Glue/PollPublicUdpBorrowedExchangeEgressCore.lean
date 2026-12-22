@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollEgressPhase
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.SendQueue
 import Ipv4Write
+import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # Borrowed bare-IP loopback egress primitives
 
@@ -69,7 +71,8 @@ private theorem loopback_to_be_bytes :
 /-- `InterfaceOf.advance_time` at `self.now` is a pure no-op. -/
 theorem borrow_advance_time_same {R MB : Usize} (self : iface.InterfaceOf R MB) :
     iface.InterfaceOf.advance_time self self.now = ok (self.now, self) := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros
+  unfold iface.InterfaceOf.advance_time
+  simp only [StackTime.total_micros_eq]
   simp
 
 private theorem borrow_tcp_count0 (h : AppBorrowTcpHost) (hRows : h.rows = Slice.new _) :
@@ -155,7 +158,7 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
       (link' = st.link ∨ ∃ t, link' = { st.link with now := t }) ∧
       LowerDrain bareIpLoopbackDevice now st dev changed { st with link := link' } dev true changed := by
   have hLastLtMax : st.last_now < core.num.U64.MAX := by
-    unfold facade.MAX_INSTANT_MS at hLastLe
+    simp only [StackTime.max_instant_ms_eq] at hLastLe
     have h1 : st.last_now.val ≤ 9223372036854775 := hLastLe
     have h2 : core.num.U64.MAX.val = 18446744073709551615 := by decide
     change st.last_now.val < core.num.U64.MAX.val; omega

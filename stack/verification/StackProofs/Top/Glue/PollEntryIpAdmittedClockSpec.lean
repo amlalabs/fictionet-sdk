@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # Admitted-clock IP specification and ceiling-indexed `Lawful` / `Answers`
 
@@ -47,7 +48,7 @@ theorem callNow_eq_of_lt_max {T : U64} (hCap : T.val < U64.max) :
 
 theorem max_instant_lt_u64_max : facade.MAX_INSTANT_MS.val < U64.max := by
   have hM : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    simp [facade.MAX_INSTANT_MS]
+    simp [StackTime.max_instant_ms_eq]
   have hU : U64.max = 18446744073709551615 := by
     simp [U64.max, U64.numBits]
   omega

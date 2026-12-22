@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollHistoryAssemblyCore
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! Ordered history assembly across `egressRound`, `UntilRun`, `UntilBlockedRun`,
 `ResumeRun`, `EgressLoopRun`, and `InterfaceOf.poll`, pairing `PollReach` with
@@ -80,7 +82,8 @@ theorem egress_round_history
         PollReach tcp udp api initial final.joined ∧
         TxDeviceTrace driver now dev0 ops out.dev ∧
         inv final := by
-  unfold egressRound egressRoundBody Stack.impl.last_now at ran
+  unfold egressRound egressRoundBody at ran
+  simp only [StackEffect.last_now_eq] at ran
   simp only [Std.bind_ok] at ran
   obtain ⟨due, hDue, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨udpState, waits⟩, hWait, ran⟩ := Library.bind_ok_inv ran
@@ -314,7 +317,8 @@ theorem pull_after_retry_history
       next.concrete = { pt.concrete with sockets := ready } ∧
       PollReach tcp udp api initial next.joined ∧
       inv next := by
-  unfold pullAfterRetry tx.Stack.tcp_first Stack.impl.last_now at pulled
+  unfold pullAfterRetry at pulled
+  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq] at pulled
   cases hTurn : pt.concrete.ifaceState.stack.turn with
   | First =>
     simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled

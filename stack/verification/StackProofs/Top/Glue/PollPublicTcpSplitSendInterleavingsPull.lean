@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # What a poll does to a room before it asks the device
 
@@ -99,7 +100,8 @@ theorem prepare_sockets_bootstrap_frame (laws : TcpStorageLaws TcpMem) (slot : U
     {before after : Socks} {active : Bool}
     (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s before = ok (active, after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at run
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
+  simp only [StackEffect.config_gen_eq] at run
   rw [Std.bind_ok] at run
   obtain ⟨needs, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run

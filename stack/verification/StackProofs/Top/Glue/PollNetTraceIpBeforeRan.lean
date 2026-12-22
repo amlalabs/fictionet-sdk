@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceIpPartsRan
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollEntryRoutesFactor
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # A poll up to its egress loop makes the calls listed for it
 
@@ -109,7 +110,7 @@ theorem poll_before_egress_steps {start : p.State} {timestamp : time.Instant} {i
   have medium : isIp = isIpMediumBool cfg.stack.link.medium := by
     rw [routes_keep_medium routes, iface_advance_time_stack advance]
     exact Library.ok_inj (read.symm.trans (stack_is_ip_medium_spec start.ifaceState.stack).1)
-  rw [Stack.impl.config_gen, Std.bind_ok] at run
+  rw [StackEffect.config_gen_eq, Std.bind_ok] at run
   by_cases same : start.sockets.config_gen = cfg.stack.config_gen
   · rw [same] at run
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run

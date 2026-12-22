@@ -1,4 +1,9 @@
 import StackProofs.Top.Glue.PollEntryUdpSizeReplay
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! # Native UDP synchronization drain order and bootstrap/ended-permit preservation
 
@@ -165,8 +170,8 @@ theorem sync_sockets_slow_native_drain_and_payload_order
       UdpSyncDrainReceipt tcp udp s ss ss' n addrs' uPre uSized uDrained uChecked tMtu
         preReports postReports k ipReports := by
   have hraw := run
-  unfold iface.InterfaceOf.sync_sockets_slow Stack.impl.sources Stack.impl.sizes
-    Stack.impl.last_now Stack.impl.addresses Stack.impl.config_gen at hraw
+  unfold iface.InterfaceOf.sync_sockets_slow at hraw
+  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq] at hraw
   rcases hsrc : s.stack.sources with ⟨v4, v6⟩
   rcases hsz : s.stack.sizes with ⟨s4, s6⟩
   rw [hsrc, hsz] at hraw

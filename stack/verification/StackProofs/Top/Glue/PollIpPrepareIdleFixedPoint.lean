@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollIpPrepareIdlePost
 import IpLayer.Step.Prepare
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Same-tick fixed point for native `Ip.prepare` returning `none`:
 
@@ -36,7 +37,7 @@ private theorem poll_clock_bounds {tick hnow : U64}
     max (Machines.callNow tick).val hnow.val < U64.max - 1 ∧ hnow.val < U64.max := by
   have hT : tick.val ≤ facade.MAX_INSTANT_MS.val := hMax
   have hM : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    unfold facade.MAX_INSTANT_MS; rfl
+    simp only [StackTime.max_instant_ms_eq]; rfl
   rw [Machines.callNow_val, U64.max_eq]; omega
 
 /-! ## Section 1: Weakest Idle-Reassembly & Empty-ICMP Native Fixed Points -/

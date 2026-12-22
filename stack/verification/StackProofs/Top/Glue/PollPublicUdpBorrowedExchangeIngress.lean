@@ -3,6 +3,9 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressIp
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressUdp
 import StackProofs.Top.Glue.BareIngress
 import StackProofs.Top.Glue.SocketUdpArrival
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Poll 2: Borrowed bare-IP loopback UDP ingress and idle egress
 
@@ -143,7 +146,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
       borrowUdpSockMem iface3 iface2.now ⟨[], none⟩ sReady (true, false) true =
       ok (.Nothing, iface3, ⟨[], none⟩, sAfterTcp, true) := by
     have hTcpFirst : tx.Stack.tcp_first iface3.stack = ok true := by
-      unfold tx.Stack.tcp_first; change (match iface2.stack.turn with | _ => _) = _; rw [hTurnFirst]
+      simp only [StackEffect.Tx.tcp_first_eq]; change (match iface2.stack.turn with | _ => _) = _; rw [hTurnFirst]
     unfold iface.egress.InterfaceOf.turn
     apply thenOk hTcpFirst
     rw [ite_eq_left rfl]
@@ -156,11 +159,11 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
   have hRound : egressRound true true false bareIpLoopbackDevice iface2.now borrowTcpSocketsMemory
       borrowUdpSockMem ⟨iface3, ⟨[], none⟩, sPull⟩ true =
       ok (.stop ⟨iface3, ⟨[], none⟩, sAfterTcp⟩ true false) := by
-    unfold egressRound egressRoundBody Stack.impl.last_now
+    unfold egressRound egressRoundBody
+    simp only [StackEffect.last_now_eq]
     apply thenOk (a := iface3.stack.last_now) rfl
     apply thenOk (a := true) (by rw [ite_eq_right (by decide)]; exact hDueReady)
     apply thenOk2 (a := sPull.udp) (b := false) rfl
-    change (if (true || false) = true then _ else _) = _
     rw [ite_eq_left (by decide)]
     exact thenOk hTurn rfl
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
@@ -189,8 +192,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
   have hEgressLoop : iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice
       borrowTcpSocketsMemory borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
       ok (true, iface3, ⟨[], none⟩, sAfterTcp) := by
-    unfold iface.egress.InterfaceOf.egress_loop iface.egress.InterfaceOf.egress_with_udp
-      iface.egress.InterfaceOf.egress_for_queues Stack.impl.last_now
+    unfold iface.egress.InterfaceOf.egress_loop iface.egress.InterfaceOf.egress_with_udp iface.egress.InterfaceOf.egress_for_queues
     rw [ite_eq_left rfl]
     apply thenOk2 (a := (true, false)) (b := (iface3, ⟨[], none⟩, sAfterTcp)) hEgressUntil
     exact (show (if false = true then (do
@@ -200,7 +202,8 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
         ok (true, self2, device2, socket_set2))
       else ok (true, iface3, ⟨[], none⟩, sAfterTcp)) = _ from ite_eq_right (by decide))
   refine ⟨iface3, s₇, ?_, rfl⟩
-  unfold iface.InterfaceOf.finish_frame_cycle iface.poll_result_of
+  unfold iface.InterfaceOf.finish_frame_cycle
+  simp only [StackEffect.poll_result_of_eq]
   apply thenOk4 hEgressLoop
   apply thenOk2 hFinishEgress
   rw [ite_eq_left (Bool.true_or _), Std.bind_ok]

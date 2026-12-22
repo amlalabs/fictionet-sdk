@@ -1,5 +1,6 @@
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import FictionetStack.Groups.Stack_clamped_now
+import StackProofs.Effect.Stack.ClampedNow
 
 /-! # Retry receipts from the TCP refinement
 
@@ -77,7 +78,7 @@ theorem tcp_retry_timer_reentry :
   refine ⟨rank, ?_⟩
   intro _ _ stack s before after l h wake related prepared pulled wakes finite time clock
   refine ⟨?_, timed stack.last_now before after wake related prepared pulled wakes finite time⟩
-  simp only [Stack.advance_clock, Stack.clamped_now, not_lt.mpr clock, ↓reduceIte, bind_ok]
+  simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow, not_lt.mpr clock, ↓reduceIte]
 
 #print axioms tcp_prepared_retry_receipts
 #print axioms tcp_retry_timer_reentry

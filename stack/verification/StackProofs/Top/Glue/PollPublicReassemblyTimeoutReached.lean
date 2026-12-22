@@ -4,6 +4,7 @@ import IpLayer.Effect.New
 import IpLayer.Top.Multicast.JoinGroup6
 import IpLayer.Effect.HostNew
 import StackProofs.Effect.SetLoopback
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # The reassembly timeout over a whole history
 
@@ -287,7 +288,8 @@ theorem interface_new_timeout_reached {D : Type} {driver : device.Device D}
     rw [StackEffect.set_loopback_eq] at loopback
     cases Library.ok_inj loopback
     have bound : ms ≤ facade.MAX_INSTANT_MS := by
-      unfold iface.instant_to_ms time.Instant.total_micros at instant
+      unfold iface.instant_to_ms at instant
+      simp only [StackTime.total_micros_eq] at instant
       simp only [Std.bind_ok] at instant
       obtain ⟨_, exact_, _, most⟩ := micros_to_ms_spec now.micros
       cases Library.ok_inj (exact_.symm.trans instant); exact most

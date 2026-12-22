@@ -7,6 +7,9 @@ import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNativeConfigureRefused
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # A network never given a static route has none
 
@@ -67,7 +70,8 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
 
 private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
     (ran : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) : timed.changed = before.changed := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now time.Instant.from_micros at ran
+  unfold iface.InterfaceOf.advance_time at ran
+  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at ran
   simp only [Std.bind_ok] at ran
   split at ran
   · cases (Library.ok_pair_inj ran).2; rfl

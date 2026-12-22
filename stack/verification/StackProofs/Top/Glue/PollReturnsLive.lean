@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollReturnsFrame
 import StackProofs.Top.Glue.PollReturnsPullPhase
 import StackProofs.Top.Glue.PollReturnsSweep
 import StackProofs.Top.Glue.PollReturnsUdpPull
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # The steps of a poll from one live state to the next
 
@@ -75,7 +76,8 @@ theorem PollEntered.prepare {s : p.State} (entered : PollEntered b s) (premises 
       exact ⟨s.sockets, rfl, m, base, reached, PublicPollAt.synced_of_settled reached (.inl asks)⟩
   obtain ⟨active, next, read, live⟩ := live.bootstrap_read
   refine ⟨active, next, ?_, live⟩
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap
+  simp only [StackEffect.config_gen_eq]
   simp only [asks, sync, Std.bind_ok]
   exact read
 

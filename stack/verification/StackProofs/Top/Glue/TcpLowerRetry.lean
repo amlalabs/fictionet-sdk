@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.TcpPrepare
 import FictionetStack.Groups.Stack_clamped_now
 import StackProofs.Top.Driven.PrepareLower
 import StackProofs.Effect.Tx.PrepareLowerIdle
+import StackProofs.Effect.Stack.ClampedNow
 
 /-! # Lower output during a transport retry
 
@@ -176,7 +177,7 @@ theorem tcp_retry_wake_eq (s : Stack R MB) (u : upper.Transports T X B G C O U P
     · simp only [early, ↓reduceIte, not_lt.mpr beforeLower]
     · have same : udpWake = wake := le_antisymm (not_lt.mp early) beforeUdp
       simp only [same, lt_irrefl, ↓reduceIte, not_lt.mpr beforeLower]
-  · simp only [Stack.advance_clock, Stack.clamped_now, not_lt.mpr clock, ↓reduceIte, bind_ok]
+  · simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow, not_lt.mpr clock, ↓reduceIte]
 
 #print axioms retry_lower_link_emit_eq
 #print axioms retry_lower_ip_emit_eq

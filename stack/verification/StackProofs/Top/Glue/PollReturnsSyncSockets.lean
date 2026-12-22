@@ -4,6 +4,11 @@ import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
 import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! # `sync_sockets` returns
 
@@ -223,8 +228,8 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
     tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } },
     udp := { sized with udp := checked }, config_gen := generation }) ⟨tables.tcp, table2⟩
   refine ⟨next, ?_, after⟩
-  unfold iface.InterfaceOf.sync_sockets_slow Stack.impl.sources Stack.impl.sizes Stack.impl.last_now
-    Stack.impl.addresses Stack.impl.config_gen fictionet_layer_tcp.Tcp.set_device_mtu
+  unfold iface.InterfaceOf.sync_sockets_slow fictionet_layer_tcp.Tcp.set_device_mtu
+  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq]
   simp only [Std.bind_ok, keeps]
   rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl,
     show s.stack.sizes = (s.stack.sizes.1, s.stack.sizes.2) from rfl]
@@ -233,7 +238,8 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
 theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :
     (PublicAsk.syncSockets : PublicAsk p).Returns before := by
   change ∃ next, iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next
-  unfold iface.InterfaceOf.sync_sockets Stack.impl.config_gen
+  unfold iface.InterfaceOf.sync_sockets
+  simp only [StackEffect.config_gen_eq]
   obtain ⟨needs, asks⟩ := needs_config_sync_returns before.sockets.config_gen before.ifaceState.stack.config_gen
   simp only [asks, Std.bind_ok]
   split

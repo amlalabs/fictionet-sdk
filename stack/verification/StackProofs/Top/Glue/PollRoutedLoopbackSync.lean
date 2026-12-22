@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Routed bare-IP loopback: socket synchronization and frame cycle
 
@@ -282,12 +285,12 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
     simp [idleStep, tcpDone]
   have chooseTcp : tx.Stack.tcp_first polled.stack = ok true := by
-    simp [tx.Stack.tcp_first, polled, ready.turn]
+    simp [StackEffect.Tx.tcp_first_eq, polled, ready.turn]
   have turnRun : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       polled stamp ⟨[], none⟩ clocked (true, false) false =
       ok (.Nothing, polled, ⟨[], none⟩, { clocked with tcp := tcpAfter }, false) := by
     simp [iface.egress.InterfaceOf.turn, chooseTcp, tcpTurn]
-  have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := rfl
+  have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := StackEffect.last_now_eq _
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true true false bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem polled stamp ⟨[], none⟩ ss false =
       ok (false, false, polled, ⟨[], none⟩, { ss with tcp := tcpAfter }) := by
@@ -300,7 +303,6 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
     drain, scheduled, tcpAfter, clocked, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, called, reported, iface.poll_result_of, polled]
-  split <;> simp_all
+    pending, room, called, reported, StackEffect.poll_result_of_eq, polled]
 
 end StackGlue.Poll

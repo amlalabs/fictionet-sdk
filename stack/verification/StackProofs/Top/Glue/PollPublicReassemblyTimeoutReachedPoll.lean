@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedEgressLoop
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedConfigure
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # The polling calls
 
@@ -26,7 +27,7 @@ structure StackClockOk (s : Stack R MB) : Prop where
 
 theorem max_instant_below {t : U64} (bound : t ≤ facade.MAX_INSTANT_MS) : t.val < U64.max := by
   have : t.val ≤ facade.MAX_INSTANT_MS.val := bound
-  have value : facade.MAX_INSTANT_MS.val = 9223372036854775 := by unfold facade.MAX_INSTANT_MS; rfl
+  have value : facade.MAX_INSTANT_MS.val = 9223372036854775 := by simp only [StackTime.max_instant_ms_eq]; rfl
   scalar_tac
 
 /-- What a public call does to the times, and the clocks the next call starts from. -/

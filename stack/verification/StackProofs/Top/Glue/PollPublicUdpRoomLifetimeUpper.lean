@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLayer
 import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollEntryUdpConfig
 import StackProofs.Top.Glue.PollPublicUdpSplitSendStorage
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # The socket set's own calls during a poll keep every UDP reservation
 
@@ -156,7 +157,8 @@ theorem udpPrepareSockets_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
     {cfg : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp cfg before = ok (active, after)) :
     UdpTableAged udp before.udp after.udp := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨mid, synced, ran⟩ := Library.bind_ok_inv ran

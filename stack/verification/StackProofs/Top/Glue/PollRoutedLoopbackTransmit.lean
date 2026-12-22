@@ -4,6 +4,8 @@ import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import StackProofs.Top.Glue.PollTurnLending
 import UdpLayer.Lemmas.Rfc.RangeMut
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Routed bare-IP loopback: UDP egress step and egress loop
 
@@ -222,7 +224,7 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
     rw [iface.egress.InterfaceOf.udp_turn_loop.eq_def]
     simp [actual, afterDatagram]
   have chooseTcp : tx.Stack.tcp_first polled.stack = ok true := by
-    simp [tx.Stack.tcp_first, polled, ready.turn]
+    simp [StackEffect.Tx.tcp_first_eq, polled, ready.turn]
   have turnRun : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       polled stamp ⟨[], none⟩ clocked (true, true) false =
       ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := by
@@ -230,13 +232,13 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true false false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory polled stamp ⟨[], none⟩ ss false =
       ok (true, false, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
-    have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := rfl
+    have readTime : Stack.impl.last_now polled.stack = ok polled.stack.last_now := StackEffect.last_now_eq _
     have exactTurn : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         polled stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn]
-  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := rfl
+  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,

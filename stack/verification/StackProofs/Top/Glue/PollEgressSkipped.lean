@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankComposeCore
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Effect.Stack.LastNow
 
 /-! Native scheduler framing for a transport excluded by the queue choice. -/
 
@@ -76,7 +77,8 @@ theorem egress_round_keeps_skipped_tcp {udpEmpty : Bool}
     match adv with
     | .next out _ | .stop out _ _ =>
       out.sockets.tcp = { start.sockets.tcp with now := start.ifaceState.stack.last_now } := by
-  unfold egressRound egressRoundBody Stack.impl.last_now at ran
+  unfold egressRound egressRoundBody at ran
+  simp only [StackEffect.last_now_eq] at ran
   simp only [Std.bind_ok, ↓reduceIte, Bool.false_or] at ran
   obtain ⟨⟨udpState, waits⟩, _, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran

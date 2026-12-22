@@ -8,6 +8,9 @@ import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.iface_egress_lent
 import FictionetStack.Groups.Stack_clamped_now
 import FictionetStack.Groups.is_error
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Bare-IP loopback TCP first poll: SYN egress
 
@@ -336,7 +339,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     unfold iface.egress.InterfaceOf.turn
     cases hT : ifc.stack.turn
     · have hFirst : tx.Stack.tcp_first ifc.stack = ok true := by
-        unfold tx.Stack.tcp_first; rw [hT]
+        simp only [StackEffect.Tx.tcp_first_eq]; rw [hT]
       apply thenOk hFirst
       rw [ite_eq_left rfl]
       have hStep : (if true = true then do
@@ -350,7 +353,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       apply thenOk5 hStep
       rw [ite_eq_right (by decide : ¬ false = true)]
     · have hFirst : tx.Stack.tcp_first ifc.stack = ok false := by
-        unfold tx.Stack.tcp_first; rw [hT]
+        simp only [StackEffect.Tx.tcp_first_eq]; rw [hT]
       apply thenOk hFirst
       rw [ite_eq_right (by decide : ¬ false = true)]
       apply thenOk5 (a := ifc) (b := ⟨[], none⟩) (c := ssNow) (d := received) (e := iface.Went.Nothing)
@@ -362,7 +365,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       ss received = ok (true, false, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
     have hLast : Stack.impl.last_now ifc.stack = ok 0#u64 := by
-      unfold Stack.impl.last_now; exact congrArg ok hQuiet.lastNow
+      simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow
     have hDueOk : sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory
         { ss.tcp with now := 0#u64 } 0#u64 = ok true := by
       unfold sockets.tcp.TcpSockets.egress_due; rw [hDue]; simp
@@ -415,8 +418,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     congr 1; simp [hRoom', hPend']
   apply thenOk2 hFinPoll
   rw [Bool.true_or]
-  unfold iface.poll_result_of
-  rw [ite_eq_left rfl, Std.bind_ok]
+  rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 
 /-- Result bundle for the first poll: bare-IP loopback SYN egress from the opened
 server/client pair on an empty `bareIpLoopbackDevice`. -/

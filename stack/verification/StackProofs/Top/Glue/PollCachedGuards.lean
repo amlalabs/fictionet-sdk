@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollTurnLive
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.TransportIdle
+import StackProofs.Effect.Stack.LastNow
 
 /-! Scheduler-level eligibility, quiet-skip reachability, live-order cache hooks,
 and closing wake invariants derived from the cached TCP/UDP guards. -/
@@ -39,7 +40,7 @@ theorem egress_queue_choice_iff
   cases udpEmpty with
   | true => simp
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Stack.impl.last_now,
+    simp only [Bool.false_eq_true, ↓reduceIte, StackEffect.last_now_eq,
       sockets.tcp.TcpSockets.egress_due]
     constructor
     · rintro ⟨tick, hTick, hDue⟩
@@ -223,7 +224,7 @@ theorem egress_round_stop_both_skipped
       · cases hE : s.sockets.udp.udp.send_error with
         | none => simp [core.option.Option.is_none, hNotWait]
         | some _ => simp [core.option.Option.is_none]
-  simp only [Stack.impl.last_now, Std.bind_ok, hDue, hUdp, uncurry_apply_pair, Bool.or_self,
+  simp only [StackEffect.last_now_eq, Std.bind_ok, hDue, hUdp, uncurry_apply_pair, Bool.or_self,
     Bool.false_eq_true, ↓reduceIte]
 
 /-- Row-seam version of `turn_both_skipped_eq`: when neither transport is

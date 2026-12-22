@@ -1,6 +1,11 @@
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollEntryAddressedPulls
 import StackProofs.Top.Glue.PollEntrySync
+import StackProofs.Effect.Stack.Addresses
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Stack.Sizes
+import StackProofs.Effect.Stack.Sources
 
 /-! Native factorization and joined-layer replay of `InterfaceOf.sync_sockets_slow`,
 feeding `PrefixOperations.syncSocketsSlow` and `PrefixLive.of_operations`.
@@ -68,8 +73,8 @@ theorem sync_sockets_slow_factor
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
     ∃ addrs' uPre uSized uDrained uChecked tMtu,
       SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu := by
-  unfold iface.InterfaceOf.sync_sockets_slow Stack.impl.sources Stack.impl.sizes
-    Stack.impl.last_now Stack.impl.addresses Stack.impl.config_gen at run
+  unfold iface.InterfaceOf.sync_sockets_slow at run
+  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq] at run
   rcases hsrc : s.stack.sources with ⟨v4, v6⟩
   rcases hsz : s.stack.sizes with ⟨s4, s6⟩
   rw [hsrc, hsz] at run

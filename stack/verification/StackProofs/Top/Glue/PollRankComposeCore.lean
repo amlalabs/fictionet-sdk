@@ -1,6 +1,8 @@
 import Library
 import StackProofs.Top.Glue.PollEgressProgress
 import StackProofs.Top.Glue.PollTurnDispatch
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! Modular composition of TCP, UDP, and lower-drain egress rank and totality
 obligations into `PollEgressRank`, `EgressCalls`, and `egress_loop_of_ranked_progress`. -/
@@ -239,7 +241,8 @@ theorem pull_after_retry_work_of_split
     (pulled : pullAfterRetry udp start = ok ready) :
     ready.tcp = start.sockets.tcp ∧ udpLive ready.udp.udp ∧
     splitTransportWork tcpWork udpWork ready ≤ splitTransportWork tcpWork udpWork start.sockets := by
-  unfold pullAfterRetry tx.Stack.tcp_first Stack.impl.last_now at pulled
+  unfold pullAfterRetry at pulled
+  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq] at pulled
   cases hTurn : start.ifaceState.stack.turn with
   | First =>
     simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled
@@ -276,7 +279,8 @@ theorem egress_round_work_of_split
       splitTransportWork tcpWork udpWork out.sockets < splitTransportWork tcpWork udpWork start.sockets
     | .stop out _ false =>
       splitTransportWork tcpWork udpWork out.sockets ≤ splitTransportWork tcpWork udpWork start.sockets := by
-  unfold egressRound egressRoundBody Stack.impl.last_now at ran
+  unfold egressRound egressRoundBody at ran
+  simp only [StackEffect.last_now_eq] at ran
   simp only [Std.bind_ok] at ran
   obtain ⟨due, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨udpState, waits⟩, hWait, ran⟩ := Library.bind_ok_inv ran
@@ -493,7 +497,8 @@ theorem egress_calls_of_split
   lower := spec.lowerDrain
   pull := by
     intro start hLive
-    unfold pullAfterRetry tx.Stack.tcp_first Stack.impl.last_now
+    unfold pullAfterRetry
+    simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq]
     cases hTurn : start.ifaceState.stack.turn with
     | First =>
       obtain ⟨us, hPull, hL⟩ := spec.udpPullAll start hLive
@@ -504,7 +509,8 @@ theorem egress_calls_of_split
       simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
   round := by
     intro start before hLive
-    unfold egressRound egressRoundBody Stack.impl.last_now
+    unfold egressRound egressRoundBody
+    simp only [StackEffect.last_now_eq]
     simp only [Std.bind_ok]
     have hDue : ∃ due, (if tcpIdle then ok false else
         sockets.tcp.TcpSockets.egress_due tcp
@@ -564,7 +570,7 @@ theorem egress_calls_of_split
           | false =>
             exact ⟨.stop ⟨{ s1 with stack := stack3 }, dev3, set1⟩ marked3 false, rfl, hL3⟩
           | true =>
-            unfold tx.Stack.tcp_first
+            simp only [StackEffect.Tx.tcp_first_eq]
             cases hTurn3 : stack3.turn with
             | First =>
               obtain ⟨us, hPull, hL4⟩ :=

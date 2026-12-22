@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollBareIpLoopbackMaintenance
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -97,7 +100,7 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
     unfold iface.egress.InterfaceOf.udp_turn
     rw [iface.egress.InterfaceOf.udp_turn_loop.eq_def]
     simp [actual, afterDatagram]
-  have chooseTcp : tx.Stack.tcp_first s.stack = ok true := by simp [tx.Stack.tcp_first, first]
+  have chooseTcp : tx.Stack.tcp_first s.stack = ok true := by simp [StackEffect.Tx.tcp_first_eq, first]
   have turnRun : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked (true, true) false =
       ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := by
@@ -105,13 +108,13 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
   have scheduled : iface.egress.InterfaceOf.egress_until_blocked_loop true false false bareIpLoopbackDevice
       vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ ss false =
       ok (true, false, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }) := by
-    have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := rfl
+    have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
     have exactTurn : iface.egress.InterfaceOf.turn true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, true) false =
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn]
-  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := rfl
+  have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
@@ -134,6 +137,6 @@ theorem bare_ip_loopback_finish_sent {R MB : Usize} (s next : iface.InterfaceOf 
           called := false
           reported := false }, arrived_changed := false }) := by
   simp [iface.InterfaceOf.finish_frame_cycle, egress, sockets.upper.SocketSet.finish_egress_poll,
-    pending, room, iface.poll_result_of]
+    pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

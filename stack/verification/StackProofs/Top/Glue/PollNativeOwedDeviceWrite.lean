@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeOwedCheckRecords
 import StackProofs.Top.Glue.PollNativeLowerFrame
 import FictionetStack.Groups.tx_LowerStep_frame_len
+import StackProofs.Effect.Tx.FrameLen
 
 /-! The exact owed occurrence carried by a completed native IP lower send. -/
 
@@ -53,7 +54,7 @@ theorem of_lower_sent (current : NativeOwedCheckedQueue Kind)
   rw [prepare, bind_ok, uncurry_apply_pair] at ran
   change iface.egress.InterfaceOf.lower_send driver staged now dev (.Ip plan) = _ at ran
   unfold iface.egress.InterfaceOf.lower_send at ran
-  have length : tx.LowerStep.frame_len (.Ip plan) = ok plan.frame_len := rfl
+  have length : tx.LowerStep.frame_len (.Ip plan) = ok plan.frame_len := StackEffect.Tx.frame_len_eq _
   rw [length, bind_ok] at ran
   obtain ⟨⟨loan, done⟩, asked, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran

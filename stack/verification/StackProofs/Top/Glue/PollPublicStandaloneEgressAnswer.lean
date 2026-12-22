@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollTurnDispatch
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
 
 /-! # What decides the answer of `poll_egress`
 
@@ -178,7 +180,7 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
             ((went = .Sent ∨ went = .Retry) ∧
               ((∃ out, result = .next out true) ∨ ∃ out resume, result = .stop out true resume))))) := by
   unfold egressRound egressRoundBody at run
-  rw [Stack.impl.last_now, Std.bind_ok] at run
+  rw [StackEffect.last_now_eq, Std.bind_ok] at run
   obtain ⟨due, readDue, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨udpState, waits⟩, readWaits, run⟩ := Library.bind_ok_inv run
   simp only [Bool.false_eq_true, ↓reduceIte] at readWaits
@@ -332,7 +334,7 @@ theorem StandaloneEgressRun.answer_eq {timestamp : time.Instant} {start entry mi
       then .SocketStateChanged else .None := by
   have read := run.answer
   rw [(finish_egress_poll_answer run.sweep).1] at read
-  unfold iface.poll_result_of at read
+  simp only [StackEffect.poll_result_of_eq] at read
   split at read <;> rename_i h <;> rw [← Library.ok_inj read]
   · rw [ite_eq_left h]
   · rw [ite_eq_right h]

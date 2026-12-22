@@ -1,6 +1,7 @@
 import FictionetStack.Groups.Stack_holds_source
 import FictionetStack.Groups.sockets_udp_calls_unheld
 import UdpLayer.Top.Address
+import StackProofs.Effect.Stack.Sources
 
 /-! # The send check's source test
 
@@ -88,7 +89,7 @@ theorem unheld_of_udpStackHolds {R MB : Usize} {st : Stack R MB} {loc : addresse
     cases loc with
     | V4 u =>
       have hnz : st.sources.1 ≠ 0#u32 := by simpa using h
-      simp only [Stack.impl.sources, Std.bind_ok, ↓reduceIte]
+      simp only [StackEffect.sources_eq, Std.bind_ok, ↓reduceIte]
       rcases hsrc : st.sources with ⟨i, j⟩
       rw [hsrc] at hnz
       simp [hnz]
@@ -110,7 +111,7 @@ theorem unheld_of_no_ipv4_source {R MB : Usize} {st : Stack R MB} {loc : address
   obtain ⟨a, rfl⟩ := hv4
   unfold sockets.udp_calls.unheld
   rw [unspecified_eq, hz, Std.bind_ok]
-  simp only [Stack.impl.sources, Std.bind_ok, ↓reduceIte]
+  simp only [StackEffect.sources_eq, Std.bind_ok, ↓reduceIte]
   rcases hsrc : st.sources with ⟨i, j⟩
   rw [hsrc] at h0
   simp only at h0
@@ -135,7 +136,7 @@ theorem source_unheld_of_unheld {R MB : Usize} {st : Stack R MB} {loc : addresse
     simp only [↓reduceIte] at h
     cases loc with
     | V4 a =>
-      simp only [Std.bind_ok, ↓reduceIte, Stack.impl.sources] at h
+      simp only [Std.bind_ok, ↓reduceIte, StackEffect.sources_eq] at h
       rcases hsrc : st.sources with ⟨i, j⟩
       rw [hsrc] at h
       have h0 : i = 0#u32 := by simpa using Library.ok_inj h
@@ -155,7 +156,7 @@ theorem unheld_eq_of_holds_source {R MB : Usize} {st : Stack R MB} {loc : addres
   · simp only [↓reduceIte]
     cases loc with
     | V4 a =>
-      simp only [Std.bind_ok, ↓reduceIte, Stack.impl.sources]
+      simp only [Std.bind_ok, ↓reduceIte, StackEffect.sources_eq]
       rcases hsrc : st.sources with ⟨i, j⟩
       by_cases h0 : i = 0#u32 <;> simp [h0]
     | V6 a =>

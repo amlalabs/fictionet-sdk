@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducerRun
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # The walk of a poll before its egress loop
 
@@ -235,7 +236,7 @@ theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {
       pollBeforeEgress (recordingDevice p.driver) p.tcp p.udp (start.recorded a) timestamp = ok (input.recorded b) := by
   have isIp : Stack.is_ip_medium start.ifaceState.stack = ok input.isIp := by
     rw [(pollBeforeEgress_medium_and_isIp returned).2.1]; exact (stack_is_ip_medium_spec _).1
-  have read : Stack.impl.config_gen cfg.stack = ok cfg.stack.config_gen := rfl
+  have read : Stack.impl.config_gen cfg.stack = ok cfg.stack.config_gen := StackEffect.config_gen_eq _
   have whole {steps : Steps} {again : Entries → Entries → Prop} (run : ProducedRun p eff steps start.dev input.state.dev
       again) : ProducedRun p eff (routes ++ steps) start.dev input.state.dev again := by
     simpa only [List.append_nil] using run.within routes_.no_device StillSteps.nil

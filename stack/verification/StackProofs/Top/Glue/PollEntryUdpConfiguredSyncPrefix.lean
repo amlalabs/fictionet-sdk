@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryUdpConfiguredSyncApi
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Guarded native poll prefix admission for UDP synchronization
 
@@ -228,7 +229,8 @@ theorem prepare_bootstrap_reaches_guarded_config_by_rows
       PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst next.udp.count next.udp.udp ∧
       facade.has_aux_flag next.config_gen = ok active ∧
       next.tcp.host.too_big = ss.tcp.host.too_big ∧ next.udp.udp.too_big = ss.udp.udp.too_big := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran

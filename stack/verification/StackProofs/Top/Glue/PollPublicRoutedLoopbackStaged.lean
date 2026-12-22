@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import StackProofs.Effect.Stack.IsIpMedium
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # Routed bare-IP loopback: the set_addressing path
 
@@ -77,17 +79,17 @@ theorem routed_loopback_set_addressing_poll (r0 r1 : routes.Route4)
     exact now
   have sameStack : staged.stack = fresh.stack := rfl
   have isIpStaged : Stack.is_ip_medium staged.stack = ok true := by
-    unfold Stack.is_ip_medium
+    simp only [StackEffect.is_ip_medium_eq]
     rw [sameStack, freshMedium]
   have isIpConfigured : Stack.is_ip_medium configured.stack = ok true := by
-    unfold Stack.is_ip_medium
+    simp only [StackEffect.is_ip_medium_eq]
     rw [ready.medium]
   have advanceStaged : iface.InterfaceOf.advance_time staged stamp = ok (stamp, staged) := by
     unfold iface.InterfaceOf.advance_time
-    simp [staged, freshNow, time.Instant.total_micros]
+    simp [staged, freshNow, StackTime.total_micros_eq]
   have advanceConfigured : iface.InterfaceOf.advance_time configured stamp = ok (stamp, configured) := by
     unfold iface.InterfaceOf.advance_time
-    simp [now, time.Instant.total_micros]
+    simp [now, StackTime.total_micros_eq]
   refine ⟨fresh, staged, configured, make, staging, rfl, rfl, rfl, committed, configure, ready, now,
     unchanged, ?_⟩
   intro dev sockets

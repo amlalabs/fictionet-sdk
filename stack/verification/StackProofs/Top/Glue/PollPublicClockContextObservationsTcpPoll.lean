@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # The TCP half of the socket set through a poll, up to egress
 
@@ -64,7 +66,7 @@ theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count 
 theorem stack_time_low {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS) :
     now.val < fictionet_layer_tcp.seq.FAR.val / 2 := by
   have le : now.val ≤ facade.MAX_INSTANT_MS.val := bound
-  have max : facade.MAX_INSTANT_MS.val = 9223372036854775 := by unfold facade.MAX_INSTANT_MS; rfl
+  have max : facade.MAX_INSTANT_MS.val = 9223372036854775 := by simp only [StackTime.max_instant_ms_eq]; rfl
   rw [fictionet_layer_tcp.seq.FAR_val]
   omega
 
@@ -99,7 +101,8 @@ theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : So
 theorem prepare_sockets_bootstrap_tcp_polled {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
     TcpSocketsPolled tcp ss.tcp next.tcp := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨mid, synced, ran⟩ := Library.bind_ok_inv ran

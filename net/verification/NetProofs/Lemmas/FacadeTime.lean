@@ -3,8 +3,9 @@ module
 public import FictionetStack
 public import CallTime
 public import Table
-public import StackProofs.Effect.Stack.AdvanceClock
 public import StackProofs.Effect.Stack.ClampedNow
+public import StackProofs.Effect.Time.MaxInstantMicros
+public import StackProofs.Effect.Time.MaxInstantMs
 
 @[expose] public section
 
@@ -27,12 +28,12 @@ private theorem u64_bound (x : U64) : x.val ≤ 18446744073709551615 := by
 
 private theorem max_instant_ms_val :
     facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-  unfold facade.MAX_INSTANT_MS
+  simp only [StackTime.max_instant_ms_eq]
   rfl
 
 private theorem max_instant_micros_val :
     facade.MAX_INSTANT_MICROS.val = 9223372036854775000 := by
-  unfold facade.MAX_INSTANT_MICROS
+  simp only [StackTime.max_instant_micros_eq]
   rfl
 
 private theorem iscalar_hcast_u64_val (x : I64) (hnn : 0 ≤ x.val) :
@@ -299,10 +300,10 @@ theorem facade_clock_forwarding_sound {R MB : Usize} (s : Stack R MB) (prev_micr
     clamp_micros_spec prev_micros s.last_now raw_micros
   have hadv : ∃ h1, Stack.advance_clock s ct.ms =
       ok (ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h1 } }) := by
-    rw [StackEffect.advance_clock_eq, StackEffect.clamped_now_eq]
+    rw [StackEffect.advance_clock_eq, StackEffect.clampedNow]
     have hnot : ¬ (ct.ms < s.last_now) := by
       intro hlt; have : ct.ms.val < s.last_now.val := hlt; omega
-    simp only [hnot, ↓reduceIte, Std.bind_ok]
+    simp only [hnot, ↓reduceIte]
     -- `advance_clock` no longer advances IP's path MTU clock: IP's host is as it was.
     exact ⟨s.ip.host, rfl⟩
   obtain ⟨h1, hadv⟩ := hadv

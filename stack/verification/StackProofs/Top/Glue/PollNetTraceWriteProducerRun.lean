@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducerLower
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # The walk of a turn
 
@@ -274,7 +275,7 @@ theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sock
     rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned
     simp only [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn]
     cases made with
-    | udpFirst order => simp [tx.Stack.tcp_first, turn] at order
+    | udpFirst order => simp [StackEffect.Tx.tcp_first_eq, turn] at order
     | @tcpFirst _ first _ _ _ _ ran' tcp udp =>
       obtain ⟨⟨_, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj (ran.symm.trans ran')
@@ -293,7 +294,7 @@ theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sock
     rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned
     simp only [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn]
     cases made with
-    | tcpFirst order => simp [tx.Stack.tcp_first, turn] at order
+    | tcpFirst order => simp [StackEffect.Tx.tcp_first_eq, turn] at order
     | @udpFirst _ first _ _ _ _ ran' udp tcp =>
       obtain ⟨⟨_, _, _, _, _⟩, ran, rest⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj (ran.symm.trans ran')

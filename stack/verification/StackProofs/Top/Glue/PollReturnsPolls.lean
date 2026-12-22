@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollReturnsEgressLoop
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReturnsReceive
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # `poll` and `poll_egress` return
 
@@ -30,10 +32,10 @@ theorem PollLive.frame_cycle (steps : TransportSteps p) (sends : DeviceSends p.d
   obtain ⟨changed, mid, loop, _, stands⟩ := InEgress.loop steps sends now empty received
     (s := s) (tick := s.ifaceState.stack.last_now) ⟨m, base, reached, synced, holds, rfl⟩
   obtain ⟨swept, set, sweep, _⟩ := PollLive.sweep ⟨_, stands.base, stands.reached, stands.synced⟩
-  unfold iface.InterfaceOf.finish_frame_cycle iface.poll_result_of
+  unfold iface.InterfaceOf.finish_frame_cycle
   dsimp only [EgressState.toTuple] at loop
-  simp only [loop, sweep, Std.bind_ok, Std.uncurry_apply_pair]
-  split <;> (rw [Std.bind_ok]; exact ⟨_, ⟨mid.ifaceState, mid.dev, set⟩, rfl⟩)
+  simp only [loop, sweep, StackEffect.poll_result_of_eq, Std.bind_ok, Std.uncurry_apply_pair]
+  exact ⟨_, ⟨mid.ifaceState, mid.dev, set⟩, rfl⟩
 
 private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : PollPremises p)
     (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
@@ -66,7 +68,8 @@ theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} 
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
-  unfold iface.egress.InterfaceOf.poll_egress Stack.impl.config_gen
+  unfold iface.egress.InterfaceOf.poll_egress
+  simp only [StackEffect.config_gen_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
   split
   · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns before.sockets

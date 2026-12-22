@@ -3,6 +3,8 @@ import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.TransportReportDrain
 import StackProofs.Top.Glue.SocketUdpLoops
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # UDP report drain (`pull_all` and `pullAfterRetry`) totality and rank bound
 
@@ -307,7 +309,8 @@ theorem pullAfterRetry_total_and_egressWork_le
           ready.udp.udp ≤
         udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n start.ifaceState.stack.last_now
           start.sockets.udp.udp := by
-  unfold pullAfterRetry tx.Stack.tcp_first Stack.impl.last_now
+  unfold pullAfterRetry
+  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq]
   cases start.ifaceState.stack.turn with
   | First =>
     obtain ⟨us', ran, _, liveOut, workLe⟩ :=

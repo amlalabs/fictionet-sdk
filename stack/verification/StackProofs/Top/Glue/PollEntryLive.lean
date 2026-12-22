@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryPrefix
 import StackProofs.Top.Glue.PollCachedGuardsCore
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! Entry facts carried across clock changes and IPv4 bootstrap refreshes.
 The layer invariant may depend on all four joined layers. The socket
@@ -77,7 +78,8 @@ theorem prepare_bootstrap {Q X : Type} {api : Api Layers Q X} {initial : Layers}
     after.udp.udp.too_big = ss.udp.udp.too_big ∧
     Live s after control (joinedView s after control) ∧
     facade.has_aux_flag after.config_gen = ok active := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at run
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
+  simp only [StackEffect.config_gen_eq] at run
   rw [Std.bind_ok] at run
   obtain ⟨need, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨middle, performed, run⟩ := Library.bind_ok_inv run

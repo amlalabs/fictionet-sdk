@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedBatch
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Route-capable staged batch laws and prefix building blocks
 
@@ -298,7 +299,8 @@ theorem routeLifecycle_staged_outer_prepare_bootstrap
       next.udp.count = ss.udp.count ∧
       AdmittedStagedOuter bundle laws.linkLaws s.stack final := by
   have hCount := prepare_sockets_bootstrap_keeps_udp_count udpRows ready.socketsReady ran
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨middle, synced, ran⟩ := Library.bind_ok_inv ran

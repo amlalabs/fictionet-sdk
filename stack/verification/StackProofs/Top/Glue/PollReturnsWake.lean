@@ -6,6 +6,10 @@ import StackProofs.Top.Glue.PollPublicPollJoinUdpPull
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollReturnsTcpWake
 import StackProofs.Top.Glue.PollWake
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # `poll_at` and `poll_delay` return
 
@@ -64,27 +68,31 @@ theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (times
   obtain ⟨wake, wakeRun⟩ := reached.sockets_wake_returns
   obtain ⟨lower, lowerRun⟩ := reached.lower_wake_returns
   have next : ∃ o, Stack.next_poll_ms before.ifaceState.stack raw wake = ok o := by
-    unfold Stack.next_poll_ms Stack.clamped_now
+    unfold Stack.next_poll_ms
+    simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     rw [lowerRun]
     repeat' first | split | simp only [Std.bind_ok]
     all_goals exact ⟨_, rfl⟩
   obtain ⟨next, nextRun⟩ := next
   obtain ⟨at_, atRun⟩ := poll_at_micros_total base next
   change ∃ answer next, iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
-  unfold iface.InterfaceOf.poll_at Stack.impl.last_now time.Instant.total_micros
+  unfold iface.InterfaceOf.poll_at
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   have rawRun' : iface.instant_to_ms timestamp = ok raw := by
-    unfold iface.instant_to_ms time.Instant.total_micros; simpa using rawRun
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]; simpa using rawRun
   simp only [Std.bind_ok, baseRun, rawRun', wakeRun, nextRun, atRun]
   cases at_ with
   | none => exact ⟨_, _, rfl⟩
-  | some due => exact ⟨some ⟨due⟩, before.ifaceState, by simp [time.Instant.from_micros]⟩
+  | some due => exact ⟨some ⟨due⟩, before.ifaceState, by simp [StackTime.from_micros_eq]⟩
 
 theorem PublicReached.pollDelay_returns (reached : PublicReached p before m) (timestamp : time.Instant) :
     (PublicAsk.pollDelay timestamp : PublicAsk p).Returns before := by
   obtain ⟨base, baseRun⟩ := effective_micros_total before.ifaceState.stack.last_now timestamp.micros
   obtain ⟨at_, next, atRun⟩ := reached.pollAt_returns timestamp
   change ∃ answer next, iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
-  unfold iface.InterfaceOf.poll_delay Stack.impl.last_now time.Instant.total_micros
+  unfold iface.InterfaceOf.poll_delay
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   simp only [Std.bind_ok, baseRun, atRun]
   cases at_ with
   | none => exact ⟨_, _, rfl⟩

@@ -1,5 +1,6 @@
 import Library
 import FictionetStack.Groups.Stack_clamped_now
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Exact independent proofs for the signed public clock and its monotone conversion. -/
 
@@ -20,7 +21,8 @@ bounded by `facade.MAX_INSTANT_MS`. -/
 theorem micros_to_ms_spec (micros : I64) :
     ∃ ms, fictionet_core.clock.micros_to_ms micros = ok ms ∧
       ms.val = microsToMsVal micros ∧ ms ≤ facade.MAX_INSTANT_MS := by
-  unfold fictionet_core.clock.micros_to_ms microsToMsVal facade.MAX_INSTANT_MS
+  unfold fictionet_core.clock.micros_to_ms microsToMsVal
+  simp only [StackTime.max_instant_ms_eq]
   by_cases hneg : micros < 0#i64
   · have hlt : micros.val < 0 := hneg
     refine ⟨0#u64, by simp [hneg], by rw [ite_eq_left hlt]; rfl, by decide⟩
@@ -51,7 +53,8 @@ theorem ms_to_micros_spec (ms : U64) :
     ∃ us, facade.ms_to_micros ms = ok us ∧
       (ms ≤ facade.MAX_INSTANT_MS → us.val = (ms.val : Int) * 1000 ∧
         fictionet_core.clock.micros_to_ms us = ok ms) := by
-  unfold facade.ms_to_micros facade.MAX_INSTANT_MS
+  unfold facade.ms_to_micros
+  simp only [StackTime.max_instant_ms_eq]
   by_cases hgt : ms > 9223372036854775#u64
   · refine ⟨facade.MAX_INSTANT_MICROS, by simp [hgt], fun hle => ?_⟩
     have : ms.val > 9223372036854775 := hgt

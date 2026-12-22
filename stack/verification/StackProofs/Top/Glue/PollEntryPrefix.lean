@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollEntryPrefixArrive
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollEntryMedium
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.IsIpMedium
 
 /-! Compose the full pre-egress prefix (`pollBeforeEgress`) across both
 ordinary and acquisition branches into one receipt producing `PollReach`,
@@ -336,7 +338,7 @@ theorem pull_phase_reaches
 theorem is_ip_medium_spec {st : Stack R MB} {isIp : Bool}
     (h : Stack.is_ip_medium st = ok isIp) :
     (isIp = true → st.link.medium = .Ip) ∧ (isIp = false → st.link.medium = .Ethernet) := by
-  unfold Stack.is_ip_medium at h
+  simp only [StackEffect.is_ip_medium_eq] at h
   cases hm : st.link.medium with
   | Ip =>
     simp only [hm, ok.injEq] at h
@@ -673,7 +675,7 @@ theorem poll_before_egress_steady_reaches
   simp only [hchgTime, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hcfgStep
   subst stCfg
   obtain ⟨gen, hgen, hrun⟩ := Library.bind_ok_inv hrun
-  unfold Stack.impl.config_gen at hgen
+  simp only [StackEffect.config_gen_eq] at hgen
   cases Library.ok_inj hgen
   simp only [hgenEq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hrun
   obtain ⟨⟨_, st0, ss0⟩, hprePull, hrun⟩ := Library.bind_ok_inv hrun

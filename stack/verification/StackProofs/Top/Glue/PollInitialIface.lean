@@ -7,6 +7,8 @@ import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollStateInvariant
+import StackProofs.Effect.Stack.IsIpMedium
+import StackProofs.Effect.Time.TotalMicros
 
 /-! Base-case interface and network invariants from `InterfaceOf::new` and
 `Stack::new` covering both Ethernet and bare-IP media, arbitrary initial clock,
@@ -41,7 +43,8 @@ theorem stack_is_ip_medium_spec {R MB : Usize} (st : Stack R MB) :
     Stack.is_ip_medium st = ok (isIpMediumBool st.link.medium) ∧
     ∀ isIp : Bool, Stack.is_ip_medium st = ok isIp →
       (isIp = true ↔ st.link.medium = .Ip) := by
-  unfold Stack.is_ip_medium isIpMediumBool
+  rw [StackEffect.is_ip_medium_eq]
+  unfold isIpMediumBool
   cases h : st.link.medium with
   | Ethernet =>
     refine ⟨rfl, fun isIp hEq => ?_⟩
@@ -328,7 +331,8 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     cases Option.some.inj hSome
     subst hDev
     have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
-      unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
+      unfold iface.instant_to_ms at hInstMs
+      simp only [StackTime.total_micros_eq] at hInstMs
       simpa only [Std.bind_ok] using hInstMs
     obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
     have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)

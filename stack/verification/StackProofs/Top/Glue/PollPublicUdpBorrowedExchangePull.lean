@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
 
@@ -115,7 +116,7 @@ private theorem stack_pull_idle_link {R MB : Usize} {s : Stack R MB}
   have hLt : ¬ s.last_now ≥ s.link_due := by
     rw [hLinkDue]
     change ¬ core.num.U64.MAX.val ≤ s.last_now.val
-    unfold facade.MAX_INSTANT_MS at hLastLe
+    simp only [StackTime.max_instant_ms_eq] at hLastLe
     have hM : s.last_now.val ≤ 9223372036854775 := hLastLe
     have hMax : core.num.U64.MAX.val = 18446744073709551615 := by decide
     omega

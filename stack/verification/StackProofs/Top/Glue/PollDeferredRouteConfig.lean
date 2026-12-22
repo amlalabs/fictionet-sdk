@@ -2,6 +2,10 @@ import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.TotalMicros
 
 /-! # Deferred addressing staging, commit-point readback, and installed-route preservation
 
@@ -48,8 +52,8 @@ private theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
     {timestamp eff : time.Instant}
     (hAdv : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) :
     timed.cx = before.cx ∧ timed.changed = before.changed ∧ timed.stack.ip = before.stack.ip := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-    time.Instant.from_micros at hAdv
+  unfold iface.InterfaceOf.advance_time at hAdv
+  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
   simp only [Std.bind_ok] at hAdv
   split at hAdv
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hAdv
@@ -61,8 +65,9 @@ private theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
     split at hst1
     · obtain ⟨⟨_, st2⟩, hclk, hst1⟩ := Library.bind_ok_inv hst1
       cases Library.ok_inj hst1
-      unfold Stack.advance_clock Stack.clamped_now at hclk
-      split at hclk <;> (simp only [Std.bind_ok] at hclk; obtain ⟨-, rfl⟩ := Library.ok_pair_inj hclk; rfl)
+      rw [StackEffect.advance_clock_eq] at hclk
+      obtain ⟨-, rfl⟩ := Library.ok_pair_inj hclk
+      rfl
     · cases Library.ok_inj hst1; rfl
 
 private theorem poll_before_egress_route_commit_and_keep

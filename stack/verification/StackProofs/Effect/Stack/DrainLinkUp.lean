@@ -430,9 +430,8 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     rw [hnd_eq]
   refine ⟨s', upper', hdrain, hup0, hld_val, hparams, ?_⟩
   intro w hnext
-  rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq] at hnext
-  have hnot_self : ¬ (s'.last_now < s'.last_now) := by scalar_tac
-  simp only [hnot_self, ↓reduceIte, Std.bind_ok, hlower] at hnext
+  rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq, StackEffect.clampedNow, ite_self] at hnext
+  simp only [Std.bind_ok, hlower] at hnext
   rw [lowerMinMax] at hnext
   simp only [Std.bind_ok] at hnext
   change s'.last_now.val < w.val ↔

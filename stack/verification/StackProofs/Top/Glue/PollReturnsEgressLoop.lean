@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReturnsEgressTurn
 import StackProofs.Top.Glue.PollReturnsUdpPull
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # The egress loop returns
 
@@ -37,7 +39,7 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
       | .stop out _ resume => InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
           (resume = true → egressLeft b tick out < egressLeft b tick s) := by
   unfold egressRound egressRoundBody
-  simp only [Stack.impl.last_now, Std.bind_ok]
+  simp only [StackEffect.last_now_eq, Std.bind_ok]
   obtain ⟨due, asked⟩ : ∃ due, (if tcpIdle then ok false else sockets.tcp.TcpSockets.egress_due p.tcp
       { s.sockets.tcp with now := s.ifaceState.stack.last_now } s.ifaceState.stack.last_now) = ok due := by
     split
@@ -83,7 +85,7 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
       | false => exact ⟨_, rfl, live, Nat.le_of_lt fewer, nofun⟩
       | true =>
         obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first stack' = ok first := by
-          unfold tx.Stack.tcp_first; cases stack'.turn <;> exact ⟨_, rfl⟩
+          simp only [StackEffect.Tx.tcp_first_eq]; cases stack'.turn <;> exact ⟨_, rfl⟩
         simp only [↓reduceIte, order, Std.bind_ok]
         cases first with
         | false =>
@@ -131,13 +133,13 @@ private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.Stat
       egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s := by
   unfold pullAfterRetry
   obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
-    unfold tx.Stack.tcp_first; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
+    simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
   rw [order, Std.bind_ok]
   cases first with
   | false => exact ⟨_, rfl, live, Nat.le_refl _⟩
   | true =>
     obtain ⟨us, pulled, live, le⟩ := live.pull steps
-    simp only [↓reduceIte, Stack.impl.last_now, pulled, Std.bind_ok]
+    simp only [↓reduceIte, StackEffect.last_now_eq, pulled, Std.bind_ok]
     exact ⟨_, rfl, live, le⟩
 
 /-- **The egress loop returns**, and leaves a live state. -/

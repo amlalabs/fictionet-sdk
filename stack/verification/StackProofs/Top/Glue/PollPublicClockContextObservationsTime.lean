@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollWake
+import StackProofs.Effect.Time.MaxInstantMicros
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # What `poll_at` and `poll_delay` answer, in microseconds
 
@@ -37,10 +39,10 @@ inductive PublicWakeAnswer (lastNow : U64) (timestamp : time.Instant) (wake : U6
       PublicWakeAnswer lastNow timestamp wake (some at_) (some delay)
 
 theorem max_instant_micros_val : facade.MAX_INSTANT_MICROS.val = 9223372036854775000 := by
-  unfold facade.MAX_INSTANT_MICROS; rfl
+  simp only [StackTime.max_instant_micros_eq]; rfl
 
 theorem max_instant_ms_val : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-  unfold facade.MAX_INSTANT_MS; rfl
+  simp only [StackTime.max_instant_ms_eq]; rfl
 
 theorem ms_to_micros_val (ms : U64) :
     ∃ micros, facade.ms_to_micros ms = ok micros ∧ micros.val = instantMicros ms := by

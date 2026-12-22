@@ -5,6 +5,11 @@ import FictionetStack.Groups.Stack_lower_wake
 import FictionetStack.Groups.time_Duration
 import FictionetStack.Groups.sockets_tcp_TcpSockets_live
 import Library
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Time.FromMicros
+import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Effect.Time.TotalMicros
 
 /-! Public wake readback (`poll_at` and `poll_delay`) against the joined layers. -/
 
@@ -51,7 +56,7 @@ theorem ms_to_micros_total (ms : U64) :
       have : ¬ (facade.MAX_INSTANT_MS.val < ms.val) := hBig
       omega
     have hMax : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-      unfold facade.MAX_INSTANT_MS; rfl
+      simp only [StackTime.max_instant_ms_eq]; rfl
     have hCast : (UScalar.hcast .I64 ms).val = (ms.val : Int) := by
       have h := UScalar.hcast_inBounds_spec .I64 ms (by scalar_tac)
       simpa [lift] using h
@@ -307,10 +312,11 @@ theorem poll_at_joined_eq
   obtain ⟨base, hBase⟩ := effective_micros_total s.stack.last_now timestamp.micros
   obtain ⟨rawMs, hRawMs⟩ := micros_to_ms_total timestamp.micros
   have hRaw : iface.instant_to_ms timestamp = ok rawMs := by
-    unfold iface.instant_to_ms time.Instant.total_micros
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]
     simp [hRawMs]
   have hClampEx : ∃ now, Stack.clamped_now s.stack rawMs = ok now := by
-    unfold Stack.clamped_now
+    simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     split_ifs <;> exact ⟨_, rfl⟩
   obtain ⟨now, hNow⟩ := hClampEx
   let nextMs : Option U64 :=
@@ -318,8 +324,8 @@ theorem poll_at_joined_eq
     else if wake < now then some now
     else some wake
   obtain ⟨atOpt, hAt⟩ := poll_at_micros_total base nextMs
-  unfold iface.InterfaceOf.poll_at Stack.impl.last_now time.Instant.total_micros
-    time.Instant.from_micros Stack.next_poll_ms
+  unfold iface.InterfaceOf.poll_at Stack.next_poll_ms
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq, StackTime.from_micros_eq]
   have hMinOk :
       (if lowerWake < (if tcpWake < udpWake then tcpWake else udpWake) then ok lowerWake
        else ok (if tcpWake < udpWake then tcpWake else udpWake) : Result U64) = ok wake := by
@@ -383,10 +389,11 @@ theorem poll_delay_joined_eq
   obtain ⟨base, hBase⟩ := effective_micros_total s.stack.last_now timestamp.micros
   obtain ⟨rawMs, hRawMs⟩ := micros_to_ms_total timestamp.micros
   have hRaw : iface.instant_to_ms timestamp = ok rawMs := by
-    unfold iface.instant_to_ms time.Instant.total_micros
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]
     simp [hRawMs]
   have hClampEx : ∃ now, Stack.clamped_now s.stack rawMs = ok now := by
-    unfold Stack.clamped_now
+    simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     split_ifs <;> exact ⟨_, rfl⟩
   obtain ⟨now, hNow⟩ := hClampEx
   let nextMs : Option U64 :=
@@ -394,8 +401,8 @@ theorem poll_delay_joined_eq
     else if wake < now then some now
     else some wake
   obtain ⟨atOpt, hAt⟩ := poll_at_micros_total base nextMs
-  unfold iface.InterfaceOf.poll_delay Stack.impl.last_now time.Instant.total_micros
-    time.Duration.from_micros
+  unfold iface.InterfaceOf.poll_delay time.Duration.from_micros
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   rw [poll_at_joined_eq tcpMem udpMem s socketSet control joined timestamp wake
     related tcpIdle udpIdle joinedWake]
   simp only [Std.bind_ok, hBase, hRaw, hNow]
@@ -452,10 +459,11 @@ theorem poll_at_none_of_joined_max
   obtain ⟨base, hBase⟩ := effective_micros_total s.stack.last_now timestamp.micros
   obtain ⟨rawMs, hRaw⟩ := micros_to_ms_total timestamp.micros
   have hInst : iface.instant_to_ms timestamp = ok rawMs := by
-    unfold iface.instant_to_ms time.Instant.total_micros
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]
     simp [hRaw]
   have hClamp : ∃ now, Stack.clamped_now s.stack rawMs = ok now := by
-    unfold Stack.clamped_now
+    simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     split_ifs <;> exact ⟨_, rfl⟩
   obtain ⟨now, hNow⟩ := hClamp
   simp [hBase, hInst, hNow, facade.poll_at_micros]
@@ -481,7 +489,8 @@ theorem poll_delay_none_of_joined_max
     (joinedWake : ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
       udpMem.fictionet_layer_udpmemoryMemoryInst R MB joined = ok core.num.U64.MAX) :
     iface.InterfaceOf.poll_delay tcpMem udpMem s timestamp socketSet = ok (none, s) := by
-  unfold iface.InterfaceOf.poll_delay Stack.impl.last_now time.Instant.total_micros
+  unfold iface.InterfaceOf.poll_delay
+  simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   obtain ⟨base, hBase⟩ := effective_micros_total s.stack.last_now timestamp.micros
   rw [Std.bind_ok, Std.bind_ok, hBase, Std.bind_ok,
     poll_at_none_of_joined_max tcpMem udpMem s socketSet control joined timestamp

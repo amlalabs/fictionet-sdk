@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpApplicationOps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
+import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Stack.LastNow
+import StackProofs.Effect.Tx.TcpFirst
 
 /-! # Bare-IP loopback multi-row TCP poll runners
 
@@ -387,12 +390,12 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
       ok (.Nothing, ifcSent, ⟨[frame], none⟩, ssDone, true) := by
     unfold iface.egress.InterfaceOf.turn
     cases hT : ifc.stack.turn
-    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok true by unfold tx.Stack.tcp_first; rw [hT])
+    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok true by simp only [StackEffect.Tx.tcp_first_eq]; rw [hT])
       rw [ite_eq_left rfl]
       apply thenOk5 (a := ifcSent) (b := ⟨[frame], none⟩) (c := ssDone) (d := true) (e := iface.Went.Nothing)
         (by rw [ite_eq_left rfl]; exact thenOk5 hTcpTurn rfl)
       rw [ite_eq_right (by decide : ¬ false = true)]
-    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok false by unfold tx.Stack.tcp_first; rw [hT])
+    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok false by simp only [StackEffect.Tx.tcp_first_eq]; rw [hT])
       rw [ite_eq_right (by decide : ¬ false = true)]
       apply thenOk5 (a := ifc) (b := ⟨[], none⟩) (c := ssNow) (d := received) (e := iface.Went.Nothing)
         (by rw [ite_eq_right (by decide : ¬ false = true)])
@@ -402,7 +405,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
       ss received = ok (true, false, ifcSent, ⟨[frame], none⟩, ssDone) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
     apply thenOk (show Stack.impl.last_now ifc.stack = ok 0#u64 by
-      unfold Stack.impl.last_now; exact congrArg ok hQuiet.lastNow)
+      simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow)
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk (show sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory
       { ss.tcp with now := 0#u64 } 0#u64 = ok true by
@@ -430,7 +433,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame_multi
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
   apply thenOk2 hFinPoll
-  rw [Bool.true_or]; unfold iface.poll_result_of; rw [ite_eq_left rfl, Std.bind_ok]
+  rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 
 /-- Reusable bare-IP loopback quiet-egress `finish_frame_cycle` (when `prepare`
 emits nothing after `receive_frames` marked `received = true`, `touched = true`),
@@ -475,12 +478,12 @@ theorem bare_ip_loopback_egress_quiet_multi
       ok (.Nothing, ifc, ⟨[], none⟩, ssDone, true) := by
     unfold iface.egress.InterfaceOf.turn
     cases hT : ifc.stack.turn
-    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok true by unfold tx.Stack.tcp_first; rw [hT])
+    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok true by simp only [StackEffect.Tx.tcp_first_eq]; rw [hT])
       rw [ite_eq_left rfl]
       apply thenOk5 (a := ifc) (b := ⟨[], none⟩) (c := ssDone) (d := true) (e := iface.Went.Nothing)
         (by rw [ite_eq_left rfl]; exact thenOk5 hTcpTurn rfl)
       rw [ite_eq_right (by decide : ¬ false = true)]
-    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok false by unfold tx.Stack.tcp_first; rw [hT])
+    · apply thenOk (show tx.Stack.tcp_first ifc.stack = ok false by simp only [StackEffect.Tx.tcp_first_eq]; rw [hT])
       rw [ite_eq_right (by decide : ¬ false = true)]
       apply thenOk5 (a := ifc) (b := ⟨[], none⟩) (c := ssNow) (d := true) (e := iface.Went.Nothing)
         (by rw [ite_eq_right (by decide : ¬ false = true)])
@@ -490,7 +493,7 @@ theorem bare_ip_loopback_egress_quiet_multi
       ss true = ok (true, false, ifc, ⟨[], none⟩, ssDone) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
     apply thenOk (show Stack.impl.last_now ifc.stack = ok 0#u64 by
-      unfold Stack.impl.last_now; exact congrArg ok hQuiet.lastNow)
+      simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow)
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk (show sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory
       { ss.tcp with now := 0#u64 } 0#u64 = ok true by
@@ -516,7 +519,7 @@ theorem bare_ip_loopback_egress_quiet_multi
   unfold iface.InterfaceOf.finish_frame_cycle
   apply thenOk4 hEgressLoop
   apply thenOk2 hFinPoll
-  rw [Bool.true_or]; unfold iface.poll_result_of; rw [ite_eq_left rfl, Std.bind_ok]
+  rw [Bool.true_or]; rw [StackEffect.poll_result_of_eq, ite_eq_left rfl, Std.bind_ok]
 
 /-- Full `InterfaceOf.poll` wrapper when `config_gen` is already synced. -/
 theorem bare_ip_loopback_poll_synced

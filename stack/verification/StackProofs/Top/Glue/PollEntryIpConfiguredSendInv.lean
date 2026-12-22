@@ -6,6 +6,7 @@ import IpLayer.Lemmas.Age
 import IpLayer.Effect.Ip.Deferred
 import FictionetStack.Groups.facade_MAX_INSTANT_MS
 import IpLayer.Top.SetNow
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static
 route selection (`ConfiguredHop4`/`ConfiguredHop6` over `LongestPrefixRoute4`/`6`
@@ -441,7 +442,7 @@ theorem ip_clock_le_callTime_of_lowerStackReady {s : Stack R MB}
     s.ip.host.now.val ≤ Machines.callTime s.last_now := by
   have hT : s.last_now.val ≤ facade.MAX_INSTANT_MS.val := publicTime
   have hM : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    unfold facade.MAX_INSTANT_MS; rfl
+    simp only [StackTime.max_instant_ms_eq]; rfl
   have hU : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   have hEq : Machines.callTime s.last_now = s.last_now.val := by
     unfold Machines.callTime; omega

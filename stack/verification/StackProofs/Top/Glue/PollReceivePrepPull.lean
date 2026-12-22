@@ -9,6 +9,7 @@ import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
 import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
 import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! Pull preparation, UDP quiet-check semantics, send-error drain traces, and
 maintenance ordering for the typed poll. -/
@@ -665,7 +666,7 @@ theorem pull_phase_eq
        else ok (ss1.udp_quiet, { self with stack := s1 }, ss1)) := by
   unfold iface.InterfaceOf.pull_phase
   rw [hmaint, Std.bind_ok]
-  cases changed <;> simp [Stack.impl.config_gen]
+  cases changed <;> simp [StackEffect.config_gen_eq]
 
 /-- `pull_phase` when `sync6` did not change IPv6 configuration or
 `needs_config_sync` is false: preserves `Related` directly from the

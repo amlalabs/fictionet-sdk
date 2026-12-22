@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredHeader
 import StackProofs.Top.Glue.PollEntryIpConfiguredPrepare
+import StackProofs.Effect.Time.MaxInstantMs
 
 /-! Top-level configured IP egress specification (`MeetsRfc.header` and
 `prepare`/`emit`/`unsent`/`deferred`/`unblocked`/`lower_progress`/`wake`/
@@ -162,7 +163,7 @@ theorem ip_clock_le_callTime_at_poll
     s.ip.host.now.val ≤ Machines.callTime now := by
   have h1 := ip_clock_le_callTime_of_lowerStackReady ready publicTime
   have hM : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-    unfold facade.MAX_INSTANT_MS; rfl
+    simp only [StackTime.max_instant_ms_eq]; rfl
   have hT : s.last_now.val ≤ 9223372036854775 := by rw [← hM]; exact publicTime
   have hU : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   unfold Machines.callTime at h1 ⊢

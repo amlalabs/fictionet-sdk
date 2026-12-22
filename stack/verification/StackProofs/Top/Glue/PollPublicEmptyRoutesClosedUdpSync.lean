@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryMaintenance
 import StackProofs.Top.Glue.PollEntryLiveArrive
 import StackProofs.Top.Glue.PollEntrySync
 import StackProofs.Top.Glue.PollPublicRun
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Zero-named-socket UDP sync discharge and `udp.count` preservation across `InterfaceOf.poll`
 
@@ -165,7 +166,8 @@ theorem prepare_sockets_bootstrap_keeps_udp_count
     (ready : PrefixUdp.socketReady udp ss)
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
     next.udp.count = ss.udp.count := by
-  unfold iface.InterfaceOf.prepare_sockets_bootstrap Stack.impl.config_gen at ran
+  unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
+  simp only [StackEffect.config_gen_eq] at ran
   rw [Std.bind_ok] at ran
   obtain ⟨needs, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨mid, synced, ran⟩ := Library.bind_ok_inv ran

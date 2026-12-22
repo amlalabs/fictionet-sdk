@@ -4,6 +4,7 @@ import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import StackProofs.Effect.Time.TotalMicros
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
@@ -44,7 +45,7 @@ theorem bare_ip_loopback_first_poll {R MB : Usize} (s : iface.InterfaceOf R MB)
           next stamp ⟨[], none⟩ sockets false udpQuiet) := by
   have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
     unfold iface.InterfaceOf.advance_time
-    simp [clock, time.Instant.total_micros]
+    simp [clock, StackTime.total_micros_eq]
   have unequal : (queued.config_gen != s.stack.config_gen) = true := by
     rw [unconfigured]
     exact bne_iff_ne.mpr (Ne.symm generation.1)

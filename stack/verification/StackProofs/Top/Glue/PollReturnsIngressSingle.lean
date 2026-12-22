@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsLive
+import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Effect.Stack.LastNow
 
 /-! # `poll_ingress_single` returns
 
@@ -56,7 +58,7 @@ theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (
     obtain ⟨_, final, pulled, pull, live⟩ := live.pull_phase premises
     obtain ⟨swept, last, finish, live⟩ := live.finish final.stack.last_now
     obtain ⟨total', counts'⟩ := live.rx_total
-    simp only [counts, delivers, release, pull, Stack.impl.last_now, finish, counts', Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [counts, delivers, release, pull, StackEffect.last_now_eq, finish, counts', Std.bind_ok, Std.uncurry_apply_pair]
     split <;> exact ⟨_, ⟨final, released, last⟩, rfl⟩
 
 /-- **`poll_ingress_single` returns**, with a device whose `receive` and `release` do. -/
@@ -67,7 +69,8 @@ theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicMo
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
-  unfold iface.ingress.InterfaceOf.poll_ingress_single Stack.impl.config_gen
+  unfold iface.ingress.InterfaceOf.poll_ingress_single
+  simp only [StackEffect.config_gen_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
   split
   · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns before.sockets

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePrefix
 import StackProofs.Top.Glue.PollPublicMixedLifecycleStep
 import StackProofs.Top.Glue.PollCursorFreshTransportTurn
+import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Route-capable `pollBeforeEgress` and poll-step lifting over `PollFrameInvariant`
 
@@ -306,7 +307,7 @@ theorem routedMixed_poll_before_egress_no_sync
   have cfgMedIp : isIp = true → cfg.stack.link.medium = .Ip := fun ip => cfgMedium.trans (medium.1 ip)
   have cfgMedEth : isIp = false → cfg.stack.link.medium = .Ethernet := fun eth => cfgMedium.trans (medium.2 eth)
   obtain ⟨generation, hGenRead, run⟩ := Library.bind_ok_inv run
-  unfold Stack.impl.config_gen at hGenRead
+  simp only [StackEffect.config_gen_eq] at hGenRead
   cases Library.ok_inj hGenRead
   have hNoPre : (start.sockets.config_gen != cfg.stack.config_gen) = false := by
     rw [hGenEq]; simp
