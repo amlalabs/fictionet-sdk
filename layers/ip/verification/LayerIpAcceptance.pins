@@ -23,7 +23,7 @@ framework RfcFormIpReading RfcFormIpReading.ipDatagramWire 14064148076452893170
 framework RfcFormIpReading RfcFormIpReading.ipDirected 18014566753379639995
 framework RfcFormIpReading RfcFormIpReading.ipErrorOf 7730913560359093637
 framework RfcFormIpReading RfcFormIpReading.ipErroredWire 5257469384958484908
-framework RfcFormIpReading RfcFormIpReading.ipHostAt 1644769988868266164
+framework RfcFormIpReading RfcFormIpReading.ipHostAt 11900036264728663785
 framework RfcFormIpReading RfcFormIpReading.ipHostChoices 11966165403670993885
 framework RfcFormIpReading RfcFormIpReading.ipHostsOf 12154110069300651038
 framework RfcFormIpReading RfcFormIpReading.ipLinkParametersOf 16836476086831816652
@@ -174,12 +174,13 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.be16 1409438411151341582
 spec Ip.Spec.WireSpec FictionetSpec.Ip.be32 14913970381414860346
 spec Ip.Spec.WireSpec FictionetSpec.Ip.beNat 11545000485628618237
 spec Ip.Spec.WireSpec FictionetSpec.Ip.byteAt 5149848923811410299
-spec Ip.Spec.WireSpec FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect 14587718358012019070
+spec Ip.Spec.WireSpec FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect 4365134130393067456
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainComplete 3688390849968950219
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHasFragment 8986601476210258809
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize 18389953136963361377
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpper 11149714328191290218
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt 15473252766911389065
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt 149204110734891281
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy 6286216420412108250
 spec Ip.Spec.WireSpec FictionetSpec.Ip.decodeIpv4Option 11996428063017921530
 spec Ip.Spec.WireSpec FictionetSpec.Ip.deliveredQuotedProtocol4 13445290544945614628
 spec Ip.Spec.WireSpec FictionetSpec.Ip.deliveredQuotedProtocol6 10926155160891778932
@@ -358,7 +359,6 @@ framework RfcFormIpReading RfcFormIpReading.ipErroredWire._sparseCasesOn_1 14643
 framework RfcFormIpReading RfcFormIpReading.ipErroredWire._sparseCasesOn_2 9471794360979911820
 framework RfcFormIpReading RfcFormIpReading.ipErroredWire.match_1 2748487255653245471
 framework RfcFormIpReading RfcFormIpReading.ipHostAt._proof_1 4743311792145194244
-framework RfcFormIpReading RfcFormIpReading.ipHostAt.match_1 3564391966781304936
 framework RfcFormIpReading RfcFormIpReading.ipLinkParametersOf._proof_1 11811639870390640303
 framework RfcFormIpReading RfcFormIpReading.ipReadDg6._sparseCasesOn_1 490896522898473825
 framework RfcFormIpReading RfcFormIpReading.ipReadDg6.match_1 15771106824850191568
@@ -530,7 +530,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Fragment 12872772420242806925
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.GatewayAdvice 6327991626280466816
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HandsLink4 11265495552768053856
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HandsLink6 3362902480995844063
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig 6624497552599292484
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig 10387801604398611228
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HostPaths 8083699574129357139
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.IcmpAccepted4 16705329313702663890
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.IcmpMessage 8638931098291024720
@@ -628,7 +628,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.hostAddresses 8569445051580292880
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmp4Message 3208027826045808929
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmp6Message 17355884589765004350
 spec Ip.Spec.IcmpErrorKinds FictionetSpec.Ip.Host.icmpError4 9458988349312885839
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmpErrorPacket 9006358950520706868
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.icmpErrorPacket 1198185050076336498
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.instDecidableEqKey 353862870024066767
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.instDecidableEqPathEntry 16395994041766342927
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.instDecidableEqPathKey 5361140766935128053
@@ -665,7 +665,8 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.piece6 3032216651377159164
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.pmtuKey 14561061726328738341
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.protocolConfig6 16696970929987745462
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedProtocol4 15138444227686984466
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 9125193213721822787
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper 2427640844107459067
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy 9825696849860282363
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.rawOctets 10716290031928607625
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.reassembled4 15174730828374356183
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.reassembledEcn4 18001349815825756551
@@ -675,7 +676,7 @@ spec Ip.Spec.Transport FictionetSpec.Ip.Host.received4 15431450631029047769
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.received6 5304123975711708883
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.requestOptions4 3274446023274086868
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.routeOpen4 4207755007029398872
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.sameNet4 2636168748193349795
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.sameNet4 17631122185030391185
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.scopeZero6 10388777882220971029
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.sendKey 4508056414843597395
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.singleHost4 10987844606398345161
@@ -1000,7 +1001,7 @@ spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampStamped.match_1 930666648994711
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.TimestampValue.match_1 17855742350068796651
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHasFragment._unary 15761609334497417674
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize._unary 7476842293826487414
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt._unary 14388539364454093201
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy._unary 6698466465873291434
 spec Ip.Spec.WireSpec FictionetSpec.Ip.decodeIpv4Option.match_1 3323589839626085888
 spec Ip.Spec.WireSpec FictionetSpec.Ip.deliveredQuotedProtocol6.match_1 2510930728188733870
 spec Ip.Spec.ProtoSpec FictionetSpec.Ip.extRank.match_1 9644522469024780946
@@ -1121,9 +1122,9 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.groups4 1396386678691235
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.groups6 1619976799251070119
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.knownOption6 12754822409740680320
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.local4 10584788812394300787
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mask4 1204314314417766009
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.masks4 6691053660085583460
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mdl 12415397650193114104
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mk 3738324374288780594
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mk 232558657818487898
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mtu4 12075007619714225547
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mtu6 8384628279363975007
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.oldMtu 69997828537651944
@@ -1138,7 +1139,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.unreachable6 76659569783
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.upper4 12971821037142417013
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.upper6 921694438383665671
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.upperHeader 425116651919235319
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.withLinkMtu6 4391633508978336988
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.withLinkMtu6 11147336331409038956
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HostPaths.Initial 15255460657106158135
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HostPaths.estimate 2596380527162075811
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.HostPaths.failed 17043746671269960480
@@ -1235,13 +1236,13 @@ framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.FragDrop4 813255664720277549
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.FromTransport 14202344087359314912
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HandBack 3174158754797259709
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HandBack4 16926371157693104994
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HandBack6 15776236279928226633
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HandBack6 16750225502545841812
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HeldReleased 2575107463232268023
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HeldReleasedCache4 3420741091526640124
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.HeldTooBig6 12099893501258798468
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.HostStep 1821347589761609254
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Hosts 5405654412381349599
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.MaxSizesWithPmtu4 9190846997709818109
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.MaxSizesWithPmtu4 3889285870446410612
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.OldestUnfinished 4744895697913318164
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.OnTimeLog 8272010989848433020
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.PathReport 11867432304756488274
@@ -1259,7 +1260,7 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.SixEntry 5906527140235
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.SourceHeld6 18172453793202662527
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.SourceRouteAllowed4 11619145600953182669
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State 610292270113373520
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 7016994487141230515
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 10335099748528030981
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 2812947677178476175
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.cachedTooBig6 7039288344681681259
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.controlOnly 15055706470589226058
@@ -1305,8 +1306,8 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionList._f 10819794613492344605
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionList.match_1 14825616039269046332
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionList.match_3 6529861474593202576
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options._f 13489196516291643958
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper._f 18147376601415945815
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpper.match_1 5441581423548654932
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy._f 2021845777056519768
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy.match_1 5441581423548654932
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.rawOctets.match_1 6168637850318400733
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.requestOptions4._sparseCasesOn_1 7369533251414424285
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.requestOptions4._sparseCasesOn_2 1817640488104742092
@@ -1335,7 +1336,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Error.report._sparseCasesOn_1 1151986
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Error.report.match_1 17181208684371412041
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHasFragment._unary._proof_1 590192061400349512
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize._unary._proof_1 590192061400349512
-spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperAt._unary._proof_1 6788306752009238594
+spec Ip.Spec.WireSpec FictionetSpec.Ip.chainUpperBy._unary._proof_1 6788306752009238594
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_2 17952411718379555067
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options._unary._proof_1 11015626927529640207
@@ -1536,7 +1537,7 @@ framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.State.Overdue 14617280069400
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.acquiring4 3339534785628165566
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.aged 18151271793734214657
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.anyIp 16211031373190270692
-framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.cfg6 7560201314039286688
+framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.cfg6 12689393332608167908
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.errors6 8276851647103740752
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.held 15808870870582299358
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State.linkMtu6 5217913973021076528
